@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, useId } from 'vue'
 import { controlledHttpStatus, getControlledSources, getControlledText, searchControlledSources,
-  type ControlledText, type SourcePin } from '@/api/bankControlled'
+  type ControlledText, type ControlledWorkspace, type SourcePin } from '@/api/bankControlled'
 import { restoreDialogFocus, trapDialogTab, useCompactViewport } from '@/composables/useCompactViewport'
 import { useControlledLabels } from './labels'
 
-const props=defineProps<{kbId:string}>()
+const props=defineProps<{
+  kbId:string
+  verifyReadScope:(signal:AbortSignal)=>Promise<{workspace:ControlledWorkspace; revision:number}>
+}>()
+const emit=defineEmits<{invalidateScope:[]; confirmScope:[workspace:ControlledWorkspace]}>()
 const labels=useControlledLabels()
 const compact=useCompactViewport()
 const rows=shallowRef<SourcePin[]>([])
@@ -13,6 +17,7 @@ const selected=shallowRef<SourcePin|null>(null)
 const text=shallowRef<ControlledText|null>(null)
 const listBusy=ref(false), textBusy=ref(false), listError=ref(false)
 const textError=ref<'oldSource'|'unavailable'|''>('')
+const scopeUnverified=ref(false)
 const term=ref(''), applied=ref(''), zoom=ref(100)
 const form=ref<HTMLFormElement|null>(null)
 const results=ref<HTMLElement|null>(null), rowList=ref<HTMLElement|null>(null), panel=ref<HTMLElement|null>(null)
@@ -20,8 +25,10 @@ const readerScroll=ref<HTMLElement|null>(null)
 const close=ref<HTMLButtonElement|null>(null), resetZoom=ref<HTMLButtonElement|null>(null)
 const panelId=useId(), readerTitle=useId(), resultsTitle=useId()
 const queryTooLong=computed(() => Array.from(term.value.trim()).length>200)
+const panelOpen=computed(() => Boolean(selected.value||textError.value))
 let listCall:AbortController|undefined, textCall:AbortController|undefined
 let opener:HTMLElement|null=null
+let invalidatedOffset=0
 
 const key=(s:SourcePin)=>[s.document_id,s.publication_version,s.policy_version,s.chunk_id??'',s.chunk_version??''].join('/')
 function closePanel(focus=true) {
@@ -29,20 +36,45 @@ function closePanel(focus=true) {
   opener=null
   textCall?.abort()
   selected.value=null; text.value=null; textBusy.value=false; textError.value=''
-  if (focus) void nextTick(() => { if (!selected.value) restoreDialogFocus(origin,results.value) })
+  if (focus) void nextTick(() => {
+    if (!panelOpen.value) restoreDialogFocus(origin,form.value?.querySelector('input')??results.value)
+  })
+}
+function invalidateScope() {
+  if (!scopeUnverified.value) invalidatedOffset=rowList.value?.scrollTop??0
+  scopeUnverified.value=true
+  // Every cached result can carry the superseded policy revision.
+  rows.value=[]; selected.value=null; text.value=null; opener=null
+  emit('invalidateScope')
 }
 async function loadList(query:string,preserve=false) {
-  const offset=preserve ? rowList.value?.scrollTop??0 : 0
+  const offset=preserve ? scopeUnverified.value ? invalidatedOffset : rowList.value?.scrollTop??0 : 0
   listCall?.abort()
   const call=listCall=new AbortController()
   listBusy.value=true; listError.value=false; rows.value=[]; applied.value=query
   closePanel(false)
   try {
+    // Recovery is a new authorization and list/search, never a retry of
+    // the rejected document pin. Concurrent policy changes fail closed.
+    const receipt=scopeUnverified.value ? await props.verifyReadScope(call.signal) : null
+    if (call.signal.aborted) return
     const response=query ? await searchControlledSources(props.kbId,query,call.signal)
       : await getControlledSources(props.kbId,call.signal)
-    if (!call.signal.aborted) rows.value=response
-  } catch {
-    if (!call.signal.aborted) listError.value=true
+    if (call.signal.aborted) return
+    if (receipt && response.some(row => row.policy_version!==receipt.revision)) {
+      throw new Error('Controlled sources did not match the current policy receipt')
+    }
+    rows.value=response
+    if (receipt) {
+      scopeUnverified.value=false; invalidatedOffset=0
+      emit('confirmScope',receipt.workspace)
+    }
+  } catch (error) {
+    if (!call.signal.aborted) {
+      listError.value=true
+      const status=controlledHttpStatus(error)
+      if (status===403||status===404||status===409) invalidateScope()
+    }
   } finally {
     if (!call.signal.aborted) {
       listBusy.value=false
@@ -82,17 +114,14 @@ async function showPage(page:number) {
     if (!call.signal.aborted) {
       const status=controlledHttpStatus(error)
       textError.value=status===409 ? 'oldSource' : 'unavailable'
-      if (status!==409) {
-        // A rejected or unverified response cannot preserve stale metadata.
-        rows.value=rows.value.filter(row => row.document_id!==pin.document_id)
-        selected.value={...pin,title:labels.value.source,excerpt:undefined}
-      }
+      invalidateScope()
     }
   } finally {
     if (!call.signal.aborted) textBusy.value=false
   }
 }
 function open(item:SourcePin,event:MouseEvent) {
+  if (scopeUnverified.value) return
   if (textBusy.value && selected.value && key(selected.value)===key(item)) return
   textCall?.abort()
   textBusy.value=false
@@ -114,14 +143,17 @@ function scale(by:number,event:MouseEvent) {
   }
   zoom.value=size
 }
-watch(() => props.kbId,() => { term.value=''; void loadList('') },{immediate:true,flush:'sync'})
+watch(() => props.kbId,() => {
+  term.value='';scopeUnverified.value=false;invalidatedOffset=0
+  void loadList('')
+},{immediate:true,flush:'sync'})
 onBeforeUnmount(() => { listCall?.abort();textCall?.abort() })
 </script>
 
 <template>
-  <div class="controlled-reader-shell" :class="{ 'controlled-reader-shell--split': selected&&!compact }">
+  <div class="controlled-reader-shell" :class="{ 'controlled-reader-shell--split': panelOpen&&!compact }">
     <section ref="results" tabindex="-1" class="controlled-results" :aria-labelledby="resultsTitle"
-      :aria-busy="listBusy" :inert="compact&&Boolean(selected)">
+      :aria-busy="listBusy" :inert="compact&&panelOpen">
       <h2 :id="resultsTitle">{{ labels.read }}</h2>
       <form ref="form" class="controlled-search" @submit.prevent="search">
         <t-input v-model="term" :placeholder="labels.search" :aria-label="labels.search" clearable maxlength="400">
@@ -132,9 +164,9 @@ onBeforeUnmount(() => { listCall?.abort();textCall?.abort() })
         <small v-if="queryTooLong" role="alert">{{ labels.queryLimit }}</small>
       </form>
       <p v-if="listBusy" role="status">{{ labels.loading }}</p>
-      <div v-else-if="listError" role="alert">
-        <p>{{ labels.unavailable }}</p>
-        <t-button variant="outline" type="button" @click="refreshList">{{ labels.retry }}</t-button>
+      <div v-else-if="listError||scopeUnverified" :role="panelOpen?'status':'alert'">
+        <p>{{ listError ? labels.unavailable : labels.refreshScope }}</p>
+        <t-button v-if="!panelOpen" variant="outline" type="button" @click="refreshList">{{ labels.retry }}</t-button>
       </div>
       <p v-else-if="!rows.length" role="status">{{ applied ? labels.noMatch : labels.none }}</p>
       <ul ref="rowList" v-else>
@@ -149,11 +181,11 @@ onBeforeUnmount(() => { listCall?.abort();textCall?.abort() })
       </ul>
     </section>
     <Transition name="controlled-reader">
-      <section v-if="selected" ref="panel" :id="panelId" class="controlled-reader"
+      <section v-if="panelOpen" ref="panel" :id="panelId" class="controlled-reader"
         :role="compact?'dialog':'region'" :aria-modal="compact?true:undefined" :aria-labelledby="readerTitle"
         :aria-busy="textBusy" @keydown="onPanelKey">
         <header class="controlled-reader__heading">
-          <div><small>{{ labels.derived }}</small><h2 :id="readerTitle">{{ text?.title||selected.title }}</h2></div>
+          <div><small>{{ labels.derived }}</small><h2 :id="readerTitle">{{ text?.title||selected?.title||labels.source }}</h2></div>
           <button ref="close" class="controlled-reader__icon" type="button" :aria-label="labels.close" :title="labels.close"
             @click="closePanel()"><t-icon name="close" size="20px" /></button>
         </header>
@@ -162,7 +194,7 @@ onBeforeUnmount(() => { listCall?.abort();textCall?.abort() })
           <p>{{ labels[textError] }}</p>
           <t-button variant="outline" type="button" @click="refreshList">{{ labels.refresh }}</t-button>
         </div>
-        <template v-else-if="text">
+        <template v-else-if="text&&selected">
           <div class="controlled-reader__row">
             <span>{{ labels.publicVersion }} {{ text.publication_version }} · {{ labels.policyVersion }} {{ text.policy_version }}</span>
             <div class="controlled-reader__row">
