@@ -1,30 +1,32 @@
 <template>
-  <div class="user-menu" :class="{ 'user-menu--collapsed': uiStore.sidebarCollapsed }" ref="menuRef">
+  <div class="user-menu" :class="{ 'user-menu--collapsed': uiStore.sidebarCollapsed }" ref="menuRef" @keydown="onAccountKey">
     <div class="user-bar">
     <!-- 用户按钮 -->
-    <div class="user-button" data-guide="user-menu" @click="toggleMenu">
-      <div class="user-avatar">
+    <button ref="accountTrigger" type="button" class="user-button" data-guide="user-menu" @click="toggleMenu"
+      :aria-label="t('settings.navGroups.account') + ': ' + userName" :aria-expanded="menuVisible"
+      :aria-controls="menuVisible ? accountPanelId : undefined">
+      <span class="user-avatar">
         <img v-if="userAvatar" :src="userAvatar" :alt="$t('common.avatar')" />
         <span v-else class="avatar-placeholder">{{ userInitial }}</span>
-      </div>
-      <div v-if="!uiStore.sidebarCollapsed" class="user-info">
+      </span>
+      <span v-if="!uiStore.sidebarCollapsed" class="user-info">
           <!-- 多空间 / superuser：首行空间名，次行 username · 角色。单空间：昵称 + 邮箱。 -->
           <template v-if="showTenantIdentityLine">
-            <div class="user-tenant-name" :title="activeTenantName">{{ activeTenantName }}</div>
-            <div class="user-tenant-meta">
+            <span class="user-tenant-name" :title="activeTenantName">{{ activeTenantName }}</span>
+            <span class="user-tenant-meta">
               <span v-if="userName && userName !== activeTenantName" class="user-tenant-meta-name">{{ userName }}</span>
               <span v-if="(userName && userName !== activeTenantName) && currentRoleLabel"
                 class="user-tenant-meta-sep">·</span>
               <t-icon v-if="currentRoleIcon" :name="currentRoleIcon" size="12px" class="user-tenant-meta-icon" />
               <span v-if="currentRoleLabel" class="user-tenant-meta-role">{{ currentRoleLabel }}</span>
-            </div>
+            </span>
           </template>
           <template v-else>
-            <div class="user-name">{{ userName }}</div>
-            <div class="user-email">{{ userEmail }}</div>
+            <span class="user-name">{{ userName }}</span>
+            <span class="user-email">{{ userEmail }}</span>
           </template>
-        </div>
-    </div>
+        </span>
+    </button>
     <GlobalInvitationBell v-if="!uiStore.sidebarCollapsed" v-slot="{ count, open }">
       <t-tooltip :content="t('notifications.title')" placement="top">
         <button type="button" class="user-notify" :class="{ 'is-open': open }"
@@ -48,7 +50,8 @@
 
     <!-- 下拉菜单 -->
     <Transition name="dropdown">
-      <div v-if="menuVisible" class="user-dropdown" @click.stop>
+      <div v-if="menuVisible" ref="accountPanel" :id="accountPanelId" class="user-dropdown"
+        role="group" :aria-label="t('settings.navGroups.account')" @click.stop>
         <!-- 弹出菜单：账号（头像+昵称）／当前空间（名称+权限）；底部侧栏样式不改。 -->
         <div v-if="userName" class="dropdown-user-header is-clickable" role="button" tabindex="0"
           @click="handleQuickNav('userprofile')" @keydown.enter.prevent="handleQuickNav('userprofile')"
@@ -161,8 +164,8 @@
          as the IM submenu. Data comes from authStore.memberships, kept fresh via
          GET /auth/me when the submenu opens (throttled) and after invite/create. -->
     <Teleport to="body">
-      <div v-if="tenantSubmenuOpen" class="tenant-submenu-floating" :style="tenantSubmenuStyle"
-        @mouseenter="showTenantSubmenu" @mouseleave="scheduleHideTenantSubmenu">
+      <div v-if="tenantSubmenuOpen" ref="tenantPanel" class="tenant-submenu-floating" :style="tenantSubmenuStyle"
+        @keydown="onAccountKey" @mouseenter="showTenantSubmenu" @mouseleave="scheduleHideTenantSubmenu">
         <div class="tenant-submenu-header">
           {{ $t('tenant.switcher.menuLabel') }}
         </div>
@@ -215,7 +218,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUIStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
@@ -235,6 +238,7 @@ import { getRootZoom, rectToCssPx, cssViewportSize } from '@/utils/zoom'
 import { openNewUserGuide } from '@/config/contextualGuides'
 import { SETTINGS_MANAGEMENT_SHORTCUT_MIN_ROLE } from '@/config/settingsAccess'
 import { docsUrl } from '@/utils/docsUrl'
+import { restoreDialogFocus } from '@/composables/useCompactViewport'
 const { t } = useI18n()
 
 const router = useRouter()
@@ -276,6 +280,10 @@ const canManageModels = computed(() =>
   authStore.hasRole(SETTINGS_MANAGEMENT_SHORTCUT_MIN_ROLE.models),
 )
 const menuRef = ref<HTMLElement>()
+const accountTrigger = ref<HTMLButtonElement|null>(null)
+const accountPanel = ref<HTMLElement|null>(null)
+const tenantPanel = ref<HTMLElement|null>(null)
+const accountPanelId = useId()
 const tenantMenuItemRef = ref<HTMLElement>()
 const menuVisible = ref(false)
 const tenantSubmenuOpen = ref(false)
@@ -301,7 +309,24 @@ const userInitial = computed(() => {
 
 // 切换菜单显示
 const toggleMenu = () => {
-  menuVisible.value = !menuVisible.value
+  if (menuVisible.value) {
+    closeAll()
+    restoreDialogFocus(accountTrigger.value)
+    return
+  }
+  menuVisible.value = true
+  void nextTick(() => {
+    if (menuVisible.value) accountPanel.value?.querySelector<HTMLElement>('[tabindex="0"]')?.focus({preventScroll:true})
+  })
+}
+
+function onAccountKey(event:KeyboardEvent) {
+  if (!menuVisible.value || event.defaultPrevented || event.key!=='Escape') return
+  event.stopPropagation()
+  event.preventDefault()
+  if (tenantSubmenuOpen.value) closeTenantPanel()
+  else closeAll()
+  restoreDialogFocus(accountTrigger.value)
 }
 
 // 快捷导航到设置的特定部分
@@ -329,10 +354,18 @@ const handleSystemAdmin = () => {
 
 // Hover-driven submenu controls. A small hide delay tolerates the pointer
 // slipping off briefly onto the gap between menu item and submenu pane.
-const closeAll = () => {
+function closeTenantPanel() {
+  if (tenantSubmenuHideTimer) {
+    clearTimeout(tenantSubmenuHideTimer)
+    tenantSubmenuHideTimer = null
+  }
   tenantSubmenuOpen.value = false
+}
+const closeAll = () => {
+  closeTenantPanel()
   menuVisible.value = false
 }
+watch(menuVisible, open => { if (!open) closeTenantPanel() })
 
 // ---------- Create new tenant ----------
 // 普通用户在空间子菜单底部点 "+ 创建新工作区" → 弹 CreateTenantDialog →
@@ -561,10 +594,18 @@ const handleClickOutside = (e: MouseEvent) => {
   const target = e.target as Node
   if (menuRef.value && menuRef.value.contains(target)) return
   // Tenant submenu is teleported to body, so it's not inside menuRef.
-  const tenantFloating = document.querySelector('.tenant-submenu-floating')
-  if (tenantFloating && tenantFloating.contains(target)) return
-  menuVisible.value = false
-  tenantSubmenuOpen.value = false
+  if (tenantPanel.value?.contains(target) || !menuVisible.value) return
+  const focus = document.activeElement
+  const closingAccount=accountPanel.value, closingTenant=tenantPanel.value
+  const wasInMenu=(active:Element|null) => !!closingAccount?.contains(active) || !!closingTenant?.contains(active)
+  if (focus!==document.body&&!wasInMenu(focus)) { closeAll(); return }
+  closeAll()
+  void nextTick(() => {
+    const active=document.activeElement
+    if (!menuVisible.value && (active===document.body || !active?.isConnected || wasInMenu(active))) {
+      restoreDialogFocus(accountTrigger.value)
+    }
+  })
 }
 
 onMounted(() => {
@@ -574,6 +615,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   document.removeEventListener('click', handleClickOutside)
+  if (tenantSubmenuHideTimer) clearTimeout(tenantSubmenuHideTimer)
 })
 </script>
 
@@ -633,6 +675,10 @@ onUnmounted(() => {
   cursor: pointer;
   transition: background-color var(--app-motion-base);
   background: transparent;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  text-align: start;
 
   &:hover {
     background: var(--td-bg-color-container-hover);
@@ -1122,6 +1168,16 @@ onUnmounted(() => {
 .dropdown-leave-from {
   opacity: 1;
   transform: translateY(0);
+}
+
+.user-button:focus-visible {
+  outline: 2px solid var(--td-brand-color);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .user-button,.dropdown-enter-active,.dropdown-leave-active { transition: none; }
+  .user-button:active { transform: none; }
 }
 
 </style>
