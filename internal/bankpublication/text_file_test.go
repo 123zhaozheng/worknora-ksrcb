@@ -4,6 +4,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -59,5 +61,24 @@ func TestTextFileRejectsUnsupportedAndInvalidInputs(t *testing.T) {
 		if _, err := ValidateTextFile(tc.name, tc.media, tc.body); !errors.Is(err, tc.want) {
 			t.Fatalf("fixture %d %s: got %v, want %v", i, tc.name, err, tc.want)
 		}
+	}
+}
+
+func TestChineseWorkflowFixturesAdmit(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("testdata", "zh-workflows", "*.md"))
+	if err != nil || len(files) != 7 {
+		t.Fatalf("synthetic fixture manifest: %d documents, %v", len(files), err)
+	}
+	for _, path := range files {
+		t.Run(filepath.Base(path), func(t *testing.T) {
+			body, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			file, err := ValidateTextFile(filepath.Base(path), "text/markdown", body)
+			if err != nil || !strings.Contains(file.content, "合成验收样本") {
+				t.Fatalf("fixture did not admit as labelled synthetic text: %v", err)
+			}
+		})
 	}
 }
