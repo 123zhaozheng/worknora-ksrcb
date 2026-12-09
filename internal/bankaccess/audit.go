@@ -92,6 +92,14 @@ func (s *Service) ReceiptBatch(ctx context.Context, items []ReceiptItem) error {
 			PolicyRevision: d.Revision, ResourceVersion: r.Version, OccurredAt: at})
 	}
 
+	expired := func(now time.Time) bool {
+		for _, proof := range seen {
+			if proof.allowed && !proof.expiresAt.IsZero() && !now.Before(proof.expiresAt) {
+				return true
+			}
+		}
+		return false
+	}
 	return q.Transaction(func(tx *gorm.DB) error {
 		if allowedRevision > 0 {
 			rev, e := accessEpoch(ctx, tx, actor)
@@ -129,12 +137,15 @@ func (s *Service) ReceiptBatch(ctx context.Context, items []ReceiptItem) error {
 			if tx.Table("bank_access_libraries").Where("tenant_id=? AND kb_id IN ?", actor.TenantID, kbs).Count(&n).Error != nil {
 				return ErrUnavailable
 			}
-			if n != int64(len(kbs)) {
+			if n != int64(len(kbs)) || expired(time.Now().UTC()) {
 				return ErrConflict
 			}
 		}
 		if tx.CreateInBatches(&records, 40).Error != nil {
 			return ErrUnavailable
+		}
+		if expired(time.Now().UTC()) {
+			return ErrConflict
 		}
 		return nil
 	})
