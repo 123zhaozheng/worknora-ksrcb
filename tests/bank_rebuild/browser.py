@@ -88,6 +88,7 @@ def run(api, data, chromium, chromium_digest, output):
 
     output.mkdir(mode=0o700)
     seen, version, cursor = set(), None, 0
+    stage, failure_png = "Product readiness and identity verification", None
     try:
         if probe.run(api, emit=lambda _: None):
             raise probe.ProbeError("Native fixture preflight failed")
@@ -96,6 +97,7 @@ def run(api, data, chromium, chromium_digest, output):
             raise probe.ProbeError("Served index or main frontend digest differs")
         with sync_playwright() as p:
             browser = p.chromium.launch(executable_path=str(chromium), args=["--disable-background-networking", "--disable-component-update", "--no-first-run"])
+            page, authenticated = None, False
             try:
                 version = browser.version
                 if not re.fullmatch(r"[0-9]+(?:\.[0-9]+){3}", version):
@@ -108,6 +110,7 @@ def run(api, data, chromium, chromium_digest, output):
                 page = context.new_page()
                 page.set_default_timeout(12000)
                 catalog = origin + "/platform/knowledge-bases"
+                stage = "Normal login did not confirm the active Viewer role"
                 page.goto(origin + "/login", wait_until="domcontentloaded")
                 page.locator('input[autocomplete="email"]').fill(data["email"])
                 page.locator('input[autocomplete="current-password"]').fill(data["password"])
@@ -115,6 +118,8 @@ def run(api, data, chromium, chromium_digest, output):
                     page.locator('button[type="submit"].submit-button').click()
                 if login.value.status != 200 or probe.active_role(login.value.json(), "active_tenant") != "viewer":
                     raise probe.ProbeError("Native sign-in did not confirm the active Viewer role")
+                authenticated = True
+                stage = "Ordinary catalogue did not show its expected native card"
                 page.wait_for_url(origin + "/platform/**")
                 page.goto(catalog, wait_until="domcontentloaded")
                 card = page.get_by_role("link").filter(has_text=data["kb_name"])
@@ -122,26 +127,41 @@ def run(api, data, chromium, chromium_digest, output):
                 dismiss(page)
                 receipt(BROWSER_IDS[cursor], "pass", "Actual sign-in and visible ordinary catalogue card", version, page.screenshot(animations="disabled"))
                 cursor += 1
+                stage = "Click did not navigate to the expected ordinary library"
                 card.click()
                 page.wait_for_url(catalog + "/" + api["kb_id"])
+                stage = "Ordinary library did not display the expected fixture document"
                 doc = page.locator('[data-select-id="' + api["doc_id"] + '"]').get_by_text(data["doc_name"], exact=True)
                 doc.wait_for(state="visible")
                 dismiss(page)
                 receipt(BROWSER_IDS[cursor], "pass", "Clicked ordinary catalogue card; seeded native document listed", version, page.screenshot(animations="disabled"))
                 cursor += 1
+                stage = "Click did not open the expected native document drawer"
                 doc.click()
                 page.locator(".doc-drawer-header-title").filter(has_text=data["doc_name"]).wait_for(state="visible")
                 dismiss(page)
                 receipt(BROWSER_IDS[cursor], "pass", "Opened native ordinary document drawer from the visible result", version, page.screenshot(animations="disabled"))
                 cursor += 1
                 context.close()
+            except (Error, ValueError, OSError):
+                # No sign-in or credential forms in evidence. A nonpassing
+                # post-login result still merits its own actual screenshot.
+                if authenticated and page is not None:
+                    try:
+                        if page.url.startswith(origin + "/platform/") and not page.locator('input[type="password"]:visible').count():
+                            candidate = page.screenshot(animations="disabled", timeout=3000)
+                            if hashed(candidate) not in seen:
+                                failure_png = candidate
+                    except Error:
+                        pass
+                raise
             finally:
                 browser.close()
     except (OSError, http.client.HTTPException, ValueError, Error):
         for i in range(cursor, len(BROWSER_IDS)):
             kind = "blocked" if version is None or i > cursor else "fail"
-            reason = "Prerequisite or preceding assertion not satisfied" if kind == "blocked" else "No expected native browser result observed"
-            receipt(BROWSER_IDS[i], kind, reason, version)
+            reason = "Prerequisite or preceding assertion not satisfied" if kind == "blocked" else stage
+            receipt(BROWSER_IDS[i], kind, reason, version, failure_png if kind == "fail" else None)
         return 1
     return 0
 
