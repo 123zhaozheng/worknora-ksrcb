@@ -22,9 +22,9 @@ func TestNativeSQLBindsDocumentIDsAndSourceCoordinatesBeforeRecall(t *testing.T)
 	defer d.Close()
 	d.SetMaxOpenConns(1)
 	for _, SQL := range []string{
-		"CREATE TABLE knowledges (id TEXT,tenant_id INTEGER,knowledge_base_id TEXT,title TEXT,parse_status TEXT,enable_status TEXT,type TEXT,channel TEXT,deleted_at DATETIME)",
+		"CREATE TABLE knowledges (id TEXT,tenant_id INTEGER,knowledge_base_id TEXT,title TEXT,parse_status TEXT,enable_status TEXT,type TEXT,source TEXT,channel TEXT,deleted_at DATETIME)",
 		"CREATE TABLE chunks (id TEXT,knowledge_id TEXT,tenant_id INTEGER,knowledge_base_id TEXT,content TEXT,chunk_type TEXT,index_status TEXT,is_enabled BOOL,chunk_index INTEGER,content_revision INTEGER,deleted_at DATETIME)",
-		"INSERT INTO knowledges VALUES ('ok',9,'fictional','Allowed title','completed','enabled','manual','bank_publication',NULL),('restricted',9,'fictional','Restricted title','completed','enabled','manual','bank_publication',NULL),('outside',71,'fictional','Unrelated','completed','enabled','manual','bank_publication',NULL)",
+		"INSERT INTO knowledges VALUES ('ok',9,'fictional','Allowed title','completed','enabled','manual','manual','bank_publication',NULL),('restricted',9,'fictional','Restricted title','completed','enabled','manual','manual','bank_publication',NULL),('outside',71,'fictional','Unrelated','completed','enabled','manual','manual','bank_publication',NULL)",
 		"INSERT INTO chunks VALUES ('part-a','ok',9,'fictional','Literal %_40 and ordinary wording','text','ready',1,0,3,NULL),('nearby','ok',9,'fictional','Literal xX40','text','ready',1,1,0,NULL),('summary','ok',9,'fictional','Literal %_40 auto summary','summary','ready',1,2,0,NULL),('processing','ok',9,'fictional','Literal %_40 working data','text','processing',1,3,0,NULL),('blocked','restricted',9,'fictional','Literal %_40 restricted','text','ready',1,0,0,NULL),('wrong-place','ok',71,'fictional','Literal %_40 wrong parent','text','ready',1,0,0,NULL)",
 	} {
 		if err := db.Exec(SQL).Error; err != nil {

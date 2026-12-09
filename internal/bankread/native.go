@@ -50,7 +50,7 @@ func (s nativeStore) docs(ctx context.Context, scope Scope) *gorm.DB {
 	return s.db.WithContext(ctx).Table("knowledges AS k").
 		Where("k.tenant_id=? AND k.knowledge_base_id=?", scope.TenantID, scope.LibraryID).
 		Where("k.deleted_at IS NULL AND k.parse_status=? AND k.enable_status=?", "completed", "enabled").
-		Where("k.type=? AND k.channel=?", "manual", s.channel)
+		Where("k.type=? AND k.source=? AND k.channel=?", "manual", "manual", s.channel)
 }
 
 const joinCoordinates = "c.knowledge_id=k.id AND c.tenant_id=k.tenant_id AND c.knowledge_base_id=k.knowledge_base_id"
