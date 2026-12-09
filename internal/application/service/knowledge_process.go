@@ -20,6 +20,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
+	"github.com/Tencent/WeKnora/internal/bankpublication"
 	"github.com/Tencent/WeKnora/internal/common"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/infrastructure/chunker"
@@ -681,29 +682,31 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	}
 	logger.Infof(ctx, "[DocReader] 包含图片的Chunk数: %d, 总图片数: %d", chunksWithImages, totalImages)
 
-	// 打印每个Chunk的详细信息
-	for idx, chunkData := range chunks {
-		contentPreview := chunkData.Content
-		contentPreview = cutLogPreview(contentPreview, 200)
-		logger.Infof(ctx, "[DocReader] Chunk #%d (seq=%d): 内容长度=%d, 图片数=%d, 范围=[%d-%d]",
-			idx, chunkData.Seq, len(chunkData.Content), len(chunkData.Images), chunkData.Start, chunkData.End)
-		logger.Debugf(ctx, "[DocReader] Chunk #%d 内容预览: %s", idx, contentPreview)
+	if !isBankText(knowledge) {
+		// 打印每个Chunk的详细信息
+		for idx, chunkData := range chunks {
+			contentPreview := chunkData.Content
+			contentPreview = cutLogPreview(contentPreview, 200)
+			logger.Infof(ctx, "[DocReader] Chunk #%d (seq=%d): 内容长度=%d, 图片数=%d, 范围=[%d-%d]",
+				idx, chunkData.Seq, len(chunkData.Content), len(chunkData.Images), chunkData.Start, chunkData.End)
+			logger.Debugf(ctx, "[DocReader] Chunk #%d 内容预览: %s", idx, contentPreview)
 
-		// 打印图片详细信息
-		for imgIdx, img := range chunkData.Images {
-			logger.Infof(ctx, "[DocReader]   图片 #%d: URL=%s", imgIdx, img.URL)
-			logger.Infof(ctx, "[DocReader]   图片 #%d: OriginalURL=%s", imgIdx, img.OriginalURL)
-			if img.Caption != "" {
-				captionPreview := img.Caption
-				captionPreview = cutLogPreview(captionPreview, 100)
-				logger.Infof(ctx, "[DocReader]   图片 #%d: Caption=%s", imgIdx, captionPreview)
+			// 打印图片详细信息
+			for imgIdx, img := range chunkData.Images {
+				logger.Infof(ctx, "[DocReader]   图片 #%d: URL=%s", imgIdx, img.URL)
+				logger.Infof(ctx, "[DocReader]   图片 #%d: OriginalURL=%s", imgIdx, img.OriginalURL)
+				if img.Caption != "" {
+					captionPreview := img.Caption
+					captionPreview = cutLogPreview(captionPreview, 100)
+					logger.Infof(ctx, "[DocReader]   图片 #%d: Caption=%s", imgIdx, captionPreview)
+				}
+				if img.OCRText != "" {
+					ocrPreview := img.OCRText
+					ocrPreview = cutLogPreview(ocrPreview, 100)
+					logger.Infof(ctx, "[DocReader]   图片 #%d: OCRText=%s", imgIdx, ocrPreview)
+				}
+				logger.Infof(ctx, "[DocReader]   图片 #%d: 位置=[%d-%d]", imgIdx, img.Start, img.End)
 			}
-			if img.OCRText != "" {
-				ocrPreview := img.OCRText
-				ocrPreview = cutLogPreview(ocrPreview, 100)
-				logger.Infof(ctx, "[DocReader]   图片 #%d: OCRText=%s", imgIdx, ocrPreview)
-			}
-			logger.Infof(ctx, "[DocReader]   图片 #%d: 位置=[%d-%d]", imgIdx, img.Start, img.End)
 		}
 	}
 	logger.Infof(ctx, "[DocReader] ========== 解析结果概览结束 ==========")
@@ -1036,10 +1039,16 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		knowledge.Description = ""
 		knowledge.EmbeddingModelID = kb.EmbeddingModelID
 	}
+	enrichmentChunks := len(textChunks)
+	if isBankText(knowledge) {
+		// Controlled baseline uses only the native chunking/embedding store.
+		// Do not fan out approved text to summaries, wiki, graph or QA.
+		enrichmentChunks = 0
+	}
 	finalizeIndexedKnowledgeState(
 		knowledge,
 		totalStorageSize,
-		len(textChunks),
+		enrichmentChunks,
 		pendingMultimodal || pendingPDFMultimodal,
 		now,
 	)
@@ -1081,9 +1090,11 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		}
 	} else {
 		s.skipStage(ctx, knowledge.ID, types.StageMultimodal, "skipped")
-		// If there are no multimodal tasks, enqueue the post process task immediately
-		if err := s.enqueueKnowledgePostProcessTask(ctx, knowledge); err != nil {
-			return err
+		// The governed slice deliberately does not run optional enrichment.
+		if !isBankText(knowledge) {
+			if err := s.enqueueKnowledgePostProcessTask(ctx, knowledge); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -3948,6 +3959,19 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
 		payload.TenantID,
 		payload.KnowledgeBaseID,
 		payload.KnowledgeID); err != nil {
+		return err
+	}
+
+	if isBankText(knowledge) {
+		text, ok, err := bankpublication.IndexableText(ctx, s.bankIngestionDB, knowledge.TenantID, knowledge.KnowledgeBaseID, knowledge.ID)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return nil // approval expired, was withdrawn, or was never present
+		}
+		payload.Content, payload.NeedCleanup = text, false
+	} else if err := s.requireOrdinaryIngestion(ctx, knowledge.KnowledgeBaseID, knowledge.Channel); err != nil {
 		return err
 	}
 

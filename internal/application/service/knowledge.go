@@ -88,6 +88,10 @@ type knowledgeService struct {
 	// In-memory transfer progress fallbacks for Lite / Desktop mode (no Redis)
 	memKBCloneProgress       sync.Map // taskID -> memProgressEntry[types.KBCloneProgress]
 	memKnowledgeMoveProgress sync.Map // taskID -> memProgressEntry[types.KnowledgeMoveProgress]
+
+	// Immutable after application construction; absent only in native-only test instances.
+	bankIngestionDB      *gorm.DB
+	bankIngestionControl func(context.Context, uint64, string) (bool, error)
 }
 
 const (
