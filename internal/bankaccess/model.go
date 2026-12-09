@@ -53,6 +53,7 @@ type Decision struct {
 	Allowed    bool   `json:"allowed"`
 	Revision   int64  `json:"policy_revision"`
 	Reason     string `json:"-"`
+	proof      *decisionProof
 }
 
 type Actor struct {
@@ -93,7 +94,7 @@ func BindInteractiveRequest(ctx context.Context) context.Context {
 	if !verified {
 		return ctx
 	}
-	if existing, ok := ctx.Value(requestActorKey{}).(requestAdmission); ok && existing.denial {
+	if _, alreadyBound := ctx.Value(requestActorKey{}).(requestAdmission); alreadyBound {
 		return ctx
 	}
 	return context.WithValue(ctx, requestActorKey{}, requestAdmission{actor: a})

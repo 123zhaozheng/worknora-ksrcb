@@ -32,3 +32,11 @@ Example controlled rule shape (illustrative, no real identities):
 ```
 
 This initial evaluator test fixture does not prove a live directory integration, an authorized production publication, or browser-based end-to-end acceptance.
+
+## Persistence and authorization checks
+
+PostgreSQL 138 and SQLite 54 create bank_access_libraries, bank_access_policies, and bank_access_events. There is intentionally no public marking API or live retrofit workflow. Deployment operators create the marker for a newly provisioned KB only before exposure, in the controlled provisioning process. Rollback refuses to remove any populated marker table or retained audit event. Do not use rollback as an unmarking path.
+
+The application checks physical controlled status by authoritative native tenant and KB ID, then the current policy revision and current active native tenant membership. It uses the lesser of authenticated and persisted roles. Database or registry errors cannot open controlled data as ordinary. DecideMany preserves input order and the selected tenant's policy revision across mixed candidates; DecideActions returns separate action capabilities from one policy revision.
+
+DecideForWrite requires a real DB transaction; it protects Author/Review at the write boundary. Publication remains independently responsible for native lifecycle state, whether a different reviewer actually approved, signature/version controls, and audit.
