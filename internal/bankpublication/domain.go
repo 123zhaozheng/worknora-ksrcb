@@ -65,20 +65,23 @@ type DraftInput struct {
 }
 
 type Version struct {
-	TenantID    uint64     `json:"-"`
-	KBID        string     `json:"-"`
-	RecordID    string     `json:"record_id"`
-	Number      int64      `json:"version"`
-	NativeID    string     `json:"-"`
-	AuthorID    string     `json:"author_id"`
-	ReviewerID  string     `json:"reviewer_id"`
-	Title       string     `json:"title"`
-	Content     string     `json:"content"`
-	Status      Status     `json:"status"`
-	Reason      string     `json:"reason,omitempty"`
-	EffectiveAt *time.Time `json:"effective_at,omitempty"`
-	ExpiresAt   *time.Time `json:"expires_at,omitempty"`
-	Revision    int64      `json:"revision"`
+	TenantID     uint64     `json:"-"`
+	KBID         string     `json:"-"`
+	RecordID     string     `json:"record_id"`
+	Number       int64      `json:"version"`
+	NativeID     string     `json:"-"`
+	AuthorID     string     `json:"author_id"`
+	ReviewerID   string     `json:"reviewer_id"`
+	Title        string     `json:"title"`
+	Content      string     `json:"content"`
+	SourceKind   string     `json:"source_kind"`
+	SourceName   string     `json:"source_name,omitempty"`
+	SourceSHA256 string     `json:"-" gorm:"column:source_sha256"`
+	Status       Status     `json:"status"`
+	Reason       string     `json:"reason,omitempty"`
+	EffectiveAt  *time.Time `json:"effective_at,omitempty"`
+	ExpiresAt    *time.Time `json:"expires_at,omitempty"`
+	Revision     int64      `json:"revision"`
 }
 
 func validScope(s Scope) bool {

@@ -114,6 +114,22 @@ func event(tx *gorm.DB, sc Scope, v Version, action string, now time.Time) error
 // Create commits the first author-only version (or a replacement version) and
 // a durable idempotency receipt in the same transaction.
 func (s Store) Create(ctx context.Context, sc Scope, key string, input DraftInput) (Version, bool, error) {
+	return s.create(ctx, sc, key, input, textOrigin{Kind: sourceManual})
+}
+
+// CreateFile uses the same mutation transaction and independent reviewer as
+// manual drafts. Only ValidateTextFile can yield an admissible TextFile.
+func (s Store) CreateFile(ctx context.Context, sc Scope, key string, metadata DraftInput, file TextFile) (Version, bool, error) {
+	if metadata.Content != "" || file.content == "" ||
+		(file.origin.Kind != sourceTXT && file.origin.Kind != sourceMarkdown) ||
+		file.origin.Name == "" || len(file.origin.Digest) != 64 {
+		return Version{}, false, ErrInvalid
+	}
+	metadata.Content = file.content
+	return s.create(ctx, sc, key, metadata, file.origin)
+}
+
+func (s Store) create(ctx context.Context, sc Scope, key string, input DraftInput, origin textOrigin) (Version, bool, error) {
 	if s.DB == nil || s.Authorize == nil {
 		return Version{}, false, ErrDenied
 	}
@@ -130,12 +146,26 @@ func (s Store) Create(ctx context.Context, sc Scope, key string, input DraftInpu
 	if utf8.RuneCountInString(in.Title) > 250 {
 		return Version{}, false, ErrInvalid
 	}
+	// Preserve the deployed manual request hash for existing receipts.
 	raw, err := json.Marshal(in)
 	if err != nil {
 		return Version{}, false, ErrInvalid
 	}
-	sum := sha256.Sum256(raw)
-	hash := hex.EncodeToString(sum[:])
+	h := sha256.New()
+	if origin.Kind != sourceManual {
+		provenance, err := json.Marshal(origin)
+		if err != nil {
+			return Version{}, false, ErrInvalid
+		}
+		// The tagged, delimited identity includes exact raw bytes (via the
+		// digest) and filename even when two files normalize to equal text.
+		h.Write([]byte("bank-upload-v1\x00"))
+		h.Write(provenance)
+		h.Write([]byte{0})
+	}
+	h.Write(raw)
+	sum := h.Sum(nil)
+	hash := hex.EncodeToString(sum)
 
 	var out Version
 	var created bool
@@ -172,6 +202,7 @@ func (s Store) Create(ctx context.Context, sc Scope, key string, input DraftInpu
 			out = Version{
 				TenantID: sc.TenantID, KBID: sc.KBID, RecordID: id, Number: 1, NativeID: uuid.NewString(),
 				AuthorID: sc.ActorID, ReviewerID: in.ReviewerID, Title: in.Title, Content: in.Content,
+				SourceKind: origin.Kind, SourceName: origin.Name, SourceSHA256: origin.Digest,
 				Status: Draft, Revision: 1, EffectiveAt: in.EffectiveAt, ExpiresAt: in.ExpiresAt,
 			}
 			if in.RecordID == "" {

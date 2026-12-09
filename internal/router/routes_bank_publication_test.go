@@ -1,9 +1,12 @@
 package router
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -24,6 +27,16 @@ import (
 	glog "gorm.io/gorm/logger"
 )
 
+type observedUploadBody struct {
+	io.ReadCloser
+	read func()
+}
+
+func (o observedUploadBody) Read(p []byte) (int, error) {
+	o.read()
+	return o.ReadCloser.Read(p)
+}
+
 type bankPublicationHTTPNative struct {
 	interfaces.KnowledgeService
 	dispatched int
@@ -42,9 +55,11 @@ func TestBankPublicationPrivateQueueAndRevisionHTTP(t *testing.T) {
 	pool, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = pool.Close() })
-	b, err := os.ReadFile(filepath.Join("..", "..", "migrations", "sqlite", "000055_bank_publication.up.sql"))
-	require.NoError(t, err)
-	require.NoError(t, db.Exec(string(b)).Error)
+	for _, name := range []string{"000055_bank_publication.up.sql", "000056_bank_publication_text_source.up.sql"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "migrations", "sqlite", name))
+		require.NoError(t, err)
+		require.NoError(t, db.Exec(string(b)).Error)
+	}
 	for _, sql := range []string{
 		"CREATE TABLE knowledges(id VARCHAR(36) PRIMARY KEY, tenant_id BIGINT, knowledge_base_id VARCHAR(36), folder_path TEXT, type TEXT, source TEXT, channel TEXT, parse_status TEXT, enable_status TEXT, deleted_at DATETIME)",
 		"CREATE TABLE chunks(id VARCHAR(36) PRIMARY KEY, tenant_id BIGINT, knowledge_base_id VARCHAR(36), knowledge_id VARCHAR(36), deleted_at DATETIME, is_enabled BOOLEAN, index_status TEXT, chunk_type TEXT)",
@@ -55,6 +70,7 @@ func TestBankPublicationPrivateQueueAndRevisionHTTP(t *testing.T) {
 	kb := &types.KnowledgeBase{ID: uuid.NewString(), TenantID: 88}
 	server := gin.New()
 	native := &bankPublicationHTTPNative{}
+	authorGranted := true
 	guard := func(role types.OrgMemberRole) gin.HandlerFunc {
 		return func(c *gin.Context) {
 			// Synthetic authenticator for this router fixture only. The real
@@ -74,10 +90,10 @@ func TestBankPublicationPrivateQueueAndRevisionHTTP(t *testing.T) {
 			return c.TenantID, c.UserID, c.UserID != ""
 		},
 		Grants: func(_ context.Context, sc bankpublication.Scope) (bool, bool, bool, error) {
-			return sc.ActorID == a, sc.ActorID == reviewer, sc.KBID == kb.ID, nil
+			return authorGranted && sc.ActorID == a, sc.ActorID == reviewer, sc.KBID == kb.ID, nil
 		},
 		Authorize: func(_ context.Context, _ *gorm.DB, sc bankpublication.Scope, p bankpublication.Permission) error {
-			if (sc.ActorID == a && p == bankpublication.AuthorPermission) || (sc.ActorID == reviewer && p == bankpublication.ReviewPermission) {
+			if (authorGranted && sc.ActorID == a && p == bankpublication.AuthorPermission) || (sc.ActorID == reviewer && p == bankpublication.ReviewPermission) {
 				return nil
 			}
 			return bankpublication.ErrDenied
@@ -143,4 +159,75 @@ func TestBankPublicationPrivateQueueAndRevisionHTTP(t *testing.T) {
 	require.Equal(t, http.StatusConflict, post(reviewer, path+"reconcile", `{"expected_revision":5}`, "").Code)
 	require.Equal(t, 2, native.dispatched)
 	require.Contains(t, get(reviewer).Body.String(), `"status":"indexing"`)
+
+	// The normal upload passes through the real registered route and the
+	// same private draft, reviewer, and durable queue contract as JSON.
+	t.Run("approved text upload", func(t *testing.T) {
+		require.Contains(t, get(a).Body.String(), `"can_upload_text":true`)
+		require.Contains(t, get(reviewer).Body.String(), `"can_upload_text":false`)
+		metadata := fmt.Sprintf(`{"title":"现行对账流程","reviewer_id":%q}`, reviewer)
+		build := func(user, name, meta, key string, data []byte) *http.Request {
+			var b bytes.Buffer
+			w := multipart.NewWriter(&b)
+			require.NoError(t, w.WriteField("metadata", meta))
+			f, err := w.CreateFormFile("file", name)
+			require.NoError(t, err)
+			_, err = f.Write(data)
+			require.NoError(t, err)
+			require.NoError(t, w.Close())
+			req := httptest.NewRequest(http.MethodPost, base, bytes.NewReader(b.Bytes()))
+			req.Header.Set("Content-Type", w.FormDataContentType())
+			req.Header.Set("X-Fixture-User", user)
+			req.Header.Set("Idempotency-Key", key)
+			return req
+		}
+		execute := func(req *http.Request) *httptest.ResponseRecorder {
+			w := httptest.NewRecorder()
+			server.ServeHTTP(w, req)
+			return w
+		}
+		const filename = "对账发布.MD"
+		raw := []byte("\xef\xbb\xbf# 现行对账流程\r\n\r\n- 核验交接记录。\r\n")
+		fileKey := uuid.NewString()
+		first := execute(build(a, filename, metadata, fileKey, raw))
+		require.Equal(t, http.StatusCreated, first.Code, first.Body.String())
+		require.NotContains(t, first.Body.String(), "source_sha256")
+		require.NotContains(t, first.Body.String(), "native_id")
+		var uploaded struct{ Data bankQueueRow }
+		require.NoError(t, json.Unmarshal(first.Body.Bytes(), &uploaded))
+		require.Equal(t, filename, uploaded.Data.SourceName)
+		require.Equal(t, "markdown", uploaded.Data.SourceKind)
+		require.Equal(t, "# 现行对账流程\n\n- 核验交接记录。", uploaded.Data.Content)
+		require.Equal(t, bankpublication.Draft, uploaded.Data.Status)
+		require.False(t, uploaded.Data.Active)
+		require.NotContains(t, get(reviewer).Body.String(), filename)
+		require.Equal(t, http.StatusOK, execute(build(a, filename, metadata, fileKey, raw)).Code)
+		require.Equal(t, http.StatusConflict, execute(build(a, filename, metadata, fileKey, []byte(uploaded.Data.Content))).Code)
+		require.Equal(t, http.StatusUnsupportedMediaType, execute(build(a, "memo.pdf", metadata, uuid.NewString(), raw)).Code)
+		require.Equal(t, http.StatusBadRequest, execute(build(a, "memo.txt", metadata, uuid.NewString(), []byte("\xe4\xb8"))).Code)
+		require.Equal(t, http.StatusRequestEntityTooLarge, execute(build(a, "memo.txt", metadata, uuid.NewString(), bytes.Repeat([]byte("x"), bankpublication.MaxTextFileBytes+1))).Code)
+		require.Equal(t, http.StatusBadRequest, execute(build(a, "memo.txt", strings.TrimSuffix(metadata, "}")+`,"content":"wrong source"}`, uuid.NewString(), raw)).Code)
+		filePath := fmt.Sprintf("/%s/versions/%d/", uploaded.Data.RecordID, uploaded.Data.Number)
+		require.Equal(t, http.StatusOK, post(a, filePath+"submit", `{"expected_revision":1}`, "").Code)
+		require.Contains(t, get(reviewer).Body.String(), filename)
+		require.Equal(t, http.StatusAccepted, post(reviewer, filePath+"approve", `{"expected_revision":2}`, "").Code)
+		require.Equal(t, 3, native.dispatched)
+
+		// In both cases only ordinary scoped identities are used. The
+		// cancelled grant simulates a role change while a user is uploading.
+		denied := build(reviewer, "memo.txt", metadata, uuid.NewString(), []byte("short sample"))
+		read := false
+		denied.Body = observedUploadBody{denied.Body, func() { read = true }}
+		require.Equal(t, http.StatusForbidden, execute(denied).Code)
+		require.False(t, read, "read an unauthorized HTTP body")
+		var count int64
+		require.NoError(t, db.Table("bank_publication_versions").Count(&count).Error)
+		revoke := build(a, "memo.txt", metadata, uuid.NewString(), []byte("short sample"))
+		revoke.Body = observedUploadBody{revoke.Body, func() { authorGranted = false }}
+		require.Equal(t, http.StatusForbidden, execute(revoke).Code)
+		var after int64
+		require.NoError(t, db.Table("bank_publication_versions").Count(&after).Error)
+		require.Equal(t, count, after)
+		require.Equal(t, 3, native.dispatched)
+	})
 }

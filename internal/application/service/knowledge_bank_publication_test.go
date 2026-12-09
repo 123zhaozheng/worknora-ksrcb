@@ -41,9 +41,11 @@ func TestBankPublicationStagedIntoNativeQueue(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = pool.Close() })
 	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}, &types.Knowledge{}))
-	schema, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "sqlite", "000055_bank_publication.up.sql"))
-	require.NoError(t, err)
-	require.NoError(t, db.Exec(string(schema)).Error)
+	for _, name := range []string{"000055_bank_publication.up.sql", "000056_bank_publication_text_source.up.sql"} {
+		schema, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "sqlite", name))
+		require.NoError(t, err)
+		require.NoError(t, db.Exec(string(schema)).Error)
+	}
 	tenant := uint64(79)
 	a, r, kb := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	kbRow := types.KnowledgeBase{ID: kb, TenantID: tenant, Name: "fixture", Type: types.KnowledgeBaseTypeDocument}
@@ -71,9 +73,11 @@ func TestBankPublicationStagedIntoNativeQueue(t *testing.T) {
 		return bankpublication.ErrDenied
 	}}
 	const example = "Synthetic approved plain-text body."
-	row, fresh, err := store.Create(ctx, sca, uuid.NewString(), bankpublication.DraftInput{
-		Title: "Controlled fixture", Content: example, ReviewerID: r,
-	})
+	file, err := bankpublication.ValidateTextFile("signed-fixture.md", "text/markdown", []byte(example))
+	require.NoError(t, err)
+	row, fresh, err := store.CreateFile(ctx, sca, uuid.NewString(), bankpublication.DraftInput{
+		Title: "Controlled fixture", ReviewerID: r,
+	}, file)
 	require.NoError(t, err)
 	require.True(t, fresh)
 	require.ErrorIs(t, svc.DispatchBankPublication(readCtx, store, scr, row.RecordID, row.Number), bankpublication.ErrMissing)
@@ -94,6 +98,11 @@ func TestBankPublicationStagedIntoNativeQueue(t *testing.T) {
 	require.NoError(t, svc.DispatchBankPublication(readCtx, store, scr, row.RecordID, row.Number))
 	require.NoError(t, db.Model(&types.Knowledge{}).Count(&n).Error)
 	require.Equal(t, int64(1), n)
+	var doc types.Knowledge
+	require.NoError(t, db.First(&doc, "id = ?", row.NativeID).Error)
+	require.Empty(t, doc.FilePath)
+	require.NotContains(t, string(doc.Metadata), "signed-fixture.md")
+	require.NotContains(t, string(doc.Metadata), example)
 	require.Equal(t, types.TypeManualProcess, queue.task.Type())
 	require.False(t, strings.Contains(string(queue.task.Payload()), example))
 	var payload types.ManualProcessPayload
