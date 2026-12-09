@@ -28,6 +28,23 @@ func bankLegacyFence(index bankMarkerIndex, beforeAuthentication bool) gin.Handl
 		var marked bool
 		var err error
 		ctx := c.Request.Context()
+		// Native copy can also clone into a fresh library and accepts a body;
+		// avoid parsing/guessing that body's scope at the bank boundary.
+		if !beforeAuthentication && c.Request.Method == http.MethodPost && (c.FullPath() == "/api/v1/knowledge-bases" || c.FullPath() == "/api/v1/knowledge-bases/copy" || c.FullPath() == "/api/v1/knowledge-bases/:id/duplicate") {
+			if d, ok := index.(interface {
+				NativeWorkspaceCreationBlocked(context.Context) (bool, error)
+			}); ok {
+				blocked, e := d.NativeWorkspaceCreationBlocked(ctx)
+				if e != nil {
+					c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"success": false, "message": "operation unavailable"})
+					return
+				}
+				if blocked {
+					c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"success": false, "message": "请从部门知识库创建。"})
+					return
+				}
+			}
+		}
 		switch {
 		case beforeAuthentication && plan == bankUnprovenDeploymentWide:
 			marked, err = index.HasAnyControlled(ctx)

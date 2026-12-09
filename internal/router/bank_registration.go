@@ -85,6 +85,12 @@ func composeBankRoutes(v1 *gin.RouterGroup, params RouterParams, svc *bankaccess
 			controlled := a.Controlled && b.Controlled && a.Revision == b.Revision
 			return controlled && a.Allowed, controlled && b.Allowed, controlled, nil
 		},
+		CheckReviewer: func(ctx context.Context, tx *gorm.DB, scope bankpublication.Scope, user string) error {
+			if e := svc.ReviewerEligible(ctx, tx, scope.KBID, user); e != nil {
+				return bankpublication.ErrDenied
+			}
+			return nil
+		},
 		Authorize: func(ctx context.Context, tx *gorm.DB, scope bankpublication.Scope, permission bankpublication.Permission) error {
 			if !access.HasKBGrant(ctx, scope.KBID, scope.TenantID, types.OrgRoleEditor) {
 				return bankpublication.ErrDenied

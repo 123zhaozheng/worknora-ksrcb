@@ -30,9 +30,10 @@ const (
 type AuthorizeMutation func(context.Context, *gorm.DB, Scope, Permission) error
 
 type Store struct {
-	DB        *gorm.DB
-	Authorize AuthorizeMutation
-	Now       func() time.Time
+	DB            *gorm.DB
+	Authorize     AuthorizeMutation
+	CheckReviewer func(context.Context, *gorm.DB, Scope, string) error
+	Now           func() time.Time
 }
 
 type recordRow struct {
@@ -191,6 +192,11 @@ func (s Store) create(ctx context.Context, sc Scope, key string, input DraftInpu
 				return err
 			}
 
+			if s.CheckReviewer != nil {
+				if err := s.CheckReviewer(ctx, tx, sc, in.ReviewerID); err != nil {
+					return err
+				}
+			}
 			now := s.now()
 			if in.ExpiresAt != nil && !now.Before(*in.ExpiresAt) {
 				return ErrInvalid
@@ -378,6 +384,11 @@ func (s Store) Apply(ctx context.Context, sc Scope, id string, n, expected int64
 		if !changed {
 			out = next
 			return nil
+		}
+		if a == Submit && s.CheckReviewer != nil {
+			if err := s.CheckReviewer(ctx, tx, sc, cur.ReviewerID); err != nil {
+				return err
+			}
 		}
 		switch {
 		case next.Status == Published:
