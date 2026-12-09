@@ -6,6 +6,7 @@ import { restoreDialogFocus } from '@/composables/useCompactViewport'
 import { useControlledLabels } from './labels'
 
 const props=defineProps<{kbId:string}>()
+const emit=defineEmits<{invalidateScope:[]}>()
 const labels=useControlledLabels()
 type Problem='oldDraft'|'forbidden'|'unavailable'|'failed'|'fileFormat'|'fileLimit'|'fileInvalid'
 const queue=shallowRef<ControlledQueue|null>(null)
@@ -44,6 +45,14 @@ function state(row:ControlledDraft) {
 function classify(err:unknown):Problem {
   const status=controlledHttpStatus(err)
   return status===409 ? 'oldDraft' : status===403||status===404 ? 'forbidden' : 'failed'
+}
+function denyPublicationScope() {
+  // A terminal denial makes the old parent receipt and the entire queue
+  // unsafe to display. Stop requests; only the parent may verify fresh scope.
+  readCall?.abort();writeCall?.abort()
+  queue.value=null;loading.value=false;saving.value=false;receipt.value=false
+  cancel(false);clear()
+  emit('invalidateScope')
 }
 function freshKey() {
   if (typeof crypto.randomUUID==='function') return crypto.randomUUID()
@@ -90,7 +99,7 @@ async function load(reset=false) {
     if (!call.signal.aborted) {
       queue.value=null
       const status=controlledHttpStatus(err)
-      if (status===403||status===404) clear()
+      if (status===403||status===404) { denyPublicationScope();return }
       if (!problem.value) problem.value='unavailable'
     }
   } finally {
@@ -136,7 +145,7 @@ async function save() {
       const status=controlledHttpStatus(error)
       problem.value=selectedFile&&status===415 ? 'fileFormat' : selectedFile&&status===413 ? 'fileLimit' :
         selectedFile&&status===400 ? 'fileInvalid' : classify(error)
-      if (problem.value==='forbidden') { queue.value=null;clear();await load() }
+      if (problem.value==='forbidden') denyPublicationScope()
     }
   } finally {
     if (!call.signal.aborted) saving.value=false
@@ -153,7 +162,7 @@ async function confirm() {
   } catch (error) {
     if (!call.signal.aborted) {
       problem.value=classify(error)
-      if (problem.value==='forbidden') queue.value=null
+      if (problem.value==='forbidden') denyPublicationScope()
     }
   } finally {
     if (!call.signal.aborted) {
