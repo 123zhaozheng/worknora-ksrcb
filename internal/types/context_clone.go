@@ -47,6 +47,10 @@ var contextCloneAcrossDetach = map[ContextKey]bool{
 	// Per-API-key operation and KB scopes: a restriction, so dropping it would
 	// hand background work broader reach than the key it came from.
 	TenantAPIKeyScopeContextKey: true,
+	// Detaching ordinary native work must not erase the controlled exclusion
+	// fence. This resolver only narrows native access; it never binds a bank
+	// actor or grants protected reads.
+	BankControlledLookupContextKey: true,
 	// Display identity for which API key initiated work. Not a grant; dropping
 	// it would only lose activity attribution on detached goroutines.
 	AuditAPIKeyContextKey: true,

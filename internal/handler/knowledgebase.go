@@ -641,6 +641,11 @@ func (h *KnowledgeBaseHandler) ListKnowledgeBases(c *gin.Context) {
 		}
 		kbs = filterKnowledgeBasesForSharedAgent(kbs, agent)
 		kbs = filterKnowledgeBasesForAPIKeyScope(ctx, kbs)
+		kbs, err = access.OrdinaryKnowledgeBases(ctx, kbs)
+		if err != nil {
+			c.Error(apperrors.NewServiceUnavailableError("cannot verify knowledge base catalog"))
+			return
+		}
 
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
@@ -684,7 +689,14 @@ func (h *KnowledgeBaseHandler) ListKnowledgeBases(c *gin.Context) {
 	}
 	kbs = filterKnowledgeBasesForAPIKeyScope(ctx, kbs)
 
-	// Get share counts for all knowledge bases
+	// Controlled library titles, counts and descriptions are discoverable
+	// only through the dedicated governed catalog.
+	kbs, err = access.OrdinaryKnowledgeBases(ctx, kbs)
+	if err != nil {
+		c.Error(apperrors.NewServiceUnavailableError("cannot verify knowledge base catalog"))
+		return
+	}
+	// Get share counts for the remaining ordinary knowledge bases.
 	if len(kbs) > 0 && h.kbShareService != nil {
 		kbIDs := make([]string, len(kbs))
 		for i, kb := range kbs {
@@ -1860,7 +1872,12 @@ func (h *KnowledgeBaseHandler) ListMoveTargets(c *gin.Context) {
 		return
 	}
 
-	// Filter eligible targets
+	allKBs, err = access.OrdinaryKnowledgeBases(ctx, allKBs)
+	if err != nil {
+		c.Error(apperrors.NewServiceUnavailableError("cannot verify move target catalog"))
+		return
+	}
+	// Filter eligible ordinary targets.
 	targets := make([]*types.KnowledgeBase, 0)
 	for _, kb := range allKBs {
 		if kb.ID == sourceKBID {
