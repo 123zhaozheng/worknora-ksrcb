@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { getControlledIdentity, getControlledWorkspaces, type ControlledIdentity, type ControlledWorkspace } from '@/api/bankControlled'
+import { getMatchedControlledScope, type ControlledIdentity, type ControlledWorkspace } from '@/api/bankControlled'
 import { useAuthStore } from '@/stores/auth'
 import { useControlledLabels } from './labels'
 
@@ -24,13 +24,14 @@ async function load() {
   if (!auth.currentUserId||!auth.effectiveTenantId) return
   const tenant=auth.effectiveTenantId
   loading.value=true
-  await Promise.allSettled([
-    getControlledWorkspaces(call.signal).then(reply => { if (!call.signal.aborted) workspaces.value=reply }),
-    getControlledIdentity(call.signal).then(reply => {
-      if (!call.signal.aborted&&String(reply.tenant_id)===String(tenant)) identity.value=reply
-    }),
-  ])
-  if (!call.signal.aborted) loading.value=false
+  try {
+    const reply=await getMatchedControlledScope(tenant,call.signal)
+    if (!call.signal.aborted) { workspaces.value=reply.workspaces;identity.value=reply.identity }
+  } catch {
+    // Preserve the unrelated native list; there is no verified controlled data.
+  } finally {
+    if (!call.signal.aborted) loading.value=false
+  }
 }
 watch([() => auth.currentUserId,() => auth.effectiveTenantId],load,{immediate:true,flush:'sync'})
 watch(() => matches.value.length,count => emit('count',count),{immediate:true})

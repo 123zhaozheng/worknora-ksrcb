@@ -105,6 +105,16 @@ export async function getControlledWorkspaces(signal?: AbortSignal): Promise<Con
   }).filter(x => x.can_read || x.can_author || x.can_review)
 }
 
+export async function getMatchedControlledScope(tenantId: number | string, signal?: AbortSignal) {
+  const [identity, workspaces] = await Promise.all([getControlledIdentity(signal), getControlledWorkspaces(signal)])
+  if (signal?.aborted || String(identity.tenant_id) !== String(tenantId)) {
+    // Do not display scoped metadata if the server's identity receipt does
+    // not match the workspace selected when the request started.
+    throw new Error('Controlled scope could not be confirmed for the active workspace')
+  }
+  return { identity, workspaces }
+}
+
 const scopedReading = (kb: string) => reading + '/' + id(requireIdentifier(kb))
 export async function getControlledSources(kb: string, signal?: AbortSignal): Promise<SourcePin[]> {
   return array(data(await get(scopedReading(kb) + '/sources', { signal }))).map(source)

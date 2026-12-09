@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { getControlledWorkspaces, type ControlledWorkspace } from '@/api/bankControlled'
+import { getMatchedControlledScope, type ControlledWorkspace } from '@/api/bankControlled'
 import { useAuthStore } from '@/stores/auth'
 import { useControlledLabels } from './labels'
 import ControlledReader from './ControlledReader.vue'
@@ -22,9 +22,10 @@ async function load() {
   workspace.value=null;hasOpenedReader.value=false;loading.value=false
   if (!auth.currentUserId||!auth.effectiveTenantId||!kbId.value) return
   const requested=kbId.value
+  const tenant=auth.effectiveTenantId
   loading.value=true
   try {
-    const scopes=await getControlledWorkspaces(call.signal)
+    const { workspaces: scopes }=await getMatchedControlledScope(tenant,call.signal)
     if (call.signal.aborted) return
     const eligible=scopes.find(scope => scope.kb_id===requested)
     if (!eligible) return
