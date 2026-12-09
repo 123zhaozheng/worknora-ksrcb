@@ -9,6 +9,8 @@ reader scopes have not been integrated and tested.
 * An authenticated author creates a private draft and assigns a different
   reviewer account. Assignment is not a grant to review. The current bank
   directory and native library roles determine whether that account can act.
+  The reviewer sees a version only after its durable submit event; privately
+  discarded drafts never enter the reviewer queue.
 * Submit, return, approve, reconcile and withdraw require the version revision
   returned by the server. Return and withdrawal require a reason. Roles and
   the current native membership are checked inside the durable write; the
@@ -18,8 +20,13 @@ reader scopes have not been integrated and tested.
   approved version retains the same native row ID and queue ID; a retry does
   not create another version. The task contains opaque IDs and loads the
   approved text from the store. It does not resolve attached resources or
-  fan out into summaries, generated questions, graph or wiki features.
-* A reviewer reconciles only after that native version is both ready and due.
+  fan out into summaries, generated questions, graph or wiki features. A
+  withdrawal blocks later eligibility and later worker selection; it does not
+  purge content or guarantee cancellation of a worker already running.
+* A reviewer reconciles once the native text row is complete, with enabled,
+  persisted ready text, and due. This is a visibility predicate for scoped
+  search and reading, not an independent health or readiness guarantee for an
+  external vector or embedding provider.
   Drafts, old versions and active versions past their expiry are absent from
   the read projection. The prior active version remains current while a new
   version waits. The bank reader and search must consume this allow-list

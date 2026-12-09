@@ -120,6 +120,12 @@ func TestStoreApprovalSupersessionAndExpiry(t *testing.T) {
 	if err != nil || len(rows) != 1 || rows[0].Content != v.Content {
 		t.Fatalf("assigned reviewer did not see submitted: %v, %d", err, len(rows))
 	}
+	crossTenant := r
+	crossTenant.TenantID++
+	foreignRows, err := s.List(ctx, crossTenant, true, true)
+	if err != nil || len(foreignRows) != 0 {
+		t.Fatalf("review queue crossed tenant boundary: %v, %d", err, len(foreignRows))
+	}
 	returned := mutate(submitted, r, Return, "correct the scope")
 	submittedAgain := mutate(returned, a, Submit, "")
 	if _, err := s.Apply(ctx, r, v.RecordID, v.Number, submitted.Revision, Approve, ""); !errors.Is(err, ErrConflict) {

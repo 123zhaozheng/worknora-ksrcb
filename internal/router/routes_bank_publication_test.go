@@ -117,6 +117,20 @@ func TestBankPublicationPrivateQueueAndRevisionHTTP(t *testing.T) {
 	require.Equal(t, http.StatusForbidden, get(reader).Code)
 	require.NotContains(t, get(reviewer).Body.String(), synthetic)
 	require.Contains(t, get(a).Body.String(), synthetic)
+	// A normal author discarding an unsubmitted private draft does not
+	// share either its contents, identity, or withdrawal reason.
+	discard := post(a, "", strings.ReplaceAll(body, synthetic, "private discarded notes"), uuid.NewString())
+	require.Equal(t, http.StatusCreated, discard.Code)
+	var private struct{ Data bankQueueRow }
+	require.NoError(t, json.Unmarshal(discard.Body.Bytes(), &private))
+	discardPath := fmt.Sprintf("/%s/versions/%d/withdraw", private.Data.RecordID, private.Data.Number)
+	require.Equal(t, http.StatusOK, post(a, discardPath, `{"expected_revision":1,"reason":"private discard"}`, "").Code)
+	assignedQueue := get(reviewer)
+	require.Equal(t, http.StatusOK, assignedQueue.Code)
+	require.NotContains(t, assignedQueue.Body.String(), private.Data.RecordID)
+	require.NotContains(t, assignedQueue.Body.String(), "private discarded notes")
+	require.NotContains(t, assignedQueue.Body.String(), "private discard")
+	require.Contains(t, get(a).Body.String(), private.Data.RecordID)
 	path := fmt.Sprintf("/%s/versions/%d/", out.Data.RecordID, out.Data.Number)
 	require.Equal(t, http.StatusForbidden, post(a, path+"approve", `{"expected_revision":1}`, "").Code)
 	require.Equal(t, http.StatusOK, post(a, path+"submit", `{"expected_revision":1}`, "").Code)

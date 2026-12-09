@@ -254,6 +254,35 @@ func supersede(tx *gorm.DB, sc Scope, before Version, now time.Time) error {
 	return event(tx, sc, after, "supersede", now)
 }
 
+// Review visibility is granted by the successful submission of this exact
+// version, not by the assignee field or a later change in its status. In
+// particular a withdrawn version might have been a discarded private draft.
+const reviewVisibility = `
+	v.reviewer_id = ? AND v.author_id <> ? AND v.status IN ?
+	AND EXISTS (
+		SELECT 1 FROM bank_publication_events e
+		WHERE e.tenant_id = v.tenant_id AND e.kb_id = v.kb_id AND e.record_id = v.record_id
+		  AND e.number = v.number AND e.action = ? AND e.actor_id = v.author_id
+		  AND e.revision <= v.revision
+	)
+`
+
+func reviewerVisibilityArgs(sc Scope) []any {
+	// Do not treat unrecognized or future workflow states as reviewer-visible.
+	return []any{sc.ActorID, sc.ActorID, []Status{Submitted, Returned, Indexing, Published, Superseded, Withdrawn}, Submit}
+}
+
+func scopedVersions(db *gorm.DB, sc Scope) *gorm.DB {
+	return db.Table(versionTable+" v").Where("v.tenant_id = ? AND v.kb_id = ?", sc.TenantID, sc.KBID)
+}
+
+func requireReviewHandoff(tx *gorm.DB, sc Scope, id string, number int64) error {
+	var row struct{ Number int64 }
+	return missing(scopedVersions(tx, sc).Select("v.number").
+		Where("v.record_id = ? AND v.number = ?", id, number).
+		Where(reviewVisibility, reviewerVisibilityArgs(sc)...).Take(&row).Error)
+}
+
 // Apply commits only a single scoped audited transition. An approved version
 // never replaces the prior active version until its own native index is ready.
 func (s Store) Apply(ctx context.Context, sc Scope, id string, n, expected int64, a Action, reason string) (Version, error) {
@@ -287,6 +316,11 @@ func (s Store) Apply(ctx context.Context, sc Scope, id string, n, expected int64
 		}
 		if _, err := mutationPermission(cur, sc.ActorID, a); err != nil {
 			return ErrMissing // avoid confirming another pair's record
+		}
+		if p == ReviewPermission {
+			if err := requireReviewHandoff(tx, sc, id, n); err != nil {
+				return err
+			}
 		}
 		// Do not allow a stale click from an earlier submit cycle to approve
 		// the resubmitted version even though the status text is the same.
@@ -360,15 +394,16 @@ func (s Store) List(ctx context.Context, sc Scope, author, review bool) ([]Versi
 		return nil, ErrDenied
 	}
 	var out []Version
-	q := scoped(quiet(ctx, s.DB), versionTable, sc.TenantID, sc.KBID)
+	q := scopedVersions(quiet(ctx, s.DB), sc)
 	switch {
 	case author && review:
-		q = q.Where("(author_id = ? OR (reviewer_id = ? AND status <> ?))", sc.ActorID, sc.ActorID, Draft)
+		args := append([]any{sc.ActorID}, reviewerVisibilityArgs(sc)...)
+		q = q.Where("(v.author_id = ? OR ("+reviewVisibility+"))", args...)
 	case author:
-		q = q.Where("author_id = ?", sc.ActorID)
+		q = q.Where("v.author_id = ?", sc.ActorID)
 	case review:
-		q = q.Where("reviewer_id = ? AND status <> ?", sc.ActorID, Draft)
+		q = q.Where(reviewVisibility, reviewerVisibilityArgs(sc)...)
 	}
-	err := q.Order("record_id ASC, number DESC").Limit(maxQueueRows).Find(&out).Error
+	err := q.Order("v.record_id ASC, v.number DESC").Limit(maxQueueRows).Find(&out).Error
 	return out, err
 }

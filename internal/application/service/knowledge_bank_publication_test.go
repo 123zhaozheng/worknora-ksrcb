@@ -76,7 +76,7 @@ func TestBankPublicationStagedIntoNativeQueue(t *testing.T) {
 	})
 	require.NoError(t, err)
 	require.True(t, fresh)
-	require.ErrorIs(t, svc.DispatchBankPublication(readCtx, store, scr, row.RecordID, row.Number), bankpublication.ErrConflict)
+	require.ErrorIs(t, svc.DispatchBankPublication(readCtx, store, scr, row.RecordID, row.Number), bankpublication.ErrMissing)
 	require.Zero(t, queue.sent)
 	var n int64
 	require.NoError(t, db.Model(&types.Knowledge{}).Count(&n).Error)

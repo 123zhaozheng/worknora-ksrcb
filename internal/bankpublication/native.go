@@ -37,6 +37,9 @@ func (s Store) WithApprovedText(ctx context.Context, sc Scope, record string, nu
 		if _, err := mutationPermission(v, sc.ActorID, Approve); err != nil {
 			return ErrMissing
 		}
+		if err := requireReviewHandoff(tx, sc, record, number); err != nil {
+			return err
+		}
 		if number != head.LatestVersion || v.Status != Indexing || (v.ExpiresAt != nil && !s.now().Before(*v.ExpiresAt)) {
 			return ErrConflict
 		}
