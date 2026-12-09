@@ -40,6 +40,8 @@ type authority interface {
 	// Only final allowed decisions are recorded. No query or document text
 	// may be written into a receipt; a failed receipt prevents release.
 	release(context.Context, []decision) error
+	// This is a separate sink for one terminal, resource-verified denial.
+	recordDenial(context.Context, decision)
 }
 
 type metaRow struct {
@@ -127,13 +129,23 @@ func (r Reader) board(ctx context.Context, scope Scope) (decision, error) {
 		return decision{}, ErrUnavailable
 	}
 	if !result[0].Allowed || result[0].Policy <= 0 {
-		return decision{}, ErrNotFound
+		return result[0], ErrNotFound
 	}
 	return result[0], nil
 }
 
+// admit is only for an explicit, native-granted library request. Catalog
+// discovery calls board directly, so it never emits candidate-denial receipts.
+func (r Reader) admit(ctx context.Context, scope Scope) (decision, error) {
+	d, err := r.board(ctx, scope)
+	if errors.Is(err, ErrNotFound) && d.Receipt != nil {
+		r.authority.recordDenial(ctx, d)
+	}
+	return d, err
+}
+
 func (r Reader) Shell(ctx context.Context, scope Scope) (Library, error) {
-	a, err := r.board(ctx, scope)
+	a, err := r.admit(ctx, scope)
 	if err != nil {
 		return Library{}, err
 	}
@@ -228,7 +240,7 @@ func (r Reader) evaluate(ctx context.Context, scope Scope, versions map[string]a
 }
 
 func (r Reader) capture(ctx context.Context, scope Scope, ops []operation) (evaluated, error) {
-	board, err := r.board(ctx, scope)
+	board, err := r.admit(ctx, scope)
 	if err != nil {
 		return evaluated{}, err
 	}
@@ -243,7 +255,7 @@ func (r Reader) capture(ctx context.Context, scope Scope, ops []operation) (eval
 }
 
 func (r Reader) captureOne(ctx context.Context, scope Scope, id string, ops []operation) (evaluated, error) {
-	board, err := r.board(ctx, scope)
+	board, err := r.admit(ctx, scope)
 	if err != nil {
 		return evaluated{}, err
 	}

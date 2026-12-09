@@ -36,6 +36,8 @@ func (a *trialAuthority) release(_ context.Context, ds []decision) error {
 	return nil
 }
 
+func (a *trialAuthority) recordDenial(context.Context, decision) {}
+
 type trialStore struct {
 	pinned map[string]activeVersion
 	seen   []string

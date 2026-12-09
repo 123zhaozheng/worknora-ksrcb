@@ -3,9 +3,12 @@ package bankread
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/bankaccess"
 	"github.com/Tencent/WeKnora/internal/bankpublication"
+	"github.com/Tencent/WeKnora/internal/logger"
+	"golang.org/x/time/rate"
 	"gorm.io/gorm"
 )
 
@@ -33,8 +36,8 @@ func (p policyAuthority) decide(ctx context.Context, scope Scope, active []activ
 		if a.Controlled && (a.Reason == "policy_unavailable" || a.Reason == "policy_missing") {
 			return nil, ErrUnavailable
 		}
-		if a.Controlled && a.Allowed && a.Revision > 0 {
-			result[i] = decision{Allowed: true, Policy: a.Revision,
+		if a.Controlled && a.Revision > 0 && (a.Allowed || op == bankaccess.Catalog && deniedCatalogReason(a.Reason)) {
+			result[i] = decision{Allowed: a.Allowed, Policy: a.Revision,
 				Receipt: bankaccess.ReceiptItem{Resource: resources[i], Action: op, Decision: a}}
 		}
 	}
@@ -51,6 +54,32 @@ func (p policyAuthority) release(ctx context.Context, ds []decision) error {
 		items = append(items, witness)
 	}
 	return p.policy.ReceiptBatch(ctx, items)
+}
+
+func deniedCatalogReason(reason string) bool {
+	switch reason {
+	case "explicit_deny", "not_granted", "clearance":
+		return true
+	default:
+		return false
+	}
+}
+
+var denialAuditWarning = rate.NewLimiter(rate.Every(time.Minute), 1)
+
+func (p policyAuthority) recordDenial(ctx context.Context, d decision) {
+	item, ok := d.Receipt.(bankaccess.ReceiptItem)
+	r, a := item.Resource, item.Decision
+	if !ok || d.Allowed || a.Allowed || !a.Controlled || d.Policy <= 0 || d.Policy != a.Revision ||
+		!deniedCatalogReason(a.Reason) || item.Action != bankaccess.Catalog || !r.NativeAllowed ||
+		r.DocID != "" || r.Version != 0 || r.FolderKnown || r.FolderID != "" {
+		return
+	}
+	// The sealed decision attests live native membership at evaluation. The
+	// receipt writer rechecks the request seal. A sink failure stays a denial.
+	if err := p.policy.ReceiptBatch(ctx, []bankaccess.ReceiptItem{item}); err != nil && denialAuditWarning.Allow() {
+		logger.Warn(context.Background(), "controlled reader denial audit unavailable")
+	}
 }
 
 type livePublication struct{ db *gorm.DB }
