@@ -39,6 +39,9 @@ func (s *knowledgeService) createKnowledgeFromFile(ctx context.Context,
 	processOverrides *types.KnowledgeProcessOverrides,
 	replacement *knowledgeReplacement,
 ) (*types.Knowledge, error) {
+	if err := s.requireOrdinaryIngestion(ctx, kbID, channel); err != nil {
+		return nil, err
+	}
 	logger.Info(ctx, "Start creating knowledge from file")
 
 	// Use custom filename if provided, otherwise use original filename. Folder
@@ -336,6 +339,9 @@ func (s *knowledgeService) createKnowledgeFromURL(ctx context.Context,
 	processOverrides *types.KnowledgeProcessOverrides,
 	replacement *knowledgeReplacement,
 ) (*types.Knowledge, error) {
+	if err := s.requireOrdinaryIngestion(ctx, kbID, channel); err != nil {
+		return nil, err
+	}
 	logger.Info(ctx, "Start creating knowledge from URL")
 	logger.Infof(ctx, "Knowledge base ID: %s, URL: %s", kbID, rawURL)
 
@@ -553,6 +559,9 @@ func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	enableMultimodel *bool, title string, tagIDs []string, channel string,
 	processOverrides *types.KnowledgeProcessOverrides, replacement *knowledgeReplacement,
 ) (*types.Knowledge, error) {
+	if err := s.requireOrdinaryIngestion(ctx, kbID, channel); err != nil {
+		return nil, err
+	}
 	logger.Info(ctx, "Start creating knowledge from file URL")
 	logger.Infof(ctx, "Knowledge base ID: %s, file URL: %s", kbID, fileURL)
 
@@ -771,6 +780,9 @@ func (s *knowledgeService) CreateKnowledgeFromPassageSync(ctx context.Context,
 func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 	kbID string, payload *types.ManualKnowledgePayload, channel string,
 ) (*types.Knowledge, error) {
+	if err := s.requireOrdinaryIngestion(ctx, kbID, channel); err != nil {
+		return nil, err
+	}
 	logger.Info(ctx, "Start creating manual knowledge entry")
 
 	if payload == nil {
@@ -901,6 +913,9 @@ func (s *knowledgeService) CreateKnowledgeFromManual(ctx context.Context,
 func (s *knowledgeService) createKnowledgeFromPassageInternal(ctx context.Context,
 	kbID string, passage []string, syncMode bool, channel string,
 ) (*types.Knowledge, error) {
+	if err := s.requireOrdinaryIngestion(ctx, kbID, channel); err != nil {
+		return nil, err
+	}
 	if syncMode {
 		logger.Info(ctx, "Start creating knowledge from passage (sync)")
 	} else {
@@ -1070,6 +1085,9 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 
 	existing, kb, err := loadKnowledgeWrite(ctx, s.repo, s.kbService, knowledgeID)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.requireOrdinaryIngestion(ctx, kb.ID, existing.Channel); err != nil {
 		return nil, err
 	}
 	if !existing.IsManual() {
@@ -1361,7 +1379,7 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 	var resolvedImages []docparser.StoredImage
 	var fileSvc interfaces.FileService
 	var inlineParseErr error
-	if s.imageResolver != nil {
+	if !isBankText(knowledge) && s.imageResolver != nil {
 		fileSvc = s.resolveFileService(ctx, kb)
 		updatedMarkdown, inlineImages, resolveErr := s.imageResolver.ResolveAndStore(ctx,
 			&types.ReadResult{MarkdownContent: clean}, fileSvc, knowledge.TenantID)
@@ -1391,7 +1409,7 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 		clean = updatedMarkdown
 		resolvedImages = append(resolvedImages, inlineImages...)
 	}
-	if inlineParseErr != nil || docparser.HasUnresolvedInlineImagePayload(clean) {
+	if !isBankText(knowledge) && (inlineParseErr != nil || docparser.HasUnresolvedInlineImagePayload(clean)) {
 		message := "unresolved inline image base64 payload remains before manual chunking"
 		if inlineParseErr != nil {
 			message = inlineParseErr.Error()
@@ -1408,7 +1426,7 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 		return fmt.Errorf("%s: %w", message, asynq.SkipRetry)
 	}
 
-	if s.imageResolver != nil {
+	if !isBankText(knowledge) && s.imageResolver != nil {
 		updatedContent, storedImages, resolveErr := s.imageResolver.ResolveRemoteImages(ctx, clean, fileSvc, knowledge.TenantID)
 		if resolveErr != nil {
 			logger.Warnf(ctx, "Remote image resolution partially failed: %v", resolveErr)
@@ -1423,11 +1441,13 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 	// Re-claim the body's stored files. This runs after cleanupKnowledgeResources
 	// released the previous run's claims, so a republished document keeps the
 	// files its new body still references.
-	s.bindContentResources(ctx, knowledge.TenantID, knowledge.ID, clean)
-	// bindContentResources only sees resource:// handles in the final text;
-	// freshly resolved images may still carry provider:// URLs, so claim them
-	// from the resolver's own list as well.
-	s.bindStoredImages(ctx, knowledge, resolvedImages)
+	if !isBankText(knowledge) {
+		s.bindContentResources(ctx, knowledge.TenantID, knowledge.ID, clean)
+		// bindContentResources only sees resource:// handles in the final text;
+		// freshly resolved images may still carry provider:// URLs, so claim them
+		// from the resolver's own list as well.
+		s.bindStoredImages(ctx, knowledge, resolvedImages)
+	}
 
 	// Keep manually entered CRLF text aligned with the LF values sent by the
 	// chunking preview endpoint.
@@ -1439,7 +1459,9 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 	// Normalize inline HTML tables before chunking, for the same reason as the
 	// file-processing path: parser/OCR output may embed raw <table> blocks that
 	// the chunker cannot split. Fenced code examples are left untouched.
-	clean = docparser.NormalizeHTMLTables(clean)
+	if !isBankText(knowledge) {
+		clean = docparser.NormalizeHTMLTables(clean)
+	}
 
 	// Manual content is markdown - chunk directly with Go chunker
 	chunkCfg := buildSplitterConfigFromChunking(eff.ChunkingConfig)
@@ -1450,7 +1472,7 @@ func (s *knowledgeService) triggerManualProcessing(ctx context.Context,
 		EnableMultimodel: eff.EnableMultimodel && len(multimodalImages) > 0,
 		StoredImages:     multimodalImages,
 	}
-	if eff.QuestionGenerationConfig.Enabled {
+	if !isBankText(knowledge) && eff.QuestionGenerationConfig.Enabled {
 		opts.EnableQuestionGeneration = true
 		opts.QuestionCount = eff.QuestionGenerationConfig.QuestionCount
 		if opts.QuestionCount <= 0 {

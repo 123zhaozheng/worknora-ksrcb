@@ -81,6 +81,9 @@ func (s *knowledgeService) ReplaceKnowledgeFromDataSource(ctx context.Context, k
 		return nil, err
 	}
 	previous := plan.knowledge[0]
+	if err := s.requireOrdinaryIngestion(ctx, previous.KnowledgeBaseID, channel); err != nil {
+		return nil, err
+	}
 	stored := previous.GetMetadata()
 	if metadata["datasource_id"] == "" || metadata["external_id"] == "" ||
 		stored["datasource_id"] != metadata["datasource_id"] || stored["external_id"] != metadata["external_id"] {
