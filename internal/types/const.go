@@ -10,6 +10,9 @@ const (
 	CallerContextKey ContextKey = "ResourceCaller"
 	// KBGrantsContextKey carries immutable operation grants.
 	KBGrantsContextKey ContextKey = "ResourceKBGrants"
+	// BankControlledLookupContextKey carries only the server-owned denial
+	// fence for ordinary native routes; it is not a bank read permission.
+	BankControlledLookupContextKey ContextKey = "BankControlledLookup"
 	// KBTransferContextKey carries one admitted resource pair.
 	KBTransferContextKey ContextKey = "ResourceKBTransfer"
 	// SharedAgentGrantContextKey carries an authorized agent read scope.
