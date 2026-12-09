@@ -46,6 +46,7 @@ const kbDeleteTaskMaxRetry = 3
 
 // knowledgeBaseService implements the knowledge base service interface
 type knowledgeBaseService struct {
+	bankCopyControl access.ControlledLookup
 	repo            interfaces.KnowledgeBaseRepository
 	kgRepo          interfaces.KnowledgeRepository
 	chunkRepo       interfaces.ChunkRepository
@@ -1427,6 +1428,13 @@ func (s *knowledgeBaseService) SetEmbeddingModel(ctx context.Context, id string,
 	return nil
 }
 
+// SetBankCopyControl installs the persistent marker lookup before serving or
+// starting workers. The native task does not carry bank authority in its
+// payload or depend on a front-end request context surviving detachment.
+func (s *knowledgeBaseService) SetBankCopyControl(control access.ControlledLookup) {
+	s.bankCopyControl = control
+}
+
 // CopyKnowledgeBase copies a knowledge base to a new knowledge base (shallow copy).
 // Source and target must belong to the tenant in context; cross-tenant access is rejected.
 //
@@ -1450,6 +1458,12 @@ func (s *knowledgeBaseService) CopyKnowledgeBase(ctx context.Context,
 	}
 	if sourceKB == nil || sourceKB.ID != srcKB || sourceKB.TenantID != tenantID {
 		return nil, nil, access.ErrForbidden
+	}
+	if s.bankCopyControl != nil {
+		ctx = access.WithControlledLookup(ctx, s.bankCopyControl)
+	}
+	if err := access.RequireOrdinaryKBCopy(ctx, tenantID, sourceKB.ID, destinationID); err != nil {
+		return nil, nil, err
 	}
 	sourceCopy := *sourceKB
 	sourceKB = &sourceCopy

@@ -1552,6 +1552,12 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 			_ = c.Error(errors.NewForbiddenError("No permission to replace this knowledge base's contents"))
 			return
 		}
+	}
+	if err := access.RequireOrdinaryKBCopy(ctx, tenantID, sourceKB.ID, targetKB.ID); err != nil {
+		_ = c.Error(err)
+		return
+	}
+	if !create {
 		tenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
 		if err := access.ValidateKBTransferCompatibility(sourceKB,
 			targetKB,

@@ -40,6 +40,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/hitl"
 	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/agent/tools"
+	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	dorisRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/doris"
 	elasticsearchRepoV7 "github.com/Tencent/WeKnora/internal/application/repository/retriever/elasticsearch/v7"
@@ -267,6 +268,14 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewAuditLogService))
 	must(container.Provide(service.NewAuditLogRetentionRunner))
 	must(container.Provide(service.NewKnowledgeBaseService))
+	must(container.Decorate(func(native interfaces.KnowledgeBaseService, db *gorm.DB) (interfaces.KnowledgeBaseService, error) {
+		copyService, ok := native.(interface{ SetBankCopyControl(access.ControlledLookup) })
+		if !ok || db == nil {
+			return nil, fmt.Errorf("cannot install controlled native copy boundary")
+		}
+		copyService.SetBankCopyControl(bankaccess.New(db))
+		return native, nil
+	}))
 	must(container.Provide(service.NewGraphSearchService))
 	must(container.Provide(service.NewOrganizationService))
 	must(
