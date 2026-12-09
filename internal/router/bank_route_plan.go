@@ -15,6 +15,7 @@ const (
 	bankInteractive
 	bankUnprovenTenantWide
 	bankUnprovenDeploymentWide
+	bankNativeOrdinaryCopy
 )
 
 const (
@@ -81,6 +82,11 @@ func bankCapabilityAlias(method, template string) bool {
 }
 
 func classifyBankRoute(method, template string) bankRoutePlan {
+	// The body-scoped native route must use two authoritative ordinary IDs
+	// at admission and again in the shared worker/service copy path.
+	if method == http.MethodPost && template == "/api/v1/knowledge-bases/copy" {
+		return bankNativeOrdinaryCopy
+	}
 	key := bankRouteKey{method, template}
 	if _, ok := bankInteractiveRoutes[key]; ok {
 		return bankInteractive

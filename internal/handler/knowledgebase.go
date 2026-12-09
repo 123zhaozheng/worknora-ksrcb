@@ -1562,6 +1562,10 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 			return
 		}
 	}
+	if err := access.RequireOrdinaryKBCopy(ctx, tenantID, sourceKB.ID, targetKB.ID); err != nil {
+		_ = c.Error(err)
+		return
+	}
 	ctx, err = access.WithKBTransfer(c.Request.Context(), sourceKB, targetKB, access.KBTransferClone, taskID, create)
 	if err != nil {
 		_ = c.Error(kbAccessHTTPError(err))

@@ -22,6 +22,8 @@ func TestBankInteractiveRouteAdmissionUsesExactMethodAndTemplate(t *testing.T) {
 		{http.MethodPost, "/api/v1/agent-chat/:session_id", bankUnprovenTenantWide},
 		{http.MethodGet, "/api/v1/knowledge/search", bankLegacyScoped},
 		{http.MethodGet, "/api/v1/knowledge-bases/:id", bankLegacyScoped},
+		{http.MethodPost, "/api/v1/knowledge-bases/copy", bankNativeOrdinaryCopy},
+		{http.MethodGet, "/api/v1/knowledge-bases/copy", bankLegacyScoped},
 	}
 	for _, tc := range tests {
 		if got := classifyBankRoute(tc.method, tc.route); got != tc.want {
