@@ -1,0 +1,155 @@
+import { get, post } from '@/utils/request'
+
+export type ControlledWorkspace = {
+  kb_id: string; name: string; can_read: boolean; can_author: boolean; can_review: boolean
+}
+export type ControlledIdentity = {
+  tenant_id: number; policy_revision: number; employee: boolean; administrator: boolean
+}
+export type SourcePin = {
+  document_id: string; title: string; publication_version: number; policy_version: number
+  chunk_id?: string; chunk_version?: number; excerpt?: string
+}
+export type ControlledText = SourcePin & {
+  text: string; representation: 'derived_text'; page: number; has_next: boolean; truncated: boolean
+}
+export type PublicationAction = 'submit' | 'approve' | 'return' | 'withdraw' | 'reconcile'
+export type ControlledDraft = {
+  record_id: string; version: number; revision: number; author_id: string; reviewer_id: string
+  status: string; title: string; content?: string; reason?: string; effective_at?: string; expires_at?: string
+  active: boolean; allowed_actions: PublicationAction[]
+}
+export type ControlledQueue = { can_author: boolean; rows: ControlledDraft[] }
+
+const access = '/api/v1/bank/access'
+const reading = '/api/v1/bank/reading'
+const id = encodeURIComponent
+const scopedDrafts = (kb: string) => '/api/v1/knowledge-bases/' + id(requireIdentifier(kb)) + '/bank-publication'
+
+function object(value: unknown): Record<string, unknown> {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>
+  throw new Error('Controlled service returned an unexpected object')
+}
+function array(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value
+  throw new Error('Controlled service returned an unexpected list')
+}
+function data(value: unknown): unknown {
+  const response = object(value)
+  if (response.success !== true) throw new Error('Controlled service did not confirm success')
+  return response.data
+}
+function requireText(value: unknown) {
+  if (typeof value !== 'string') throw new Error('Controlled service returned invalid text')
+  return value
+}
+function optionalText(value: unknown) {
+  return typeof value === 'string' ? value : undefined
+}
+function requireIdentifier(value: unknown) {
+  const out = requireText(value)
+  if (!/^[a-zA-Z0-9_-]{1,256}$/.test(out)) throw new Error('Controlled service returned an invalid identifier')
+  return out
+}
+function integer(value: unknown, min = 1) {
+  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min) {
+    throw new Error('Controlled service returned an invalid version')
+  }
+  return value
+}
+function source(value: unknown): SourcePin {
+  const x = object(value)
+  return {
+    document_id: requireIdentifier(x.document_id), title: requireText(x.title),
+    publication_version: integer(x.publication_version), policy_version: integer(x.policy_version),
+    ...(x.chunk_id ? { chunk_id: requireIdentifier(x.chunk_id), chunk_version: integer(x.chunk_version, 0) } : {}),
+    ...(typeof x.excerpt === 'string' ? { excerpt: x.excerpt } : {}),
+  }
+}
+function draft(value: unknown): ControlledDraft {
+  const x = object(value)
+  const allowed_actions: PublicationAction[] = []
+  if (x.can_submit === true) allowed_actions.push('submit')
+  if (x.can_review === true) allowed_actions.push('approve', 'return')
+  if (x.can_reconcile === true) allowed_actions.push('reconcile')
+  if (x.can_withdraw === true) allowed_actions.push('withdraw')
+  return {
+    record_id: requireIdentifier(x.record_id), version: integer(x.version), revision: integer(x.revision),
+    author_id: requireIdentifier(x.author_id), reviewer_id: requireIdentifier(x.reviewer_id),
+    title: requireText(x.title), status: requireText(x.status),
+    content: optionalText(x.content), reason: optionalText(x.reason), effective_at: optionalText(x.effective_at),
+    expires_at: optionalText(x.expires_at), allowed_actions, active: x.active === true,
+  }
+}
+
+export function controlledHttpStatus(error: unknown): number | undefined {
+  const x = error as { $httpStatus?: unknown; status?: unknown } | null
+  const n = x?.$httpStatus ?? x?.status
+  return typeof n === 'number' ? n : undefined
+}
+
+export async function getControlledIdentity(signal?: AbortSignal): Promise<ControlledIdentity> {
+  const x = object(data(await get(access + '/whoami', { signal })))
+  return {
+    tenant_id: integer(x.tenant_id), policy_revision: integer(x.policy_revision, 0),
+    employee: x.employee === true, administrator: x.administrator === true,
+  }
+}
+export async function getControlledWorkspaces(signal?: AbortSignal): Promise<ControlledWorkspace[]> {
+  return array(data(await get(access + '/workspaces', { signal }))).map(value => {
+    const x = object(value)
+    return {
+      kb_id: requireIdentifier(x.kb_id), name: requireText(x.name), can_read: x.can_read === true,
+      can_author: x.can_author === true, can_review: x.can_review === true,
+    }
+  }).filter(x => x.can_read || x.can_author || x.can_review)
+}
+
+const scopedReading = (kb: string) => reading + '/' + id(requireIdentifier(kb))
+export async function getControlledSources(kb: string, signal?: AbortSignal): Promise<SourcePin[]> {
+  return array(data(await get(scopedReading(kb) + '/sources', { signal }))).map(source)
+}
+export async function searchControlledSources(kb: string, query: string, signal?: AbortSignal): Promise<SourcePin[]> {
+  return array(data(await post(scopedReading(kb) + '/search', { query }, { signal }))).map(source)
+}
+export async function getControlledText(kb: string, pin: SourcePin, page: number, signal?: AbortSignal): Promise<ControlledText> {
+  const base = scopedReading(kb) + '/sources/' + id(requireIdentifier(pin.document_id))
+  const chunk = pin.chunk_id
+  const route = chunk ? base + '/citations/' + id(requireIdentifier(chunk)) : base
+  const params = {
+    version: integer(pin.publication_version), policy: integer(pin.policy_version),
+    ...(chunk ? { chunk_version: integer(pin.chunk_version, 0) } : { page: integer(page) }),
+  }
+  const x = object(data(await get(route, { signal, params })))
+  const returned = source(x)
+  if (x.representation !== 'derived_text' || returned.document_id !== pin.document_id ||
+      returned.publication_version !== pin.publication_version || returned.policy_version !== pin.policy_version ||
+      (chunk && (returned.chunk_id !== chunk || returned.chunk_version !== pin.chunk_version))) {
+    throw new Error('Controlled source no longer matches its approved reference')
+  }
+  return {
+    ...returned, text: requireText(x.text), representation: 'derived_text',
+    page: chunk ? 1 : integer(x.page), has_next: x.has_next === true, truncated: x.truncated === true,
+  }
+}
+
+export async function getControlledQueue(kb: string, signal?: AbortSignal): Promise<ControlledQueue> {
+  const x = object(data(await get(scopedDrafts(kb), { signal })))
+  return { can_author: x.can_author === true, rows: array(x.rows).map(draft) }
+}
+export async function createControlledDraft(kb: string, payload: {
+  title: string; content: string; reviewer_id: string; record_id?: string
+}, idempotencyKey: string, signal?: AbortSignal) {
+  await unpackMutation(scopedDrafts(kb), {
+    title: payload.title, content: payload.content, reviewer_id: requireIdentifier(payload.reviewer_id),
+    ...(payload.record_id ? { record_id: requireIdentifier(payload.record_id) } : {}),
+  }, { headers: { 'Idempotency-Key': idempotencyKey }, signal })
+}
+export async function performPublicationAction(kb: string, row: ControlledDraft, action: PublicationAction,
+  reason: string, signal?: AbortSignal) {
+  const endpoint = scopedDrafts(kb) + '/' + id(requireIdentifier(row.record_id)) + '/versions/' + integer(row.version) + '/' + action
+  await unpackMutation(endpoint, { expected_revision: integer(row.revision), ...(reason ? { reason } : {}) }, { signal })
+}
+async function unpackMutation(path: string, contents: Record<string, unknown>, options: object) {
+  data(await post(path, contents, options))
+}

@@ -72,7 +72,7 @@ const { t } = useI18n();
 // knowledge screens and their future policy-scoped siblings share this shell.
 const compact = useCompactViewport()
 const compactKnowledge = computed(() => compact.value &&
-    (route.name === 'knowledgeBaseList' || route.name === 'knowledgeBaseDetail'))
+    (route.name === 'knowledgeBaseList' || route.name === 'knowledgeBaseDetail'||route.name === 'controlledKnowledgeWorkspace'))
 const compactNavOpen = ref(false)
 const compactNav = ref<HTMLElement | null>(null)
 const compactNavTrigger = ref<HTMLButtonElement | null>(null)

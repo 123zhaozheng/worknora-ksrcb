@@ -27,7 +27,9 @@
       :count-mine="kbs.length" :count-by-org="effectiveSharedCountByOrg" :count-favorites="kbFavoritesCount"
       :count-recents="kbRecentsCount" />
       <div class="kb-list-main">
-        <EmptyState v-if="keyword.trim() && !(loading || spaceKbsLoading) && visibleResultCount === 0" icon="search"
+        <ControlledCatalog v-if="spaceSelection==='all'||spaceSelection==='mine'" :query="keyword"
+          @count="count => controlledResultCount=count" />
+        <EmptyState v-if="keyword.trim() && !(loading || spaceKbsLoading) && visibleResultCount === 0 && controlledResultCount === 0" icon="search"
           :title="$t('common.noResult')">
           <t-button variant="outline" @click="keyword = ''">{{ $t('common.clear') }}</t-button>
         </EmptyState>
@@ -736,6 +738,7 @@ import { shouldShowResourceOriginBadge } from '@/utils/card-list-badge'
 import { permissionCanManageKB } from '@/utils/kbPermission'
 import ContextualGuide from '@/components/ContextualGuide.vue'
 import ResourceSortControl from '@/components/ResourceSortControl.vue'
+import ControlledCatalog from './controlled/ControlledCatalog.vue'
 import { isContextualGuideDone, markContextualGuideDone } from '@/config/contextualGuides'
 import { useTenantModelReadiness } from '@/composables/useTenantModelReadiness'
 import { useI18n } from 'vue-i18n'
@@ -1574,6 +1577,7 @@ const handleUploadFinishedEvent = (event: Event) => {
   }, 800)
 }
 const visibleResultCount = computed(() => spaceSelection.value === 'mine' ? sortedMineKbs.value.length : spaceSelectionOrgId.value ? sortedSpaceKbsList.value.length : filteredKnowledgeBases.value.length)
+const controlledResultCount = ref(0)
 // A new search reveals matching rows even if their group was previously collapsed.
 watch(keyword, () => { collapsedKbSections.value = new Set() })
 </script>
