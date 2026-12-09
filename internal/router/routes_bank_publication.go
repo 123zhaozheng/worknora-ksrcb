@@ -157,7 +157,7 @@ func RegisterBankPublicationRoutes(r *gin.RouterGroup, opts BankPublicationOptio
 			_, isActive := active[v.NativeID]
 			rows = append(rows, capabilities(v, sc, author, review, isActive))
 		}
-		c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"can_author": author, "rows": rows}})
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": gin.H{"can_author": author, "can_upload_text": author, "rows": rows}})
 	})
 	r.POST(base, opts.WriteGuard, func(c *gin.Context) {
 		sc, author, review, ok := scopeFor(c, types.OrgRoleEditor)
@@ -168,12 +168,30 @@ func RegisterBankPublicationRoutes(r *gin.RouterGroup, opts BankPublicationOptio
 			publicationError(c, bankpublication.ErrDenied)
 			return
 		}
-		var in bankpublication.DraftInput
-		if err := publicationJSON(c, maxDraftJSON, &in); err != nil {
-			publicationError(c, err)
+		mediaType, params, mediaErr := mime.ParseMediaType(c.GetHeader("Content-Type"))
+		if mediaErr != nil {
+			publicationError(c, errPublicationMedia)
 			return
 		}
-		v, fresh, err := store.Create(c.Request.Context(), sc, c.GetHeader("Idempotency-Key"), in)
+		ctx, key := c.Request.Context(), c.GetHeader("Idempotency-Key")
+		var v bankpublication.Version
+		var fresh bool
+		var err error
+		switch mediaType {
+		case "application/json":
+			var in bankpublication.DraftInput
+			if err = publicationJSON(c, maxDraftJSON, &in); err == nil {
+				v, fresh, err = store.Create(ctx, sc, key, in)
+			}
+		case "multipart/form-data":
+			var in bankpublication.DraftInput
+			var file bankpublication.TextFile
+			if in, file, err = publicationTextUpload(c, params["boundary"]); err == nil {
+				v, fresh, err = store.CreateFile(ctx, sc, key, in, file)
+			}
+		default:
+			err = errPublicationMedia
+		}
 		if err != nil {
 			publicationError(c, err)
 			return
@@ -248,6 +266,10 @@ func publicationJSON(c *gin.Context, size int64, dest any) error {
 	if int64(len(b)) > size {
 		return errPublicationLarge
 	}
+	return publicationJSONBytes(b, dest)
+}
+
+func publicationJSONBytes(b []byte, dest any) error {
 	if !utf8.Valid(b) {
 		return bankpublication.ErrInvalid
 	}
@@ -276,9 +298,9 @@ func publicationError(c *gin.Context, err error) {
 		code, id = http.StatusNotFound, "publication_not_found"
 	case errors.Is(err, bankpublication.ErrInvalid):
 		code, id = http.StatusBadRequest, "publication_invalid"
-	case errors.Is(err, errPublicationLarge):
+	case errors.Is(err, errPublicationLarge), errors.Is(err, bankpublication.ErrTextFileTooLarge):
 		code, id = http.StatusRequestEntityTooLarge, "publication_too_large"
-	case errors.Is(err, errPublicationMedia):
+	case errors.Is(err, errPublicationMedia), errors.Is(err, bankpublication.ErrTextFileMedia):
 		code, id = http.StatusUnsupportedMediaType, "publication_media_unsupported"
 	case errors.Is(err, bankpublication.ErrPending):
 		code, id = http.StatusConflict, "publication_not_ready"

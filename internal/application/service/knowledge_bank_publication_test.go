@@ -73,9 +73,11 @@ func TestBankPublicationStagedIntoNativeQueue(t *testing.T) {
 		return bankpublication.ErrDenied
 	}}
 	const example = "Synthetic approved plain-text body."
-	row, fresh, err := store.Create(ctx, sca, uuid.NewString(), bankpublication.DraftInput{
-		Title: "Controlled fixture", Content: example, ReviewerID: r,
-	})
+	file, err := bankpublication.ValidateTextFile("signed-fixture.md", "text/markdown", []byte(example))
+	require.NoError(t, err)
+	row, fresh, err := store.CreateFile(ctx, sca, uuid.NewString(), bankpublication.DraftInput{
+		Title: "Controlled fixture", ReviewerID: r,
+	}, file)
 	require.NoError(t, err)
 	require.True(t, fresh)
 	require.ErrorIs(t, svc.DispatchBankPublication(readCtx, store, scr, row.RecordID, row.Number), bankpublication.ErrMissing)
@@ -96,6 +98,11 @@ func TestBankPublicationStagedIntoNativeQueue(t *testing.T) {
 	require.NoError(t, svc.DispatchBankPublication(readCtx, store, scr, row.RecordID, row.Number))
 	require.NoError(t, db.Model(&types.Knowledge{}).Count(&n).Error)
 	require.Equal(t, int64(1), n)
+	var doc types.Knowledge
+	require.NoError(t, db.First(&doc, "id = ?", row.NativeID).Error)
+	require.Empty(t, doc.FilePath)
+	require.NotContains(t, string(doc.Metadata), "signed-fixture.md")
+	require.NotContains(t, string(doc.Metadata), example)
 	require.Equal(t, types.TypeManualProcess, queue.task.Type())
 	require.False(t, strings.Contains(string(queue.task.Payload()), example))
 	var payload types.ManualProcessPayload

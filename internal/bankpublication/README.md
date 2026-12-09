@@ -33,16 +33,25 @@ reader scopes have not been integrated and tested.
   before issuing controlled retrieval and recheck current policy before
   returning content or citations. The projection is eligibility, not a read
   grant.
-* The durable HTTP slice accepts JSON bounded, valid UTF-8 text. It does not
-  accept files, URLs, external connectors, PDF, spreadsheets, attachments,
-  multiple simultaneous approvers, notifications or automatic reconcile.
+* The durable HTTP slice accepts bounded authored JSON text and one local
+  UTF-8 `.txt`, `.md` or `.markdown` file. Uploads retain normalized literal
+  text and small source provenance; they do not store, serve or link to the
+  original file. This path does not accept URLs, external connectors, PDF,
+  spreadsheets, embedded attachments, multiple simultaneous approvers,
+  notifications or automatic reconcile.
   It does not establish deployment approval, production model/vendor
   authorization, infrastructure performance, or a disaster recovery SLA.
 
 Endpoint: `GET/POST /api/v1/knowledge-bases/:id/bank-publication`.
 Create POST requires `Idempotency-Key` with a canonical UUID. Fields:
 `title`, `content`, `reviewer_id`, optional `record_id`, `effective_at`,
-`expires_at`. Actions use
+`expires_at`. For uploads send one multipart `file` part and one `metadata`
+part with the same fields except `content`. The 65,536-byte file cap counts
+the raw bytes including any byte-order mark and carriage returns. A UTF-8
+byte-order mark and CRLF line endings are normalized; HTML, active links and
+media declarations are unsupported. The authorized workflow row can show the
+source kind/name, not the raw checksum. The original manual JSON path is
+unchanged. Actions use
 `POST /:record/versions/:version/{submit,return,approve,reconcile,withdraw}`
 relative to that endpoint, with `expected_revision` and a `reason` for return
 or withdrawal. A 202 approval means indexing, not published. A 409

@@ -303,3 +303,29 @@ func TestTextFileDraftRemainsPrivateAndIdempotent(t *testing.T) {
 		t.Fatalf("revoked author recovered replay receipt: %v", err)
 	}
 }
+
+func TestTextSourceMigrationKeepsManualDraftAndReceipt(t *testing.T) {
+	db := lifecycleDB(t)
+	ctx := context.Background()
+	a := Scope{TenantID: 83, KBID: library, ActorID: author}
+	s := Store{DB: db, Authorize: func(context.Context, *gorm.DB, Scope, Permission) error { return nil }}
+	input := DraftInput{Title: "Existing receipt fixture", ReviewerID: reviewer, Content: "Manual draft"}
+	key := uuid.NewString()
+	row, fresh, err := s.Create(ctx, a, key, input)
+	if err != nil || !fresh {
+		t.Fatalf("manual draft before rolling migrations: %v", err)
+	}
+	for _, filename := range []string{"000056_bank_publication_text_source.down.sql", "000056_bank_publication_text_source.up.sql"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "migrations", "sqlite", filename))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec(string(b)).Error; err != nil {
+			t.Fatalf("migration %s: %v", filename, err)
+		}
+	}
+	replay, fresh, err := s.Create(ctx, a, key, input)
+	if err != nil || fresh || replay.RecordID != row.RecordID || replay.SourceKind != sourceManual || replay.SourceName != "" {
+		t.Fatalf("manual receipt not preserved: %#v, %v", replay, err)
+	}
+}
