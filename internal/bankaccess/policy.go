@@ -66,11 +66,16 @@ type Member struct {
 	Positions   []string `json:"positions,omitempty"`
 	Clearance   Level    `json:"clearance"`
 	PolicyAdmin bool     `json:"policy_admin,omitempty"`
+    DirectoryAdmin bool `json:"directory_admin,omitempty"` // trusted bootstrap only
+    DepartmentManager bool `json:"department_manager,omitempty"`
+    CanCreateLibrary bool `json:"can_create_library,omitempty"`
 }
 
 // Members are supplied by a trusted directory operator, keyed by the native
 // user ID. Request bodies for document operations never contribute identity.
 type Policy struct {
+    Organizations map[string]string `json:"organizations,omitempty"`
+    DepartmentOrganizations map[string]string `json:"department_organizations,omitempty"`
 	Members          map[string]Member        `json:"members"`
 	Space            Scope                    `json:"space,omitempty"`
 	Libraries        map[string]LibraryPolicy `json:"libraries"`
