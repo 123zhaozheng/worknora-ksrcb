@@ -4,6 +4,8 @@ import { useI18n } from 'vue-i18n'
 const en = {
   libraries:'Controlled libraries', read:'Read sources', publications:'Drafts and review',
   author:'Author', reviewer:'Reviewer', administrator:'Policy administrator', canRead:'Read',
+  myDepartment:'My department', ownerDepartment:'Library department', grantedActions:'Granted actions',
+  crossDepartment:'Cross-department grant', expiry:'Grant expires',
   back:'Back to knowledge bases', loading:'Loading…', retry:'Retry', refresh:'Refresh',
   unavailable:'Access or data is not available.', forbidden:'You no longer have access to this item or action.',
   oldSource:'The source or its policy changed. Refresh the search results and try again.',
@@ -32,6 +34,8 @@ const en = {
 const zh: typeof en = {
   libraries:'受控知识库', read:'查看资料', publications:'草稿与复核',
   author:'可投稿', reviewer:'可复核', administrator:'策略管理员', canRead:'可读',
+  myDepartment:'我的部门', ownerDepartment:'资料归属部门', grantedActions:'已授权操作',
+  crossDepartment:'跨部门授权', expiry:'授权截止',
   back:'返回知识库', loading:'加载中…', retry:'重试', refresh:'刷新',
   unavailable:'当前无法访问该项目或确认数据。', forbidden:'你已无权访问该项目或执行该操作。',
   oldSource:'资料版本或策略已变化。请刷新检索结果后再查看。',

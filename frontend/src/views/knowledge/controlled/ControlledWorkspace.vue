@@ -1,15 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { getMatchedControlledScope, type ControlledWorkspace } from '@/api/bankControlled'
+import { getMatchedControlledScope, type ControlledWorkspace, type ControlledIdentity } from '@/api/bankControlled'
 import { useAuthStore } from '@/stores/auth'
 import { useControlledLabels } from './labels'
 import ControlledReader from './ControlledReader.vue'
+import ControlledScopeDetails from './ControlledScopeDetails.vue'
 import ControlledPublication from './ControlledPublication.vue'
 
 const auth=useAuthStore(), route=useRoute(), labels=useControlledLabels()
 const kbId=computed(() => typeof route.params.kbId==='string' ? route.params.kbId : '')
 const workspace=shallowRef<ControlledWorkspace|null>(null)
+const identity=shallowRef<ControlledIdentity|null>(null)
 const loading=ref(false)
 const pane=ref<'reading'|'publication'>('reading')
 const hasOpenedReader=ref(false)
@@ -20,20 +22,20 @@ let loadCall:AbortController|undefined
 async function load() {
   loadCall?.abort()
   const call=loadCall=new AbortController()
-  workspace.value=null;hasOpenedReader.value=false;readerScopeUnverified.value=false;loading.value=false
+  workspace.value=null;identity.value=null;hasOpenedReader.value=false;readerScopeUnverified.value=false;loading.value=false
   if (!auth.currentUserId||!auth.effectiveTenantId||!kbId.value) return
   const requested=kbId.value
   const tenant=auth.effectiveTenantId
   loading.value=true
   try {
-    const { workspaces: scopes }=await getMatchedControlledScope(tenant,call.signal)
+    const { identity: receipt, workspaces: scopes }=await getMatchedControlledScope(tenant,call.signal)
     if (call.signal.aborted) return
     const eligible=scopes.find(scope => scope.kb_id===requested)
     if (!eligible) return
     pane.value=eligible.can_read && !(route.query.panel==='publication'&&(eligible.can_author||eligible.can_review))
       ? 'reading' : 'publication'
     hasOpenedReader.value=pane.value==='reading'
-    workspace.value=eligible
+    workspace.value=eligible;identity.value=receipt
   } catch {
     // No fallback to native library details and no name supplied by the URL.
   } finally {
@@ -42,7 +44,7 @@ async function load() {
 }
 function invalidateReaderScope() {
   readerScopeUnverified.value=true
-  workspace.value=null
+  workspace.value=null;identity.value=null
   pane.value='reading'
 }
 async function verifyReadScope(signal:AbortSignal) {
@@ -54,10 +56,10 @@ async function verifyReadScope(signal:AbortSignal) {
       !eligible||identity.policy_revision<=0) {
     throw new Error('Current controlled reading scope could not be confirmed')
   }
-  return {workspace:eligible,revision:identity.policy_revision}
+  return {workspace:eligible,identity,revision:identity.policy_revision}
 }
-function confirmReaderScope(authorized:ControlledWorkspace) {
-  workspace.value=authorized
+function confirmReaderScope(authorized:ControlledWorkspace, receipt:ControlledIdentity) {
+  workspace.value=authorized;identity.value=receipt
   readerScopeUnverified.value=false
 }
 function showReader() { hasOpenedReader.value=true;pane.value='reading' }
@@ -70,12 +72,9 @@ onBeforeUnmount(() => loadCall?.abort())
     <header class="controlled-workspace__row">
       <router-link :to="{name:'knowledgeBaseList'}"><t-icon name="chevron-left" size="18px" />{{ labels.back }}</router-link>
       <h1>{{ workspace?.name||labels.libraries }}</h1>
-      <div v-if="workspace" class="controlled-workspace__row">
-        <t-tag v-if="workspace.can_read" theme="primary" variant="light">{{ labels.canRead }}</t-tag>
-        <t-tag v-if="workspace.can_author" theme="primary" variant="light">{{ labels.author }}</t-tag>
-        <t-tag v-if="workspace.can_review" theme="primary" variant="light">{{ labels.reviewer }}</t-tag>
-      </div>
     </header>
+    <ControlledScopeDetails v-if="workspace" :workspace="workspace"
+      :current-department="identity?.department?.name" />
     <p v-if="loading" role="status">{{ labels.loading }}</p>
     <div v-else-if="!workspace&&!readerScopeUnverified" role="status">
       <p>{{ labels.unavailable }}</p>

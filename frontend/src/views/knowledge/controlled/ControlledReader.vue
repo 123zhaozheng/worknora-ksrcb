@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, useId } from 'vue'
 import { controlledHttpStatus, getControlledSources, getControlledText, searchControlledSources,
-  type ControlledText, type ControlledWorkspace, type SourcePin } from '@/api/bankControlled'
+  type ControlledText, type ControlledWorkspace, type ControlledIdentity, type SourcePin } from '@/api/bankControlled'
 import { restoreDialogFocus, trapDialogTab, useCompactViewport } from '@/composables/useCompactViewport'
 import { useControlledLabels } from './labels'
 
 const props=defineProps<{
   kbId:string
-  verifyReadScope:(signal:AbortSignal)=>Promise<{workspace:ControlledWorkspace; revision:number}>
+  verifyReadScope:(signal:AbortSignal)=>Promise<{workspace:ControlledWorkspace; identity:ControlledIdentity; revision:number}>
 }>()
-const emit=defineEmits<{invalidateScope:[]; confirmScope:[workspace:ControlledWorkspace]}>()
+const emit=defineEmits<{invalidateScope:[]; confirmScope:[workspace:ControlledWorkspace,identity:ControlledIdentity]}>()
 const labels=useControlledLabels()
 const compact=useCompactViewport()
 const rows=shallowRef<SourcePin[]>([])
@@ -67,7 +67,7 @@ async function loadList(query:string,preserve=false) {
     rows.value=response
     if (receipt) {
       scopeUnverified.value=false; invalidatedOffset=0
-      emit('confirmScope',receipt.workspace)
+      emit('confirmScope',receipt.workspace,receipt.identity)
     }
   } catch (error) {
     if (!call.signal.aborted) {
