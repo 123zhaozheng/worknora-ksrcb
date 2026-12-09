@@ -1,0 +1,24 @@
+{
+  "schema": 1,
+  "baseline": {
+    "tag": "v0.9.1",
+    "commit": "71c32af9273482e0dad013d0e3bea2f4d719516c"
+  },
+  "cases": [
+    {"id": "BANK-BASE-01", "scope": "ordinary", "entry": "native-api", "role": "anonymous", "support": "executable", "expect": "The isolated native /health endpoint reports ok."},
+    {"id": "BANK-BASE-02", "scope": "ordinary", "entry": "native-api", "role": "ordinary-viewer", "support": "executable", "expect": "System info reports the exact candidate commit, intended edition, SQLite index/retrieval, and an undamaged applied schema."},
+    {"id": "BANK-BASE-03", "scope": "ordinary", "entry": "native-api", "role": "anonymous", "support": "executable", "expect": "The ordinary knowledge-base catalogue requires authentication."},
+    {"id": "BANK-BASE-04", "scope": "ordinary", "entry": "native-api", "role": "ordinary-viewer", "support": "executable", "expect": "The ordinary knowledge-base catalogue contains the seeded ordinary library."},
+    {"id": "BANK-BASE-05", "scope": "ordinary", "entry": "native-api", "role": "ordinary-viewer", "support": "executable", "expect": "Ordinary library detail returns the same fixture library."},
+    {"id": "BANK-BASE-06", "scope": "ordinary", "entry": "native-api", "role": "ordinary-viewer", "support": "executable", "expect": "The native document list contains the seeded ordinary document."},
+    {"id": "BANK-BASE-07", "scope": "ordinary", "entry": "chromium", "role": "ordinary-viewer", "support": "planned", "expect": "Sign in and open the ordinary library/document through the native desktop user flow; no controlled screen."},
+    {"id": "BANK-PERM-01", "scope": "controlled", "entry": "chromium", "role": "reader", "support": "planned", "expect": "Only explicitly assigned synthetic controlled library and released documents are presented."},
+    {"id": "BANK-PERM-02", "scope": "controlled", "entry": "chromium", "role": "unassigned-viewer", "support": "planned", "expect": "The normal catalogue and access-request journey do not show protected fixture data without authorization."},
+    {"id": "BANK-PUB-01", "scope": "controlled", "entry": "chromium", "role": "author", "support": "planned", "expect": "A native upload or manual entry makes a private draft without exposing it in released search."},
+    {"id": "BANK-PUB-02", "scope": "controlled", "entry": "chromium", "role": "reviewer", "support": "planned", "expect": "The assigned distinct reviewer sees the pending submission and can return it with a reason."},
+    {"id": "BANK-PUB-03", "scope": "controlled", "entry": "chromium", "role": "author+reviewer", "support": "planned", "expect": "The author resubmits a new revision and a different authorized reviewer approves it; exact active version completes indexing."},
+    {"id": "BANK-PUB-04", "scope": "controlled", "entry": "chromium", "role": "reader", "support": "planned", "expect": "The authorized reader finds the active revision by a unique source-body literal and opens the released reading view."},
+    {"id": "BANK-PUB-05", "scope": "controlled", "entry": "chromium", "role": "reader", "support": "planned", "expect": "After an approved replacement or documented expiry, ordinary authorized navigation cannot show content from the formerly released reference."},
+    {"id": "BANK-AUD-01", "scope": "controlled", "entry": "chromium", "role": "auditor", "support": "planned", "expect": "A scoped auditor sees the expected synthetic action receipt, separate from principal secrets and content."}
+  ]
+}
