@@ -1,4 +1,4 @@
-import { get, post } from '@/utils/request'
+import { get, post, postUpload } from '@/utils/request'
 
 export type ControlledDepartment = { id: string; name?: string }
 export type ControlledWorkspace = {
@@ -22,8 +22,9 @@ export type ControlledDraft = {
   record_id: string; version: number; revision: number; author_id: string; reviewer_id: string
   status: string; title: string; content?: string; reason?: string; effective_at?: string; expires_at?: string
   active: boolean; allowed_actions: PublicationAction[]
+  source_kind?: 'manual' | 'txt' | 'markdown'; source_name?: string
 }
-export type ControlledQueue = { can_author: boolean; rows: ControlledDraft[] }
+export type ControlledQueue = { can_author: boolean; can_upload_text: boolean; rows: ControlledDraft[] }
 
 const access = '/api/v1/bank/access'
 const reading = '/api/v1/bank/reading'
@@ -95,6 +96,8 @@ function draft(value: unknown): ControlledDraft {
     title: requireText(x.title), status: requireText(x.status),
     content: optionalText(x.content), reason: optionalText(x.reason), effective_at: optionalText(x.effective_at),
     expires_at: optionalText(x.expires_at), allowed_actions, active: x.active === true,
+    source_kind: x.source_kind === 'manual' || x.source_kind === 'txt' || x.source_kind === 'markdown' ? x.source_kind : undefined,
+    source_name: x.source_kind === 'txt' || x.source_kind === 'markdown' ? optionalText(x.source_name) : undefined,
   }
 }
 
@@ -167,7 +170,7 @@ export async function getControlledText(kb: string, pin: SourcePin, page: number
 
 export async function getControlledQueue(kb: string, signal?: AbortSignal): Promise<ControlledQueue> {
   const x = object(data(await get(scopedDrafts(kb), { signal })))
-  return { can_author: x.can_author === true, rows: array(x.rows).map(draft) }
+  return { can_author: x.can_author === true, can_upload_text: x.can_author === true && x.can_upload_text === true, rows: array(x.rows).map(draft) }
 }
 export async function createControlledDraft(kb: string, payload: {
   title: string; content: string; reviewer_id: string; record_id?: string
@@ -176,6 +179,19 @@ export async function createControlledDraft(kb: string, payload: {
     title: payload.title, content: payload.content, reviewer_id: requireIdentifier(payload.reviewer_id),
     ...(payload.record_id ? { record_id: requireIdentifier(payload.record_id) } : {}),
   }, { headers: { 'Idempotency-Key': idempotencyKey }, signal })
+}
+export async function uploadControlledDraft(kb: string, payload: {
+  title: string; reviewer_id: string; record_id?: string
+}, file: File, idempotencyKey: string, signal?: AbortSignal) {
+  const form = new FormData()
+  form.append('metadata', JSON.stringify({
+    title: payload.title, reviewer_id: requireIdentifier(payload.reviewer_id),
+    ...(payload.record_id ? { record_id: requireIdentifier(payload.record_id) } : {}),
+  }))
+  form.append('file', file)
+  data(await postUpload(scopedDrafts(kb), form, undefined, {
+    headers: { 'Idempotency-Key': idempotencyKey }, signal,
+  }))
 }
 export async function performPublicationAction(kb: string, row: ControlledDraft, action: PublicationAction,
   reason: string, signal?: AbortSignal) {

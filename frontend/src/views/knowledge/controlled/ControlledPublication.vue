@@ -1,29 +1,39 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { controlledHttpStatus, createControlledDraft, getControlledQueue, performPublicationAction,
+import { controlledHttpStatus, createControlledDraft, getControlledQueue, performPublicationAction, uploadControlledDraft,
   type ControlledDraft, type ControlledQueue, type PublicationAction } from '@/api/bankControlled'
 import { restoreDialogFocus } from '@/composables/useCompactViewport'
 import { useControlledLabels } from './labels'
 
 const props=defineProps<{kbId:string}>()
 const labels=useControlledLabels()
-type Problem='oldDraft'|'forbidden'|'unavailable'|'failed'
+type Problem='oldDraft'|'forbidden'|'unavailable'|'failed'|'fileFormat'|'fileLimit'|'fileInvalid'
 const queue=shallowRef<ControlledQueue|null>(null)
 const selected=shallowRef<{row:ControlledDraft; action:PublicationAction}|null>(null)
 const title=ref(''), body=ref(''), reviewer=ref(''), record=ref(''), reason=ref('')
+const inputMode=ref<'text'|'file'>('text'), file=shallowRef<File|null>(null)
+const fileInput=ref<HTMLInputElement|null>(null)
 const loading=ref(false), saving=ref(false), receipt=ref(false)
 const problem=ref<Problem|''>('')
 const titleField=ref<HTMLInputElement|null>(null)
 const confirmation=ref<HTMLElement|null>(null)
 const fallback=ref<HTMLElement|null>(null)
 const requireReason=computed(() => selected.value?.action==='return'||selected.value?.action==='withdraw')
+const canUpload=computed(() => queue.value?.can_author===true && queue.value?.can_upload_text===true)
 const big=computed(() => new TextEncoder().encode(title.value.trim()).length>512 ||
-  new TextEncoder().encode(body.value).length>65536)
+  (inputMode.value==='text' && new TextEncoder().encode(body.value).length>65536))
+const fileProblem=computed(() => {
+  if (!file.value) return ''
+  if (!/\.(?:txt|md|markdown)$/i.test(file.value.name)) return 'fileFormat'
+  if (!file.value.size||file.value.size>65536) return 'fileLimit'
+  return ''
+})
 const canSave=computed(() => Boolean(queue.value?.can_author && !loading.value && !saving.value && !selected.value &&
-  !big.value && title.value.trim() && body.value.trim() && /^[a-zA-Z0-9_-]{1,36}$/.test(reviewer.value.trim())))
+  !big.value && title.value.trim() && /^[a-zA-Z0-9_-]{1,36}$/.test(reviewer.value.trim()) &&
+  (inputMode.value==='file' ? canUpload.value && file.value && !fileProblem.value : body.value.trim())))
 let readCall:AbortController|undefined, writeCall:AbortController|undefined
 let actionOrigin:HTMLElement|null=null
-let draftAttempt:{bodyKey:string;uuid:string}|undefined
+let draftAttempt:{bodyKey:string;file:File|null;uuid:string}|undefined
 
 const known=['draft','submitted','returned','indexing','published','superseded','withdrawn'] as const
 function state(row:ControlledDraft) {
@@ -41,7 +51,27 @@ function freshKey() {
   const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')
   return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-')
 }
-function clear() { title.value='';body.value='';reviewer.value='';record.value='';draftAttempt=undefined }
+function clearFile() {
+  file.value=null
+  if (fileInput.value) fileInput.value.value=''
+}
+function setInputMode(mode:'text'|'file') {
+  if (mode===inputMode.value || (mode==='file' && !canUpload.value)) return
+  inputMode.value=mode
+  problem.value=''
+  draftAttempt=undefined
+  if (mode==='text') clearFile()
+}
+function selectFile(event:Event) {
+  if (!canUpload.value) return
+  file.value=(event.target as HTMLInputElement).files?.[0]??null
+  problem.value=''
+  if (!title.value.trim() && file.value && !fileProblem.value) title.value=file.value.name.replace(/\.[^.]+$/,'')
+}
+function clear() {
+  title.value='';body.value='';reviewer.value='';record.value='';draftAttempt=undefined
+  inputMode.value='text';clearFile()
+}
 async function load(reset=false) {
   readCall?.abort()
   const call=readCall=new AbortController()
@@ -49,9 +79,20 @@ async function load(reset=false) {
   if (reset) { problem.value='';receipt.value=false }
   try {
     const reply=await getControlledQueue(props.kbId,call.signal)
-    if (!call.signal.aborted) queue.value=reply
-  } catch {
-    if (!call.signal.aborted) { queue.value=null;if (!problem.value) problem.value='unavailable' }
+    if (!call.signal.aborted) {
+      queue.value=reply
+      if (!reply.can_author) clear()
+      else if (!reply.can_upload_text && inputMode.value==='file') {
+        inputMode.value='text';clearFile();draftAttempt=undefined
+      }
+    }
+  } catch (err) {
+    if (!call.signal.aborted) {
+      queue.value=null
+      const status=controlledHttpStatus(err)
+      if (status===403||status===404) clear()
+      if (!problem.value) problem.value='unavailable'
+    }
   } finally {
     if (!call.signal.aborted) loading.value=false
   }
@@ -73,23 +114,29 @@ function cancel(focus=true) {
 }
 function revise(row:ControlledDraft) {
   if (!queue.value?.can_author||!row.allowed_actions.includes('submit')||row.status!=='returned') return
+  inputMode.value='text';clearFile()
   record.value=row.record_id;title.value=row.title;body.value=row.content??'';reviewer.value=row.reviewer_id
   void nextTick(() => titleField.value?.focus({preventScroll:true}))
 }
 async function save() {
   if (!canSave.value) return
   const call=writeCall=new AbortController()
-  const request={title:title.value.trim(),content:body.value,reviewer_id:reviewer.value.trim(),record_id:record.value||undefined}
-  const bodyKey=JSON.stringify(request)
-  if (draftAttempt?.bodyKey!==bodyKey) draftAttempt={bodyKey,uuid:freshKey()}
+  const meta={title:title.value.trim(),reviewer_id:reviewer.value.trim(),record_id:record.value||undefined}
+  const selectedFile=inputMode.value==='file' ? file.value : null
+  const request={...meta,content:body.value}
+  const bodyKey=JSON.stringify(selectedFile ? meta : request)
+  if (draftAttempt?.bodyKey!==bodyKey || draftAttempt.file!==selectedFile) draftAttempt={bodyKey,file:selectedFile,uuid:freshKey()}
   saving.value=true;receipt.value=false;problem.value=''
   try {
-    await createControlledDraft(props.kbId,request,draftAttempt.uuid,call.signal)
+    if (selectedFile) await uploadControlledDraft(props.kbId,meta,selectedFile,draftAttempt.uuid,call.signal)
+    else await createControlledDraft(props.kbId,request,draftAttempt.uuid,call.signal)
     if (!call.signal.aborted) { clear();receipt.value=true;await load() }
   } catch (error) {
     if (!call.signal.aborted) {
-      problem.value=classify(error)
-      if (problem.value==='forbidden') { queue.value=null;await load() }
+      const status=controlledHttpStatus(error)
+      problem.value=selectedFile&&status===415 ? 'fileFormat' : selectedFile&&status===413 ? 'fileLimit' :
+        selectedFile&&status===400 ? 'fileInvalid' : classify(error)
+      if (problem.value==='forbidden') { queue.value=null;clear();await load() }
     }
   } finally {
     if (!call.signal.aborted) saving.value=false
@@ -132,9 +179,23 @@ onBeforeUnmount(() => { readCall?.abort();writeCall?.abort() })
     <p v-if="problem" role="alert">{{ labels[problem] }}</p>
     <p v-else-if="receipt&&!loading" role="status">{{ labels.receipt }}</p>
     <form v-if="queue?.can_author" class="controlled-form" @submit.prevent="save">
-      <p>{{ labels.plainOnly }}</p><p v-if="record" role="status">{{ labels.newVersion }}</p>
+      <div v-if="canUpload" role="group" :aria-label="labels.text" class="controlled-queue__row controlled-form__actions">
+        <t-button type="button" :variant="inputMode==='text'?'base':'outline'" :aria-pressed="inputMode==='text'"
+          :disabled="saving" @click="setInputMode('text')">{{ labels.enterText }}</t-button>
+        <t-button type="button" :variant="inputMode==='file'?'base':'outline'" :aria-pressed="inputMode==='file'"
+          :disabled="saving" @click="setInputMode('file')">{{ labels.selectTextFile }}</t-button>
+      </div>
+      <p v-if="inputMode==='text'&&!canUpload">{{ labels.plainOnly }}</p><p v-if="record" role="status">{{ labels.newVersion }}</p>
       <label><span>{{ labels.title }}</span><input ref="titleField" v-model="title" required maxlength="512" :disabled="saving" /></label>
-      <label><span>{{ labels.text }}</span><textarea v-model="body" required rows="4" maxlength="65536" :disabled="saving" /></label>
+      <label v-if="inputMode==='text'"><span>{{ labels.text }}</span>
+        <textarea v-model="body" required rows="4" maxlength="65536" :disabled="saving" /></label>
+      <template v-else-if="canUpload">
+        <label><span>{{ labels.textFile }}</span><small>{{ labels.uploadHelp }}</small>
+          <input ref="fileInput" type="file" accept=".txt,.md,.markdown" required :disabled="saving"
+            :aria-invalid="Boolean(fileProblem)" @change="selectFile" />
+        </label>
+        <p v-if="fileProblem" role="alert">{{ labels[fileProblem] }}</p>
+      </template>
       <label><span>{{ labels.reviewerId }}</span><small>{{ labels.reviewerHelp }}</small>
         <input v-model="reviewer" required maxlength="36" :disabled="saving" /></label>
       <p v-if="big" role="alert">{{ labels.textLimit }}</p>
@@ -151,6 +212,7 @@ onBeforeUnmount(() => { readCall?.abort();writeCall?.abort() })
           <t-tag :theme="row.active?'success':'default'" variant="light">{{ state(row) }}</t-tag>
           <small>{{ labels.publicVersion }} {{ row.version }} · {{ labels.revision }} {{ row.revision }}</small>
         </div>
+        <p v-if="row.source_name"><strong>{{ labels.filedAs }}：</strong>{{ row.source_name }}</p>
         <p v-if="row.reason"><strong>{{ labels.reason }}:</strong> {{ row.reason }}</p>
         <pre v-if="row.content">{{ row.content }}</pre>
         <div v-if="row.allowed_actions.length" class="controlled-queue__row controlled-form__actions">
