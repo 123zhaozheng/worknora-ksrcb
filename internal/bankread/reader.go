@@ -2,6 +2,8 @@ package bankread
 
 import (
 	"context"
+	"errors"
+	"sort"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -139,6 +141,47 @@ func (r Reader) Shell(ctx context.Context, scope Scope) (Library, error) {
 		return Library{}, ErrUnavailable
 	}
 	return Library{ID: scope.LibraryID, Title: clip(scope.Title, 200), Controlled: true}, nil
+}
+
+// Catalog only accepts native same-workspace scopes supplied by its adapter.
+// It never falls back on an unverified title, count or an ordinary KB list.
+func (r Reader) Catalog(ctx context.Context, scopes []Scope) ([]Library, error) {
+	type admitted struct {
+		scope    Scope
+		revision int64
+	}
+	visible := make([]admitted, 0)
+	for _, scope := range scopes {
+		d, err := r.board(ctx, scope)
+		if errors.Is(err, ErrNotFound) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		visible = append(visible, admitted{scope, d.Policy})
+		if len(visible) > maxList {
+			return nil, ErrUnavailable
+		}
+	}
+	out := make([]Library, 0, len(visible))
+	var audit []decision
+	for _, a := range visible {
+		d, err := r.board(ctx, a.scope)
+		if errors.Is(err, ErrNotFound) || err == nil && d.Policy != a.revision {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, Library{ID: a.scope.LibraryID, Title: clip(a.scope.Title, 200), Controlled: true})
+		audit = append(audit, d)
+	}
+	if err := r.finish(ctx, audit); err != nil {
+		return nil, err
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	return out, nil
 }
 
 type evaluated struct {

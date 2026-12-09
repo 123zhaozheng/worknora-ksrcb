@@ -14,16 +14,31 @@ type publicationLookup interface {
 }
 
 type nativeStore struct {
-	db *gorm.DB
-	publicationLookup
+	db          *gorm.DB
+	publication publicationLookup
+	channel     string
 }
 
-func nativeStoreFor(db *gorm.DB, projection publicationLookup) nativeStore {
+func nativeStoreFor(db *gorm.DB, projection publicationLookup, channel string) nativeStore {
 	if db != nil {
 		// Do not interpolate an employee's question into DB diagnostics.
 		db = db.Session(&gorm.Session{Logger: db.Logger.LogMode(logger.Silent)})
 	}
-	return nativeStore{db, projection}
+	return nativeStore{db, projection, channel}
+}
+
+func (s nativeStore) active(ctx context.Context, scope Scope) (map[string]activeVersion, error) {
+	if s.publication == nil {
+		return nil, ErrUnavailable
+	}
+	return s.publication.active(ctx, scope)
+}
+
+func (s nativeStore) activeOne(ctx context.Context, scope Scope, id string) (activeVersion, bool, error) {
+	if s.publication == nil {
+		return activeVersion{}, false, ErrUnavailable
+	}
+	return s.publication.activeOne(ctx, scope, id)
 }
 
 const idsPerSQL = 128
@@ -35,19 +50,17 @@ func (s nativeStore) docs(ctx context.Context, scope Scope) *gorm.DB {
 	return s.db.WithContext(ctx).Table("knowledges AS k").
 		Where("k.tenant_id=? AND k.knowledge_base_id=?", scope.TenantID, scope.LibraryID).
 		Where("k.deleted_at IS NULL AND k.parse_status=? AND k.enable_status=?", "completed", "enabled").
-		Where("k.type=? AND k.channel=?", "manual", "bank-publication")
+		Where("k.type=? AND k.channel=?", "manual", s.channel)
 }
 
-var readerChunkTypes = []string{"text", "image_ocr"}
-
 const joinCoordinates = "c.knowledge_id=k.id AND c.tenant_id=k.tenant_id AND c.knowledge_base_id=k.knowledge_base_id"
-const readyChunkSQL = "c.deleted_at IS NULL AND c.is_enabled=? AND c.index_status=? AND c.chunk_type IN ?"
+const readyChunkSQL = "c.deleted_at IS NULL AND c.is_enabled=? AND c.index_status=? AND c.chunk_type=?"
 const docProjection = "k.tenant_id, k.knowledge_base_id AS library_id, k.id AS document_id, k.title AS document_title"
 const bodyProjection = docProjection + ", c.id AS chunk_id, c.content_revision AS chunk_version, c.chunk_index, c.content"
 
 func (s nativeStore) chunks(ctx context.Context, scope Scope) *gorm.DB {
 	return s.docs(ctx, scope).Joins("JOIN chunks c ON "+joinCoordinates).
-		Where(readyChunkSQL, true, "ready", readerChunkTypes).Select(bodyProjection)
+		Where(readyChunkSQL, true, "ready", "text").Select(bodyProjection)
 }
 
 func validSQLScope(scope Scope) bool {
@@ -55,7 +68,7 @@ func validSQLScope(scope Scope) bool {
 }
 
 func (s nativeStore) list(ctx context.Context, scope Scope, ids []string, limit int) ([]metaRow, error) {
-	if s.db == nil || !validSQLScope(scope) || limit < 1 || limit > maxList || len(ids) > maxWindow {
+	if s.db == nil || s.channel == "" || !validSQLScope(scope) || limit < 1 || limit > maxList || len(ids) > maxWindow {
 		return nil, ErrUnavailable
 	}
 	out := make([]metaRow, 0)
@@ -64,7 +77,7 @@ func (s nativeStore) list(ctx context.Context, scope Scope, ids []string, limit 
 		var group []metaRow
 		tx := s.docs(ctx, scope).Select(docProjection).Where("k.id IN ?", picked).
 			Where("EXISTS (SELECT 1 FROM chunks c WHERE "+joinCoordinates+" AND "+readyChunkSQL+")",
-				true, "ready", readerChunkTypes).
+				true, "ready", "text").
 			Order("k.id").Limit(limit - len(out)).Scan(&group)
 		if tx.Error != nil {
 			return nil, ErrUnavailable
@@ -97,7 +110,7 @@ func readProjection(q *gorm.DB) ([]bodyRow, error) {
 }
 
 func (s nativeStore) find(ctx context.Context, scope Scope, ids []string, term string, limit int) ([]bodyRow, error) {
-	if s.db == nil || !validSQLScope(scope) || len(ids) > maxWindow || term == "" || limit < 1 || limit > maxHits {
+	if s.db == nil || s.channel == "" || !validSQLScope(scope) || len(ids) > maxWindow || term == "" || limit < 1 || limit > maxHits {
 		return nil, ErrUnavailable
 	}
 	out := make([]bodyRow, 0)
@@ -115,7 +128,7 @@ func (s nativeStore) find(ctx context.Context, scope Scope, ids []string, term s
 }
 
 func (s nativeStore) view(ctx context.Context, scope Scope, doc, chunk string, offset, limit int) ([]bodyRow, error) {
-	if s.db == nil || !validSQLScope(scope) || !validID(doc, 36) || chunk != "" && !validID(chunk, 36) ||
+	if s.db == nil || s.channel == "" || !validSQLScope(scope) || !validID(doc, 36) || chunk != "" && !validID(chunk, 36) ||
 		offset < 0 || offset >= maxPage || limit < 1 || limit > 2 {
 		return nil, ErrUnavailable
 	}
