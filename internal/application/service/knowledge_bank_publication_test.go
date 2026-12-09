@@ -41,9 +41,11 @@ func TestBankPublicationStagedIntoNativeQueue(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = pool.Close() })
 	require.NoError(t, db.AutoMigrate(&types.KnowledgeBase{}, &types.Knowledge{}))
-	schema, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "sqlite", "000055_bank_publication.up.sql"))
-	require.NoError(t, err)
-	require.NoError(t, db.Exec(string(schema)).Error)
+	for _, name := range []string{"000055_bank_publication.up.sql", "000056_bank_publication_text_source.up.sql"} {
+		schema, err := os.ReadFile(filepath.Join("..", "..", "..", "migrations", "sqlite", name))
+		require.NoError(t, err)
+		require.NoError(t, db.Exec(string(schema)).Error)
+	}
 	tenant := uint64(79)
 	a, r, kb := uuid.NewString(), uuid.NewString(), uuid.NewString()
 	kbRow := types.KnowledgeBase{ID: kb, TenantID: tenant, Name: "fixture", Type: types.KnowledgeBaseTypeDocument}

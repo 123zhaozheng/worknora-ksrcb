@@ -42,9 +42,11 @@ func TestBankPublicationPrivateQueueAndRevisionHTTP(t *testing.T) {
 	pool, err := db.DB()
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = pool.Close() })
-	b, err := os.ReadFile(filepath.Join("..", "..", "migrations", "sqlite", "000055_bank_publication.up.sql"))
-	require.NoError(t, err)
-	require.NoError(t, db.Exec(string(b)).Error)
+	for _, name := range []string{"000055_bank_publication.up.sql", "000056_bank_publication_text_source.up.sql"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "migrations", "sqlite", name))
+		require.NoError(t, err)
+		require.NoError(t, db.Exec(string(b)).Error)
+	}
 	for _, sql := range []string{
 		"CREATE TABLE knowledges(id VARCHAR(36) PRIMARY KEY, tenant_id BIGINT, knowledge_base_id VARCHAR(36), folder_path TEXT, type TEXT, source TEXT, channel TEXT, parse_status TEXT, enable_status TEXT, deleted_at DATETIME)",
 		"CREATE TABLE chunks(id VARCHAR(36) PRIMARY KEY, tenant_id BIGINT, knowledge_base_id VARCHAR(36), knowledge_id VARCHAR(36), deleted_at DATETIME, is_enabled BOOLEAN, index_status TEXT, chunk_type TEXT)",

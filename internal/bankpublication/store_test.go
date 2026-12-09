@@ -34,12 +34,14 @@ func lifecycleDB(t *testing.T) *gorm.DB {
 			t.Fatal(err)
 		}
 	}
-	b, err := os.ReadFile(filepath.Join("..", "..", "migrations", "sqlite", "000055_bank_publication.up.sql"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := db.Exec(string(b)).Error; err != nil {
-		t.Fatal(err)
+	for _, name := range []string{"000055_bank_publication.up.sql", "000056_bank_publication_text_source.up.sql"} {
+		b, err := os.ReadFile(filepath.Join("..", "..", "migrations", "sqlite", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec(string(b)).Error; err != nil {
+			t.Fatal(err)
+		}
 	}
 	return db
 }
@@ -229,5 +231,75 @@ func TestStoreRollbackAndTxPermission(t *testing.T) {
 	}
 	if _, err := s.Apply(ctx, sc, v.RecordID, v.Number, v.Revision, Submit, ""); !errors.Is(err, ErrDenied) {
 		t.Fatalf("revoked author changed draft: %v", err)
+	}
+}
+
+func TestTextFileDraftRemainsPrivateAndIdempotent(t *testing.T) {
+	db := lifecycleDB(t)
+	ctx := context.Background()
+	a := Scope{TenantID: 83, KBID: library, ActorID: author}
+	r := Scope{TenantID: 83, KBID: library, ActorID: reviewer}
+	allowAuthor := true
+	s := Store{DB: db, Authorize: func(_ context.Context, tx *gorm.DB, sc Scope, permission Permission) error {
+		if _, ok := tx.Statement.ConnPool.(gorm.TxCommitter); !ok {
+			t.Fatal("file draft omitted durable permission transaction")
+		}
+		if allowAuthor && sc == a && permission == AuthorPermission {
+			return nil
+		}
+		return ErrDenied
+	}}
+	const filename = "对账说明.MD"
+	file, err := ValidateTextFile(filename, "text/markdown", []byte("\xef\xbb\xbf# 对账回执\r\n\r\n这是合成验收样本。\r\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	input := DraftInput{Title: "对账回执", ReviewerID: reviewer}
+	key := uuid.NewString()
+	otherReviewer := input
+	otherReviewer.ReviewerID = author
+	if _, _, err := s.CreateFile(ctx, r, key, otherReviewer, file); !errors.Is(err, ErrDenied) {
+		t.Fatalf("reviewer was allowed to upload: %v", err)
+	}
+	draft, fresh, err := s.CreateFile(ctx, a, key, input, file)
+	if err != nil || !fresh || draft.Content != file.content || draft.SourceName != filename ||
+		draft.SourceKind != sourceMarkdown || draft.SourceSHA256 != file.origin.Digest {
+		t.Fatalf("wrong reduced draft: %#v %v", draft, err)
+	}
+	again, fresh, err := s.CreateFile(ctx, a, key, input, file)
+	if err != nil || fresh || again.RecordID != draft.RecordID {
+		t.Fatalf("file replay was not stable: %#v %v", again, err)
+	}
+	sameText, err := ValidateTextFile(filename, "", []byte(file.content))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.CreateFile(ctx, a, key, input, sameText); !errors.Is(err, ErrConflict) {
+		t.Fatalf("different raw file incorrectly accepted as replay: %v", err)
+	}
+	manual := input
+	manual.Content = file.content
+	if _, _, err := s.Create(ctx, a, key, manual); !errors.Is(err, ErrConflict) {
+		t.Fatalf("manual and upload lost separate identity: %v", err)
+	}
+	authoredRows, err := s.List(ctx, a, true, false)
+	if err != nil || len(authoredRows) != 1 || authoredRows[0].Content != file.content {
+		t.Fatalf("author queue: %d %v", len(authoredRows), err)
+	}
+	reviewRows, err := s.List(ctx, r, false, true)
+	if err != nil || len(reviewRows) != 0 {
+		t.Fatalf("private file appeared for assigned reviewer: %d %v", len(reviewRows), err)
+	}
+	submitted, err := s.Apply(ctx, a, draft.RecordID, draft.Number, draft.Revision, Submit, "")
+	if err != nil || submitted.Status != Submitted {
+		t.Fatalf("file did not use common submit flow: %#v %v", submitted, err)
+	}
+	reviewRows, err = s.List(ctx, r, false, true)
+	if err != nil || len(reviewRows) != 1 || reviewRows[0].SourceName != filename {
+		t.Fatalf("post-submit review projection: %d %v", len(reviewRows), err)
+	}
+	allowAuthor = false
+	if _, _, err := s.CreateFile(ctx, a, key, input, file); !errors.Is(err, ErrDenied) {
+		t.Fatalf("revoked author recovered replay receipt: %v", err)
 	}
 }
