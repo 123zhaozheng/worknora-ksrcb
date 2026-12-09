@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getMatchedControlledScope, type ControlledWorkspace, type ControlledIdentity } from '@/api/bankControlled'
 import { useAuthStore } from '@/stores/auth'
@@ -16,13 +16,16 @@ const loading=ref(false)
 const pane=ref<'reading'|'publication'>('reading')
 const hasOpenedReader=ref(false)
 const readerScopeUnverified=ref(false)
+const publicationBlocked=ref(false)
+const publicationNotice=ref<HTMLElement|null>(null)
 const canPublish=computed(() => Boolean(workspace.value?.can_author||workspace.value?.can_review))
 let loadCall:AbortController|undefined
 
-async function load() {
+async function load(afterPublicationDenial=false) {
   loadCall?.abort()
   const call=loadCall=new AbortController()
   workspace.value=null;identity.value=null;hasOpenedReader.value=false;readerScopeUnverified.value=false;loading.value=false
+  publicationBlocked.value=afterPublicationDenial
   if (!auth.currentUserId||!auth.effectiveTenantId||!kbId.value) return
   const requested=kbId.value
   const tenant=auth.effectiveTenantId
@@ -32,7 +35,7 @@ async function load() {
     if (call.signal.aborted) return
     const eligible=scopes.find(scope => scope.kb_id===requested)
     if (!eligible) return
-    pane.value=eligible.can_read && !(route.query.panel==='publication'&&(eligible.can_author||eligible.can_review))
+    pane.value=eligible.can_read && (afterPublicationDenial || !(route.query.panel==='publication'&&(eligible.can_author||eligible.can_review)))
       ? 'reading' : 'publication'
     hasOpenedReader.value=pane.value==='reading'
     workspace.value=eligible;identity.value=receipt
@@ -46,6 +49,14 @@ function invalidateReaderScope() {
   readerScopeUnverified.value=true
   workspace.value=null;identity.value=null
   pane.value='reading'
+}
+function invalidatePublicationScope() {
+  void load(true)
+  void nextTick(() => publicationNotice.value?.focus({preventScroll:true}))
+}
+function showPublication() {
+  publicationBlocked.value=false
+  pane.value='publication'
 }
 async function verifyReadScope(signal:AbortSignal) {
   const tenant=auth.effectiveTenantId,user=auth.currentUserId,requested=kbId.value
@@ -63,7 +74,7 @@ function confirmReaderScope(authorized:ControlledWorkspace, receipt:ControlledId
   readerScopeUnverified.value=false
 }
 function showReader() { hasOpenedReader.value=true;pane.value='reading' }
-watch([kbId,() => auth.currentUserId,() => auth.effectiveTenantId],load,{immediate:true,flush:'sync'})
+watch([kbId,() => auth.currentUserId,() => auth.effectiveTenantId],() => load(),{immediate:true,flush:'sync'})
 onBeforeUnmount(() => loadCall?.abort())
 </script>
 
@@ -73,23 +84,28 @@ onBeforeUnmount(() => loadCall?.abort())
       <router-link :to="{name:'knowledgeBaseList'}"><t-icon name="chevron-left" size="18px" />{{ labels.back }}</router-link>
       <h1>{{ workspace?.name||labels.libraries }}</h1>
     </header>
-    <ControlledScopeDetails v-if="workspace" :workspace="workspace"
+    <ControlledScopeDetails v-if="workspace" :workspace="workspace" explain-catalog
       :current-department="identity?.department?.name" />
+    <p v-if="publicationBlocked" ref="publicationNotice" role="status" tabindex="-1">{{ labels.publicationDenied }}</p>
     <p v-if="loading" role="status">{{ labels.loading }}</p>
     <div v-else-if="!workspace&&!readerScopeUnverified" role="status">
       <p>{{ labels.unavailable }}</p>
-      <t-button type="button" variant="outline" @click="load">{{ labels.retry }}</t-button>
+      <t-button type="button" variant="outline" @click="load()">{{ labels.retry }}</t-button>
     </div>
     <template v-else>
       <div v-if="workspace?.can_read&&canPublish" class="controlled-workspace__row" role="group" :aria-label="labels.libraries">
         <t-button type="button" :variant="pane==='reading'?'base':'outline'" :aria-pressed="pane==='reading'"
           @click="showReader">{{ labels.read }}</t-button>
         <t-button type="button" :variant="pane==='publication'?'base':'outline'" :aria-pressed="pane==='publication'"
-          @click="pane='publication'">{{ labels.publications }}</t-button>
+          @click="showPublication">{{ labels.publications }}</t-button>
       </div>
       <ControlledReader v-if="hasOpenedReader&&(workspace?.can_read||readerScopeUnverified)" v-show="pane==='reading'"
         :kb-id="kbId" :verify-read-scope="verifyReadScope" @invalidate-scope="invalidateReaderScope" @confirm-scope="confirmReaderScope" />
-      <ControlledPublication v-if="canPublish&&pane==='publication'" :kb-id="kbId" />
+      <t-button v-if="publicationBlocked&&canPublish&&pane==='publication'" type="button" variant="outline" @click="showPublication">
+        {{ labels.reopenPublication }}
+      </t-button>
+      <ControlledPublication v-if="canPublish&&pane==='publication'&&!publicationBlocked" :kb-id="kbId"
+        @invalidate-scope="invalidatePublicationScope" />
     </template>
   </main>
 </template>

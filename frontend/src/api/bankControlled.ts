@@ -2,6 +2,7 @@ import { get, post, postUpload } from '@/utils/request'
 
 export type ControlledDepartment = { id: string; name?: string }
 export type ControlledWorkspace = {
+  // The server field can_read is a library Catalog grant, not document read permission.
   kb_id: string; name: string; can_read: boolean; can_author: boolean; can_review: boolean
   department?: ControlledDepartment; cross_department: boolean
   catalog_expires_at?: string; author_expires_at?: string; review_expires_at?: string
