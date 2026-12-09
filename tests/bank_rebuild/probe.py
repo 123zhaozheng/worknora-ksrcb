@@ -106,6 +106,17 @@ def request(port, path, token=None):
         conn.close()
 
 
+def active_role(identity, tenant_key):
+    """Read authoritative native membership for the selected tenant, not JWTs."""
+    if not isinstance(identity, dict) or identity.get("success") is not True:
+        return None
+    tenant, members = identity.get(tenant_key), identity.get("memberships")
+    if not isinstance(tenant, dict) or not tenant.get("id") or not isinstance(members, list):
+        return None
+    matches = [m.get("role") for m in members if isinstance(m, dict) and m.get("tenant_id") == tenant["id"]]
+    return matches[0] if len(matches) == 1 else None
+
+
 def run(fixture, send=request, emit=print):
     port, token, kb, doc = (fixture[k] for k in ("port", "viewer_token", "kb_id", "doc_id"))
     kb_path = "/api/v1/knowledge-bases"
@@ -145,6 +156,12 @@ def run(fixture, send=request, emit=print):
                 status, obj = send(port, path, session)
                 row["http_status"] = status
                 passed = status == expected and (expected != 200 or isinstance(obj, dict) and check(obj))
+                if passed and i == 1:
+                    role_status, whoami = send(port, "/api/v1/auth/me", token)
+                    profile = (whoami or {}).get("data")
+                    identity = dict(profile, success=whoami.get("success")) if isinstance(profile, dict) else None
+                    row["identity_http_status"] = role_status
+                    passed = role_status == 200 and active_role(identity, "tenant") == "viewer"
                 row.update(result="pass" if passed else "fail", detail="Matched expected response" if passed else "Unexpected HTTP result or native assertion mismatch")
             except (OSError, http.client.HTTPException, ValueError, UnicodeError):
                 row.update(result="fail", detail="Local connection or native JSON response invalid; inspect private fixture or server receipt")

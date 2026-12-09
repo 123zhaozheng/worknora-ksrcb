@@ -113,8 +113,8 @@ def run(api, data, chromium, chromium_digest, output):
                 page.locator('input[autocomplete="current-password"]').fill(data["password"])
                 with page.expect_response(lambda r: r.url == origin + "/api/v1/auth/login" and r.request.method == "POST") as login:
                     page.locator('button[type="submit"].submit-button').click()
-                if login.value.status != 200:
-                    raise probe.ProbeError("Native sign-in did not return HTTP 200")
+                if login.value.status != 200 or probe.active_role(login.value.json(), "active_tenant") != "viewer":
+                    raise probe.ProbeError("Native sign-in did not confirm the active Viewer role")
                 page.wait_for_url(origin + "/platform/**")
                 page.goto(catalog, wait_until="domcontentloaded")
                 card = page.get_by_role("link").filter(has_text=data["kb_name"])

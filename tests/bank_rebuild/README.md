@@ -66,7 +66,7 @@ python3 -B tests/bank_rebuild/probe.py --fixture "$PRIVATE_FIXTURE" --commit "$C
 
 The probe is strictly read-only. It uses native HTTP, ignores proxies and
 redirects, and gates subsequent cases on a healthy runtime and exact reported
-build/edition/SQLite schema. The HTTP build label complements, but does not
+build/edition/SQLite schema plus the active native Viewer membership. The HTTP build label complements, but does not
 replace, independent binary and frontend build verification. A nonzero exit
 or any blocked case is not a pass. Do not enter or commit real credentials,
 fixture JSON, database dumps, logs, browser profiles, or screenshots.

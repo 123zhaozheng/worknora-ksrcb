@@ -6,7 +6,7 @@
   },
   "cases": [
     {"id": "BANK-BASE-01", "scope": "ordinary", "entry": "native-api", "role": "anonymous", "support": "executable", "expect": "The isolated native /health endpoint reports ok."},
-    {"id": "BANK-BASE-02", "scope": "ordinary", "entry": "native-api", "role": "ordinary-viewer", "support": "executable", "expect": "System info reports the exact candidate commit, intended edition, SQLite index/retrieval, and an undamaged applied schema."},
+    {"id": "BANK-BASE-02", "scope": "ordinary", "entry": "native-api", "role": "ordinary-viewer", "support": "executable", "expect": "System info reports the exact candidate commit, intended edition, SQLite index/retrieval, an undamaged applied schema and a native membership proving Viewer role for the active workspace."},
     {"id": "BANK-BASE-03", "scope": "ordinary", "entry": "native-api", "role": "anonymous", "support": "executable", "expect": "The ordinary knowledge-base catalogue requires authentication."},
     {"id": "BANK-BASE-04", "scope": "ordinary", "entry": "native-api", "role": "ordinary-viewer", "support": "executable", "expect": "The ordinary knowledge-base catalogue contains the seeded ordinary library."},
     {"id": "BANK-BASE-05", "scope": "ordinary", "entry": "native-api", "role": "ordinary-viewer", "support": "executable", "expect": "Ordinary library detail returns the same fixture library."},

@@ -57,6 +57,12 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(probe.run(dict(FIXTURE, port=17855), lambda *_: next(responses), out.append), 1)
         self.assertEqual([json.loads(s)["result"] for s in out], ["pass", "fail", "blocked", "blocked", "blocked", "blocked"])
 
+    def test_native_active_role_is_not_another_tenants_membership(self):
+        identity = {"success": True, "tenant": {"id": 10}, "memberships": [{"tenant_id": 30, "role": "viewer"}, {"tenant_id": 10, "role": "owner"}]}
+        self.assertEqual(probe.active_role(identity, "tenant"), "owner")
+        identity["memberships"].pop()
+        self.assertIsNone(probe.active_role(identity, "tenant"))
+
     def test_approved_expectations_generate_sanitized_rows(self):
         responses = iter((
             (200, {"status": "ok"}),
@@ -64,6 +70,7 @@ class ProbeTests(unittest.TestCase):
                 "commit_id": probe.BASELINE, "edition": "lite", "db_version": "52",
                 "db_migration_failed": False, "keyword_index_engine": "sqlite", "vector_store_engine": "sqlite",
             }}),
+            (200, {"success": True, "data": {"tenant": {"id": 10}, "memberships": [{"tenant_id": 10, "role": "viewer"}]}}),
             (401, None),
             (200, {"success": True, "data": [{"id": KB}]}),
             (200, {"success": True, "data": {"id": KB}}),
@@ -78,6 +85,6 @@ class ProbeTests(unittest.TestCase):
 
         self.assertEqual(probe.run(dict(FIXTURE, port=17855), send, out.append), 0)
         self.assertEqual([json.loads(s)["result"] for s in out], ["pass"] * 6)
-        self.assertEqual([bool(t) for t in authorization], [False, True, False, True, True, True])
+        self.assertEqual([bool(t) for t in authorization], [False, True, True, False, True, True, True])
         for secret_or_id in (FIXTURE["viewer_token"], KB, DOC):
             self.assertNotIn(secret_or_id, "".join(out))
