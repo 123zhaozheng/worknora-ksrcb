@@ -77,3 +77,33 @@ Do not describe upload, ordinary lexical results, permission effects, or Chinese
 glyph checks as production or model verification. Preserve failed attempts if
 re-run; retain component-only receipts, mock results, and genuine Windows
 browser evidence as different categories.
+
+## Candidate fixture pins and concrete Chinese checks
+
+Publication fixture source is commit
+`bf07f432bdcccf8382e1fc129400dd82d87cf7a3`,
+`internal/bankpublication/testdata/zh-workflows/QA-README.txt`. Verify the
+manifest and files are actually in the integrated candidate before using them.
+Values below are deliberately invented.
+
+- **运营管理部**: use body term「人工对账例外单」or「班次交接单」in the same
+  logical release. In `ops-reconcile-window-v1.md` expect 16:40 / 45 日 until
+  `-v2.md` is approved and natively reconciled; then only the actual current
+  17:10 / 60 日 paragraph. Capture old active, private/reviewing new draft,
+  publish new, current citation, and the old previously approved pin after
+  normal reopening. `ops-holiday-backfill.md` gives a separate body query
+  「补录理由」and distinguishes when the event happened from when it was entered.
+- **授信管理部**: `credit-spare-review.md` via「模拟测算」or「用途标识」;
+  `credit-counter-retest.md` via「蓝夹复核凭条」. A legitimately authorized
+  reader can cite its synthetic clause「可以先行归还红标样件」. A reader who has no
+  risk-department grant must not silently receive the other department's clause.
+- **风险合规部**: `risk-exception-retention.md` has a deliberately contrasting
+  rule「核验待办关闭前不得归还」in the same synthetic vignette; compare only the
+  permitted sources using independent sessions. In
+  `risk-quarter-access-review.md`, look for「本季变更清单」or「授权有效期」.
+  A fixture actor genuinely granted both controlled scopes may see each text
+  with department and current document citation, not a guessed merged answer.
+- Search first with 2–3 meaningful, exact body terms above; titles are not
+  sufficient for acceptance. Note both positive hits and the uninvolved or
+  expired principal's actual no-result path. Keep example workflow dates
+  distinct from the system's real UTC policy expiration.
