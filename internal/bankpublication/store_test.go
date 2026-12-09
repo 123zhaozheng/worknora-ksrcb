@@ -1,0 +1,227 @@
+package bankpublication
+
+import (
+	"context"
+	"errors"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/driver/sqlite"
+	"gorm.io/gorm"
+	glog "gorm.io/gorm/logger"
+)
+
+func lifecycleDB(t *testing.T) *gorm.DB {
+	t.Helper()
+	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "workflow.sqlite")+"?_foreign_keys=on"), &gorm.Config{Logger: glog.Discard})
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, err := db.DB()
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = pool.Close() })
+	for _, sql := range []string{
+		"CREATE TABLE knowledges(id VARCHAR(36) PRIMARY KEY, tenant_id BIGINT, knowledge_base_id VARCHAR(36), folder_path TEXT, type TEXT, source TEXT, channel TEXT, parse_status TEXT, enable_status TEXT, deleted_at DATETIME)",
+		"CREATE TABLE chunks(id VARCHAR(36) PRIMARY KEY, tenant_id BIGINT, knowledge_base_id VARCHAR(36), knowledge_id VARCHAR(36), deleted_at DATETIME, is_enabled BOOLEAN, index_status TEXT, chunk_type TEXT)",
+	} {
+		if err := db.Exec(sql).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join("..", "..", "migrations", "sqlite", "000055_bank_publication.up.sql"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec(string(b)).Error; err != nil {
+		t.Fatal(err)
+	}
+	return db
+}
+
+func TestStoreApprovalSupersessionAndExpiry(t *testing.T) {
+	db := lifecycleDB(t)
+	now := time.Now().UTC()
+	ctx := context.Background()
+	doAuth := func(_ context.Context, _ *gorm.DB, sc Scope, p Permission) error {
+		if sc.TenantID != 19 || sc.KBID != library ||
+			(p == AuthorPermission && sc.ActorID != author) ||
+			(p == ReviewPermission && sc.ActorID != reviewer) {
+			return ErrDenied
+		}
+		return nil
+	}
+	s := Store{DB: db, Now: func() time.Time { return now }, Authorize: doAuth}
+	a := Scope{TenantID: 19, KBID: library, ActorID: author}
+	r := Scope{TenantID: 19, KBID: library, ActorID: reviewer}
+	create := func(in DraftInput) Version {
+		t.Helper()
+		k := uuid.NewString()
+		row, created, err := s.Create(ctx, a, k, in)
+		if err != nil || !created {
+			t.Fatalf("create row: %#v %v", row, err)
+		}
+		replay, created, err := s.Create(ctx, a, k, in)
+		if err != nil || created || replay.NativeID != row.NativeID {
+			t.Fatalf("replay: %#v %v", replay, err)
+		}
+		in.Content += " extra"
+		if _, _, err := s.Create(ctx, a, k, in); !errors.Is(err, ErrConflict) {
+			t.Fatalf("divergent request: %v", err)
+		}
+		return row
+	}
+	mutate := func(v Version, sc Scope, op Action, reason string) Version {
+		t.Helper()
+		out, err := s.Apply(ctx, sc, v.RecordID, v.Number, v.Revision, op, reason)
+		if err != nil {
+			t.Fatalf("%s version %d (%s): %v", op, v.Number, v.Status, err)
+		}
+		return out
+	}
+	installNative := func(v Version, ch string) {
+		t.Helper()
+		if err := db.Exec("INSERT INTO knowledges VALUES (?, ?, ?, 'approved/folder', 'manual', 'manual', ?, 'completed', 'enabled', NULL)",
+			v.NativeID, a.TenantID, library, ch).Error; err != nil {
+			t.Fatal(err)
+		}
+		if err := db.Exec("INSERT INTO chunks VALUES (?, ?, ?, ?, NULL, TRUE, 'ready', 'text')",
+			uuid.NewString(), a.TenantID, library, v.NativeID).Error; err != nil {
+			t.Fatal(err)
+		}
+	}
+	checkActive := func(expected ...Version) {
+		t.Helper()
+		found, err := activeVersions(ctx, db, a.TenantID, library, "", now)
+		if err != nil || len(found) != len(expected) {
+			t.Fatalf("active: %#v %v", found, err)
+		}
+		for _, want := range expected {
+			row := found[want.NativeID]
+			if row.RecordID != want.RecordID || row.Version != want.Number || row.FolderPath != "approved/folder" {
+				t.Fatalf("wrong version: %#v", row)
+			}
+		}
+	}
+
+	v := create(DraftInput{Title: "Synthetic policy", Content: "First signed text", ReviewerID: reviewer})
+	rows, err := s.List(ctx, r, false, true)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("reviewer saw draft: %v, %d", err, len(rows))
+	}
+	checkActive()
+	submitted := mutate(v, a, Submit, "")
+	rows, err = s.List(ctx, r, false, true)
+	if err != nil || len(rows) != 1 || rows[0].Content != v.Content {
+		t.Fatalf("assigned reviewer did not see submitted: %v, %d", err, len(rows))
+	}
+	returned := mutate(submitted, r, Return, "correct the scope")
+	submittedAgain := mutate(returned, a, Submit, "")
+	if _, err := s.Apply(ctx, r, v.RecordID, v.Number, submitted.Revision, Approve, ""); !errors.Is(err, ErrConflict) {
+		t.Fatalf("stale review accepted: %v", err)
+	}
+	approved := mutate(submittedAgain, r, Approve, "")
+	if _, err := s.Apply(ctx, r, v.RecordID, v.Number, approved.Revision, Reconcile, ""); !errors.Is(err, ErrPending) {
+		t.Fatalf("unindexed version became active: %v", err)
+	}
+	installNative(v, "web")
+	if _, err := s.Apply(ctx, r, v.RecordID, v.Number, approved.Revision, Reconcile, ""); !errors.Is(err, ErrPending) {
+		t.Fatalf("unbound native row accepted: %v", err)
+	}
+	if err := db.Exec("UPDATE knowledges SET channel=? WHERE id=?", NativeChannel, v.NativeID).Error; err != nil {
+		t.Fatal(err)
+	}
+	v = mutate(approved, r, Reconcile, "")
+	checkActive(v)
+	if _, ok, err := ActiveVersionFor(ctx, db, 20, library, v.NativeID); err != nil || ok {
+		t.Fatalf("tenant projection: %v %v", ok, err)
+	}
+	if exact, ok, err := ActiveVersionFor(ctx, db, a.TenantID, library, v.NativeID); err != nil || !ok || exact.Version != v.Number {
+		t.Fatalf("single version projection: %#v %v %v", exact, ok, err)
+	}
+
+	effective := now.Add(time.Hour)
+	expiry := effective.Add(time.Hour)
+	next := create(DraftInput{RecordID: v.RecordID, Title: "Synthetic update", Content: "Second signed text", ReviewerID: reviewer, EffectiveAt: &effective, ExpiresAt: &expiry})
+	if next.RecordID != v.RecordID || next.Number != 2 || next.NativeID == v.NativeID {
+		t.Fatalf("version identity: %#v", next)
+	}
+	next = mutate(mutate(next, a, Submit, ""), r, Approve, "")
+	installNative(next, NativeChannel)
+	checkActive(v)
+	if _, err := s.Apply(ctx, r, next.RecordID, next.Number, next.Revision, Reconcile, ""); !errors.Is(err, ErrPending) {
+		t.Fatalf("premature version became active: %v", err)
+	}
+	now = effective
+	next = mutate(next, r, Reconcile, "")
+	checkActive(next)
+	if err := db.Exec("UPDATE chunks SET index_status='processing' WHERE knowledge_id=?", next.NativeID).Error; err != nil {
+		t.Fatal(err)
+	}
+	checkActive()
+	if err := db.Exec("UPDATE chunks SET index_status='ready' WHERE knowledge_id=?", next.NativeID).Error; err != nil {
+		t.Fatal(err)
+	}
+	checkActive(next)
+	now = expiry
+	checkActive()
+	mutate(next, a, Withdraw, "expired policy")
+	checkActive()
+	var events int64
+	if err := db.Table(eventTable).Count(&events).Error; err != nil || events != 12 {
+		t.Fatalf("missing/duplicate transition events: %d %v", events, err)
+	}
+}
+
+func TestStoreRollbackAndTxPermission(t *testing.T) {
+	db := lifecycleDB(t)
+	ctx := context.Background()
+	authorAllowed := false
+	s := Store{DB: db, Authorize: func(_ context.Context, tx *gorm.DB, _ Scope, _ Permission) error {
+		if _, transactional := tx.Statement.ConnPool.(gorm.TxCommitter); !transactional {
+			t.Fatal("permission check did not receive workflow transaction")
+		}
+		if !authorAllowed {
+			return ErrDenied
+		}
+		return nil
+	}}
+	sc := Scope{TenantID: 19, KBID: library, ActorID: author}
+	input := DraftInput{Title: "Fixture only", Content: "A draft", ReviewerID: reviewer}
+	key := uuid.NewString()
+	if _, _, err := s.Create(ctx, sc, key, input); !errors.Is(err, ErrDenied) {
+		t.Fatalf("ungranted author: %v", err)
+	}
+	authorAllowed = true
+	if err := db.Exec("CREATE TRIGGER event_gate BEFORE INSERT ON bank_publication_events BEGIN SELECT RAISE(ABORT, 'synthetic event unavailable'); END").Error; err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Create(ctx, sc, key, input); err == nil {
+		t.Fatal("transaction started without durable event")
+	}
+	for _, table := range []string{recordTable, versionTable, eventTable, requestTable} {
+		var n int64
+		if err := db.Table(table).Count(&n).Error; err != nil || n > 0 {
+			t.Fatalf("partially committed %s: %d %v", table, n, err)
+		}
+	}
+	if err := db.Exec("DROP TRIGGER event_gate").Error; err != nil {
+		t.Fatal(err)
+	}
+	v, fresh, err := s.Create(ctx, sc, key, input)
+	if err != nil || !fresh {
+		t.Fatalf("retry after rollback: %v %v", fresh, err)
+	}
+	authorAllowed = false
+	if _, _, err := s.Create(ctx, sc, key, input); !errors.Is(err, ErrDenied) {
+		t.Fatalf("expired grant leaked receipt: %v", err)
+	}
+	if _, err := s.Apply(ctx, sc, v.RecordID, v.Number, v.Revision, Submit, ""); !errors.Is(err, ErrDenied) {
+		t.Fatalf("revoked author changed draft: %v", err)
+	}
+}

@@ -1,0 +1,374 @@
+package bankpublication
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"math"
+	"time"
+	"unicode/utf8"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
+	glog "gorm.io/gorm/logger"
+)
+
+const (
+	recordTable   = "bank_publication_records"
+	versionTable  = "bank_publication_versions"
+	requestTable  = "bank_publication_requests"
+	eventTable    = "bank_publication_events"
+	NativeChannel = "bank_publication"
+	maxQueueRows  = 100
+)
+
+// AuthorizeMutation must recheck the current authenticated user's bank policy
+// and native permission using the given transaction (not a transport flag).
+type AuthorizeMutation func(context.Context, *gorm.DB, Scope, Permission) error
+
+type Store struct {
+	DB        *gorm.DB
+	Authorize AuthorizeMutation
+	Now       func() time.Time
+}
+
+type recordRow struct {
+	TenantID                     uint64
+	KBID, RecordID, AuthorID     string
+	LatestVersion, ActiveVersion int64
+}
+
+type requestRow struct {
+	TenantID                                          uint64
+	KBID, AuthorID, RequestKey, Fingerprint, RecordID string
+	Number                                            int64
+}
+
+type eventRow struct {
+	TenantID         uint64
+	KBID, RecordID   string
+	Number, Revision int64
+	ActorID, Action  string
+	OccurredAt       time.Time
+}
+
+var errRequestWon = errors.New("publication request recorded by concurrent transaction")
+
+func (s Store) now() time.Time {
+	if s.Now != nil {
+		return s.Now().UTC()
+	}
+	return time.Now().UTC()
+}
+
+func quiet(ctx context.Context, db *gorm.DB) *gorm.DB {
+	// Do not log expanded SQL containing bounded but private submitted text.
+	return db.Session(&gorm.Session{Context: ctx, Logger: glog.Discard})
+}
+
+func scoped(db *gorm.DB, table string, tenant uint64, kb string) *gorm.DB {
+	return db.Table(table).Where("tenant_id = ? AND kb_id = ?", tenant, kb)
+}
+
+func locked(db *gorm.DB) *gorm.DB {
+	return db.Clauses(clause.Locking{Strength: "UPDATE"})
+}
+
+func lookupRecord(db *gorm.DB, s Scope, record string) (row recordRow, err error) {
+	err = locked(scoped(db, recordTable, s.TenantID, s.KBID)).Where("record_id = ?", record).Take(&row).Error
+	return row, missing(err)
+}
+
+func lookupVersion(db *gorm.DB, s Scope, record string, n int64) (row Version, err error) {
+	err = scoped(db, versionTable, s.TenantID, s.KBID).Where("record_id = ? AND number = ?", record, n).Take(&row).Error
+	return row, missing(err)
+}
+
+func missing(err error) error {
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return ErrMissing
+	}
+	return err
+}
+
+func requireOne(result *gorm.DB) error {
+	if result.Error != nil {
+		return result.Error
+	}
+	if result.RowsAffected != 1 {
+		return ErrConflict
+	}
+	return nil
+}
+
+func event(tx *gorm.DB, sc Scope, v Version, action string, now time.Time) error {
+	return tx.Table(eventTable).Create(&eventRow{
+		TenantID: sc.TenantID, KBID: sc.KBID, RecordID: v.RecordID, Number: v.Number,
+		Revision: v.Revision, ActorID: sc.ActorID, Action: action, OccurredAt: now,
+	}).Error
+}
+
+// Create commits the first author-only version (or a replacement version) and
+// a durable idempotency receipt in the same transaction.
+func (s Store) Create(ctx context.Context, sc Scope, key string, input DraftInput) (Version, bool, error) {
+	if s.DB == nil || s.Authorize == nil {
+		return Version{}, false, ErrDenied
+	}
+	if !validUUID(key) {
+		return Version{}, false, ErrInvalid
+	}
+	// Normalize and hash independently of wall time so authorized identical
+	// retries still find the original receipt after natural expiry.
+	in, err := normalizeDraft(sc, input, time.Time{})
+	if err != nil {
+		return Version{}, false, err
+	}
+	// Native title/file_name fields are 255 characters; allow a .md suffix.
+	if utf8.RuneCountInString(in.Title) > 250 {
+		return Version{}, false, ErrInvalid
+	}
+	raw, err := json.Marshal(in)
+	if err != nil {
+		return Version{}, false, ErrInvalid
+	}
+	sum := sha256.Sum256(raw)
+	hash := hex.EncodeToString(sum[:])
+
+	var out Version
+	var created bool
+	run := func() error {
+		out, created = Version{}, false
+		return quiet(ctx, s.DB).Transaction(func(tx *gorm.DB) error {
+			if err := s.Authorize(ctx, tx, sc, AuthorPermission); err != nil {
+				return err
+			}
+			var req requestRow
+			err := scoped(tx, requestTable, sc.TenantID, sc.KBID).Where("author_id = ? AND request_key = ?", sc.ActorID, key).Take(&req).Error
+			switch {
+			case err == nil:
+				if req.Fingerprint != hash {
+					return ErrConflict
+				}
+				out, err = lookupVersion(tx, sc, req.RecordID, req.Number)
+				if err == nil && out.AuthorID != sc.ActorID {
+					return ErrDenied
+				}
+				return err
+			case !errors.Is(err, gorm.ErrRecordNotFound):
+				return err
+			}
+
+			now := s.now()
+			if in.ExpiresAt != nil && !now.Before(*in.ExpiresAt) {
+				return ErrInvalid
+			}
+			id := in.RecordID
+			if id == "" {
+				id = uuid.NewString()
+			}
+			out = Version{
+				TenantID: sc.TenantID, KBID: sc.KBID, RecordID: id, Number: 1, NativeID: uuid.NewString(),
+				AuthorID: sc.ActorID, ReviewerID: in.ReviewerID, Title: in.Title, Content: in.Content,
+				Status: Draft, Revision: 1, EffectiveAt: in.EffectiveAt, ExpiresAt: in.ExpiresAt,
+			}
+			if in.RecordID == "" {
+				if err := tx.Table(recordTable).Create(&recordRow{
+					TenantID: sc.TenantID, KBID: sc.KBID, RecordID: id, AuthorID: sc.ActorID, LatestVersion: 1,
+				}).Error; err != nil {
+					return err
+				}
+			} else {
+				head, err := lookupRecord(tx, sc, id)
+				if err != nil {
+					return err
+				}
+				if head.AuthorID != sc.ActorID {
+					return ErrMissing
+				}
+				tail, err := lookupVersion(tx, sc, id, head.LatestVersion)
+				if err != nil {
+					return err
+				}
+				switch tail.Status {
+				case Returned:
+					// A changed resubmission is a new immutable revision.
+					if err := supersede(tx, sc, tail, now); err != nil {
+						return err
+					}
+				case Withdrawn, Published:
+				default:
+					return ErrConflict
+				}
+				if head.LatestVersion == math.MaxInt64 {
+					return ErrConflict
+				}
+				out.Number = head.LatestVersion + 1
+				if err := requireOne(scoped(tx, recordTable, sc.TenantID, sc.KBID).Where(
+					"record_id = ? AND latest_version = ?", id, head.LatestVersion).Update("latest_version", out.Number)); err != nil {
+					return err
+				}
+			}
+			if err := tx.Table(versionTable).Create(&out).Error; err != nil {
+				return err
+			}
+			result := tx.Clauses(clause.OnConflict{DoNothing: true}).Table(requestTable).Create(&requestRow{
+				TenantID: sc.TenantID, KBID: sc.KBID, AuthorID: sc.ActorID, RequestKey: key,
+				Fingerprint: hash, RecordID: id, Number: out.Number,
+			})
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected == 0 {
+				return errRequestWon
+			}
+			created = true
+			return event(tx, sc, out, "create", now)
+		})
+	}
+	err = run()
+	if errors.Is(err, errRequestWon) {
+		err = run()
+	}
+	if err != nil {
+		return Version{}, false, err
+	}
+	return out, created, nil
+}
+
+func updateTransition(tx *gorm.DB, sc Scope, before, after Version) error {
+	return requireOne(scoped(tx, versionTable, sc.TenantID, sc.KBID).Where(
+		"record_id = ? AND number = ? AND revision = ? AND status = ?",
+		before.RecordID, before.Number, before.Revision, before.Status,
+	).Updates(map[string]any{"status": after.Status, "reason": after.Reason, "revision": after.Revision}))
+}
+
+func supersede(tx *gorm.DB, sc Scope, before Version, now time.Time) error {
+	after := before
+	after.Status, after.Revision = Superseded, before.Revision+1
+	if err := updateTransition(tx, sc, before, after); err != nil {
+		return err
+	}
+	return event(tx, sc, after, "supersede", now)
+}
+
+// Apply commits only a single scoped audited transition. An approved version
+// never replaces the prior active version until its own native index is ready.
+func (s Store) Apply(ctx context.Context, sc Scope, id string, n, expected int64, a Action, reason string) (Version, error) {
+	if s.DB == nil || s.Authorize == nil {
+		return Version{}, ErrDenied
+	}
+	if !validScope(sc) || !validUUID(id) || n <= 0 || expected <= 0 {
+		return Version{}, ErrInvalid
+	}
+	var out Version
+	err := quiet(ctx, s.DB).Transaction(func(tx *gorm.DB) error {
+		// Keep lock order policy -> record head -> version, including Create.
+		p := AuthorPermission
+		switch a {
+		case Submit, Withdraw:
+		case Approve, Return, Reconcile:
+			p = ReviewPermission
+		default:
+			return ErrInvalid
+		}
+		if err := s.Authorize(ctx, tx, sc, p); err != nil {
+			return err
+		}
+		head, err := lookupRecord(tx, sc, id)
+		if err != nil {
+			return err
+		}
+		cur, err := lookupVersion(tx, sc, id, n)
+		if err != nil {
+			return err
+		}
+		if _, err := mutationPermission(cur, sc.ActorID, a); err != nil {
+			return ErrMissing // avoid confirming another pair's record
+		}
+		// Do not allow a stale click from an earlier submit cycle to approve
+		// the resubmitted version even though the status text is the same.
+		if cur.Revision != expected {
+			same, changed, err := advance(cur, sc.ActorID, a, reason, s.now(), false)
+			if expected < cur.Revision && err == nil && !changed {
+				out = same
+				return nil
+			}
+			return ErrConflict
+		}
+		now := s.now()
+		ready := false
+		if a == Reconcile && cur.Status == Indexing {
+			ready, err = nativeReady(ctx, tx, sc, cur.NativeID)
+			if err != nil {
+				return err
+			}
+		}
+		next, changed, err := advance(cur, sc.ActorID, a, reason, now, ready)
+		if err != nil {
+			return err
+		}
+		if !changed {
+			out = next
+			return nil
+		}
+		switch {
+		case next.Status == Published:
+			if n != head.LatestVersion {
+				return ErrConflict
+			}
+			if head.ActiveVersion != 0 {
+				prev, err := lookupVersion(tx, sc, id, head.ActiveVersion)
+				if err != nil || prev.Status != Published {
+					return ErrConflict
+				}
+				if err := supersede(tx, sc, prev, now); err != nil {
+					return err
+				}
+			}
+			if err := requireOne(scoped(tx, recordTable, sc.TenantID, sc.KBID).
+				Where("record_id = ? AND active_version = ?", id, head.ActiveVersion).Update("active_version", n)); err != nil {
+				return err
+			}
+		case next.Status == Withdrawn && n == head.ActiveVersion:
+			if err := requireOne(scoped(tx, recordTable, sc.TenantID, sc.KBID).
+				Where("record_id = ? AND active_version = ?", id, n).Update("active_version", 0)); err != nil {
+				return err
+			}
+		}
+		if err := updateTransition(tx, sc, cur, next); err != nil {
+			return err
+		}
+		if err := event(tx, sc, next, string(a), now); err != nil {
+			return err
+		}
+		out = next
+		return nil
+	})
+	if err != nil {
+		return Version{}, err
+	}
+	return out, nil
+}
+
+// List receives only trusted preliminary policy decisions. A native reader
+// with neither author nor reviewer grant cannot use this private projection.
+func (s Store) List(ctx context.Context, sc Scope, author, review bool) ([]Version, error) {
+	if s.DB == nil || !validScope(sc) || (!author && !review) {
+		return nil, ErrDenied
+	}
+	var out []Version
+	q := scoped(quiet(ctx, s.DB), versionTable, sc.TenantID, sc.KBID)
+	switch {
+	case author && review:
+		q = q.Where("(author_id = ? OR (reviewer_id = ? AND status <> ?))", sc.ActorID, sc.ActorID, Draft)
+	case author:
+		q = q.Where("author_id = ?", sc.ActorID)
+	case review:
+		q = q.Where("reviewer_id = ? AND status <> ?", sc.ActorID, Draft)
+	}
+	err := q.Order("record_id ASC, number DESC").Limit(maxQueueRows).Find(&out).Error
+	return out, err
+}

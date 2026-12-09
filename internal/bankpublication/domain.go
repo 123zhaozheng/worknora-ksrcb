@@ -61,7 +61,7 @@ type DraftInput struct {
 	Content     string     `json:"content"`
 	ReviewerID  string     `json:"reviewer_id"`
 	EffectiveAt *time.Time `json:"effective_at"`
-	ExpiresAt    *time.Time `json:"expires_at"`
+	ExpiresAt   *time.Time `json:"expires_at"`
 }
 
 type Version struct {
