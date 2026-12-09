@@ -147,11 +147,21 @@ func (s *Service) Workspaces(ctx context.Context) ([]Workspace, error) {
 		Where("tenant_id=? AND id IN ?", a.TenantID, ids).Order("id").Find(&native).Error != nil {
 		return nil, ErrUnavailable
 	}
+	// The native metadata read may straddle a policy/directory or native
+	// membership change. Re-read authoritative admission once and intersect
+	// it with what was actually loaded; a newly acquired scope can appear on
+	// the next request. This is a final request fence, not a guarantee
+	// against changes occurring after the response starts.
+	currentActor, current, err := s.localSession(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if currentActor.TenantID != a.TenantID || currentActor.UserID != a.UserID || !current.valid {
+		return out, nil
+	}
 	now = time.Now().UTC()
 	for _, n := range native {
-		// Native I/O can straddle a temporary grant's expiry. Do not
-		// release a label from a scope whose effective actions elapsed.
-		item, allowed := scopedWorkspace(st, a, n.ID, now)
+		item, allowed := scopedWorkspace(current, currentActor, n.ID, now)
 		if !allowed {
 			continue
 		}

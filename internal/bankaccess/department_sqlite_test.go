@@ -14,6 +14,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 func departmentalPolicy(deadline string) Policy {
@@ -194,5 +195,57 @@ func TestOrdinarySearchHintRequiresMountedOption(t *testing.T) {
 	if strings.Contains(hit(), "ordinary_scoped_search") ||
 		!strings.Contains(hit(RouteCapabilities{OrdinaryScopedSearch: true}), `"ordinary_scoped_search":true`) {
 		t.Fatal("unexpected ordinary-scoped-search deployment discovery")
+	}
+}
+
+// Change real stored authority at the completed native metadata-read boundary
+// without sleeps or changing the clock. The request itself is a normal GET.
+func TestWorkspacesFinalFenceRechecksAuthorityAfterNames(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		status   int
+		expected string
+		change   func(t *testing.T, s *Service, p Policy)
+	}{
+		{"policy revocation", 200, `"data":[]`, func(t *testing.T, s *Service, p Policy) {
+			scoped := p.Libraries["controlled"]
+			scoped.Rules = nil
+			p.Libraries["controlled"] = scoped
+			putTrainingPolicy(t, s.db, 3, p)
+		}},
+		{"department labels updated", 200, "授信管理部（合成新标签）", func(t *testing.T, s *Service, p Policy) {
+			p.DepartmentLabels["credit"] = "授信管理部（合成新标签）"
+			putTrainingPolicy(t, s.db, 3, p)
+		}},
+		{"membership suspended", 403, "Forbidden", func(t *testing.T, s *Service, p Policy) {
+			if e := s.db.Exec("UPDATE tenant_members SET status='suspended' WHERE tenant_id=42 AND user_id='reader'").Error; e != nil {
+				t.Fatal(e)
+			}
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, _ := openTrainingStore(t)
+			p := departmentalPolicy(time.Now().UTC().Add(time.Hour).Truncate(time.Second).Format(time.RFC3339))
+			putTrainingPolicy(t, s.db, 2, p)
+			reads := 0
+			if e := s.db.Callback().Query().After("gorm:query").Register("stage2:test_native_names_then_revise", func(db *gorm.DB) {
+				if db.Statement.Table != "knowledge_bases" || db.Error != nil {
+					return
+				}
+				reads++
+				if reads == 1 {
+					tc.change(t, s, p)
+				}
+			}); e != nil {
+				t.Fatal(e)
+			}
+			ctx := BindInteractiveRequest(authenticated("reader", types.TenantRoleContributor))
+			got := accessAdminGET(t, s, ctx, "/workspaces")
+			if got.Code != tc.status || !strings.Contains(got.Body.String(), tc.expected) || reads != 1 ||
+				(tc.name != "department labels updated" && strings.Contains(got.Body.String(), "Synthetic Controlled Library")) ||
+				strings.Contains(got.Body.String(), `"name":"授信管理部"`) {
+				t.Fatal(got.Code, got.Body.String(), reads)
+			}
+		})
 	}
 }
