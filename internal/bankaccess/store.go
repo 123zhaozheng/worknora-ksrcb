@@ -165,6 +165,7 @@ type decisionProof struct {
 	revision int64
 	allowed  bool
 	reason   string
+	seal     *admissionSeal
 }
 
 func decideState(st policyState, a Actor, trusted bool, r Resource, action Action) Decision {
@@ -232,6 +233,9 @@ func (s *Service) DecideMany(ctx context.Context, resources []Resource, a Action
 			currentLoaded = true
 		}
 		result[i] = decideState(p, current, usable, r, a)
+		if result[i].proof != nil {
+			result[i].proof.seal = requestSeal(ctx)
+		}
 	}
 	return result, nil
 }
@@ -260,7 +264,11 @@ func (s *Service) DecideActions(ctx context.Context, r Resource, actions ...Acti
 	}
 	result := make(map[Action]Decision)
 	for _, a := range actions {
-		result[a] = decideState(st, person, ok, r, a)
+		d := decideState(st, person, ok, r, a)
+		if d.proof != nil {
+			d.proof.seal = requestSeal(ctx)
+		}
+		result[a] = d
 	}
 	return result, nil
 }

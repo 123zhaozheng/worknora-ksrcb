@@ -65,10 +65,12 @@ type Actor struct {
 // requestActorKey intentionally is not part of the native clone allowlist.
 // Losing this positive admission proof on a detach cannot expand access.
 type requestActorKey struct{}
+type admissionSeal struct{ marker byte }
 
 type requestAdmission struct {
 	actor  Actor
 	denial bool
+	seal   *admissionSeal
 }
 
 func nativeWebActor(ctx context.Context) (Actor, bool) {
@@ -97,7 +99,7 @@ func BindInteractiveRequest(ctx context.Context) context.Context {
 	if _, alreadyBound := ctx.Value(requestActorKey{}).(requestAdmission); alreadyBound {
 		return ctx
 	}
-	return context.WithValue(ctx, requestActorKey{}, requestAdmission{actor: a})
+	return context.WithValue(ctx, requestActorKey{}, requestAdmission{actor: a, seal: &admissionSeal{marker: 1}})
 }
 
 // WithoutHumanAccess rejects implicit human grants on a delegated execution
@@ -118,6 +120,17 @@ func ActorFromContext(ctx context.Context) (Actor, bool) {
 		return Actor{}, false
 	}
 	return a, true
+}
+
+func requestSeal(ctx context.Context) *admissionSeal {
+	if ctx == nil {
+		return nil
+	}
+	v, ok := ctx.Value(requestActorKey{}).(requestAdmission)
+	if !ok || v.denial {
+		return nil
+	}
+	return v.seal
 }
 
 func validAction(a Action) bool {
