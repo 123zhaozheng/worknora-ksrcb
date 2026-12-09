@@ -215,7 +215,11 @@ func Logger() gin.HandlerFunc {
 			return
 		}
 
-		browserTraffic := skipsBodyLogging(path)
+		privatePath, bankPrivate := bankPrivateLogPath(c.FullPath(), path)
+		if bankPrivate {
+			path, raw = privatePath, ""
+		}
+		browserTraffic := bankPrivate || skipsBodyLogging(path)
 		// 读取请求体（在Next之前读取，因为Next会消费body）
 		var requestBody string
 		if !browserTraffic && (c.Request.Method == "POST" || c.Request.Method == "PUT" || c.Request.Method == "PATCH") {
@@ -298,7 +302,7 @@ func Logger() gin.HandlerFunc {
 		if responseBodyStr != "" {
 			logMsg = logMsg.WithField("response_body", secutils.SanitizeForLog(responseBodyStr))
 		}
-		if last := c.Errors.Last(); last != nil && last.Err != nil {
+		if last := c.Errors.Last(); !bankPrivate && last != nil && last.Err != nil {
 			logMsg = logMsg.WithField("error", secutils.SanitizeForLog(last.Err.Error()))
 		}
 		switch {
