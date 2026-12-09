@@ -2,13 +2,14 @@
   <t-popup v-model:visible="panelVisible" trigger="click" placement="bottom-right"
     overlay-class-name="resource-sort-popup" :overlay-inner-style="{ padding: 0 }">
     <template #content>
-      <div class="resource-sort-panel" role="menu" :aria-label="t('resourceSort.title')">
+      <div :id="menuId" ref="menu" class="resource-sort-panel" role="menu"
+        :aria-label="t('resourceSort.title')" @keydown="onMenuKey">
         <section v-for="group in groups" :key="group.key" class="resource-sort-group">
           <div class="resource-sort-group__label" :title="group.description">{{ group.label }}</div>
           <div class="resource-sort-group__options">
             <button v-for="option in group.options" :key="option.value" type="button"
               class="resource-sort-option" :class="{ active: modelValue === option.value }"
-              role="menuitemradio" :aria-checked="modelValue === option.value"
+              role="menuitemradio" :aria-checked="modelValue === option.value" tabindex="-1"
               @click.stop="selectOption(option.value)">
               <span>{{ optionLabel(option) }}</span>
               <t-icon v-if="modelValue === option.value" name="check" size="14px" />
@@ -17,7 +18,9 @@
         </section>
       </div>
     </template>
-    <button type="button" class="resource-sort-trigger" :class="{ active: panelVisible }"
+    <button ref="trigger" type="button" class="resource-sort-trigger" :class="{ active: panelVisible }"
+      aria-haspopup="menu" :aria-expanded="panelVisible" :aria-controls="panelVisible ? menuId : undefined"
+      @keydown="onTriggerKey"
       :title="`${t('resourceSort.title')}: ${activeLabel}`"
       :aria-label="`${t('resourceSort.title')}: ${activeLabel}`">
       <t-icon name="filter-sort" size="16px" />
@@ -29,8 +32,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, useId, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { nextMenuItem } from '@/utils/keyboardMenu'
 
 import {
   RESOURCE_SORT_OPTIONS,
@@ -43,6 +47,12 @@ const props = defineProps<{ modelValue: ResourceSortValue }>()
 const emit = defineEmits<{ 'update:modelValue': [value: ResourceSortValue] }>()
 const { t } = useI18n()
 const panelVisible = ref(false)
+const menuId = useId()
+const menu = ref<HTMLElement | null>(null)
+const trigger = ref<HTMLButtonElement | null>(null)
+let openingFocus: 'first' | 'last' | 'current' = 'current'
+let focusFrame = 0
+let closeHandled = false
 
 const optionLabel = (option: ResourceSortOption) => t(`resourceSort.${option.labelKey}`)
 
@@ -70,9 +80,75 @@ const groups = computed(() => [
 const activeLabel = computed(() => optionLabel(getResourceSortOption(props.modelValue)))
 
 function selectOption(value: ResourceSortValue) {
-  panelVisible.value = false
-  emit('update:modelValue', value)
+  if (!panelVisible.value) return
+  if (value !== props.modelValue) emit('update:modelValue', value)
+  closeAndFocusTrigger()
 }
+
+function itemButtons() {
+  return Array.from(menu.value?.querySelectorAll<HTMLButtonElement>('button[role=menuitemradio]') ?? [])
+}
+function focusOpen(attempts = 12) {
+  cancelAnimationFrame(focusFrame)
+  if (!panelVisible.value || attempts < 1) return
+  focusFrame = requestAnimationFrame(() => {
+    if (!panelVisible.value || menu.value?.contains(document.activeElement)) return
+    const rows = itemButtons()
+    const first = openingFocus === 'last' ? rows.at(-1) : openingFocus === 'first' ? rows[0]
+      : rows.find(el => el.getAttribute('aria-checked') === 'true') ?? rows[0]
+    first?.focus({ preventScroll: true })
+    if (!menu.value?.contains(document.activeElement)) focusOpen(attempts - 1)
+  })
+}
+function closeAndFocusTrigger() {
+  closeHandled = true
+  panelVisible.value = false
+  trigger.value?.focus({ preventScroll: true })
+}
+function closeByKeyboard(event: KeyboardEvent) {
+  if (!panelVisible.value || !['Escape', 'Tab'].includes(event.key)) return false
+  if (event.key === 'Escape') {
+    event.preventDefault()
+    event.stopPropagation()
+  }
+  // Focus the trigger before native Tab traversal; restart from its spot
+  // rather than the popup's teleported DOM location.
+  closeAndFocusTrigger()
+  return true
+}
+function onTriggerKey(event: KeyboardEvent) {
+  if (closeByKeyboard(event)) return
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+  event.preventDefault()
+  event.stopPropagation()
+  openingFocus = event.key === 'ArrowDown' ? 'first' : 'last'
+  if (panelVisible.value) focusOpen()
+  else panelVisible.value = true
+}
+function onMenuKey(event: KeyboardEvent) {
+  if (closeByKeyboard(event)) return
+  const items = itemButtons()
+  const index = nextMenuItem(event.key, items.indexOf(document.activeElement as HTMLButtonElement), items.length)
+  if (index === null) return
+  event.preventDefault()
+  event.stopPropagation()
+  items[index]?.focus()
+}
+watch([panelVisible, menu], ([open], [wasOpen]) => {
+  if (open) {
+    closeHandled = false
+    focusOpen()
+  } else {
+    cancelAnimationFrame(focusFrame)
+    openingFocus = 'current'
+    if (wasOpen && !closeHandled) void nextTick(() => {
+      if (!panelVisible.value && document.activeElement === document.body) {
+        trigger.value?.focus({ preventScroll: true })
+      }
+    })
+  }
+}, { flush: 'post' })
+onBeforeUnmount(() => cancelAnimationFrame(focusFrame))
 </script>
 
 <style scoped lang="less">
@@ -121,6 +197,8 @@ function selectOption(value: ResourceSortValue) {
   max-width: calc(100vw - 32px);
   padding: 4px;
   box-sizing: border-box;
+  max-height: min(18rem, calc(100dvh - 56px));
+  overflow-y: auto;
   color: var(--td-text-color-primary);
 }
 
@@ -168,5 +246,21 @@ function selectOption(value: ResourceSortValue) {
     color: var(--td-brand-color);
     font-weight: 500;
   }
+}
+
+.resource-sort-trigger:focus-visible,
+.resource-sort-option:focus-visible {
+  outline: 2px solid var(--td-brand-color);
+  outline-offset: -2px;
+}
+
+@media (max-width: 720px) {
+  .resource-sort-trigger,
+  .resource-sort-option { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .resource-sort-trigger,
+  .resource-sort-trigger__caret { transition: none; }
 }
 </style>
