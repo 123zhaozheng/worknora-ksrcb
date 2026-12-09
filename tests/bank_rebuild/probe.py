@@ -48,9 +48,7 @@ def validate_matrix(matrix):
     return len(ids)
 
 
-def load_fixture(path, commit):
-    if not SHA.fullmatch(commit):
-        raise ProbeError("Expected a full lower-case git commit")
+def read_private_json(path):
     # O_NONBLOCK prevents waiting on untrusted path types; O_NOFOLLOW protects
     # the final path component. The supplying directory is operator-owned.
     fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
@@ -61,7 +59,13 @@ def load_fixture(path, commit):
         raw = handle.read(8193)
     if len(raw) > 8192:
         raise ProbeError("Fixture size exceeds limit")
-    obj = json.loads(raw)
+    return json.loads(raw)
+
+
+def load_fixture(path, commit):
+    if not SHA.fullmatch(commit):
+        raise ProbeError("Expected a full lower-case git commit")
+    obj = read_private_json(path)
     if not isinstance(obj, dict) or obj.keys() != FIXTURE_KEYS or not all(isinstance(v, str) for v in obj.values()):
         raise ProbeError("Invalid fixture schema")
     if obj["kind"] != "synthetic-local-bank-rebuild-v1" or obj["commit"] != commit:

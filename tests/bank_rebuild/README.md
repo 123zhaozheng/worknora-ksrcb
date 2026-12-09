@@ -12,7 +12,7 @@ From repo root, on Linux with Python 3.10+ (stdlib only):
 
 ```sh
 python3 -B tests/bank_rebuild/probe.py --lint
-python3 -B -m unittest discover -s tests/bank_rebuild -p 'test_probe.py'
+python3 -B -m unittest discover -s tests/bank_rebuild -p 'test_*.py'
 ```
 
 The unit tests use stand-in HTTP responses. They produce no product or browser
@@ -82,3 +82,28 @@ OS, viewport, role alias, UTC, expectation and observed result, unique PNG
 name/SHA-256 and any sanitized HTTP/storage evidence. Keep fail, blocked, not
 run and fixture/stand-in results distinct. Report Windows/production and
 external-service behavior as unverified unless separately observed.
+
+For the ordinary desktop path, `browser.py` uses Python 3.11+ and Playwright
+1.48+ with an independently verified local Chromium executable. Start with
+the normal API fixture above plus a second owner-only synthetic JSON file
+with these fields:
+
+- `kind=synthetic-local-bank-browser-v1`, and matching `commit` and `origin`.
+- `email` and `password` for the fresh ordinary Viewer, no shared credentials.
+- `kb_name` and `doc_name` are the exact displayed names, both starting
+  `BANK-REBUILD-`. Seed a fully indexed small ordinary text document.
+- `index_sha256`, `main_asset` (`/assets/<entry>.js`) and `main_sha256`
+  from the independently verified frontend build.
+
+```sh
+umask 077
+python3 -B tests/bank_rebuild/browser.py --fixture "$PRIVATE_FIXTURE" \
+  --browser-fixture "$PRIVATE_CHROMIUM_FIXTURE" --commit "$COMMIT" \
+  --chromium "$VERIFIED_CHROMIUM" --chromium-sha256 "$VERIFIED_CHROMIUM_SHA256" \
+  --output "$SCRATCH/ordinary-browser-new" > "$SCRATCH/ordinary-browser.jsonl"
+```
+
+Baseline browser rows use normal login, visible card and document clicks,
+with no native UI state injected. They require real authenticated local
+product results. This runner does not cover controlled roles or audit;
+those planned rows are recorded separately when the candidate is available.
