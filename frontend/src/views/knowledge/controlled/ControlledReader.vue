@@ -231,7 +231,8 @@ onBeforeUnmount(() => { listCall?.abort();textCall?.abort() })
 .controlled-results ul { overflow:auto; min-height:0; padding:var(--app-space-1); margin:0; display:grid; align-content:start; gap:var(--app-space-2); list-style:none; }
 .controlled-source,.controlled-reader__icon { min-height:44px; background:var(--td-bg-color-container); color:var(--td-text-color-primary);
   border:1px solid var(--td-component-stroke); border-radius:var(--app-radius-sm); cursor:pointer; }
-.controlled-source { display:grid; gap:var(--app-space-1); width:100%; padding:var(--app-space-2) var(--app-space-3); text-align:start; overflow-wrap:anywhere; }
+.controlled-source { display:grid; gap:var(--app-space-1); width:100%; padding:var(--app-space-2) var(--app-space-3); text-align:start; overflow-wrap:anywhere;
+  font:inherit; line-height:1.5; }
 .controlled-source:hover,.controlled-source[aria-expanded=true] { background:var(--td-bg-color-container-hover); border-color:var(--td-brand-color); }
 .controlled-source span,small { color:var(--td-text-color-secondary); }
 .controlled-reader { padding:var(--app-space-4); border:1px solid var(--td-component-stroke);
