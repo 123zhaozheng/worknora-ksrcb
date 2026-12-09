@@ -26,12 +26,18 @@ func departmentView(st policyState, id string) *DepartmentView {
 }
 
 type Capabilities struct {
-	TenantID             uint64          `json:"tenant_id"`
-	PolicyRevision       int64           `json:"policy_revision"`
-	Employee             bool            `json:"employee"`
-	Administrator        bool            `json:"administrator"`
-	Department           *DepartmentView `json:"department,omitempty"`
-	OrdinaryScopedSearch bool            `json:"ordinary_scoped_search,omitempty"`
+	TenantID               uint64          `json:"tenant_id"`
+	PolicyRevision         int64           `json:"policy_revision"`
+	Employee               bool            `json:"employee"`
+	Administrator          bool            `json:"administrator"`
+	Department             *DepartmentView `json:"department,omitempty"`
+	Organization           *DepartmentView `json:"organization,omitempty"`
+	BankDirectoryEnabled   bool            `json:"bank_directory_enabled,omitempty"`
+	DirectoryAdministrator bool            `json:"directory_administrator,omitempty"`
+	EmployeeID             string          `json:"employee_id,omitempty"`
+	DepartmentManager      bool            `json:"department_manager,omitempty"`
+	CanCreateLibrary       bool            `json:"can_create_library,omitempty"`
+	OrdinaryScopedSearch   bool            `json:"ordinary_scoped_search,omitempty"`
 }
 
 type Workspace struct {
@@ -112,11 +118,29 @@ func (s *Service) WhoAmI(ctx context.Context) (Capabilities, error) {
 		return Capabilities{}, err
 	}
 	out := Capabilities{TenantID: a.TenantID}
+	out.BankDirectoryEnabled = len(st.value.Organizations) > 0
+	if !out.BankDirectoryEnabled {
+		for _, admin := range st.value.Members {
+			if admin.DirectoryAdmin && admin.Active {
+				out.BankDirectoryEnabled = true
+				break
+			}
+		}
+	}
 	m, exists := st.value.Members[a.UserID]
 	if exists && m.Active {
 		out.Employee, out.PolicyRevision = true, st.revision
 		out.Administrator = permittedAdmin(a, m)
 		out.Department = departmentView(st, m.Department)
+		out.DirectoryAdministrator = directoryAdmin(a, m)
+		if !m.GeneratedSubject {
+			out.EmployeeID = m.EmployeeID
+		}
+		out.DepartmentManager = m.DepartmentManager && a.Role.HasPermission(types.TenantRoleContributor)
+		out.CanCreateLibrary = (m.CanCreateLibrary || m.DepartmentManager) && a.Role.HasPermission(types.TenantRoleContributor)
+		if org := st.value.DepartmentOrganizations[m.Department]; org != "" {
+			out.Organization = &DepartmentView{ID: org, Name: st.value.Organizations[org]}
+		}
 	}
 	return out, nil
 }
@@ -253,7 +277,8 @@ func (s *Service) UpdatePolicy(ctx context.Context, input EditablePolicy) (int64
 	}
 	// Identity, active membership, clearance and provisioned owning
 	// department are not editable by a Web policy administrator.
-	payload := Policy{Members: st.value.Members, Space: input.Space, Libraries: input.Libraries, DepartmentLabels: st.value.DepartmentLabels}
+	payload := st.value // preserve trusted identity/directory extensions
+	payload.Space, payload.Libraries = input.Space, input.Libraries
 	if !validPolicy(payload) {
 		return 0, ErrInvalid
 	}

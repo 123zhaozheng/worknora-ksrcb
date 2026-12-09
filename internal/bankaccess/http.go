@@ -29,6 +29,7 @@ func Register(r *gin.RouterGroup, s *Service, options ...RouteCapabilities) {
 		}
 		c.Next()
 	})
+	registerDirectory(g, s)
 	g.GET("/whoami", func(c *gin.Context) {
 		v, e := s.WhoAmI(c.Request.Context())
 		if e == nil {

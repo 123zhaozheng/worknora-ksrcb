@@ -1,0 +1,247 @@
+//go:build cgo
+
+package bankaccess
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/gin-gonic/gin"
+	"net/http/httptest"
+	"testing"
+)
+
+func directoryFixture(t *testing.T) (*Service, Policy, context.Context, context.Context) {
+	t.Helper()
+	s, p := openTrainingStore(t)
+	for _, sql := range []string{
+		"CREATE TABLE users(id TEXT PRIMARY KEY, username TEXT, is_active BOOLEAN, deleted_at DATETIME)",
+		"INSERT INTO users VALUES ('admin','组织专员',1,NULL),('reader','林运营',1,NULL),('other','张员工',1,NULL),('new','潘新员',1,NULL),('foreign','潘外部',1,NULL),('inactive','潘停用',0,NULL)",
+		"INSERT INTO tenant_members VALUES (42,'new','contributor','active',NULL),(7,'foreign','contributor','active',NULL),(42,'inactive','contributor','active',NULL)",
+	} {
+		if e := s.db.Exec(sql).Error; e != nil {
+			t.Fatal(e)
+		}
+	}
+	m := p.Members["admin"]
+	m.DirectoryAdmin = true
+	p.Members["admin"] = m
+	p.DepartmentLabels = map[string]string{"training": "运营部", "ops": "授信部"}
+	putTrainingPolicy(t, s.db, 1, p)
+	return s, p, BindInteractiveRequest(authenticated("admin", types.TenantRoleOwner)), BindInteractiveRequest(authenticated("reader", types.TenantRoleContributor))
+}
+func ptrBool(v bool) *bool { return &v }
+func ass(rev int64, dep string, active, manager, create bool) assignmentInput {
+	return assignmentInput{rev, dep, ptrBool(active), ptrBool(manager), ptrBool(create)}
+}
+func TestDirectoryOrganizationJourney(t *testing.T) {
+	s, _, admin, reader := directoryFixture(t)
+	if _, e := s.Directory(reader); !errors.Is(e, ErrDenied) {
+		t.Fatal("employee listed directory", e)
+	}
+	org, e := s.saveUnit(admin, "organization", "", unitInput{Revision: 1, Name: "总行"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.saveUnit(admin, "organization", "", unitInput{Revision: 1, Name: "过期更新"}); !errors.Is(e, ErrConflict) {
+		t.Fatal("stale", e)
+	}
+	if _, e = s.saveUnit(admin, "organization", "", unitInput{Revision: 2, Name: "总行"}); !errors.Is(e, errDirectoryDuplicate) {
+		t.Fatal("duplicate", e)
+	}
+	dep, e := s.saveUnit(admin, "department", "training", unitInput{Revision: 2, Name: "运营管理部", OrganizationID: org.ID})
+	if e != nil {
+		t.Fatal("legacy attach", e)
+	}
+	if _, e = s.archiveUnit(admin, "organization", org.ID, 3); !errors.Is(e, errDirectoryNonempty) {
+		t.Fatal("busy org archive", e)
+	}
+	if _, e = s.archiveUnit(admin, "department", dep.ID, 3); !errors.Is(e, errDirectoryNonempty) {
+		t.Fatal("busy dept archive", e)
+	}
+	p, e := s.WhoAmI(reader)
+	if e != nil || p.Organization == nil || p.Organization.Name != "总行" || p.Department.Name != "运营管理部" || p.DirectoryAdministrator || p.CanCreateLibrary {
+		t.Fatalf("profile: %+v %v", p, e)
+	}
+	list, e := s.DirectoryCandidates(admin, "潘")
+	if e != nil || len(list) != 1 || list[0].Name != "潘新员" {
+		t.Fatalf("candidates: %v %v", list, e)
+	}
+	if _, e = s.DirectoryCandidates(admin, ""); !errors.Is(e, ErrInvalid) {
+		t.Fatal("empty search", e)
+	}
+	if _, e = s.assignMember(admin, "foreign", ass(3, dep.ID, true, false, false)); !errors.Is(e, ErrInvalid) {
+		t.Fatal("foreign target", e)
+	}
+	if _, e = s.assignMember(admin, "other", ass(3, dep.ID, true, true, false)); !errors.Is(e, ErrInvalid) {
+		t.Fatal("viewer manager", e)
+	}
+	if _, e = s.assignMember(admin, "admin", ass(3, dep.ID, true, false, false)); !errors.Is(e, ErrDenied) {
+		t.Fatal("self-change", e)
+	}
+	if _, e = s.assignMember(admin, "new", ass(3, dep.ID, true, false, true)); e != nil {
+		t.Fatal("employee assignment", e)
+	}
+	newcomer := BindInteractiveRequest(authenticated("new", types.TenantRoleContributor))
+	p, e = s.WhoAmI(newcomer)
+	if e != nil || !p.Employee || !p.CanCreateLibrary || p.DepartmentManager || p.EmployeeID != "" {
+		t.Fatalf("delegated without invented personnel ID: %+v %v", p, e)
+	}
+	if _, e = s.assignMember(admin, "reader", ass(4, dep.ID, true, true, false)); e != nil {
+		t.Fatal("manager", e)
+	}
+	p, e = s.WhoAmI(reader)
+	if e != nil || !p.DepartmentManager || !p.CanCreateLibrary || p.DirectoryAdministrator {
+		t.Fatalf("manager: %+v %v", p, e)
+	}
+	if _, e = s.Directory(reader); !errors.Is(e, ErrDenied) {
+		t.Fatal("manager acquired org admin", e)
+	}
+	d, e := s.Directory(admin)
+	if e != nil || d.Revision != 5 || len(d.Organizations) != 1 || len(d.Departments) != 2 || len(d.Members) != 4 {
+		t.Fatalf("%+v %v", d, e)
+	}
+	org2, e := s.saveUnit(admin, "organization", "", unitInput{Revision: 5, Name: "城南分行"})
+	if e != nil {
+		t.Fatal(e)
+	}
+	dep2, e := s.saveUnit(admin, "department", "", unitInput{Revision: 6, Name: "运营管理部", OrganizationID: org2.ID})
+	if e != nil {
+		t.Fatal("same name different bank", e)
+	}
+	if _, e = s.saveUnit(admin, "department", dep.ID, unitInput{Revision: 7, Name: "迁移", OrganizationID: org2.ID}); !errors.Is(e, ErrDenied) {
+		t.Fatal("mass move", e)
+	}
+	if _, e = s.saveUnit(admin, "department", dep2.ID, unitInput{Revision: 7, Name: "运营服务部"}); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.archiveUnit(admin, "department", dep2.ID, 8); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.archiveUnit(admin, "organization", org2.ID, 9); e != nil {
+		t.Fatal(e)
+	}
+	var cnt int64
+	if e = s.db.Model(&Event{}).Where("tenant_id=? AND reason=?", 42, "directory").Count(&cnt).Error; e != nil || cnt != 9 {
+		t.Fatal("atomic events", cnt, e)
+	}
+}
+func TestDirectoryMoveDisableAndScopeFences(t *testing.T) {
+	s, p, admin, reader := directoryFixture(t)
+	p.Organizations = map[string]string{"h": "总行"}
+	p.DepartmentOrganizations = map[string]string{"training": "h", "ops": "h"}
+	m := p.Members["reader"]
+	m.Clearance = Confidential
+	m.DepartmentManager = true
+	m.CanCreateLibrary = true
+	p.Members["reader"] = m
+	l := p.Libraries["controlled"]
+	direct := policyRule(ReadDerived, "employee", m.EmployeeID, "allow", true)
+	l.Rules = append(l.Rules, direct)
+	l.Documents["限定版本"] = DocumentPolicy{Versions: map[int64]Scope{1: {Rules: []Rule{direct}}}}
+	p.Libraries["controlled"] = l
+	putTrainingPolicy(t, s.db, 2, p)
+	target := Resource{TenantID: 42, KBID: "controlled", DocID: "限定版本", Version: 1, FolderKnown: true, NativeAllowed: true}
+	requireRead := func(ctx context.Context, w bool) {
+		t.Helper()
+		d, e := s.Decide(ctx, target, ReadDerived)
+		if e != nil || d.Allowed != w {
+			t.Fatalf("expected %t got %+v %v", w, d, e)
+		}
+	}
+	other := BindInteractiveRequest(authenticated("other", types.TenantRoleViewer))
+	requireRead(reader, true)
+	requireRead(other, false)
+	if _, e := s.assignMember(admin, "reader", ass(2, "ops", true, true, false)); !errors.Is(e, ErrInvalid) {
+		t.Fatal("move retained old delegation", e)
+	}
+	if _, e := s.assignMember(admin, "reader", ass(2, "ops", true, false, false)); e != nil {
+		t.Fatal(e)
+	}
+	requireRead(reader, false)
+	requireRead(other, false)
+	st, e := s.state(reader, 42)
+	if e != nil {
+		t.Fatal(e)
+	}
+	got := st.value.Members["reader"]
+	if got.Department != "ops" || got.DepartmentManager || got.CanCreateLibrary || len(got.Groups) != 0 || len(got.Positions) != 0 || got.Clearance != Internal {
+		t.Fatal(got)
+	}
+	if _, e = s.assignMember(admin, "reader", ass(3, "ops", true, true, false)); e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.assignMember(admin, "reader", ass(4, "ops", false, false, false)); e != nil {
+		t.Fatal(e)
+	}
+	inactive, e := s.WhoAmI(reader)
+	if e != nil || inactive.Employee || inactive.DirectoryAdministrator || inactive.CanCreateLibrary {
+		t.Fatalf("inactive %+v %v", inactive, e)
+	}
+	if _, e = s.assignMember(admin, "reader", ass(5, "ops", true, true, false)); !errors.Is(e, ErrInvalid) {
+		t.Fatal("auto-regained responsibilities", e)
+	}
+	if _, e = s.assignMember(admin, "reader", ass(5, "ops", true, false, false)); e != nil {
+		t.Fatal(e)
+	}
+	requireRead(reader, false)
+}
+func TestDirectoryBootstrapHTTPAndNativeRemoval(t *testing.T) {
+	s, _, admin, reader := directoryFixture(t)
+	boot := Policy{Libraries: map[string]LibraryPolicy{}, Members: map[string]Member{"admin": {DirectoryAdmin: true, Active: true, EmployeeID: "trusted-admin", Clearance: Public}}}
+	putTrainingPolicy(t, s.db, 1, boot)
+	p, e := s.WhoAmI(admin)
+	if e != nil || !p.DirectoryAdministrator || p.Department != nil || p.Administrator || p.CanCreateLibrary || !p.BankDirectoryEnabled {
+		t.Fatalf("bootstrap profile %+v %v", p, e)
+	}
+	snap, e := s.Directory(admin)
+	if e != nil || len(snap.Departments) != 0 || len(snap.Organizations) != 0 {
+		t.Fatalf("empty bootstrap %+v %v", snap, e)
+	}
+	p, e = s.WhoAmI(reader)
+	if e != nil || !p.BankDirectoryEnabled || p.Employee {
+		t.Fatal(p, e)
+	}
+	hit := func(ctx context.Context, method, path, body string) (int, string) {
+		t.Helper()
+		gin.SetMode(gin.TestMode)
+		r := gin.New()
+		r.Use(func(c *gin.Context) { c.Request = c.Request.WithContext(ctx); c.Next() })
+		Register(r.Group("/api/v1"), s)
+		req := httptest.NewRequest(method, "/api/v1/bank/access/directory"+path, bytes.NewBufferString(body))
+		req.Header.Set("Content-Type", "application/json")
+		res := httptest.NewRecorder()
+		r.ServeHTTP(res, req)
+		if res.Header().Get("Cache-Control") != "private, no-store" {
+			t.Fatal("cacheable directory")
+		}
+		var msg struct {
+			Code string `json:"code"`
+		}
+		_ = json.Unmarshal(res.Body.Bytes(), &msg)
+		return res.Code, msg.Code
+	}
+	if n, c := hit(reader, "GET", "", ""); n != 403 || c != "directory_denied" {
+		t.Fatal(n, c)
+	}
+	if n, c := hit(admin, "POST", "/organizations", `{"revision":1,"name":"培训总行","directory_admin":true}`); n != 400 || c != "directory_invalid" {
+		t.Fatal(n, c)
+	}
+	if n, c := hit(admin, "POST", "/organizations", `{"revision":1,"name":"培训总行"}`); n != 200 {
+		t.Fatal(n, c)
+	}
+	if n, c := hit(admin, "POST", "/organizations", `{"revision":2,"name":"培训总行"}`); n != 409 || c != "directory_duplicate" {
+		t.Fatal(n, c)
+	}
+	if n, c := hit(admin, "GET", "/candidates?q=潘", ""); n != 200 {
+		t.Fatal(n, c)
+	}
+	if e = s.db.Exec("UPDATE tenant_members SET role='viewer' WHERE tenant_id=42 AND user_id='admin'").Error; e != nil {
+		t.Fatal(e)
+	}
+	if n, c := hit(admin, "GET", "", ""); n != 403 || c != "directory_denied" {
+		t.Fatal(n, c)
+	}
+}
