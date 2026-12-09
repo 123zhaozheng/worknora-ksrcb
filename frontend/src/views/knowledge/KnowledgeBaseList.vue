@@ -27,6 +27,7 @@
       :count-mine="kbs.length" :count-by-org="effectiveSharedCountByOrg" :count-favorites="kbFavoritesCount"
       :count-recents="kbRecentsCount" />
       <div class="kb-list-main">
+        <OrdinaryScopedSearch v-if="spaceSelection==='all'||spaceSelection==='mine'" />
         <ControlledCatalog v-if="spaceSelection==='all'||spaceSelection==='mine'" :query="keyword"
           @count="count => controlledResultCount=count" />
         <EmptyState v-if="keyword.trim() && !(loading || spaceKbsLoading) && visibleResultCount === 0 && controlledResultCount === 0" icon="search"
@@ -739,6 +740,7 @@ import { permissionCanManageKB } from '@/utils/kbPermission'
 import ContextualGuide from '@/components/ContextualGuide.vue'
 import ResourceSortControl from '@/components/ResourceSortControl.vue'
 import ControlledCatalog from './controlled/ControlledCatalog.vue'
+import OrdinaryScopedSearch from './controlled/OrdinaryScopedSearch.vue'
 import { isContextualGuideDone, markContextualGuideDone } from '@/config/contextualGuides'
 import { useTenantModelReadiness } from '@/composables/useTenantModelReadiness'
 import { useI18n } from 'vue-i18n'

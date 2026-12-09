@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, useId } from 'vue'
 import { controlledHttpStatus, getControlledSources, getControlledText, searchControlledSources,
-  type ControlledText, type ControlledWorkspace, type SourcePin } from '@/api/bankControlled'
+  type ControlledText, type ControlledWorkspace, type ControlledIdentity, type SourcePin } from '@/api/bankControlled'
 import { restoreDialogFocus, trapDialogTab, useCompactViewport } from '@/composables/useCompactViewport'
 import { useControlledLabels } from './labels'
 
 const props=defineProps<{
   kbId:string
-  verifyReadScope:(signal:AbortSignal)=>Promise<{workspace:ControlledWorkspace; revision:number}>
+  verifyReadScope:(signal:AbortSignal)=>Promise<{workspace:ControlledWorkspace; identity:ControlledIdentity; revision:number}>
 }>()
-const emit=defineEmits<{invalidateScope:[]; confirmScope:[workspace:ControlledWorkspace]}>()
+const emit=defineEmits<{invalidateScope:[]; confirmScope:[workspace:ControlledWorkspace,identity:ControlledIdentity]}>()
 const labels=useControlledLabels()
 const compact=useCompactViewport()
 const rows=shallowRef<SourcePin[]>([])
@@ -67,7 +67,7 @@ async function loadList(query:string,preserve=false) {
     rows.value=response
     if (receipt) {
       scopeUnverified.value=false; invalidatedOffset=0
-      emit('confirmScope',receipt.workspace)
+      emit('confirmScope',receipt.workspace,receipt.identity)
     }
   } catch (error) {
     if (!call.signal.aborted) {
@@ -231,7 +231,8 @@ onBeforeUnmount(() => { listCall?.abort();textCall?.abort() })
 .controlled-results ul { overflow:auto; min-height:0; padding:var(--app-space-1); margin:0; display:grid; align-content:start; gap:var(--app-space-2); list-style:none; }
 .controlled-source,.controlled-reader__icon { min-height:44px; background:var(--td-bg-color-container); color:var(--td-text-color-primary);
   border:1px solid var(--td-component-stroke); border-radius:var(--app-radius-sm); cursor:pointer; }
-.controlled-source { display:grid; gap:var(--app-space-1); width:100%; padding:var(--app-space-2) var(--app-space-3); text-align:start; overflow-wrap:anywhere; }
+.controlled-source { display:grid; gap:var(--app-space-1); width:100%; padding:var(--app-space-2) var(--app-space-3); text-align:start; overflow-wrap:anywhere;
+  font:inherit; line-height:1.5; }
 .controlled-source:hover,.controlled-source[aria-expanded=true] { background:var(--td-bg-color-container-hover); border-color:var(--td-brand-color); }
 .controlled-source span,small { color:var(--td-text-color-secondary); }
 .controlled-reader { padding:var(--app-space-4); border:1px solid var(--td-component-stroke);

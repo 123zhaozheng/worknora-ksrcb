@@ -1,10 +1,14 @@
-import { get, post } from '@/utils/request'
+import { get, post, postUpload } from '@/utils/request'
 
+export type ControlledDepartment = { id: string; name?: string }
 export type ControlledWorkspace = {
   kb_id: string; name: string; can_read: boolean; can_author: boolean; can_review: boolean
+  department?: ControlledDepartment; cross_department: boolean
+  catalog_expires_at?: string; author_expires_at?: string; review_expires_at?: string
 }
 export type ControlledIdentity = {
   tenant_id: number; policy_revision: number; employee: boolean; administrator: boolean
+  department?: ControlledDepartment; ordinary_scoped_search: boolean
 }
 export type SourcePin = {
   document_id: string; title: string; publication_version: number; policy_version: number
@@ -18,8 +22,9 @@ export type ControlledDraft = {
   record_id: string; version: number; revision: number; author_id: string; reviewer_id: string
   status: string; title: string; content?: string; reason?: string; effective_at?: string; expires_at?: string
   active: boolean; allowed_actions: PublicationAction[]
+  source_kind?: 'manual' | 'txt' | 'markdown'; source_name?: string
 }
-export type ControlledQueue = { can_author: boolean; rows: ControlledDraft[] }
+export type ControlledQueue = { can_author: boolean; can_upload_text: boolean; rows: ControlledDraft[] }
 
 const access = '/api/v1/bank/access'
 const reading = '/api/v1/bank/reading'
@@ -51,6 +56,18 @@ function requireIdentifier(value: unknown) {
   if (!/^[a-zA-Z0-9_-]{1,256}$/.test(out)) throw new Error('Controlled service returned an invalid identifier')
   return out
 }
+function optionalDepartment(value: unknown): ControlledDepartment | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return
+  const row = value as Record<string, unknown>
+  if (typeof row.id !== 'string' || !row.id.trim()) return
+  const name = typeof row.name === 'string' ? row.name.trim() : ''
+  return { id: row.id, ...(name ? { name } : {}) }
+}
+function optionalExpiry(value: unknown, permitted: boolean) {
+  if (permitted && typeof value === 'string' &&
+      /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+      Number.isFinite(Date.parse(value))) return value
+}
 function integer(value: unknown, min = 1) {
   if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < min) {
     throw new Error('Controlled service returned an invalid version')
@@ -79,6 +96,8 @@ function draft(value: unknown): ControlledDraft {
     title: requireText(x.title), status: requireText(x.status),
     content: optionalText(x.content), reason: optionalText(x.reason), effective_at: optionalText(x.effective_at),
     expires_at: optionalText(x.expires_at), allowed_actions, active: x.active === true,
+    source_kind: x.source_kind === 'manual' || x.source_kind === 'txt' || x.source_kind === 'markdown' ? x.source_kind : undefined,
+    source_name: x.source_kind === 'txt' || x.source_kind === 'markdown' ? optionalText(x.source_name) : undefined,
   }
 }
 
@@ -93,6 +112,8 @@ export async function getControlledIdentity(signal?: AbortSignal): Promise<Contr
   return {
     tenant_id: integer(x.tenant_id), policy_revision: integer(x.policy_revision, 0),
     employee: x.employee === true, administrator: x.administrator === true,
+    department: x.employee === true ? optionalDepartment(x.department) : undefined,
+    ordinary_scoped_search: x.ordinary_scoped_search === true,
   }
 }
 export async function getControlledWorkspaces(signal?: AbortSignal): Promise<ControlledWorkspace[]> {
@@ -101,6 +122,10 @@ export async function getControlledWorkspaces(signal?: AbortSignal): Promise<Con
     return {
       kb_id: requireIdentifier(x.kb_id), name: requireText(x.name), can_read: x.can_read === true,
       can_author: x.can_author === true, can_review: x.can_review === true,
+      department: optionalDepartment(x.department), cross_department: x.cross_department === true,
+      catalog_expires_at: optionalExpiry(x.catalog_expires_at, x.can_read === true),
+      author_expires_at: optionalExpiry(x.author_expires_at, x.can_author === true),
+      review_expires_at: optionalExpiry(x.review_expires_at, x.can_review === true),
     }
   }).filter(x => x.can_read || x.can_author || x.can_review)
 }
@@ -145,7 +170,7 @@ export async function getControlledText(kb: string, pin: SourcePin, page: number
 
 export async function getControlledQueue(kb: string, signal?: AbortSignal): Promise<ControlledQueue> {
   const x = object(data(await get(scopedDrafts(kb), { signal })))
-  return { can_author: x.can_author === true, rows: array(x.rows).map(draft) }
+  return { can_author: x.can_author === true, can_upload_text: x.can_author === true && x.can_upload_text === true, rows: array(x.rows).map(draft) }
 }
 export async function createControlledDraft(kb: string, payload: {
   title: string; content: string; reviewer_id: string; record_id?: string
@@ -154,6 +179,19 @@ export async function createControlledDraft(kb: string, payload: {
     title: payload.title, content: payload.content, reviewer_id: requireIdentifier(payload.reviewer_id),
     ...(payload.record_id ? { record_id: requireIdentifier(payload.record_id) } : {}),
   }, { headers: { 'Idempotency-Key': idempotencyKey }, signal })
+}
+export async function uploadControlledDraft(kb: string, payload: {
+  title: string; reviewer_id: string; record_id?: string
+}, file: File, idempotencyKey: string, signal?: AbortSignal) {
+  const form = new FormData()
+  form.append('metadata', JSON.stringify({
+    title: payload.title, reviewer_id: requireIdentifier(payload.reviewer_id),
+    ...(payload.record_id ? { record_id: requireIdentifier(payload.record_id) } : {}),
+  }))
+  form.append('file', file)
+  data(await postUpload(scopedDrafts(kb), form, undefined, {
+    headers: { 'Idempotency-Key': idempotencyKey }, signal,
+  }))
 }
 export async function performPublicationAction(kb: string, row: ControlledDraft, action: PublicationAction,
   reason: string, signal?: AbortSignal) {

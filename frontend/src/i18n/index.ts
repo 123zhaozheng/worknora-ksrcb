@@ -221,10 +221,16 @@ export function initI18n(): Promise<SupportedMainLocale> {
 watch(
   () => i18n.global.locale.value,
   (next) => {
+    // Browsers and assistive tech need the rendered language, not the
+    // document entry template's initial language.
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.lang = normalizeMainLocale(next)
+    }
     if (next && !isEmbedSurface()) {
       void loadLocaleMessages(next).catch(() => {})
     }
   },
+  { immediate: true, flush: 'sync' },
 )
 
 if (typeof window !== 'undefined' && !isEmbedSurface()) {

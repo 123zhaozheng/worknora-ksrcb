@@ -68,6 +68,24 @@ test('lazy i18n loads active locale on demand and switches languages cleanly', a
   await setI18nLanguage('zh-CN')
 })
 
+test('rendered document language follows normalized locale changes', async () => {
+  const saved = Object.getOwnPropertyDescriptor(globalThis, 'document')
+  const root = { lang: 'en' }
+  Object.defineProperty(globalThis, 'document', { configurable: true, value: { documentElement: root } })
+  try {
+    await setI18nLanguage('zh-Hant-TW')
+    assert.equal(root.lang, 'zh-TW')
+    await setI18nLanguage('ja')
+    assert.equal(root.lang, 'ja-JP')
+    await setI18nLanguage('en-GB')
+    assert.equal(root.lang, 'en-US')
+  } finally {
+    await setI18nLanguage('zh-CN')
+    if (saved) Object.defineProperty(globalThis, 'document', saved)
+    else Reflect.deleteProperty(globalThis, 'document')
+  }
+})
+
 test('embed i18n synchronizes shared utility i18n synchronously and merges full active locale', async () => {
   const embedMod = await import('./embed.ts')
 
