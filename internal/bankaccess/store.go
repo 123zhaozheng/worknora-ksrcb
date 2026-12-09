@@ -3,6 +3,7 @@ package bankaccess
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"gorm.io/gorm"
@@ -159,16 +160,22 @@ func (s *Service) liveActor(ctx context.Context, a Actor) (Actor, bool, error) {
 }
 
 type decisionProof struct {
-	actor    Actor
-	resource Resource
-	action   Action
-	revision int64
-	allowed  bool
-	reason   string
-	seal     *admissionSeal
+	actor     Actor
+	resource  Resource
+	action    Action
+	revision  int64
+	allowed   bool
+	reason    string
+	seal      *admissionSeal
+	expiresAt time.Time
 }
 
 func decideState(st policyState, a Actor, trusted bool, r Resource, action Action) Decision {
+	return decideAt(st, a, trusted, r, action, time.Now().UTC())
+}
+
+func decideAt(st policyState, a Actor, trusted bool, r Resource, action Action, now time.Time) Decision {
+	var expiry time.Time
 	d := Decision{Controlled: st.markers[r.KBID], Reason: "native_denied"}
 	switch {
 	case !r.NativeAllowed:
@@ -182,13 +189,13 @@ func decideState(st policyState, a Actor, trusted bool, r Resource, action Actio
 		case !st.valid:
 			d.Reason = "policy_unavailable"
 		default:
-			d.Reason = evaluate(st.value, a, r, action)
+			d.Reason, expiry = evaluateAt(st.value, a, r, action, now)
 			d.Allowed = d.Reason == "allowed"
 		}
 	}
 	if d.Controlled && trusted && a.TenantID == r.TenantID {
 		d.proof = &decisionProof{actor: a, resource: r, action: action,
-			revision: d.Revision, allowed: d.Allowed, reason: d.Reason}
+			revision: d.Revision, allowed: d.Allowed, reason: d.Reason, expiresAt: expiry}
 	}
 	return d
 }
@@ -211,6 +218,7 @@ func (s *Service) DecideMany(ctx context.Context, resources []Resource, a Action
 	raw, web := ActorFromContext(ctx)
 	var current Actor
 	var currentLoaded, usable bool
+	now := time.Now().UTC()
 	for i, r := range resources {
 		if r.TenantID == 0 || !validIdentifier(r.KBID) {
 			return nil, ErrInvalid
@@ -232,7 +240,7 @@ func (s *Service) DecideMany(ctx context.Context, resources []Resource, a Action
 			}
 			currentLoaded = true
 		}
-		result[i] = decideState(p, current, usable, r, a)
+		result[i] = decideAt(p, current, usable, r, a, now)
 		if result[i].proof != nil {
 			result[i].proof.seal = requestSeal(ctx)
 		}
@@ -263,8 +271,9 @@ func (s *Service) DecideActions(ctx context.Context, r Resource, actions ...Acti
 		}
 	}
 	result := make(map[Action]Decision)
+	now := time.Now().UTC()
 	for _, a := range actions {
-		d := decideState(st, person, ok, r, a)
+		d := decideAt(st, person, ok, r, a, now)
 		if d.proof != nil {
 			d.proof.seal = requestSeal(ctx)
 		}

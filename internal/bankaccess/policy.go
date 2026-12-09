@@ -5,6 +5,9 @@ import (
 	"io"
 	"slices"
 	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -35,6 +38,7 @@ type Rule struct {
 	Subject         Subject `json:"subject"`
 	Effect          string  `json:"effect"`
 	CrossDepartment bool    `json:"cross_department,omitempty"`
+	ExpiresAt       string  `json:"expires_at,omitempty"`
 }
 
 type Scope struct {
@@ -67,9 +71,10 @@ type Member struct {
 // Members are supplied by a trusted directory operator, keyed by the native
 // user ID. Request bodies for document operations never contribute identity.
 type Policy struct {
-	Members   map[string]Member        `json:"members"`
-	Space     Scope                    `json:"space,omitempty"`
-	Libraries map[string]LibraryPolicy `json:"libraries"`
+	Members          map[string]Member        `json:"members"`
+	Space            Scope                    `json:"space,omitempty"`
+	Libraries        map[string]LibraryPolicy `json:"libraries"`
+	DepartmentLabels map[string]string        `json:"department_labels,omitempty"`
 }
 
 func inspectJSON(dec *json.Decoder, depth int) error {
@@ -124,9 +129,16 @@ func decodePolicy(raw string) (Policy, error) {
 }
 
 func validPolicy(p Policy) bool {
-	if p.Members == nil || p.Libraries == nil || len(p.Members) > 4000 || len(p.Libraries) > MaxLibraries ||
+	if p.Members == nil || p.Libraries == nil || len(p.Members) > 4000 || len(p.Libraries) > MaxLibraries || len(p.DepartmentLabels) > 4000 ||
 		!validScope(p.Space) {
 		return false
+	}
+	for id, label := range p.DepartmentLabels {
+		if !validIdentifier(id) || label == "" || label != strings.TrimSpace(label) ||
+			len(label) > 320 || !utf8.ValidString(label) || strings.IndexFunc(label, unicode.IsControl) >= 0 ||
+			strings.ContainsAny(label, "<>&") {
+			return false
+		}
 	}
 	employee := make(map[string]bool)
 	for user, member := range p.Members {
@@ -175,6 +187,13 @@ func validScope(s Scope) bool {
 			(r.Effect != "allow" && r.Effect != "deny") || (r.Effect == "deny" && r.CrossDepartment) {
 			return false
 		}
+		if r.ExpiresAt != "" {
+			at, err := time.Parse(time.RFC3339Nano, r.ExpiresAt)
+			if err != nil || r.Effect != "allow" || !r.CrossDepartment ||
+				at.IsZero() || at.UTC().Format(time.RFC3339Nano) != r.ExpiresAt {
+				return false
+			}
+		}
 		switch r.Subject.Kind {
 		case "employee", "department", "group", "position":
 		default:
@@ -201,26 +220,34 @@ func memberMatches(member Member, subject Subject) bool {
 }
 
 func evaluate(p Policy, actor Actor, target Resource, action Action) string {
+	reason, _ := evaluateAt(p, actor, target, action, time.Now().UTC())
+	return reason
+}
+
+// evaluateAt also returns the first future time an allowed decision loses
+// any required scope. Within one scope a second, longer-lived matching allow
+// keeps that scope open. Across scopes the earliest deadline wins.
+func evaluateAt(p Policy, actor Actor, target Resource, action Action, at time.Time) (string, time.Time) {
 	if !target.NativeAllowed {
-		return "native_denied"
+		return "native_denied", time.Time{}
 	}
 	if !requestedResourceOK(target, action) {
-		return "invalid_scope"
+		return "invalid_scope", time.Time{}
 	}
 	if actor.TenantID != target.TenantID || !validIdentifier(actor.UserID) || !actor.Role.IsValid() ||
 		((action == Author || action == Review) && !actor.Role.HasPermission(types.TenantRoleContributor)) {
-		return "actor_denied"
+		return "actor_denied", time.Time{}
 	}
 	member, exists := p.Members[actor.UserID]
 	if !exists || !member.Active {
-		return "actor_denied"
+		return "actor_denied", time.Time{}
 	}
 	library, configured := p.Libraries[target.KBID]
 	if !configured {
-		return "policy_missing"
+		return "policy_missing", time.Time{}
 	}
 	if target.DocID != "" && len(library.Folders) > 0 && !target.FolderKnown {
-		return "folder_unknown"
+		return "folder_unknown", time.Time{}
 	}
 	check := []Scope{p.Space, library.Scope}
 	if target.DocID != "" {
@@ -241,38 +268,76 @@ func evaluate(p Policy, actor Actor, target Resource, action Action) string {
 			}
 		}
 	}
-	maximum := Public.rank()
-	missingAllow := false
+	var expiry time.Time
+	var missingAllow, clearanceDenied bool
 	crossDepartment := member.Department != library.Department
 	for index, scope := range check {
-		maximum = max(maximum, scope.Classification.rank())
-		// The library itself must explicitly allow the exact action. A child
-		// allow can only narrow an already-permitted library scope.
-		allowRequired, allowed := index == 1, false
-		for _, rule := range scope.Rules {
-			if rule.Action != action {
-				continue
-			}
-			if rule.Effect == "allow" {
-				allowRequired = true
-			}
-			if !memberMatches(member, rule.Subject) {
-				continue
-			}
-			if rule.Effect == "deny" {
-				return "explicit_deny"
-			}
-			if !crossDepartment || rule.CrossDepartment {
-				allowed = true
-			}
+		fence := scopeAt(scope, member, crossDepartment, index == 1, action, at)
+		if fence.denied {
+			return "explicit_deny", time.Time{}
 		}
-		missingAllow = missingAllow || allowRequired && !allowed
+		missingAllow = missingAllow || fence.missing
+		clearanceDenied = clearanceDenied || fence.aboveClearance
+		if !fence.expiresAt.IsZero() && (expiry.IsZero() || fence.expiresAt.Before(expiry)) {
+			expiry = fence.expiresAt
+		}
 	}
 	if missingAllow {
-		return "not_granted"
+		return "not_granted", time.Time{}
 	}
-	if member.Clearance.rank() < maximum {
-		return "clearance"
+	if clearanceDenied {
+		return "clearance", time.Time{}
 	}
-	return "allowed"
+	return "allowed", expiry
+}
+
+type scopeFence struct {
+	denied, missing, aboveClearance bool
+	expiresAt                       time.Time
+}
+
+func (f scopeFence) allows() bool {
+	return !f.denied && !f.missing && !f.aboveClearance
+}
+
+// scopeAt describes the exact decision contribution of one hierarchy slice.
+// A recognized allow list stays restrictive when all of its leases expire.
+func scopeAt(scope Scope, member Member, crossDepartment, required bool, action Action, at time.Time) scopeFence {
+	f := scopeFence{aboveClearance: scope.Classification.rank() > member.Clearance.rank()}
+	var allowed, permanent bool
+	var latest time.Time
+	for _, rule := range scope.Rules {
+		if rule.Action != action {
+			continue
+		}
+		if rule.Effect == "allow" {
+			required = true
+		}
+		if !memberMatches(member, rule.Subject) {
+			continue
+		}
+		if rule.Effect == "deny" {
+			f.denied = true
+			continue
+		}
+		if crossDepartment && !rule.CrossDepartment {
+			continue
+		}
+		if rule.ExpiresAt == "" {
+			allowed, permanent = true, true
+			continue
+		}
+		deadline, e := time.Parse(time.RFC3339Nano, rule.ExpiresAt)
+		if e == nil && at.Before(deadline) {
+			allowed = true
+			if deadline.After(latest) {
+				latest = deadline
+			}
+		}
+	}
+	f.missing = required && !allowed
+	if allowed && !permanent {
+		f.expiresAt = latest
+	}
+	return f
 }
