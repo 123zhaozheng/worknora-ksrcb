@@ -22,6 +22,12 @@ type KBAccess = access.KBAccess
 // KBAccessContextKey is the gin.Context key under which a successful
 // KB access resolution is stored.
 const KBAccessContextKey = "rbac.kb_access"
+const bankAdmittedRouteKey = "bank.interactive_admitted"
+
+// AdmitBankNativeBoundary is only a marker that the exact interactive path
+// is attached after native auth. It is neither a positive native resource grant
+// nor a positive bank policy grant.
+func AdmitBankNativeBoundary(c *gin.Context) { c.Set(bankAdmittedRouteKey, true) }
 
 // KBAccessFromContext returns the KBAccess stashed by the guard, if
 // any. Handlers that don't care can just rely on the rewritten
@@ -236,6 +242,23 @@ func RequireKBAccess(
 		// effective tenant id. Handlers reading tenant from context now
 		// see the source-tenant for shared KBs (so retrieval queries
 		// hit the right embedding store) without having to know.
+		if grant == nil || grant.KnowledgeBase == nil {
+			_ = c.Error(apperrors.NewServiceUnavailableError("cannot verify KB access right now"))
+			c.Abort()
+			return
+		}
+		kb := grant.KnowledgeBase
+		controlled, markerErr := access.IsControlledKnowledgeBase(ctx, kb.TenantID, kb.ID)
+		if markerErr != nil {
+			_ = c.Error(apperrors.NewServiceUnavailableError("cannot verify KB access right now"))
+			c.Abort()
+			return
+		}
+		if controlled && (!c.GetBool(bankAdmittedRouteKey) || grant.Caller.TenantID != kb.TenantID) {
+			_ = c.Error(apperrors.NewNotFoundError("knowledge base not found"))
+			c.Abort()
+			return
+		}
 		c.Set(KBAccessContextKey, grant)
 		newCtx := grant.Context(ctx)
 		c.Request = c.Request.WithContext(newCtx)
