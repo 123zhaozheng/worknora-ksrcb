@@ -59,6 +59,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service/memory"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/application/service/sandboxalloc"
+	"github.com/Tencent/WeKnora/internal/bankaccess"
 	"github.com/Tencent/WeKnora/internal/browserskill"
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/config"
@@ -273,6 +274,18 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	) // KBShareService must be registered before KnowledgeService and KnowledgeTagService
 	must(container.Provide(service.NewAgentShareService))
 	must(container.Provide(service.NewKnowledgeService))
+	must(container.Decorate(func(native interfaces.KnowledgeService, db *gorm.DB) (interfaces.KnowledgeService, error) {
+		controlled, ok := native.(interface {
+			SetBankIngestionDB(*gorm.DB)
+			SetBankIngestionControl(func(context.Context, uint64, string) (bool, error))
+		})
+		if !ok || db == nil {
+			return nil, fmt.Errorf("cannot install controlled native ingestion boundary")
+		}
+		controlled.SetBankIngestionDB(db)
+		controlled.SetBankIngestionControl(bankaccess.New(db).IsControlled)
+		return native, nil
+	}))
 	must(container.Provide(service.NewSpanTracker))
 	must(container.Provide(service.NewChunkService))
 	must(container.Provide(service.NewKnowledgeTagService))

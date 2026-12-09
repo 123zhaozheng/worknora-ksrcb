@@ -12,9 +12,11 @@ import (
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
 	"go.uber.org/dig"
+	"gorm.io/gorm"
 
 	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/application/service"
+	"github.com/Tencent/WeKnora/internal/bankaccess"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/handler/session"
@@ -30,6 +32,8 @@ import (
 // RouterParams 路由参数
 type RouterParams struct {
 	dig.In
+
+	BankDB *gorm.DB `optional:"true"`
 
 	Config                       *config.Config
 	FileService                  interfaces.FileService
@@ -145,6 +149,12 @@ func NewRouter(params RouterParams) *gin.Engine {
 	r.Use(middleware.Logger())
 	r.Use(middleware.Recovery())
 	r.Use(middleware.ErrorHandler())
+	var governed *bankaccess.Service
+	if params.BankDB != nil {
+		governed = bankaccess.New(params.BankDB)
+		r.Use(bankRequestMarker(governed))
+		r.Use(bankLegacyFence(governed, true))
+	}
 
 	// 健康检查（不需要认证）
 	r.GET("/health", func(c *gin.Context) {
@@ -211,6 +221,9 @@ func NewRouter(params RouterParams) *gin.Engine {
 
 	// 认证中间件
 	r.Use(middleware.Auth(params.TenantService, params.UserService, params.TenantMemberService, params.TenantAPIKeyService, params.Config))
+	if governed != nil {
+		r.Use(bankLegacyFence(governed, false))
+	}
 
 	// 文件服务：统一代理本地/MinIO/COS/TOS存储后端（需要认证）
 	serveFilesWithResources(r, params.FileService, params.StorageBackendResolver, params.ResourceCatalog)
@@ -260,6 +273,10 @@ func NewRouter(params RouterParams) *gin.Engine {
 		// apiKeyGroup helpers. Must be attached BEFORE the Register* calls
 		// so that sub-groups inherit it.
 		v1.Use(rbacGuards.apiKeyAuthorizer.Middleware())
+		if governed != nil && bankFeatureEnabled() {
+			v1.Use(requireBankInteractive())
+			composeBankRoutes(v1, params, governed, rbacGuards)
+		}
 
 		RegisterAuthRoutes(v1, params.AuthHandler, rbacGuards)
 		RegisterTenantRoutes(v1, params.TenantHandler, params.TenantMemberHandler, params.TenantInvitationHandler, params.AuditLogHandler, rbacGuards)
