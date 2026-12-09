@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/bankaccess"
+	"github.com/Tencent/WeKnora/internal/bankcompat"
 	"github.com/Tencent/WeKnora/internal/bankpublication"
 	"github.com/Tencent/WeKnora/internal/bankread"
 	"github.com/Tencent/WeKnora/internal/middleware"
@@ -60,7 +61,9 @@ func bankReaderNativeGrant(c *gin.Context) (bankread.Scope, bool) {
 }
 
 func composeBankRoutes(v1 *gin.RouterGroup, params RouterParams, svc *bankaccess.Service, g *rbacGuards) {
-	bankaccess.Register(v1, svc)
+	// Expose the optional hint only for a route mounted on this authenticated group.
+	ordinarySearchMounted := bankcompat.Register(v1, params.BankDB, g.Viewer())
+	bankaccess.Register(v1, svc, bankaccess.RouteCapabilities{OrdinaryScopedSearch: ordinarySearchMounted})
 	bankread.Register(v1, params.BankDB, g.Viewer(), g.KBAccessRead("id"), bankReaderNativeGrant, params.KBService.ListKnowledgeBases)
 	RegisterBankPublicationRoutes(v1, BankPublicationOptions{
 		DB: params.BankDB, Native: params.KnowledgeService,
