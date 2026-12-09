@@ -1,0 +1,198 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { controlledHttpStatus, createControlledDraft, getControlledQueue, performPublicationAction,
+  type ControlledDraft, type ControlledQueue, type PublicationAction } from '@/api/bankControlled'
+import { restoreDialogFocus } from '@/composables/useCompactViewport'
+import { useControlledLabels } from './labels'
+
+const props=defineProps<{kbId:string}>()
+const labels=useControlledLabels()
+type Problem='oldDraft'|'forbidden'|'unavailable'|'failed'
+const queue=shallowRef<ControlledQueue|null>(null)
+const selected=shallowRef<{row:ControlledDraft; action:PublicationAction}|null>(null)
+const title=ref(''), body=ref(''), reviewer=ref(''), record=ref(''), reason=ref('')
+const loading=ref(false), saving=ref(false), receipt=ref(false)
+const problem=ref<Problem|''>('')
+const titleField=ref<HTMLInputElement|null>(null)
+const confirmation=ref<HTMLElement|null>(null)
+const fallback=ref<HTMLElement|null>(null)
+const requireReason=computed(() => selected.value?.action==='return'||selected.value?.action==='withdraw')
+const big=computed(() => new TextEncoder().encode(title.value.trim()).length>512 ||
+  new TextEncoder().encode(body.value).length>65536)
+const canSave=computed(() => Boolean(queue.value?.can_author && !loading.value && !saving.value && !selected.value &&
+  !big.value && title.value.trim() && body.value.trim() && /^[a-zA-Z0-9_-]{1,36}$/.test(reviewer.value.trim())))
+let readCall:AbortController|undefined, writeCall:AbortController|undefined
+let actionOrigin:HTMLElement|null=null
+let draftAttempt:{bodyKey:string;uuid:string}|undefined
+
+const known=['draft','submitted','returned','indexing','published','superseded','withdrawn'] as const
+function state(row:ControlledDraft) {
+  if (row.active&&row.status==='published') return labels.value.active
+  const status=row.status as typeof known[number]
+  return known.includes(status) ? labels.value[status] : labels.value.unknown
+}
+function classify(err:unknown):Problem {
+  const status=controlledHttpStatus(err)
+  return status===409 ? 'oldDraft' : status===403||status===404 ? 'forbidden' : 'failed'
+}
+function freshKey() {
+  if (typeof crypto.randomUUID==='function') return crypto.randomUUID()
+  const b=crypto.getRandomValues(new Uint8Array(16));b[6]=(b[6]&15)|64;b[8]=(b[8]&63)|128
+  const h=Array.from(b,x=>x.toString(16).padStart(2,'0')).join('')
+  return [h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20)].join('-')
+}
+function clear() { title.value='';body.value='';reviewer.value='';record.value='';draftAttempt=undefined }
+async function load(reset=false) {
+  readCall?.abort()
+  const call=readCall=new AbortController()
+  loading.value=true
+  if (reset) { problem.value='';receipt.value=false }
+  try {
+    const reply=await getControlledQueue(props.kbId,call.signal)
+    if (!call.signal.aborted) queue.value=reply
+  } catch {
+    if (!call.signal.aborted) { queue.value=null;if (!problem.value) problem.value='unavailable' }
+  } finally {
+    if (!call.signal.aborted) loading.value=false
+  }
+}
+function begin(row:ControlledDraft,action:PublicationAction,event:MouseEvent) {
+  if (loading.value||saving.value||selected.value||!row.allowed_actions.includes(action)) return
+  actionOrigin=event.currentTarget as HTMLElement
+  selected.value={row,action};reason.value='';problem.value='';receipt.value=false
+  void nextTick(() => confirmation.value?.focus({preventScroll:true}))
+}
+function rememberConfirmation(element:unknown) {
+  if (element instanceof HTMLElement) confirmation.value=element
+}
+function cancel(focus=true) {
+  const old=actionOrigin
+  actionOrigin=null
+  selected.value=null
+  if (focus) void nextTick(() => restoreDialogFocus(old,fallback.value))
+}
+function revise(row:ControlledDraft) {
+  if (!queue.value?.can_author||!row.allowed_actions.includes('submit')||row.status!=='returned') return
+  record.value=row.record_id;title.value=row.title;body.value=row.content??'';reviewer.value=row.reviewer_id
+  void nextTick(() => titleField.value?.focus({preventScroll:true}))
+}
+async function save() {
+  if (!canSave.value) return
+  const call=writeCall=new AbortController()
+  const request={title:title.value.trim(),content:body.value,reviewer_id:reviewer.value.trim(),record_id:record.value||undefined}
+  const bodyKey=JSON.stringify(request)
+  if (draftAttempt?.bodyKey!==bodyKey) draftAttempt={bodyKey,uuid:freshKey()}
+  saving.value=true;receipt.value=false;problem.value=''
+  try {
+    await createControlledDraft(props.kbId,request,draftAttempt.uuid,call.signal)
+    if (!call.signal.aborted) { clear();receipt.value=true;await load() }
+  } catch (error) {
+    if (!call.signal.aborted) {
+      problem.value=classify(error)
+      if (problem.value==='forbidden') { queue.value=null;await load() }
+    }
+  } finally {
+    if (!call.signal.aborted) saving.value=false
+  }
+}
+async function confirm() {
+  const action=selected.value
+  if (!action || loading.value || saving.value || (requireReason.value&&!reason.value.trim())) return
+  const call=writeCall=new AbortController()
+  saving.value=true;receipt.value=false;problem.value=''
+  try {
+    await performPublicationAction(props.kbId,action.row,action.action,reason.value.trim(),call.signal)
+    if (!call.signal.aborted) receipt.value=true
+  } catch (error) {
+    if (!call.signal.aborted) {
+      problem.value=classify(error)
+      if (problem.value==='forbidden') queue.value=null
+    }
+  } finally {
+    if (!call.signal.aborted) {
+      // Never treat an indexing/accepted receipt as visibility. Reload current
+      // grants and the actual lifecycle state, including an uncertain write.
+      await load()
+      if (!call.signal.aborted) { saving.value=false;cancel() }
+    }
+  }
+}
+watch(() => props.kbId,() => { writeCall?.abort();saving.value=false;queue.value=null;cancel(false);clear();void load(true) },
+  {immediate:true,flush:'sync'})
+onBeforeUnmount(() => { readCall?.abort();writeCall?.abort() })
+</script>
+
+<template>
+  <section ref="fallback" class="controlled-queue" tabindex="-1" aria-labelledby="controlled-queue-title">
+    <header class="controlled-queue__row">
+      <h2 id="controlled-queue-title">{{ labels.publications }}</h2>
+      <t-button type="button" variant="outline" :disabled="loading||saving" @click="cancel(false);load(true)">{{ labels.refresh }}</t-button>
+    </header>
+    <p v-if="loading" role="status">{{ labels.loading }}</p>
+    <p v-if="problem" role="alert">{{ labels[problem] }}</p>
+    <p v-else-if="receipt&&!loading" role="status">{{ labels.receipt }}</p>
+    <form v-if="queue?.can_author" class="controlled-form" @submit.prevent="save">
+      <p>{{ labels.plainOnly }}</p><p v-if="record" role="status">{{ labels.newVersion }}</p>
+      <label><span>{{ labels.title }}</span><input ref="titleField" v-model="title" required maxlength="512" :disabled="saving" /></label>
+      <label><span>{{ labels.text }}</span><textarea v-model="body" required rows="4" maxlength="65536" :disabled="saving" /></label>
+      <label><span>{{ labels.reviewerId }}</span><small>{{ labels.reviewerHelp }}</small>
+        <input v-model="reviewer" required maxlength="36" :disabled="saving" /></label>
+      <p v-if="big" role="alert">{{ labels.textLimit }}</p>
+      <div class="controlled-queue__row controlled-form__actions">
+        <t-button type="submit" :loading="saving&&!selected" :disabled="!canSave">{{ labels.save }}</t-button>
+        <t-button type="button" variant="outline" :disabled="saving" @click="clear">{{ labels.clear }}</t-button>
+      </div>
+    </form>
+    <p v-if="queue&&!queue.rows.length&&!loading">{{ labels.none }}</p>
+    <ul class="controlled-queue__drafts">
+      <li v-for="row in queue?.rows||[]" :key="row.record_id+'/'+row.version">
+        <div class="controlled-queue__row">
+          <h3>{{ row.title }}</h3>
+          <t-tag :theme="row.active?'success':'default'" variant="light">{{ state(row) }}</t-tag>
+          <small>{{ labels.publicVersion }} {{ row.version }} · {{ labels.revision }} {{ row.revision }}</small>
+        </div>
+        <p v-if="row.reason"><strong>{{ labels.reason }}:</strong> {{ row.reason }}</p>
+        <pre v-if="row.content">{{ row.content }}</pre>
+        <div v-if="row.allowed_actions.length" class="controlled-queue__row controlled-form__actions">
+          <t-button v-for="action in row.allowed_actions" :key="action" type="button" variant="outline"
+            :theme="action==='withdraw'?'danger':'default'" :disabled="loading||saving||Boolean(selected)"
+            @click="begin(row,action,$event)">{{ labels[action] }}</t-button>
+          <t-button v-if="queue?.can_author&&row.status==='returned'&&row.allowed_actions.includes('submit')"
+            type="button" variant="outline" :disabled="loading||saving||Boolean(selected)" @click="revise(row)">{{ labels.newVersion }}</t-button>
+        </div>
+        <form v-if="selected?.row.record_id===row.record_id&&selected.row.version===row.version" class="controlled-form controlled-form--confirm"
+          @submit.prevent="confirm" @keydown.esc.stop.prevent="!saving&&cancel()">
+          <h4 :ref="rememberConfirmation" tabindex="-1">{{ labels[selected.action] }}</h4>
+          <p>{{ labels.confirmAction }}</p>
+          <label v-if="requireReason"><span>{{ labels.reason }}</span><textarea v-model="reason" required rows="3" maxlength="400"
+            :disabled="saving" /></label>
+          <div class="controlled-queue__row controlled-form__actions">
+            <t-button type="submit" :theme="selected.action==='withdraw'?'danger':'primary'" :loading="saving"
+              :disabled="loading||saving||(requireReason&&!reason.trim())">{{ labels.confirm }}</t-button>
+            <t-button type="button" variant="outline" :disabled="saving" @click="cancel()">{{ labels.cancel }}</t-button>
+          </div>
+        </form>
+      </li>
+    </ul>
+  </section>
+</template>
+
+<style scoped>
+.controlled-queue { flex:1; min-height:0; min-width:0; overflow:auto; padding:var(--app-space-1); }
+.controlled-queue__row { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--app-space-2); }
+.controlled-queue__row h2,.controlled-queue__row h3 { margin:0; overflow-wrap:anywhere; }
+.controlled-queue__drafts { display:grid; gap:var(--app-space-3); padding:0; list-style:none; }
+.controlled-queue__drafts li { border:1px solid var(--td-component-stroke); border-radius:var(--app-radius-md);
+  padding:var(--app-space-3); min-width:0; overflow-wrap:anywhere; }
+.controlled-form { display:grid; gap:var(--app-space-2); margin:var(--app-space-2) 0; }
+.controlled-form label { min-width:0; display:grid; gap:var(--app-space-1); }
+.controlled-form p,.controlled-form h4 { margin:0; }
+.controlled-form input,.controlled-form textarea { box-sizing:border-box; width:100%; padding:var(--app-space-2); font:inherit;
+  color:var(--td-text-color-primary); background:var(--td-bg-color-container); border:1px solid var(--td-component-stroke); border-radius:var(--app-radius-sm); }
+.controlled-form input:focus-visible,.controlled-form textarea:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:2px; }
+.controlled-form__actions { justify-content:flex-start; }
+.controlled-form--confirm { border-top:1px solid var(--td-component-stroke); padding-top:var(--app-space-2); }
+.controlled-queue pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; max-height:18rem; overflow:auto; }
+.controlled-queue small { color:var(--td-text-color-secondary); }
+@media(max-width:720px) { .controlled-form input,.controlled-queue :deep(button) { min-height:44px; } }
+</style>

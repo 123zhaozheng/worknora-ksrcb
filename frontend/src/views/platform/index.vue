@@ -1,7 +1,25 @@
 <template>
-    <div class="main" ref="dropzone" :style="{ '--sidebar-width': `${uiStore.sidebarDisplayWidth}px` }">
-        <Menu></Menu>
-        <div v-if="isRouterAlive" class="platform-route-outlet">
+    <div class="main" :class="{ 'platform-compact-knowledge': compactKnowledge }"
+        ref="dropzone" :style="{ '--sidebar-width': `${uiStore.sidebarDisplayWidth}px` }">
+        <button v-if="compactKnowledge" ref="compactNavTrigger" type="button" class="platform-nav-trigger"
+            aria-haspopup="dialog" :aria-expanded="compactNavOpen" aria-controls="platform-knowledge-navigation"
+            @click="openCompactNav"><t-icon name="menu" size="20px" />{{ t('menu.expandSidebar') }}</button>
+        <div v-if="compactKnowledge && compactNavOpen" class="platform-nav-mask" aria-hidden="true"
+            @click="closeCompactNav()" />
+        <div id="platform-knowledge-navigation" ref="compactNav" class="platform-knowledge-navigation"
+            :class="{ 'platform-knowledge-navigation--open': compactKnowledge && compactNavOpen }"
+            :role="compactKnowledge && compactNavOpen ? 'dialog' : undefined"
+            :aria-modal="compactKnowledge && compactNavOpen ? true : undefined"
+            :aria-label="compactKnowledge && compactNavOpen ? t('menu.expandSidebar') : undefined"
+            :aria-hidden="compactKnowledge && !compactNavOpen ? true : undefined"
+            :inert="compactKnowledge && !compactNavOpen" @keydown="onCompactNavKey">
+            <div v-if="compactKnowledge" class="platform-nav-heading">
+                <button type="button" ref="compactNavClose" :aria-label="t('common.close')" :title="t('common.close')"
+                    @click="closeCompactNav()"><t-icon name="close" size="20px" /></button>
+            </div>
+            <Menu />
+        </div>
+        <div v-if="isRouterAlive" class="platform-route-outlet" :inert="compactKnowledge && compactNavOpen">
             <RouterView />
         </div>
         <!-- WeKnora 助手：停靠时作为布局右栏挤压页面，悬浮时浮在页面上；都不加遮罩，
@@ -24,7 +42,7 @@
 </template>
 <script setup lang="ts">
 import Menu from '@/components/menu.vue'
-import { ref, onMounted, onUnmounted, nextTick, provide, watch } from 'vue';
+import { computed, ref, onMounted, onUnmounted, nextTick, provide, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router'
 import UploadMask from '@/components/upload-mask.vue'
 import Settings from '@/views/settings/Settings.vue'
@@ -41,6 +59,7 @@ import { getKnowledgeBaseById } from '@/api/knowledge-base/index'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { collectDroppedFiles } from './collectDroppedFiles'
+import { restoreDialogFocus, trapDialogTab, useCompactViewport } from '@/composables/useCompactViewport'
 
 const route = useRoute();
 const router = useRouter();
@@ -48,6 +67,36 @@ const commandPaletteStore = useCommandPaletteStore();
 const uiStore = useUIStore();
 let ismask = ref(false)
 const { t } = useI18n();
+
+// Preserve the desktop/native layout for unrelated routes. Both the normal
+// knowledge screens and their future policy-scoped siblings share this shell.
+const compact = useCompactViewport()
+const compactKnowledge = computed(() => compact.value &&
+    (route.name === 'knowledgeBaseList' || route.name === 'knowledgeBaseDetail'||route.name === 'controlledKnowledgeWorkspace'))
+const compactNavOpen = ref(false)
+const compactNav = ref<HTMLElement | null>(null)
+const compactNavTrigger = ref<HTMLButtonElement | null>(null)
+const compactNavClose = ref<HTMLButtonElement | null>(null)
+function openCompactNav() {
+    if (!compactKnowledge.value || compactNavOpen.value) return
+    compactNavOpen.value = true
+    void nextTick(() => compactNavClose.value?.focus({ preventScroll: true }))
+}
+function closeCompactNav(restore = true) {
+    if (!compactNavOpen.value) return
+    compactNavOpen.value = false
+    if (restore) void nextTick(() => restoreDialogFocus(compactNavTrigger.value))
+}
+function onCompactNavKey(event: KeyboardEvent) {
+    if (!compactNavOpen.value || !compactNav.value || event.defaultPrevented) return
+    if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        closeCompactNav()
+    } else trapDialogTab(event, compactNav.value, compactNavClose.value)
+}
+watch(compactKnowledge, canShow => { if (!canShow) closeCompactNav(false) })
+watch(() => route.path, () => closeCompactNav())
 
 const isRouterAlive = ref(true)
 const reloadApp = () => {
@@ -260,6 +309,76 @@ onUnmounted(() => {
     min-height: 0;
     /* 统一整页背景，让左侧菜单与右侧内容区视觉连贯 */
     background: var(--td-bg-color-container);
+}
+
+.platform-knowledge-navigation { display: contents; }
+.platform-nav-trigger, .platform-nav-heading { display: none; }
+.platform-nav-trigger, .platform-nav-heading button {
+    align-items: center;
+    justify-content: center;
+    gap: var(--app-space-1);
+    min-height: 44px;
+    border: 1px solid var(--td-component-stroke);
+    border-radius: var(--app-radius-sm);
+    background: var(--td-bg-color-container);
+    color: var(--td-text-color-primary);
+    cursor: pointer;
+}
+.platform-nav-trigger:focus-visible, .platform-nav-heading button:focus-visible {
+    outline: 2px solid var(--td-brand-color);
+    outline-offset: 2px;
+}
+
+@media (max-width: 720px) {
+    .main.platform-compact-knowledge {
+        min-width: 0;
+        flex-direction: column;
+    }
+    .platform-compact-knowledge .platform-nav-trigger {
+        display: inline-flex;
+        align-self: flex-start;
+        margin: var(--app-space-1) var(--app-space-3) 0;
+        padding: 0 var(--app-space-2);
+    }
+    .platform-nav-mask {
+        position: fixed;
+        inset: 0;
+        z-index: 1900;
+        background: var(--td-bg-color-mask);
+    }
+    .platform-compact-knowledge .platform-knowledge-navigation {
+        position: fixed;
+        inset: 0 auto 0 0;
+        z-index: 1901;
+        width: min(18rem, 90vw);
+        display: flex;
+        flex-direction: column;
+        background: var(--td-bg-color-sidebar);
+        transform: translateX(-105%);
+        visibility: hidden;
+        pointer-events: none;
+        transition: transform var(--app-motion-base) ease, visibility 0s linear var(--app-motion-base);
+    }
+    .platform-compact-knowledge .platform-knowledge-navigation--open {
+        transform: translateX(0);
+        visibility: visible;
+        pointer-events: auto;
+        transition-delay: 0s;
+    }
+    .platform-compact-knowledge .platform-knowledge-navigation > .aside_box {
+        flex: 1;
+        width: 100%;
+        min-height: 0;
+    }
+    .platform-compact-knowledge .platform-nav-heading {
+        display: flex;
+        justify-content: flex-end;
+        padding: var(--app-space-2);
+    }
+    .platform-nav-heading button { display: inline-flex; min-width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .platform-compact-knowledge .platform-knowledge-navigation { transition: none; }
 }
 
 /* 右侧路由区：占满剩余宽度与整列高度，并把 min-height:0 传给子页面以便内部 flex 滚动 */

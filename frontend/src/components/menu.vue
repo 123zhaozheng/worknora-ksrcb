@@ -91,6 +91,8 @@
                 <t-tooltip :content="item.title" placement="right" :disabled="!uiStore.sidebarCollapsed">
                     <div @click="handleMenuClick(item.path)" @mouseenter="mouseenteMenu(item.path)"
                         @mouseleave="mouseleaveMenu(item.path)" :data-guide="`nav-${item.path}`"
+                        role="button" tabindex="0" :aria-label="item.title" :aria-current="isMenuItemActive(item.path) ? 'page' : undefined"
+                        @keydown.enter.self.prevent="handleMenuClick(item.path)" @keydown.space.self.prevent="handleMenuClick(item.path)"
                         :class="['menu_item', item.childrenPath && item.childrenPath == currentpath ? 'menu_item_c_active' : isMenuItemActive(item.path) ? 'menu_item_active' : '']">
                         <div class="menu_item-box">
                             <div class="menu_icon" :class="`menu_icon--${item.icon}`">

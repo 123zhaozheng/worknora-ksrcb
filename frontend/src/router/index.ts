@@ -122,6 +122,12 @@ const router = createRouter({
           meta: { requiresInit: true, requiresAuth: true }
         },
         {
+          path: "controlled-libraries/:kbId",
+          name: "controlledKnowledgeWorkspace",
+          component: () => import("../views/knowledge/controlled/ControlledWorkspace.vue"),
+          meta: { requiresInit: true, requiresAuth: true }
+        },
+        {
           path: "knowledge-search",
           // 旧路径保留为重定向，打开全局命令面板（⌘K），带上可选的 q 参数
           redirect: (to) => {

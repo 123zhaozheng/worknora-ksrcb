@@ -1,0 +1,61 @@
+import { computed } from 'vue'
+import { useI18n } from 'vue-i18n'
+
+const en = {
+  libraries:'Controlled libraries', read:'Read sources', publications:'Drafts and review',
+  author:'Author', reviewer:'Reviewer', administrator:'Policy administrator', canRead:'Read',
+  back:'Back to knowledge bases', loading:'Loading…', retry:'Retry', refresh:'Refresh',
+  unavailable:'Access or data is not available.', forbidden:'You no longer have access to this item or action.',
+  oldSource:'The source or its policy changed. Refresh the search results and try again.',
+  oldDraft:'The draft has changed. Check the current revision before repeating the action.',
+  failed:'The request could not be confirmed. Check the current state before retrying.',
+  none:'No authorized items in this scope.', noMatch:'No authorized match.',
+  search:'Search authorized sources', searchAction:'Search', resetSearch:'Show all', queryLimit:'Enter up to 200 characters.',
+  source:'Controlled source', close:'Close reader', derived:'Derived text',
+  publicVersion:'Publication version', policyVersion:'Policy version', revision:'Revision',
+  sizeIn:'Increase text size', sizeOut:'Decrease text size', sizeReset:'Reset text size',
+  next:'Next section', previous:'Previous section', section:'Text section', truncated:'Only part of this section is displayed.',
+  noOriginal:'The original file and download are not provided here.',
+  title:'Title', text:'Plain text', reviewerId:'Assigned reviewer account ID',
+  reviewerHelp:'A different authorized reviewer is required. The server checks each action.',
+  plainOnly:'Enter plain UTF-8 text. This workflow does not upload files or links.',
+  textLimit:'Title is limited to 512 UTF-8 bytes and text to 64 KiB.',
+  save:'Save private draft', clear:'Clear form', newVersion:'New revision of this record',
+  confirm:'Confirm', cancel:'Cancel', reason:'Reason', receipt:'The server acknowledged the action. Check the current status below.',
+  submit:'Submit for review', approve:'Approve for indexing', return:'Return with a reason',
+  withdraw:'Withdraw', reconcile:'Check indexing again',
+  draft:'Private draft', submitted:'Pending review', returned:'Returned', indexing:'Approved; indexing pending',
+  active:'Published and ready', published:'Not currently active', superseded:'Superseded',
+  withdrawn:'Withdrawn', unknown:'Status not confirmed', confirmAction:'Check the action and version before confirming.',
+}
+const zh: typeof en = {
+  libraries:'受控知识库', read:'查看资料', publications:'草稿与复核',
+  author:'可投稿', reviewer:'可复核', administrator:'策略管理员', canRead:'可读',
+  back:'返回知识库', loading:'加载中…', retry:'重试', refresh:'刷新',
+  unavailable:'当前无法访问该项目或确认数据。', forbidden:'你已无权访问该项目或执行该操作。',
+  oldSource:'资料版本或策略已变化。请刷新检索结果后再查看。',
+  oldDraft:'草稿已变化。请核对当前修订，再决定是否重新操作。',
+  failed:'未能确认请求结果。重试前请查看当前状态。',
+  none:'当前范围内没有获准项目。', noMatch:'没有匹配的授权资料。',
+  search:'检索授权资料', searchAction:'检索', resetSearch:'显示全部', queryLimit:'请输入不超过 200 个字符。',
+  source:'受控资料', close:'关闭阅读', derived:'派生文字',
+  publicVersion:'发布版本', policyVersion:'策略版本', revision:'修订',
+  sizeIn:'增大字号', sizeOut:'减小字号', sizeReset:'重置字号',
+  next:'下一段', previous:'上一段', section:'文字段落', truncated:'本段仅显示部分文字。',
+  noOriginal:'此处不提供原件或下载。',
+  title:'标题', text:'纯文字正文', reviewerId:'指定复核人账号 ID',
+  reviewerHelp:'必须指定另一位有权复核的人。服务器会核验每次操作。',
+  plainOnly:'请输入 UTF-8 纯文字。此流程不上传文件或链接。',
+  textLimit:'标题不超过 512 个 UTF-8 字节，正文不超过 64 KiB。',
+  save:'保存私有草稿', clear:'清空表单', newVersion:'新建本记录的修订',
+  confirm:'确认', cancel:'取消', reason:'理由', receipt:'服务器已受理。请查看列表中的实际状态。',
+  submit:'提交复核', approve:'核准并等待索引', return:'填写理由并退回',
+  withdraw:'撤回', reconcile:'重新核对索引',
+  draft:'私有草稿', submitted:'待复核', returned:'已退回', indexing:'已核准，待索引',
+  active:'已发布且可读', published:'当前未生效', superseded:'已被新版本替换',
+  withdrawn:'已撤回', unknown:'状态未确认', confirmAction:'请核对操作和版本后确认。',
+}
+export function useControlledLabels() {
+  const { locale } = useI18n()
+  return computed(() => locale.value.startsWith('zh') ? zh : en)
+}
