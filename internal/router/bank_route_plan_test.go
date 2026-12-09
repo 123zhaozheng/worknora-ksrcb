@@ -11,6 +11,9 @@ func TestBankInteractiveRouteAdmissionUsesExactMethodAndTemplate(t *testing.T) {
 		want          bankRoutePlan
 	}{
 		{http.MethodGet, bankReadingPrefix + "/catalog", bankInteractive},
+		{http.MethodPost, bankOrdinaryScopedSearchPath, bankInteractive},
+		{http.MethodGet, bankOrdinaryScopedSearchPath, bankLegacyScoped},
+		{http.MethodPost, "/api/v1/knowledge-search", bankUnprovenTenantWide},
 		{http.MethodGet, bankReadingPrefix + "/:id/sources/:document_id/citations/:chunk_id", bankInteractive},
 		{http.MethodPost, bankReadingPrefix + "/:id/search", bankInteractive},
 		{http.MethodGet, bankReadingPrefix + "/:id/search", bankLegacyScoped},
