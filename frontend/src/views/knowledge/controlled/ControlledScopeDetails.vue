@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 import type { ControlledWorkspace } from '@/api/bankControlled'
 import { useControlledLabels } from './labels'
 
-const props=defineProps<{workspace:ControlledWorkspace; currentDepartment?:string}>()
+const props=defineProps<{workspace:ControlledWorkspace; currentDepartment?:string; explainCatalog?:boolean}>()
 const labels=useControlledLabels()
 const { locale }=useI18n()
 const formatter=computed(() => new Intl.DateTimeFormat(locale.value, {
@@ -13,9 +13,9 @@ const formatter=computed(() => new Intl.DateTimeFormat(locale.value, {
 const grants=computed(() => {
   const w=props.workspace
   return [
-    {allowed:w.can_read,title:labels.value.canRead,expiry:w.catalog_expires_at},
-    {allowed:w.can_author,title:labels.value.author,expiry:w.author_expires_at},
-    {allowed:w.can_review,title:labels.value.reviewer,expiry:w.review_expires_at},
+    {allowed:w.can_read,title:labels.value.canCatalog,expiry:w.catalog_expires_at,expiryLabel:labels.value.catalogExpiry},
+    {allowed:w.can_author,title:labels.value.author,expiry:w.author_expires_at,expiryLabel:labels.value.expiry},
+    {allowed:w.can_review,title:labels.value.reviewer,expiry:w.review_expires_at,expiryLabel:labels.value.expiry},
   ].filter(grant => grant.allowed)
 })
 </script>
@@ -33,12 +33,13 @@ const grants=computed(() => {
     <div class="controlled-scope-details__badges" role="group" :aria-label="labels.grantedActions">
       <span v-for="grant in grants" :key="grant.title" class="controlled-scope-details__grant">
         <t-tag theme="primary" variant="light">{{ grant.title }}</t-tag>
-        <small v-if="grant.expiry">{{ labels.expiry }}：
+        <small v-if="grant.expiry">{{ grant.expiryLabel }}：
           <time :datetime="grant.expiry">{{ formatter.format(new Date(grant.expiry)) }} UTC</time>
         </small>
       </span>
       <t-tag v-if="workspace.cross_department" theme="default" variant="light">{{ labels.crossDepartment }}</t-tag>
     </div>
+    <small v-if="explainCatalog&&workspace.can_read">{{ labels.catalogReadNote }}</small>
   </div>
 </template>
 

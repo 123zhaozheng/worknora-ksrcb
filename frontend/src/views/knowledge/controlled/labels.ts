@@ -3,12 +3,13 @@ import { useI18n } from 'vue-i18n'
 
 const en = {
   libraries:'Controlled libraries', read:'Read sources', publications:'Drafts and review',
-  author:'Author', reviewer:'Reviewer', administrator:'Policy administrator', canRead:'Read',
+  author:'Author', reviewer:'Reviewer', administrator:'Policy administrator', canCatalog:'Can view catalog',
   ordinarySearch:'Search ordinary documents', ordinaryChoose:'Choose one or two ordinary document libraries',
   ordinaryHint:'Search only within libraries you select. This does not generate an answer or search controlled libraries.',
   ordinaryQuery:'Search text', ordinaryUnavailable:'The selected search scope is unavailable. Choose a current library and try again.',
   myDepartment:'My department', ownerDepartment:'Library department', grantedActions:'Granted actions',
-  crossDepartment:'Cross-department grant', expiry:'Grant expires',
+  crossDepartment:'Cross-department grant', expiry:'Grant expires', catalogExpiry:'Catalog grant expires',
+  catalogReadNote:'Search and reading require access to each document.',
   back:'Back to knowledge bases', loading:'Loading…', retry:'Retry', refresh:'Refresh',
   unavailable:'Access or data is not available.', forbidden:'You no longer have access to this item or action.',
   oldSource:'The source or its policy changed. Refresh the search results and try again.',
@@ -41,12 +42,13 @@ const en = {
 }
 const zh: typeof en = {
   libraries:'受控知识库', read:'查看资料', publications:'草稿与复核',
-  author:'可投稿', reviewer:'可复核', administrator:'策略管理员', canRead:'可读',
+  author:'可投稿', reviewer:'可复核', administrator:'策略管理员', canCatalog:'可查看目录',
   ordinarySearch:'检索普通资料', ordinaryChoose:'选择一个或两个普通资料库',
   ordinaryHint:'仅检索所选资料库，不生成答案，不包含受控库。',
   ordinaryQuery:'检索文字', ordinaryUnavailable:'所选检索范围不可用。请选择当前可用的资料库后重试。',
   myDepartment:'我的部门', ownerDepartment:'资料归属部门', grantedActions:'已授权操作',
-  crossDepartment:'跨部门授权', expiry:'授权截止',
+  crossDepartment:'跨部门授权', expiry:'授权截止', catalogExpiry:'目录授权截止',
+  catalogReadNote:'检索与正文按单篇资料授权。',
   back:'返回知识库', loading:'加载中…', retry:'重试', refresh:'刷新',
   unavailable:'当前无法访问该项目或确认数据。', forbidden:'你已无权访问该项目或执行该操作。',
   oldSource:'资料版本或策略已变化。请刷新检索结果后再查看。',

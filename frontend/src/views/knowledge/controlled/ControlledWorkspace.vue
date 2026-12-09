@@ -73,7 +73,7 @@ onBeforeUnmount(() => loadCall?.abort())
       <router-link :to="{name:'knowledgeBaseList'}"><t-icon name="chevron-left" size="18px" />{{ labels.back }}</router-link>
       <h1>{{ workspace?.name||labels.libraries }}</h1>
     </header>
-    <ControlledScopeDetails v-if="workspace" :workspace="workspace"
+    <ControlledScopeDetails v-if="workspace" :workspace="workspace" explain-catalog
       :current-department="identity?.department?.name" />
     <p v-if="loading" role="status">{{ labels.loading }}</p>
     <div v-else-if="!workspace&&!readerScopeUnverified" role="status">
