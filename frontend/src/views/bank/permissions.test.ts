@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {nextAssignment,nextRoles,directoryDepartmentName} from './permissions'
+import {nextAssignment,nextRoles,directoryDepartmentName,hasDirectoryDepartment,directoryDuties} from './permissions'
 const m={department_id:'ops',active:true}
 test('new employee can be delegated department creation without manager promotion',()=>{
  assert.deepEqual(nextAssignment(undefined,'ops',true,false,true,'contributor'),{department_id:'ops',active:true,department_manager:false,can_create_library:true})
@@ -30,4 +30,17 @@ test('two unlabeled legacy departments are distinguishable without typing an ID'
  const a=directoryDepartmentName({id:'OPS'}),b=directoryDepartmentName({id:'RISK',name:' '})
  assert.notEqual(a,b);assert.match(a,/OPS/);assert.match(b,/RISK/)
  assert.equal(directoryDepartmentName({id:'OPS',name:'运营管理部'}),'运营管理部')
+})
+
+test('no person without a known department counts as assigned, even if protected or active',()=>{
+ const departments=[{id:'ops'}]
+ assert.equal(hasDirectoryDepartment({department_id:''},departments),false)
+ assert.equal(hasDirectoryDepartment({department_id:'archived'},departments),false)
+ assert.equal(hasDirectoryDepartment({department_id:'ops'},departments),true)
+})
+test('only a confirmed directory admin gets the admin label; generic protected accounts keep a neutral label',()=>{
+ const protectedUser={active:true,protected:true,department_manager:false,can_create_library:false}
+ assert.equal(directoryDuties(protectedUser,true),'组织管理员')
+ assert.equal(directoryDuties(protectedUser),'受保护账号')
+ assert.equal(directoryDuties({...protectedUser,active:false}),'已停用')
 })
