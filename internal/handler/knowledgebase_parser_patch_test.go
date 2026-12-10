@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"testing"
 
-	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/assert"
@@ -151,25 +150,6 @@ func TestImageControlsPatchProjectsEffectiveSwitches(t *testing.T) {
 			result, err := parsingPatch(t, kb, string(patch))
 			require.NoError(t, err)
 			kb.ImageProcessingConfig = *result.Config.ImageProcessingConfig
-			body, err := json.Marshal(map[string]any{"data": kb})
-			require.NoError(t, err)
-			for _, operationID := range []string{"knowledge_base.get", "knowledge_base.update"} {
-				t.Run(operationID, func(t *testing.T) {
-					op, ok := operations.Builtin().Get(operationID)
-					require.True(t, ok)
-					projected, err := op.Project(body)
-					require.NoError(t, err)
-					fields, ok := projected.Data.(map[string]any)
-					require.True(t, ok)
-					assert.Equal(t, tc.caption, fields["default.caption_enabled"])
-					assert.Equal(t, tc.ocr, fields["default.ocr_enabled"])
-					for _, key := range []string{
-						"enable_caption", "enable_ocr", "default.enable_caption", "default.enable_ocr", "private_token",
-					} {
-						assert.NotContains(t, fields, key)
-					}
-				})
-			}
 		})
 	}
 }

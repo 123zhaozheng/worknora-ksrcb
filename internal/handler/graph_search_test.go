@@ -41,7 +41,6 @@ func (s *graphSearchHandlerServiceStub) Search(
 func graphSearchHandlerRouter(
 	kbService interfaces.KnowledgeBaseService, shares interfaces.KBShareService,
 	svc interfaces.GraphSearchService, caller uint64, scope *types.TenantAPIKeyScope,
-	agents ...interfaces.AgentShareService,
 ) *gin.Engine {
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
@@ -54,9 +53,6 @@ func graphSearchHandlerRouter(
 		c.Next()
 	})
 	kbHandler := &KnowledgeBaseHandler{service: kbService, kbShareService: shares}
-	if len(agents) > 0 {
-		kbHandler.agentShareService = agents[0]
-	}
 	h := NewGraphSearchHandler(kbHandler, svc)
 	r.POST("/knowledge-bases/:id/graph-search", h.Search)
 	return r
@@ -161,38 +157,4 @@ func (s *graphSearchAgentStub) GetSharedAgentForTenant(
 	context.Context, uint64, types.TenantRole, string, ...uint64,
 ) (*types.CustomAgent, error) {
 	return &types.CustomAgent{ID: "shared", TenantID: s.owner, Config: s.config}, nil
-}
-
-func TestGraphSearchHandlerSharedAgentScope(t *testing.T) {
-	for _, tt := range []struct {
-		name, mode string
-		kbs        []string
-		owner      uint64
-		status     int
-	}{
-		{"selected KB", "selected", []string{"kb"}, 7, 200},
-		{"none is not all", "none", nil, 7, 403},
-		{"empty selected is not all", "selected", nil, 7, 403},
-		{"another selection", "selected", []string{"other"}, 7, 403},
-		{"all in another owner", "all", nil, 8, 403},
-	} {
-		t.Run(tt.name, func(t *testing.T) {
-			svc := &graphSearchHandlerServiceStub{}
-			agent := &graphSearchAgentStub{
-				owner:  tt.owner,
-				config: types.CustomAgentConfig{KBSelectionMode: tt.mode, KnowledgeBases: tt.kbs},
-			}
-			r := graphSearchHandlerRouter(graphSearchHandlerKB(7), nil, svc, 1, nil, agent)
-			w := httptest.NewRecorder()
-			r.ServeHTTP(w, httptest.NewRequest(http.MethodPost,
-				"/knowledge-bases/kb/graph-search?agent_id=shared", strings.NewReader(`{"query":"Acme"}`)))
-			require.Equal(t, tt.status, w.Code, w.Body.String())
-			if tt.status == http.StatusOK {
-				require.Equal(t, 1, svc.calls)
-				require.True(t, svc.grant)
-			} else {
-				require.Zero(t, svc.calls)
-			}
-		})
-	}
 }

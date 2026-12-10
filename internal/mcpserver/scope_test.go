@@ -137,7 +137,7 @@ func TestScopedKBContextEnablesWritesOnlyForAuthorizedKnowledgeBases(t *testing.
 	own := &types.KnowledgeBase{ID: "kb-own", TenantID: 1}
 	foreign := &types.KnowledgeBase{ID: "kb-foreign", TenantID: 2}
 	srv := newScopeTestServer(own, foreign)
-	ep := &types.MCPEndpoint{ID: "ep", TenantID: 1, Tools: types.StringArray{types.MCPEndpointToolAddDocument}}
+	ep := &types.MCPEndpoint{ID: "ep", TenantID: 1, KnowledgeBaseIDs: types.StringArray{"kb-own", "kb-foreign"}, Tools: types.StringArray{types.MCPEndpointToolAddDocument}}
 	ctx := mcpCallContext(1, ep)
 
 	if err := access.RequireKBWrite(ctx, own); err == nil {

@@ -26,7 +26,6 @@ func TestNewRouterFrontendStaticEditionOptIn(t *testing.T) {
 		{name: "standard default directory", edition: "standard"},
 		{name: "standard missing directory", edition: "standard", webDir: "missing"},
 		{name: "standard missing index", edition: "standard", webDir: "empty"},
-		{name: "lite default directory", edition: "lite", wantIndex: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

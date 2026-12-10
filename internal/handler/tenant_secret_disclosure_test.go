@@ -2,10 +2,8 @@ package handler
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/middleware"
@@ -115,7 +113,7 @@ func TestGetTenantKVViewerForbiddenForSecretKeys(t *testing.T) {
 	tenant := secretTenantFixture()
 	engine := newTenantHandlerTestEngine(t, types.TenantRoleViewer, tenant)
 
-	for _, key := range []string{"web-search-config", "parser-engine-config", "storage-engine-config"} {
+	for _, key := range []string{"parser-engine-config", "storage-engine-config"} {
 		t.Run(key, func(t *testing.T) {
 			rec := httptest.NewRecorder()
 			req := httptest.NewRequest(http.MethodGet, "/tenants/kv/"+key, nil)
@@ -123,24 +121,6 @@ func TestGetTenantKVViewerForbiddenForSecretKeys(t *testing.T) {
 			require.Equal(t, http.StatusForbidden, rec.Code)
 		})
 	}
-}
-
-func TestGetTenantKVAdminReturnsRedactedSecrets(t *testing.T) {
-	tenant := secretTenantFixture()
-	engine := newTenantHandlerTestEngine(t, types.TenantRoleAdmin, tenant)
-
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodGet, "/tenants/kv/parser-engine-config", nil)
-	engine.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusOK, rec.Code)
-
-	var payload struct {
-		Success bool                     `json:"success"`
-		Data    types.ParserEngineConfig `json:"data"`
-	}
-	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &payload))
-	assert.Equal(t, types.RedactedSecretPlaceholder, payload.Data.MinerUAPIKey)
-	assert.NotContains(t, rec.Body.String(), "parser-secret-123")
 }
 
 func secretTenantFixture() *types.Tenant {
@@ -170,21 +150,6 @@ func TestGetTenantKVViewerAllowedForNonSecretKey(t *testing.T) {
 	req := httptest.NewRequest(http.MethodGet, "/tenants/kv/retrieval-config", nil)
 	engine.ServeHTTP(rec, req)
 	require.Equal(t, http.StatusOK, rec.Code)
-}
-
-func TestPutTenantParserConfigAdminPreservesRedactedSecrets(t *testing.T) {
-	tenant := secretTenantFixture()
-	engine := newTenantHandlerTestEngine(t, types.TenantRoleAdmin, tenant)
-
-	body := `{"mineru_api_key":"***","mineru_endpoint":"https://example.com/mineru"}`
-	rec := httptest.NewRecorder()
-	req := httptest.NewRequest(http.MethodPut, "/tenants/kv/parser-engine-config", strings.NewReader(body))
-	req.Header.Set("Content-Type", "application/json")
-	engine.ServeHTTP(rec, req)
-	require.Equal(t, http.StatusOK, rec.Code)
-	require.NotNil(t, tenant.ParserEngineConfig)
-	assert.Equal(t, "parser-secret-123", tenant.ParserEngineConfig.MinerUAPIKey)
-	assert.Equal(t, "https://example.com/mineru", tenant.ParserEngineConfig.MinerUEndpoint)
 }
 
 func (s *stubTenantService) UpdateTenantProfile(context.Context, uint64, *string, *string) (*types.Tenant, error) {

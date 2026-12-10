@@ -189,7 +189,7 @@ func TestValidateTokenRejectsSandboxTerminalTicket(t *testing.T) {
 		"tenant_id":  1,
 		"session_id": "sess",
 		"token_id":   "tok-1",
-		"type":       sandboxTerminalTicketType,
+		"type":       "sandbox_terminal",
 		"exp":        time.Now().Add(time.Minute).Unix(),
 	})
 

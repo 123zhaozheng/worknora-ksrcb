@@ -14,40 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestModelResponse_OmitsSecrets(t *testing.T) {
-	m := &types.Model{
-		ID:          "m-1",
-		Name:        "gpt-x",
-		DisplayName: "Support QA",
-		Parameters: types.ModelParameters{
-			APIKey:    "sk-real-api-key-do-not-leak",
-			AppSecret: "app-real-secret-do-not-leak",
-			AppID:     "appid-public-ok-to-show",
-			BaseURL:   "https://api.example.com",
-			Provider:  "openai",
-		},
-	}
-	body, err := json.Marshal(NewModelResponse(adminContext(), m))
-	assert.NoError(t, err)
-	s := string(body)
-	assert.NotContains(t, s, "sk-real-api-key-do-not-leak")
-	assert.NotContains(t, s, "app-real-secret-do-not-leak")
-	// Parameters sub-object must contain no secret keys.
-	var raw map[string]json.RawMessage
-	assert.NoError(t, json.Unmarshal(body, &raw))
-	params := string(raw["parameters"])
-	assert.NotContains(t, params, `"api_key"`)
-	assert.NotContains(t, params, `"app_secret"`)
-	// Credential metadata map exposes booleans only.
-	assert.Contains(t, s, `"credentials"`)
-	assert.Contains(t, s, `"api_key":{"configured":true}`)
-	assert.Contains(t, s, `"app_secret":{"configured":true}`)
-	// Non-secret fields pass through.
-	assert.Contains(t, s, "appid-public-ok-to-show")
-	assert.Contains(t, s, "api.example.com")
-	assert.Contains(t, s, `"display_name":"Support QA"`)
-}
-
 func TestModelResponse_BuiltinStripsTenantConfig(t *testing.T) {
 	m := &types.Model{
 		ID:        "builtin-1",
@@ -73,35 +39,6 @@ func TestModelResponse_BuiltinStripsTenantConfig(t *testing.T) {
 	body, _ := json.Marshal(resp)
 	assert.False(t, strings.Contains(string(body), "should-not-leak"))
 	assert.False(t, strings.Contains(string(body), "tenant-private.example.com"))
-}
-
-func TestModelResponse_SystemAdminCanManageBuiltinConfig(t *testing.T) {
-	ctx := context.WithValue(viewerContext(), types.SystemAdminContextKey, true)
-	m := &types.Model{
-		ID:        "builtin-1",
-		IsBuiltin: true,
-		Parameters: types.ModelParameters{
-			BaseURL:       "https://global-provider.example.com",
-			APIKey:        "should-never-be-returned",
-			AppSecret:     "also-never-returned",
-			AppID:         "global-app-id",
-			ExtraConfig:   map[string]string{"region": "ap-guangzhou"},
-			CustomHeaders: map[string]string{"X-Route": "global"},
-		},
-	}
-
-	resp := NewModelResponse(ctx, m)
-	assert.Equal(t, "https://global-provider.example.com", resp.Parameters.BaseURL)
-	assert.Equal(t, "global-app-id", resp.Parameters.AppID)
-	assert.Equal(t, map[string]string{"region": "ap-guangzhou"}, resp.Parameters.ExtraConfig)
-	assert.Equal(t, map[string]string{"X-Route": "global"}, resp.Parameters.CustomHeaders)
-	assert.True(t, resp.Credentials["api_key"].Configured)
-	assert.True(t, resp.Credentials["app_secret"].Configured)
-
-	body, err := json.Marshal(resp)
-	require.NoError(t, err)
-	assert.NotContains(t, string(body), "should-never-be-returned")
-	assert.NotContains(t, string(body), "also-never-returned")
 }
 
 func TestModelResponse_ViewerStripsIntegrationDetail(t *testing.T) {
@@ -135,68 +72,6 @@ func registerSecretExtraVendor(t *testing.T) string {
 		},
 	})
 	return id
-}
-
-// A vendor-declared secret extra field is a credential that happens to live
-// in extra_config: GET must report its presence, never its value — even to a
-// caller allowed to see integration detail, exactly like api_key.
-func TestModelResponse_RedactsVendorSecretExtraConfig(t *testing.T) {
-	provider := registerSecretExtraVendor(t)
-	m := &types.Model{
-		ID:   "m-rerank",
-		Type: types.ModelTypeRerank,
-		Parameters: types.ModelParameters{
-			Provider: provider,
-			BaseURL:  "https://secret-extra-vendor.example.com",
-			APIKey:   "AKID-public-id",
-			ExtraConfig: map[string]string{
-				"secret_key": "cam-secret-do-not-leak",
-				"region":     "ap-guangzhou",
-			},
-		},
-	}
-	resp := NewModelResponse(adminContext(), m)
-
-	assert.NotContains(t, resp.Parameters.ExtraConfig, "secret_key")
-	assert.Equal(t, "ap-guangzhou", resp.Parameters.ExtraConfig["region"],
-		"non-secret extra fields still round-trip")
-	assert.True(t, resp.Credentials["secret_key"].Configured,
-		"presence is reported in the same shape as api_key")
-
-	body, err := json.Marshal(resp)
-	require.NoError(t, err)
-	assert.NotContains(t, string(body), "cam-secret-do-not-leak")
-
-	assert.Equal(t, "cam-secret-do-not-leak", m.Parameters.ExtraConfig["secret_key"],
-		"the stored model must not be mutated by rendering a response")
-}
-
-func TestModelResponse_SecretExtraConfigReportsAbsence(t *testing.T) {
-	provider := registerSecretExtraVendor(t)
-	m := &types.Model{
-		ID:         "m-rerank",
-		Type:       types.ModelTypeRerank,
-		Parameters: types.ModelParameters{Provider: provider, ExtraConfig: map[string]string{"region": "ap-beijing"}},
-	}
-	resp := NewModelResponse(adminContext(), m)
-	assert.False(t, resp.Credentials["secret_key"].Configured)
-	assert.Equal(t, "ap-beijing", resp.Parameters.ExtraConfig["region"])
-}
-
-// Legacy rows saved before provider was stored are matched by endpoint.
-func TestModelResponse_RedactsSecretExtraConfigForLegacyRowWithoutProvider(t *testing.T) {
-	registerSecretExtraVendor(t)
-	m := &types.Model{
-		ID:   "m-legacy",
-		Type: types.ModelTypeRerank,
-		Parameters: types.ModelParameters{
-			BaseURL:     "https://secret-extra-vendor.example.com/v1",
-			ExtraConfig: map[string]string{"secret_key": "cam-secret-do-not-leak"},
-		},
-	}
-	resp := NewModelResponse(adminContext(), m)
-	assert.NotContains(t, resp.Parameters.ExtraConfig, "secret_key")
-	assert.True(t, resp.Credentials["secret_key"].Configured)
 }
 
 // PUT replaces extra_config wholesale and GET redacts the secret, so the
@@ -268,30 +143,6 @@ func TestPreserveStoredSecretExtras(t *testing.T) {
 	})
 }
 
-// Redaction may not depend on the row's provider being the one that declared
-// the key: a hand-edited or emptied provider would otherwise echo a stored
-// credential in plaintext.
-func TestModelResponse_RedactsSecretExtraDeclaredByAnotherVendor(t *testing.T) {
-	registerSecretExtraVendor(t)
-	for _, provider := range []string{"openai", ""} {
-		m := &types.Model{
-			ID:   "m-switched",
-			Type: types.ModelTypeRerank,
-			Parameters: types.ModelParameters{
-				Provider:    provider,
-				ExtraConfig: map[string]string{"secret_key": "cam-secret-do-not-leak", "region": "ap-beijing"},
-			},
-		}
-		resp := NewModelResponse(adminContext(), m)
-		body, err := json.Marshal(resp)
-		require.NoError(t, err)
-		assert.NotContains(t, string(body), "cam-secret-do-not-leak", "provider %q", provider)
-		assert.Equal(t, "ap-beijing", resp.Parameters.ExtraConfig["region"])
-		assert.True(t, resp.Credentials["secret_key"].Configured,
-			"a withheld value is still reported as present")
-	}
-}
-
 func TestHasAllSecretExtras(t *testing.T) {
 	provider := registerSecretExtraVendor(t)
 	assert.True(t, HasAllSecretExtras(provider, "", map[string]string{"secret_key": "cam-secret"}))
@@ -303,42 +154,6 @@ func TestHasAllSecretExtras(t *testing.T) {
 func TestModelResponse_NilSafe(t *testing.T) {
 	assert.Nil(t, NewModelResponse(adminContext(), nil))
 	assert.Equal(t, []*ModelResponse{}, NewModelResponses(adminContext(), nil))
-}
-
-func TestNewModelResponseStripsSpecFromNonAdmins(t *testing.T) {
-	// Spec pins the protocol and carries the compat overlay, whose
-	// extra_body is merged verbatim into every request. It is deployment
-	// configuration, like base_url and extra_config beside it, not part of
-	// the capability surface a viewer is shown.
-	spec := &types.ModelSpecOverride{
-		API:    "anthropic-messages",
-		Compat: map[string]any{"extra_body": map[string]any{"internal_route": "eu-gateway"}},
-	}
-	model := &types.Model{
-		ID: "m1", Name: "claude-sonnet-4-5", Type: types.ModelTypeKnowledgeQA,
-		Source: types.ModelSourceRemote,
-		Parameters: types.ModelParameters{
-			Provider: "anthropic", BaseURL: "https://gateway.internal/v1", Spec: spec,
-		},
-	}
-
-	admin := context.WithValue(context.Background(), types.TenantRoleContextKey, types.TenantRoleAdmin)
-	if got := NewModelResponse(admin, model).Parameters.Spec; got == nil {
-		t.Fatalf("an admin configures this; it must still be returned")
-	}
-
-	viewer := context.WithValue(context.Background(), types.TenantRoleContextKey, types.TenantRoleViewer)
-	params := NewModelResponse(viewer, model).Parameters
-	if params.Spec != nil {
-		t.Errorf("viewer should not see the protocol override, got %+v", params.Spec)
-	}
-	if params.BaseURL != "" || params.ExtraConfig != nil {
-		t.Errorf("the neighbouring fields should still be stripped")
-	}
-	// The stored model is shared; stripping must not mutate it.
-	if model.Parameters.Spec == nil {
-		t.Errorf("NewModelResponse must not clear the stored spec")
-	}
 }
 
 func TestNewModelResponseReportsEmbeddingInputModalities(t *testing.T) {

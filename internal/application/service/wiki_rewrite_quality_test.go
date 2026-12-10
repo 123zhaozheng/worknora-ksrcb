@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tencent/WeKnora/internal/agent"
+	"github.com/Tencent/WeKnora/internal/knowledgeprompts"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -53,7 +53,7 @@ func TestWikiContinuationOverlap(t *testing.T) {
 func TestWikiRewriteRejectsLoopBeforeContinuation(t *testing.T) {
 	model := &scriptedTemplateChatModel{responses: []*types.ChatResponse{{Content: strings.Repeat(strings.Repeat("事实", 40)+"\n\n", 20), FinishReason: "length"}}}
 	service := &wikiIngestService{}
-	_, err := service.generateWithTemplateResult(context.Background(), model, agent.WikiPageModifyUserPrompt, modifyTemplateData())
+	_, err := service.generateWithTemplateResult(context.Background(), model, knowledgeprompts.WikiPageModifyUserPrompt, modifyTemplateData())
 	if err == nil || len(model.calls) != 1 {
 		t.Fatalf("error=%v calls=%d", err, len(model.calls))
 	}

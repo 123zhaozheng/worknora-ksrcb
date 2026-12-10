@@ -21,22 +21,20 @@ func TestSystemSettingSummariesUseRegistryAndHideSecrets(t *testing.T) {
 			ValueType:   "string",
 			Description: "hidden-description",
 		},
-		{Key: "sandbox.docker_enabled", Value: types.JSON(`false`)},
 		{Key: "ssrf.whitelist", Value: types.JSON(`["example.com"]`)},
 		{Key: "asynq.core_concurrency", Value: types.JSON(`"invalid"`)},
 		{Key: "gallery.policy", Value: types.JSON(`"` + strings.Repeat("x", 4097) + `"`)},
 	}
 	out := SummarizeSystemSettings(rows, "")
-	require.Len(t, out, 6)
+	require.Len(t, out, 5)
 	assert.True(t, out[0].ValueHidden)
 	assert.Empty(t, out[0].ValueJSON)
 	assert.Equal(t, "9007199254740993", out[1].ValueJSON)
 	assert.Equal(t, "int", out[1].ValueType)
-	assert.Equal(t, "false", out[2].ValueJSON)
-	assert.Equal(t, `["example.com"]`, out[3].ValueJSON)
+	assert.Equal(t, `["example.com"]`, out[2].ValueJSON)
+	assert.True(t, out[3].ValueHidden)
+	assert.True(t, out[3].RequiresRestart)
 	assert.True(t, out[4].ValueHidden)
-	assert.True(t, out[4].RequiresRestart)
-	assert.True(t, out[5].ValueHidden)
 	blob, err := json.Marshal(out)
 	require.NoError(t, err)
 	assert.NotContains(t, string(blob), "hidden-")

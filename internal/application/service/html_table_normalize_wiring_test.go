@@ -63,9 +63,6 @@ func lastCallBefore(src, call, anchor string) int {
 	return strings.LastIndex(src[:idx], call)
 }
 
-// TestHTMLEmbeddedTableWiring_CallSitesPresent is a lightweight static guard:
-// it fails if the central normalization call is removed from a pre-chunk
-// (or pre-image-resolution) location.
 func TestHTMLEmbeddedTableWiring_CallSitesPresent(t *testing.T) {
 	call := "docparser.NormalizeHTMLTables("
 
@@ -87,14 +84,6 @@ func TestHTMLEmbeddedTableWiring_CallSitesPresent(t *testing.T) {
 	}
 	if lastCallBefore(string(createSrc), call, "chunkCfg := buildSplitterConfigFromChunking") < 0 {
 		t.Fatalf("knowledge_create.go: %s must run before buildSplitterConfigFromChunking", call)
-	}
-
-	tempSrc, err := os.ReadFile("temporary_document_parse.go")
-	if err != nil {
-		t.Fatalf("read temporary_document_parse.go: %v", err)
-	}
-	if lastCallBefore(string(tempSrc), call, "chunker.Split(") < 0 {
-		t.Fatalf("temporary_document_parse.go: %s must run before chunker.Split", call)
 	}
 
 	previewSrc, err := os.ReadFile("../../handler/chunker_debug.go")

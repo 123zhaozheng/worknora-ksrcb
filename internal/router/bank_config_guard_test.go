@@ -75,7 +75,7 @@ func TestBankConfigBankAdminNotNativeOwner(t *testing.T) {
 	route.ContextWithFallback = true
 	route.Use(middleware.ErrorHandler(), middleware.Auth(tenants, auth, members, nil, cfg), bankConfigGuard())
 	r := route.Group("/api/v1")
-	model := handler.NewModelHandler(service.NewModelService(repository.NewModelRepository(db), nil, nil, nil, nil, tenants))
+	model := handler.NewModelHandler(service.NewModelService(repository.NewModelRepository(db), nil, nil, nil, tenants))
 	g := &rbacGuards{cfg: cfg}
 	RegisterModelRoutes(r, model, &handler.ModelCredentialsHandler{}, g)
 	RegisterMCPEndpointRoutes(r, &handler.MCPEndpointHandler{}, g)

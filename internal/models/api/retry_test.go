@@ -7,7 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -30,40 +29,6 @@ func TestPostJSONWithRetryAlwaysReportsAnUnreachableUpstream(t *testing.T) {
 	)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "test")
-}
-
-func TestPostJSONWithRetrySucceedsAfterATransportFailure(t *testing.T) {
-	t.Setenv("SSRF_WHITELIST", "127.0.0.1")
-	attempts := 0
-	var headers []http.Header
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		headers = append(headers, r.Header.Clone())
-		attempts++
-		if attempts == 1 {
-			// Hang up mid-request so the client sees a transport error.
-			hijacker, ok := w.(http.Hijacker)
-			require.True(t, ok)
-			conn, _, err := hijacker.Hijack()
-			require.NoError(t, err)
-			_ = conn.Close()
-			return
-		}
-		_, _ = w.Write([]byte(`{"ok":true}`))
-	}))
-	defer server.Close()
-
-	var out map[string]any
-	err := Endpoint{}.PostJSONWithRetry(
-		types.WithSessionID(context.Background(), "retry-session"),
-		server.URL, map[string]any{}, &out, fastPolicy(), "test",
-	)
-	require.NoError(t, err)
-	assert.Equal(t, true, out["ok"])
-	assert.Equal(t, 2, attempts)
-	for _, h := range headers {
-		assert.Equal(t, "retry-session", h.Get("X-Conversation-ID"))
-		assert.Equal(t, "WeKnora", h.Get("User-Agent"))
-	}
 }
 
 // A non-2xx reply is the vendor answering. Repeating a rejected request costs

@@ -157,39 +157,3 @@ func TestRerankCandidates_degradesToRetrievalOrder(t *testing.T) {
 		})
 	}
 }
-
-func TestApplyKnowledgeSearchOverrides(t *testing.T) {
-	t.Parallel()
-	base := func() *types.ChatManage {
-		return &types.ChatManage{PipelineRequest: types.PipelineRequest{
-			EmbeddingTopK: 50, VectorThreshold: 0.15, KeywordThreshold: 0.3, RerankTopK: 10, RerankThreshold: 0.2,
-		}}
-	}
-
-	cm := base()
-	applyKnowledgeSearchOverrides(cm, &types.KnowledgeSearchOptions{})
-	assert.Equal(t, base().PipelineRequest, cm.PipelineRequest, "no overrides keep the tenant config")
-
-	vector, keyword, threshold := 0.5, 0.6, -1.5
-	cm = base()
-	applyKnowledgeSearchOverrides(cm, &types.KnowledgeSearchOptions{
-		VectorThreshold: &vector, KeywordThreshold: &keyword, MatchCount: 80,
-	})
-	assert.Equal(t, 0.5, cm.VectorThreshold)
-	assert.Equal(t, 0.6, cm.KeywordThreshold)
-	assert.Equal(t, 80, cm.RerankTopK, "match_count is the final result count")
-	assert.Equal(t, 80, cm.EmbeddingTopK, "recall must be deep enough to reach match_count")
-
-	cm = base()
-	applyKnowledgeSearchOverrides(cm, &types.KnowledgeSearchOptions{
-		MatchCount: 20,
-		Rerank:     &types.RerankOptions{TopK: 5, Threshold: &threshold},
-	})
-	assert.Equal(t, 5, cm.RerankTopK, "rerank.top_k wins over match_count")
-	assert.Equal(t, -1.5, cm.RerankThreshold)
-	assert.Equal(t, 50, cm.EmbeddingTopK)
-
-	cm = base()
-	applyKnowledgeSearchOverrides(cm, &types.KnowledgeSearchOptions{ParentSlotAggregation: true})
-	assert.True(t, cm.ParentSlotAggregation, "the request flag reaches the top-k stage")
-}

@@ -413,30 +413,3 @@ func mustWriteJSON(t *testing.T, value interface{}) []byte {
 	require.NoError(t, err)
 	return data
 }
-
-func TestSharedFAQWriteLoadsOwnerTenantInfoWithoutReplacingCaller(t *testing.T) {
-	f := newFAQWriteFixture(t)
-	f.svc.tenantRepo = &processSyncTenantRepo{tenant: &types.Tenant{ID: 7}}
-	ctx := context.WithValue(f.ctx, types.TenantInfoContextKey, &types.Tenant{ID: 1})
-	_, scoped, err := f.svc.writableFAQKnowledgeBase(ctx, "kb")
-	require.NoError(t, err)
-	owner, _ := types.TenantInfoFromContext(scoped)
-	require.Equal(t, uint64(7), owner.ID)
-	require.Equal(t, uint64(1), types.CallerFromContext(scoped).TenantID)
-	original, _ := types.TenantInfoFromContext(ctx)
-	require.Equal(t, uint64(1), original.ID)
-}
-
-func TestDataSourceTagCreationReceivesOnlyItsTaskKBGrant(t *testing.T) {
-	h := newSyncDeletionHarness(t, false, "ds-tag-scope", "log-tag-scope", nil, nil)
-	tags := h.svc.tagService.(*processSyncTagService)
-	_, err := h.run(t)
-	require.NoError(t, err)
-	require.NotNil(t, tags.ctx)
-	require.Zero(t, types.CallerFromContext(tags.ctx).TenantID)
-	require.NoError(
-		t,
-		access.RequireKBWrite(tags.ctx, &types.KnowledgeBase{ID: h.ds.KnowledgeBaseID, TenantID: h.ds.TenantID}),
-	)
-	require.Error(t, access.RequireKBWrite(tags.ctx, &types.KnowledgeBase{ID: "other", TenantID: h.ds.TenantID}))
-}

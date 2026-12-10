@@ -179,33 +179,6 @@ func (s *handlerAgentAccessStub) TenantCanAccessKBViaSomeSharedAgent(
 	return true, nil
 }
 
-func TestKBHandlersHonorExplicitAgentWithoutRouteGuard(t *testing.T) {
-	for _, query := range []string{"", "?agent_id=restricted"} {
-		t.Run(query, func(t *testing.T) {
-			c, _ := gin.CreateTestContext(httptest.NewRecorder())
-			c.Request = httptest.NewRequest(http.MethodGet, "/kb"+query, nil)
-			c.Set(types.TenantIDContextKey.String(), uint64(1))
-			c.Params = gin.Params{{Key: "id", Value: "kb"}}
-			svc := &stubKBOnlyService{getByID: func(context.Context, string) (*types.KnowledgeBase, error) {
-				return &types.KnowledgeBase{ID: "kb", TenantID: 2}, nil
-			}}
-			agents := &handlerAgentAccessStub{}
-			h := &KnowledgeHandler{kbService: svc, agentShareService: agents}
-			kbHandler := &KnowledgeBaseHandler{service: svc, agentShareService: agents}
-			_, _, _, _, kbErr := kbHandler.validateAndGetKnowledgeBase(c)
-			_, _, _, _, knowledgeErr := h.validateKnowledgeBaseAccessWithKBID(c, "kb")
-			if query == "" {
-				require.NoError(t, kbErr)
-				require.NoError(t, knowledgeErr)
-				require.Equal(t, 2, agents.anyCalls)
-			} else {
-				require.Error(t, kbErr)
-				require.Error(t, knowledgeErr)
-				require.Zero(t, agents.anyCalls)
-			}
-		})
-	}
-}
 
 func TestKBHandlerEnforcesAccessWhenRouteRBACIsDisabled(t *testing.T) {
 	svc := &stubKBOnlyService{getByID: func(context.Context, string) (*types.KnowledgeBase, error) {

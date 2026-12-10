@@ -4,7 +4,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/mcpserver"
@@ -18,20 +17,18 @@ func TestKnowledgeProfileRouteTable(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	p := RouterParams{Config: &config.Config{Tenant: &config.TenantConfig{}}, SystemHandler: &handler.SystemHandler{},
 		MCPEndpointHandler: handler.NewMCPEndpointHandler(nil), MCPServer: &mcpserver.Server{},
-		MCPEndpointService: &stubMCPEndpointServiceForRoutes{}, OperationDispatcher: operations.NewHandlerDispatcher(),
+		MCPEndpointService: &stubMCPEndpointServiceForRoutes{},
 		AuthHandler: &handler.AuthHandler{}, TenantHandler: &handler.TenantHandler{},
-		OrganizationHandler: &handler.OrganizationHandler{}, TenantMemberHandler: &handler.TenantMemberHandler{},
-		TenantInvitationHandler: &handler.TenantInvitationHandler{}, SandboxConfigHandler: &handler.SandboxConfigHandler{}, CustomAgentHandler: &handler.CustomAgentHandler{},
 	}
 	r := NewRouter(p)
 	served := map[string]bool{}
 	for _, route := range r.Routes() {
 		served[route.Method+" "+route.Path] = true
 	}
-	for _, route := range []string{"GET /health", "POST /api/v1/auth/login", "GET /api/v1/knowledge-bases/:id", "POST /api/v1/knowledge-search", "POST /mcp/:endpoint_id", "GET /api/v1/mcp-endpoints/tools", "GET /api/v1/system/parser-engines"} {
+	for _, route := range []string{"GET /health", "POST /api/v1/auth/login", "GET /api/v1/knowledge-bases/:id", "POST /mcp/:endpoint_id", "GET /api/v1/mcp-endpoints/tools", "GET /api/v1/system/parser-engines"} {
 		require.True(t, served[route], route)
 	}
-	for _, route := range []string{"GET /api/v1/tenants", "POST /api/v1/tenants", "GET /api/v1/tenants/current", "GET /api/v1/me/invitations", "POST /api/v1/organizations", "GET /api/v1/shared-knowledge-bases", "GET /api/v1/im-channels", "POST /api/v1/im/callback/:channel_id", "GET /api/v1/local-browser/extension", "GET /api/v1/sessions/:id/sandbox/desktop", "POST /api/v1/agent-chat/:session_id", "POST /api/v1/knowledge-chat/:session_id", "GET /api/v1/shared-agents", "GET /api/v1/agents", "GET /api/v1/me/browser", "GET /api/v1/skills", "GET /api/v1/sandbox-configs", "POST /api/v1/system/sandbox-check", "GET /api/v1/sessions", "GET /api/v1/mcp-services"} {
+	for _, route := range []string{"GET /api/v1/tenants", "POST /api/v1/tenants", "GET /api/v1/tenants/current", "GET /api/v1/me/invitations", "POST /api/v1/organizations", "GET /api/v1/shared-knowledge-bases", "GET /api/v1/im-channels", "POST /api/v1/im/callback/:channel_id", "GET /api/v1/local-browser/extension", "GET /api/v1/sessions/:id/sandbox/desktop", "POST /api/v1/agent-chat/:session_id", "POST /api/v1/knowledge-chat/:session_id", "GET /api/v1/shared-agents", "GET /api/v1/agents", "GET /api/v1/me/browser", "GET /api/v1/skills", "GET /api/v1/sandbox-configs", "POST /api/v1/system/sandbox-check", "GET /api/v1/sessions", "GET /api/v1/mcp-services", "POST /api/v1/knowledge-search", "GET /api/v1/datasource", "GET /api/v1/web-search-providers", "GET /api/v1/automations", "GET /api/v1/embed-channels"} {
 		require.False(t, served[route], route)
 	}
 	// Check the complete group, including future aliases, with real non-nil handler

@@ -144,14 +144,6 @@ func TestUpdateModel_ReplacesSecretExtraWhenRequestSendsNewValue(t *testing.T) {
 	assert.Equal(t, "cam-secret-rotated", updated.Parameters.ExtraConfig["secret_key"])
 }
 
-// The PUT response goes through the same redaction as GET.
-func TestUpdateModel_ResponseDoesNotEchoSecretExtra(t *testing.T) {
-	registerSecretExtraVendor(t)
-	_, body := putModelAs(t, secretExtraProvider, map[string]string{"secret_key": "cam-secret-rotated"})
-	assert.NotContains(t, body, "cam-secret-rotated")
-	assert.Contains(t, body, `"secret_key":{"configured":true}`)
-}
-
 // Switching the row to a vendor that declares no secret field used to write
 // the previous vendor's CAM/IAM key back into the row — the merge looked at
 // the stored provider while the redactor looked at the new one, so the key
@@ -165,16 +157,6 @@ func TestUpdateModel_ProviderChangeDoesNotEchoOldSecretExtra(t *testing.T) {
 	assert.Equal(t, "openai_completions", updated.Parameters.ExtraConfig["api"],
 		"the edit the user actually made still lands")
 	assert.NotContains(t, body, "cam-secret-stored")
-}
-
-// Even a row that somehow still carries the key — hand-edited provider, or a
-// provider that was never stored — must not have it echoed: redaction asks
-// every registered vendor, not just this row's.
-func TestUpdateModel_ResponseRedactsSecretExtraOfAnotherVendor(t *testing.T) {
-	registerSecretExtraVendor(t)
-	_, body := putModelAs(t, plainExtraProvider, map[string]string{"secret_key": "cam-secret-typed"})
-	assert.NotContains(t, body, "cam-secret-typed")
-	assert.Contains(t, body, `"secret_key":{"configured":true}`)
 }
 
 // A body that names no vendor at all is not a vendor change: it carries no

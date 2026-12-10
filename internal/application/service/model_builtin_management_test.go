@@ -21,13 +21,19 @@ func TestUpdateBuiltinModel_RequiresSystemAdmin(t *testing.T) {
 		ManagedBy: types.BuiltinModelManagedBy,
 	}
 	updated := false
-	svc := NewModelService(&stubModelRepoForDelete{
+	svc := NewModelService(
+&stubModelRepoForDelete{
 		model: stored,
 		update: func(*types.Model) error {
 			updated = true
 			return nil
 		},
-	}, nil, nil, nil, nil, nil)
+	},
+nil,
+nil,
+nil,
+nil,
+)
 
 	err := svc.UpdateModel(builtinModelContext(false), &types.Model{ID: stored.ID})
 	require.Error(t, err)
@@ -43,14 +49,20 @@ func TestUpdateBuiltinModel_SystemAdminCreatesRuntimeOverride(t *testing.T) {
 		ManagedBy: types.BuiltinModelManagedBy,
 	}
 	var saved *types.Model
-	svc := NewModelService(&stubModelRepoForDelete{
+	svc := NewModelService(
+&stubModelRepoForDelete{
 		model: stored,
 		update: func(model *types.Model) error {
 			copy := *model
 			saved = &copy
 			return nil
 		},
-	}, nil, nil, nil, nil, nil)
+	},
+nil,
+nil,
+nil,
+nil,
+)
 
 	input := &types.Model{ID: stored.ID, Name: "edited"}
 	require.NoError(t, svc.UpdateModel(builtinModelContext(true), input))
@@ -65,7 +77,7 @@ func TestUpdateBuiltinModelCredentials_SystemAdminOnly(t *testing.T) {
 
 	t.Run("tenant admin denied", func(t *testing.T) {
 		stored := &types.Model{ID: "builtin-chat", TenantID: 10000, IsBuiltin: true}
-		svc := NewModelService(&stubModelRepoForDelete{model: stored}, nil, nil, nil, nil, nil)
+		svc := NewModelService(&stubModelRepoForDelete{model: stored}, nil, nil, nil, nil)
 		_, err := svc.UpdateModelCredentials(builtinModelContext(false), stored.ID, &newKey, nil)
 		require.Error(t, err)
 		appErr, ok := apperrors.IsAppError(err)
@@ -79,14 +91,20 @@ func TestUpdateBuiltinModelCredentials_SystemAdminOnly(t *testing.T) {
 			ManagedBy: types.BuiltinModelManagedBy,
 		}
 		var saved *types.Model
-		svc := NewModelService(&stubModelRepoForDelete{
+		svc := NewModelService(
+&stubModelRepoForDelete{
 			model: stored,
 			update: func(model *types.Model) error {
 				copy := *model
 				saved = &copy
 				return nil
 			},
-		}, nil, nil, nil, nil, nil)
+		},
+nil,
+nil,
+nil,
+nil,
+)
 
 		updated, err := svc.UpdateModelCredentials(
 			builtinModelContext(true), stored.ID, &newKey, nil,

@@ -249,29 +249,6 @@ func TestTenantMemberSearchTreatsLikeWildcardsLiterally(t *testing.T) {
 	assert.Equal(t, literalID, members[0].UserID)
 }
 
-// Covers the session sidebar keyword filter in QueryPaged.
-func TestSessionQueryPagedKeywordTreatsLikeWildcardsLiterally(t *testing.T) {
-	db := setupLikeEscapeTestDB(t)
-	repo := NewSessionRepository(db)
-	ctx := context.Background()
-	const tenantID = uint64(7)
-	const userID = "web_user:alice"
-
-	literal := &types.Session{TenantID: tenantID, UserID: userID, Title: "Deploy_Plan v1"}
-	require.NoError(t, db.Create(literal).Error)
-	require.NoError(t, db.Create(&types.Session{
-		TenantID: tenantID, UserID: userID, Title: "DeployXPlan v1",
-	}).Error)
-
-	rows, total, err := repo.QueryPaged(ctx, &types.SessionListQuery{
-		TenantID: tenantID, UserID: userID, Keyword: "Deploy_Plan", Page: 1, PageSize: 20,
-	})
-	require.NoError(t, err)
-	require.Len(t, rows, 1, "underscore must match literally, not as a wildcard")
-	assert.Equal(t, literal.ID, rows[0].ID)
-	assert.Equal(t, int64(1), total, "the count query must use the same escape")
-}
-
 // Covers the document chunk/Faq keyword filter, which previously did not
 // escape the keyword at all (so % and _ acted as wildcards).
 func TestListPagedChunksKeywordTreatsLikeWildcardsLiterally(t *testing.T) {

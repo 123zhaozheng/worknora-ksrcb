@@ -167,8 +167,9 @@ func TestDeleteModel_RejectsWhenReferenced(t *testing.T) {
 			{ID: "kb-1", Name: "Product docs", Bindings: []types.ModelUsageBinding{types.ModelUsageBindingVLMModel}},
 			{ID: "kb-2", Name: "Engineering", Bindings: []types.ModelUsageBinding{types.ModelUsageBindingVLMModel}},
 		}},
-		&stubAgentRepoForModelDelete{},
-		nil, nil, nil,
+		nil,
+		nil,
+		nil,
 	)
 
 	err := svc.DeleteModel(ctx, modelID)
@@ -187,32 +188,6 @@ func TestDeleteModel_RejectsWhenReferenced(t *testing.T) {
 	assert.Equal(t, []types.ModelUsageBinding{types.ModelUsageBindingVLMModel}, details.KnowledgeBases[1].Bindings)
 }
 
-func TestDeleteModel_RejectsWhenUsedByAgent(t *testing.T) {
-	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1))
-	modelID := "agent-model"
-
-	svc := NewModelService(
-		&stubModelRepoForDelete{model: &types.Model{ID: modelID, TenantID: 1}},
-		&stubKBRepoForModelDelete{},
-		&stubAgentRepoForModelDelete{usages: []types.ModelUsageResource{
-			{ID: "agent-1", Name: "Support", Bindings: []types.ModelUsageBinding{types.ModelUsageBindingChatModel}},
-			{ID: "agent-2", Name: "Writer", Bindings: []types.ModelUsageBinding{types.ModelUsageBindingFollowUpModel}},
-		}},
-		nil, nil, nil,
-	)
-
-	err := svc.DeleteModel(ctx, modelID)
-	require.Error(t, err)
-	appErr, ok := apperrors.IsAppError(err)
-	require.True(t, ok)
-	assert.Equal(t, apperrors.ErrModelInUse, appErr.Code)
-	assert.Contains(t, appErr.Message, "2 agent(s)")
-	details, ok := appErr.Details.(types.ModelUsageDetails)
-	require.True(t, ok)
-	assert.Len(t, details.Agents, 2)
-	assert.Equal(t, int64(2), details.AgentTotal)
-}
-
 func TestDeleteModel_SucceedsWhenUnreferenced(t *testing.T) {
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1))
 	modelID := "free-model"
@@ -228,8 +203,9 @@ func TestDeleteModel_SucceedsWhenUnreferenced(t *testing.T) {
 			},
 		},
 		&stubKBRepoForModelDelete{},
-		&stubAgentRepoForModelDelete{},
-		nil, nil, nil,
+		nil,
+		nil,
+		nil,
 	)
 
 	require.NoError(t, svc.DeleteModel(ctx, modelID))
@@ -240,8 +216,9 @@ func TestGetModelUsageDetails_NormalizesEmptyCollections(t *testing.T) {
 	svc := NewModelService(
 		&stubModelRepoForDelete{},
 		&stubKBRepoForModelDelete{},
-		&stubAgentRepoForModelDelete{},
-		nil, nil, nil,
+		nil,
+		nil,
+		nil,
 	)
 
 	details, err := svc.(*modelService).getModelUsageDetails(context.Background(), 1, "unused-model")
@@ -268,51 +245,14 @@ func TestDeleteModel_DoesNotDeleteWhenUsageLookupFails(t *testing.T) {
 			},
 		},
 		&stubKBRepoForModelDelete{usageErr: wantErr},
-		&stubAgentRepoForModelDelete{},
-		nil, nil, nil,
+		nil,
+		nil,
+		nil,
 	)
 
 	err := svc.DeleteModel(ctx, modelID)
 	require.ErrorIs(t, err, wantErr)
 	assert.False(t, deleted)
-}
-
-func TestDeleteModel_ReportsUntruncatedTotalsWhenListsAreCapped(t *testing.T) {
-	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, uint64(1))
-	modelID := "popular-embedding"
-	kbTotal := int64(80)
-	agentTotal := int64(12)
-
-	svc := NewModelService(
-		&stubModelRepoForDelete{model: &types.Model{ID: modelID, TenantID: 1}},
-		&stubKBRepoForModelDelete{
-			count: &kbTotal,
-			usages: []types.ModelUsageResource{
-				{ID: "kb-1", Name: "Alpha", Bindings: []types.ModelUsageBinding{types.ModelUsageBindingEmbeddingModel}},
-				{ID: "kb-2", Name: "Beta", Bindings: []types.ModelUsageBinding{types.ModelUsageBindingEmbeddingModel}},
-			},
-		},
-		&stubAgentRepoForModelDelete{
-			count: &agentTotal,
-			usages: []types.ModelUsageResource{
-				{ID: "agent-1", Name: "Support", Bindings: []types.ModelUsageBinding{types.ModelUsageBindingChatModel}},
-			},
-		},
-		nil, nil, nil,
-	)
-
-	err := svc.DeleteModel(ctx, modelID)
-	require.Error(t, err)
-	appErr, ok := apperrors.IsAppError(err)
-	require.True(t, ok)
-	assert.Contains(t, appErr.Message, "80 knowledge base(s)")
-	assert.Contains(t, appErr.Message, "12 agent(s)")
-	details, ok := appErr.Details.(types.ModelUsageDetails)
-	require.True(t, ok)
-	assert.Equal(t, int64(80), details.KnowledgeBaseTotal)
-	assert.Len(t, details.KnowledgeBases, 2)
-	assert.Equal(t, int64(12), details.AgentTotal)
-	assert.Len(t, details.Agents, 1)
 }
 
 type stubTenantServiceForModelDelete struct {
@@ -371,8 +311,8 @@ func TestDeleteModel_RejectsWhenUsedByMemory(t *testing.T) {
 	svc := NewModelService(
 		&stubModelRepoForDelete{model: &types.Model{ID: modelID, TenantID: 1}},
 		&stubKBRepoForModelDelete{},
-		&stubAgentRepoForModelDelete{},
-		nil, nil,
+		nil,
+		nil,
 		&stubTenantServiceForModelDelete{
 			tenant: &types.Tenant{
 				ID:           1,
@@ -403,8 +343,8 @@ func TestDeleteModel_RejectsWhenUsedByMemoryExtraction(t *testing.T) {
 	svc := NewModelService(
 		&stubModelRepoForDelete{model: &types.Model{ID: modelID, TenantID: 1}},
 		&stubKBRepoForModelDelete{},
-		&stubAgentRepoForModelDelete{},
-		nil, nil,
+		nil,
+		nil,
 		&stubTenantServiceForModelDelete{
 			tenant: &types.Tenant{
 				ID: 1,
@@ -433,8 +373,8 @@ func TestDeleteModel_ReportsAllMemoryBindings(t *testing.T) {
 	svc := NewModelService(
 		&stubModelRepoForDelete{model: &types.Model{ID: modelID, TenantID: 1}},
 		&stubKBRepoForModelDelete{},
-		&stubAgentRepoForModelDelete{},
-		nil, nil,
+		nil,
+		nil,
 		&stubTenantServiceForModelDelete{
 			tenant: &types.Tenant{
 				ID: 1,

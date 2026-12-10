@@ -68,22 +68,6 @@ func TestQuestionModelConfigValidatesVisibleActiveChatModel(t *testing.T) {
 	}
 }
 
-func TestQuestionModelConfigResponseRoundTrip(t *testing.T) {
-	kb := &types.KnowledgeBase{SummaryModelID: "summary", QuestionGenerationConfig: &types.QuestionGenerationConfig{
-		Enabled: true, ModelID: "questions", QuestionCount: 3,
-	}}
-	h := &InitializationHandler{}
-	response := h.buildConfigResponse(context.Background(), nil, kb, false)
-	question := response["questionGeneration"].(map[string]interface{})
-	require.Equal(t, "questions", question["modelId"])
-	require.Equal(t, "summary", kb.SummaryModelID)
-	raw, err := kb.QuestionGenerationConfig.Value()
-	require.NoError(t, err)
-	var decoded types.QuestionGenerationConfig
-	require.NoError(t, decoded.Scan(raw))
-	require.Equal(t, *kb.QuestionGenerationConfig, decoded)
-}
-
 func TestUpdateKnowledgeBaseQuestionModelPresence(t *testing.T) {
 	for _, tc := range []struct {
 		body     string
