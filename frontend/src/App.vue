@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import ProtectedResourcePreview from '@/components/ProtectedResourcePreview.vue'
 import ManualKnowledgeEditor from '@/components/manual-knowledge-editor.vue'
@@ -10,29 +9,13 @@ import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { getCurrentUser, userInfoFromApi } from '@/api/auth'
 
-// TDesign locale configs
-import enUSConfig from 'tdesign-vue-next/esm/locale/en_US'
 import zhCNConfig from 'tdesign-vue-next/esm/locale/zh_CN'
-import koKRConfig from 'tdesign-vue-next/esm/locale/ko_KR'
-import jaJPConfig from 'tdesign-vue-next/esm/locale/ja_JP'
-import ruRUConfig from 'tdesign-vue-next/esm/locale/ru_RU'
-import zhTWConfig from 'tdesign-vue-next/esm/locale/zh_TW'
 
-const { locale } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
 
-const tdLocaleMap: Record<string, object> = {
-  'en-US': enUSConfig,
-  'zh-CN': zhCNConfig,
-  'zh-TW': zhTWConfig,
-  'ko-KR': koKRConfig,
-  'ja-JP': jaJPConfig,
-  'ru-RU': ruRUConfig,
-}
-
-const tdGlobalConfig = computed(() => tdLocaleMap[locale.value] || enUSConfig)
+const tdGlobalConfig = computed(() => zhCNConfig)
 
 const decodeOIDCResult = (encoded: string) => {
   const normalized = encoded.replace(/-/g, '+').replace(/_/g, '/')

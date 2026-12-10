@@ -4,12 +4,12 @@ import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
 import { getMcpEndpointToolCatalog, listMcpEndpoints, type McpEndpointToolCatalog } from '@/api/mcp-endpoint'
 import { groupKnowledgeTools, summarizeEndpoints, type ConfiguredScope } from './catalog'
-import { messages } from './messages'
+import { copy as connectorCopy } from './messages'
 import PersonalConnectorGrants from './PersonalConnectorGrants.vue'
 
 const auth = useAuthStore()
-const { locale, t, te } = useI18n()
-const copy = computed(() => messages[locale.value] ?? messages['en-US'])
+const { t, te } = useI18n()
+const copy = computed(() => connectorCopy)
 const catalog = shallowRef<McpEndpointToolCatalog | null>(null)
 const scopes = shallowRef<Map<string, ConfiguredScope> | null>(null)
 const catalogFailed = ref(false)
