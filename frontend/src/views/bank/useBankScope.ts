@@ -36,8 +36,8 @@ export function useBankScope<T>(read:(signal:AbortSignal)=>Promise<T>, reset:()=
   return {data,loading,saving,receipt,problem,reload,change}
 }
 export function useFormFocus(){
-  const heading=ref<HTMLElement|null>(null);let trigger:HTMLElement|null=null
-  function open(e:Event){trigger=e.currentTarget as HTMLElement;void nextTick(()=>heading.value?.focus())}
-  function restore(){const old=trigger;trigger=null;void nextTick(()=>{if(old?.isConnected)old.focus();else document.querySelector<HTMLElement>('.bank-panel h1[tabindex="-1"]')?.focus()})}
+  const heading=ref<HTMLElement|null>(null);let trigger:HTMLElement|null=null,key=''
+  function open(e:Event){trigger=e.currentTarget as HTMLElement;key=trigger.closest('details')?.querySelector<HTMLElement>('summary')?.dataset.bankFocus||trigger.dataset.bankFocus||'';void nextTick(()=>heading.value?.focus())}
+  function restore(){const old=trigger;trigger=null;void nextTick(()=>{const replacement=key?document.querySelector<HTMLElement>('[data-bank-focus="'+CSS.escape(key)+'"]'):null;const visibleOld=old?.isConnected&&old.getClientRects().length?old:null;(visibleOld||replacement||document.querySelector<HTMLElement>('.bank-panel h1[tabindex="-1"]'))?.focus()})}
   return {heading,open,restore}
 }

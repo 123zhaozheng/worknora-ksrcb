@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { type Candidate, type Person, type Unit, archiveUnit, getCandidates, getDirectory, issue, saveMember, saveUnit } from '@/api/bankDirectory'
+import BankMoreActions from './BankMoreActions.vue'
 import {nextAssignment} from './permissions'
 import { useBankScope, useFormFocus } from './useBankScope'
 
@@ -68,7 +69,8 @@ onBeforeUnmount(()=>finder?.abort())
    <p v-else-if="reactivating" class="bank-notice">恢复任职不会恢复旧授权。保存后需要重新分配职责。</p>
    <template v-if="active&&!moving&&!reactivating">
     <label class="bank-check"><input type="checkbox" v-model="manager" :disabled="saving||viewer">部门知识库管理员</label>
-    <label class="bank-check"><input type="checkbox" v-model="create" :disabled="saving||viewer||manager">允许创建部门知识库</label>
+    <p v-if="manager" class="bank-meta">管理员可创建和管理本部门知识库，不会自动获得正文或复核权。</p>
+    <label v-else class="bank-check"><input type="checkbox" v-model="create" :disabled="saving||viewer">允许创建部门知识库</label>
     <small v-if="viewer">此账号是空间查看者，不能授予建库或管理职责。</small>
    </template>
   </template>
@@ -80,21 +82,21 @@ onBeforeUnmount(()=>finder?.abort())
   <div class="bank-actions"><button class="bank-btn bank-primary" type="submit" :disabled="saving||loading">{{saving?'保存中…':editing.mode==='archive'?'确认归档':editing.mode==='person'&&!active?'确认停用任职':'保存'}}</button><button class="bank-btn" type="button" :disabled="saving" @click="cancel">取消</button></div>
   </form>
  </section>
- <section class="bank-card" v-if="!editing"><div class="bank-head"><h2><t-icon name="root-list"/> 机构与部门</h2><button class="bank-btn" :class="{'bank-primary':!orgs.length}" @click="unitEditor('organizations',$event)"><t-icon name="add"/>新建机构</button></div>
+ <section class="bank-card" v-if="!editing"><div class="bank-head"><h2><t-icon name="root-list"/> 机构与部门</h2><button class="bank-btn" :class="{'bank-primary':!orgs.length}" data-bank-focus="organization-new" @click="unitEditor('organizations',$event)"><t-icon name="add"/>新建机构</button></div>
  <p v-if="!orgs.length">还没有机构。先建立总行或分行，再添加其下属部门。</p>
  <article v-for="o in orgs" :key="o.id" class="bank-row bank-stack">
-  <div class="bank-head"><h3>{{o.name}}</h3><div class="bank-actions"><button class="bank-btn" @click="unitEditor('departments',$event,undefined,o.id)">新建部门</button><button class="bank-btn" @click="unitEditor('organizations',$event,o)">修改机构</button><button class="bank-btn" @click="unitEditor('organizations',$event,o,'',true)">归档机构</button></div></div>
+  <div class="bank-head"><h3>{{o.name}}</h3><div class="bank-actions"><button class="bank-btn" :data-bank-focus="'department-new-'+o.id" @click="unitEditor('departments',$event,undefined,o.id)">新建部门</button><BankMoreActions :label="o.name+'的机构操作'"><button class="bank-btn" @click="unitEditor('organizations',$event,o)">修改机构</button><button class="bank-btn" @click="unitEditor('organizations',$event,o,'',true)">归档机构</button></BankMoreActions></div></div>
   <p v-if="!units.some(d=>d.organization_id===o.id)" class="bank-meta">该机构还没有部门。</p>
-  <ul class="bank-unit-list"><li v-for="d in units.filter(x=>x.organization_id===o.id)" :key="d.id" class="bank-head bank-row"><span>{{d.name}}</span><div class="bank-actions"><button class="bank-btn" @click="unitEditor('departments',$event,d)">修改部门</button><button class="bank-btn" @click="unitEditor('departments',$event,d,'',true)">归档部门</button></div></li></ul>
+  <ul class="bank-unit-list"><li v-for="d in units.filter(x=>x.organization_id===o.id)" :key="d.id" class="bank-head bank-row"><span>{{d.name}}</span><BankMoreActions :label="o.name+' / '+d.name+'的部门操作'"><button class="bank-btn" @click="unitEditor('departments',$event,d)">修改部门</button><button class="bank-btn" @click="unitEditor('departments',$event,d,'',true)">归档部门</button></BankMoreActions></li></ul>
  </article>
  <div v-if="orphan.length" class="bank-stack"><h3>尚未归属机构的部门</h3><div v-for="d in orphan" :key="d.id" class="bank-row bank-head"><span>{{d.name}}</span><button class="bank-btn" :disabled="!orgs.length" @click="unitEditor('departments',$event,d)">关联机构</button></div></div>
  </section>
  <section v-if="!editing" class="bank-card"><h2><t-icon name="usergroup"/> 人员与职责</h2>
- <form v-if="units.length" class="bank-form" @submit.prevent="search"><label>查找已有账号<input v-model="q" class="bank-input" type="search" required maxlength="80" placeholder="输入姓名或账号" @input="clearSearch"></label><div><button class="bank-btn" :disabled="searching||!q.trim()">{{searching?'查找中…':'查找人员'}}</button></div></form>
+ <form v-if="units.length" class="bank-form" @submit.prevent="search"><label>查找已有账号<input v-model="q" class="bank-input" type="search" required maxlength="50" placeholder="输入姓名或账号" @input="clearSearch"></label><div><button class="bank-btn" :disabled="searching||!q.trim()">{{searching?'查找中…':'查找人员'}}</button></div></form>
  <p v-else>建立部门后，即可给员工分配部门和职责。</p>
  <p role="alert" v-if="searchError">{{searchError}}</p><p role="status" v-if="searched&&!results.length">未找到匹配的在用账号。请核对登录名，或请空间管理员从“设置 → 空间成员”邀请员工，待对方接受后再分配部门。</p>
- <ul v-if="results.length" class="bank-unit-list"><li v-for="p in results" :key="p.user_id" class="bank-row bank-head"><span>{{p.name}} · {{pathOf(known(p)?.department_id)}}</span><button class="bank-btn" :disabled="known(p)?.protected" @click="editMember(p,$event,known(p))">{{known(p)?'调整职责':'分配部门'}}</button></li></ul>
- <h3>已分配人员</h3><p v-if="!members.length">还没有已分配人员。</p><ul class="bank-unit-list"><li v-for="m in members" :key="m.user_id" class="bank-row bank-head"><div><strong>{{m.name}}</strong><p class="bank-meta">{{pathOf(m.department_id)}} · {{!m.active?'已停用':m.department_manager?'部门知识库管理员':m.can_create_library?'员工 · 可建库':'员工'}}</p></div><button class="bank-btn" :disabled="m.protected" @click="editMember(m,$event,m)">{{m.protected?'受保护人员':'调整职责'}}</button></li></ul>
+ <ul v-if="results.length" class="bank-unit-list"><li v-for="p in results" :key="p.user_id" class="bank-row bank-head"><span>{{p.name}} · {{pathOf(known(p)?.department_id)}}</span><button class="bank-btn" :disabled="known(p)?.protected" :data-bank-focus="'search-'+p.user_id" @click="editMember(p,$event,known(p))">{{known(p)?'调整职责':'分配部门'}}</button></li></ul>
+ <h3>已分配人员</h3><p v-if="!members.length">还没有已分配人员。</p><ul class="bank-unit-list"><li v-for="m in members" :key="m.user_id" class="bank-row bank-head"><div><strong>{{m.name}}</strong><p class="bank-meta">{{pathOf(m.department_id)}} · {{!m.active?'已停用':m.department_manager?'部门知识库管理员':m.can_create_library?'员工 · 可建库':'员工'}}</p></div><button class="bank-btn" :disabled="m.protected" :data-bank-focus="'member-'+m.user_id" @click="editMember(m,$event,m)">{{m.protected?'受保护人员':'调整职责'}}</button></li></ul>
  </section>
  </template></div></main>
 </template>

@@ -7,9 +7,9 @@ export type Directory = { revision:number; organizations:Unit[]; departments:Uni
 export const roles = ['reader','author','reviewer'] as const
 export type LibraryRole = typeof roles[number]
 export const roleNames:Record<LibraryRole,string> = {reader:'查阅已发布资料',author:'投稿',reviewer:'复核'}
-export type DeptLibrary = {id:string;name:string;department:Unit;can_manage:boolean}
+export type DeptLibrary = {id:string;name:string;organization?:Unit;department:Unit;can_manage:boolean}
 export type Collection = {revision:number;department?:Unit;can_create:boolean;libraries:DeptLibrary[]}
-export type LibraryMember = Candidate & {roles:LibraryRole[];assignable_roles:LibraryRole[]}
+export type LibraryMember = Candidate & {roles:LibraryRole[];assignable_roles:LibraryRole[];additional_policy?:boolean}
 const root='/api/v1/bank', directory=root+'/access/directory', libs=root+'/libraries'
 const id=(v:string)=>encodeURIComponent(v)
 function unpack<T>(r:{success?:boolean;data?:T}) { if(r?.success!==true || r.data===undefined || r.data===null) throw Error('未能确认结果');return r.data }
