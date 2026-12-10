@@ -318,21 +318,21 @@ onMounted(loadInfo)
 .loading-inline {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 40px 0;
+  gap:var(--app-space-3);
+  padding:var(--app-space-10) 0;
   justify-content: center;
   color: var(--td-text-color-secondary);
   font-size: var(--app-text-base);
 }
 
 .error-inline {
-  padding: 20px 0;
+  padding:var(--app-space-5) 0;
 }
 
 .settings-group {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap:0;
 }
 
 .setting-row {
@@ -375,12 +375,12 @@ onMounted(loadInfo)
   font-size: var(--app-text-lg);
   font-weight: 600;
   color: var(--td-text-color-primary);
-  margin: 0 0 8px;
+  margin:0 0 var(--app-space-2);
   line-height: 1.35;
 }
 
 .password-popup-hint {
-  margin: 0 0 12px;
+  margin:0 0 var(--app-space-3);
   font-size: var(--app-text-md);
   line-height: 1.55;
   color: var(--td-text-color-secondary);
@@ -388,10 +388,10 @@ onMounted(loadInfo)
 
 .password-popup-form {
   :deep(.t-form__item) {
-    margin-bottom: 14px;
+    margin-bottom:var(--app-space-4);
 
     &:last-child {
-      margin-bottom: 4px;
+      margin-bottom:var(--app-space-1);
     }
   }
 }
@@ -399,8 +399,8 @@ onMounted(loadInfo)
 .password-popup-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 8px;
-  margin-top: 16px;
+  gap:var(--app-space-2);
+  margin-top:var(--app-space-4);
 }
 </style>
 

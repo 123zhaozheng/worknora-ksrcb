@@ -2505,13 +2505,11 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                 </t-tooltip>
               </div>
           <p v-if="kbInfo?.description" class="document-subtitle">{{ kbInfo.description }}</p>
-          <p v-if="authStore.isSystemAdmin && canEdit && unsupportedFileTypes.length" class="parser-hint" @click="goToParserSettings">
-            <t-icon name="info-circle" class="parser-hint-icon" />
-            <span>{{$t('knowledgeBase.unsupportedTypesHint', {
-              types: unsupportedFileTypes.map(t => '.' + t).join('、')
-            })
-              }}</span>
-            <span class="parser-hint-link">{{ $t('knowledgeBase.goToParserSettings') }} →</span>
+          <p v-if="authStore.isSystemAdmin && canEdit && unsupportedFileTypes.length" class="parser-hint" @click="goToParserSettings"
+            :title="unsupportedFileTypes.map(t => '.' + t).join('、')">
+            <t-icon name="error-circle" class="parser-hint-icon" />
+            <span>{{ $t('knowledgeBase.unsupportedTypesHint', { types: unsupportedFileTypes.length }) }}</span>
+            <span class="parser-hint-link"><t-icon name="setting" size="14px" aria-hidden="true" />{{ $t('knowledgeBase.goToParserSettings') }}</span>
           </p>
           <p v-if="authStore.isSystemAdmin && missingStorageEngine" class="storage-engine-warning" @click="handleOpenKBSettings">
             <t-icon name="info-circle" class="warning-icon" />
@@ -2661,9 +2659,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                       :title="`${$t('knowledgeBase.sort.title')}: ${activeDocumentSortLabel}`"
                       :aria-label="`${$t('knowledgeBase.sort.title')}: ${activeDocumentSortLabel}`">
                       <t-icon name="filter-sort" size="16px" />
-                      <span class="doc-sort-trigger__label">
-                        {{ $t('knowledgeBase.sort.title') }} · {{ activeDocumentSortLabel }}
-                      </span>
+                      <span class="doc-sort-trigger__label">{{ activeDocumentSortLabel }}</span>
                       <t-icon name="chevron-down" size="14px" class="doc-sort-trigger__caret"
                         :class="{ open: documentSortPanelVisible }" />
                       </button>
@@ -2850,13 +2846,13 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 .knowledge-layout {
   display: flex;
   flex-direction: column;
-  margin: 0 16px 0 0;
-  gap: 16px;
+  margin:0 var(--app-space-4) 0 0;
+  gap:var(--app-space-4);
   height: 100%;
   flex: 1;
   width: 100%;
   min-width: 0;
-  padding: 20px 28px 0;
+  padding:var(--app-space-5) var(--app-space-8) 0;
   box-sizing: border-box;
 }
 
@@ -2866,9 +2862,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 .kb-view-tabs {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  margin-left: 2px;
-  padding: 3px;
+  gap:2px;
+  margin-left:2px;
+  padding:3px;
   border-radius: var(--app-radius-lg);
   background: var(--td-bg-color-secondarycontainer);
 }
@@ -2876,9 +2872,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 .kb-view-tab {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap:var(--app-space-2);
   height: 28px;
-  padding: 0 12px;
+  padding:0 var(--app-space-3);
   border: 0;
   border-radius: var(--app-radius-md);
   background: transparent;
@@ -2934,12 +2930,12 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
     :deep(.kb-folder-tree) {
       width: 100%;
       max-height: 200px;
-      padding: 0 0 12px;
-      margin: 0 0 16px;
+      padding:0 0 var(--app-space-3);
+      margin:0 0 var(--app-space-4);
       border-right: 0;
       border-bottom: 1px solid var(--td-component-stroke);
     }
-    :deep(.kb-folder-tree__header) { height: 28px; padding-bottom: 4px; }
+    :deep(.kb-folder-tree__header) { height: 28px; padding-bottom:var(--app-space-1); }
   }
 }
 
@@ -2951,7 +2947,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 0;
+  padding:0;
   border: none;
   overflow: hidden;
   background: transparent;
@@ -2974,9 +2970,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap:var(--app-space-4);
   flex-shrink: 0;
-  padding: 0 0 16px;
+  padding:0 0 var(--app-space-4);
   border-bottom: 1px solid var(--td-component-stroke);
   &__trailing {
     display: flex;
@@ -2984,10 +2980,10 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
     flex-wrap: wrap;
     align-items: center;
     justify-content: flex-end;
-    gap: 8px;
+    gap:var(--app-space-2);
     min-width: 0;
     max-width: 100%;
-    margin-left: auto;
+    margin-left:auto;
     > :not(.doc-search-input) { flex-shrink: 0; }
   }
   .doc-search-input { width: 220px; min-width: 100px; }
@@ -2999,7 +2995,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   }
   .doc-filter-actions :deep(.content-bar-icon-btn) {
     height: 32px;
-    padding: 0 12px;
+    padding:0 var(--app-space-3);
     border-radius: var(--app-radius-md);
     background: var(--td-brand-color);
     color: var(--td-text-color-anti);
@@ -3010,7 +3006,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   display: flex;
   flex: 1 1 auto;
   align-items: baseline;
-  gap: 6px;
+  gap:var(--app-space-2);
   min-width: 0;
   min-height: 32px;
   line-height: 20px;
@@ -3021,9 +3017,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
     justify-content: center;
     flex-shrink: 0;
     align-self: center;
-    gap: 6px;
+    gap:var(--app-space-2);
     height: 32px;
-    padding: 0 10px;
+    padding:0 var(--app-space-3);
     font: inherit;
     font-size: var(--app-text-md);
     border: 1px solid var(--td-component-stroke);
@@ -3035,7 +3031,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   }
   &__crumb {
     max-width: 160px;
-    padding: 6px 2px;
+    padding:var(--app-space-2) 2px;
     border: 0;
     background: transparent;
     color: var(--td-text-color-secondary);
@@ -3049,16 +3045,16 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
     &:is(button):hover { color: var(--td-brand-color); }
     &.is-current { color: var(--td-text-color-primary); font-weight: 600; cursor: default; }
   }
-  &__count { padding: 6px 0; line-height: 20px; margin-left: 6px; color: var(--td-text-color-placeholder); font-size: var(--app-text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  &__count { padding:var(--app-space-2) 0; line-height: 20px; margin-left:var(--app-space-2); color: var(--td-text-color-placeholder); font-size: var(--app-text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
   &__sep, &__scope { align-self: center; flex-shrink: 0; color: var(--td-text-color-placeholder); font-size: var(--app-text-sm); }
 }
 .doc-filter-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap:var(--app-space-2);
   height: 32px;
-  padding: 0 10px;
+  padding:0 var(--app-space-3);
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-md);
   background: transparent;
@@ -3071,7 +3067,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 }
 .doc-filter-count {
   display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px;
-  padding: 0 2px; color: var(--td-brand-color); font-weight: 600;
+  padding:0 2px; color: var(--td-brand-color); font-weight: 600;
   font-size: var(--app-text-xs); font-variant-numeric: tabular-nums;
 }
 .doc-view-toggle {
@@ -3080,14 +3076,14 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   background: var(--td-bg-color-secondarycontainer);
   border: 1px solid transparent;
   border-radius: var(--app-radius-md);
-  padding: 2px;
+  padding:2px;
   .doc-view-toggle-btn {
     display: inline-flex;
     align-items: center;
     justify-content: center;
     width: 28px;
     height: 26px;
-    padding: 0;
+    padding:0;
     border: 0;
     border-radius: var(--app-radius-xs);
     background: transparent;
@@ -3102,20 +3098,20 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   max-width: calc(100vw - 32px);
   max-height: min(600px, 80vh);
   overflow-y: auto;
-  padding: 16px;
+  padding:var(--app-space-4);
   box-sizing: border-box;
   color: var(--td-text-color-primary);
   font-size: var(--app-text-md);
   button { font: inherit; cursor: pointer; }
   &__header {
-    display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;
+    display: flex; align-items: center; justify-content: space-between; margin-bottom:var(--app-space-4);
     strong { font-size: var(--app-text-base); font-weight: 600; }
-    button { border: 0; padding: 0; background: transparent; color: var(--td-text-color-secondary); font-size: var(--app-text-sm); }
+    button { border: 0; padding:0; background: transparent; color: var(--td-text-color-secondary); font-size: var(--app-text-sm); }
     button:disabled { color: var(--td-text-color-disabled); cursor: default; }
   }
-  &__fields { display: flex; flex-direction: column; gap: 10px; }
+  &__fields { display: flex; flex-direction: column; gap:var(--app-space-3); }
   .doc-filter-field {
-    display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap: 8px;
+    display: grid; grid-template-columns: 72px minmax(0, 1fr); align-items: center; gap:var(--app-space-2);
     > span { color: var(--td-text-color-secondary); font-size: var(--app-text-sm); }
     :deep(.t-date-range-picker) { width: 100%; }
   }
@@ -3124,20 +3120,20 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 .document-sort-panel {
   width: 330px;
   max-width: min(330px, calc(100vw - 32px));
-  padding: 6px;
+  padding:var(--app-space-2);
   box-sizing: border-box;
   color: var(--td-text-color-primary);
 }
 
 .document-sort-group {
-  padding: 7px 6px 8px;
+  padding:var(--app-space-2) var(--app-space-2) var(--app-space-2);
 
   & + & {
     border-top: 1px solid var(--td-component-stroke);
   }
 
   &__heading {
-    padding: 0 4px 6px;
+    padding:0 var(--app-space-1) var(--app-space-2);
   }
 
   &__label {
@@ -3147,7 +3143,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   }
 
   &__description {
-    margin-top: 1px;
+    margin-top:1px;
     color: var(--td-text-color-secondary);
     font-size: var(--app-text-xs);
     line-height: 17px;
@@ -3156,7 +3152,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   &__options {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
+    gap:var(--app-space-1);
   }
 }
 
@@ -3166,7 +3162,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   justify-content: space-between;
   min-width: 0;
   height: 32px;
-  padding: 0 10px;
+  padding:0 var(--app-space-3);
   border: 0;
   border-radius: var(--app-radius-sm);
   background: transparent;
@@ -3186,20 +3182,20 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   }
 }
 .doc-filter-tags {
-  margin-top: 16px;
-  padding-top: 14px;
+  margin-top:var(--app-space-4);
+  padding-top:var(--app-space-4);
   border-top: 1px solid var(--td-component-stroke);
   &__heading {
-    display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
-    button { padding: 0; border: 0; background: transparent; color: var(--td-text-color-secondary); font-size: var(--app-text-sm); }
+    display: flex; justify-content: space-between; align-items: center; margin-bottom:var(--app-space-3);
+    button { padding:0; border: 0; background: transparent; color: var(--td-text-color-secondary); font-size: var(--app-text-sm); }
   }
-  &__count { margin-left: 6px; color: var(--td-text-color-placeholder); font-variant-numeric: tabular-nums; }
-  &__list { display: flex; flex-direction: column; gap: 2px; max-height: 168px; overflow-y: auto; margin-top: 8px; }
-  &__empty { color: var(--td-text-color-placeholder); padding: 8px 0; }
+  &__count { margin-left:var(--app-space-2); color: var(--td-text-color-placeholder); font-variant-numeric: tabular-nums; }
+  &__list { display: flex; flex-direction: column; gap:2px; max-height: 168px; overflow-y: auto; margin-top:var(--app-space-2); }
+  &__empty { color: var(--td-text-color-placeholder); padding:var(--app-space-2) 0; }
 }
 .doc-filter-tag {
-  display: flex; align-items: center; flex-shrink: 0; width: 100%; min-height: 28px; margin: 0;
-  padding: 4px 6px; box-sizing: border-box; border-radius: var(--app-radius-xs);
+  display: flex; align-items: center; flex-shrink: 0; width: 100%; min-height: 28px; margin:0;
+  padding:var(--app-space-1) var(--app-space-2); box-sizing: border-box; border-radius: var(--app-radius-xs);
   &:hover { background: var(--td-bg-color-container-hover); }
   :deep(.t-checkbox__label) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :deep(.t-checkbox__input) { flex-shrink: 0; }
@@ -3211,9 +3207,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 .doc-filter-bar button:focus-visible, .doc-filter-panel button:focus-visible {
   outline: 2px solid var(--app-focus-border); outline-offset: 2px;
 }
-.doc-list-skeleton-row { padding: 16px 40px; }
+.doc-list-skeleton-row { padding:var(--app-space-4) var(--app-space-10); }
 @container doc-card-area (max-width: 780px) {
-  .doc-filter-bar { flex-wrap: wrap; gap: 12px; }
+  .doc-filter-bar { flex-wrap: wrap; gap:var(--app-space-3); }
   .doc-filter-bar__trailing { width: 100%; }
   .doc-filter-bar .doc-search-input { flex: 1; width: auto; }
 }
@@ -3222,10 +3218,10 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap:var(--app-space-2);
   max-width: 220px;
   height: 32px;
-  padding: 0 10px;
+  padding:0 var(--app-space-3);
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-md);
   background: transparent;
@@ -3266,7 +3262,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding-right: 4px;
+  padding-right:var(--app-space-1);
 
   &.is-empty {
     display: flex;
@@ -3306,7 +3302,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   z-index: 6;
   display: flex;
   justify-content: center;
-  padding: 12px 0 0;
+  padding:var(--app-space-3) 0 0;
   pointer-events: none;
 
   &>* {
@@ -3320,37 +3316,37 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap:var(--app-space-3);
   flex-shrink: 0;
 
   .document-header-title {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap:var(--app-space-1);
   }
 
   .document-title-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap:var(--app-space-2);
     flex-wrap: wrap;
   }
 
   .kb-title-actions {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap:var(--app-space-2);
     flex-shrink: 0;
-    margin-left: 4px;
+    margin-left:var(--app-space-1);
   }
 
   .document-breadcrumb {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
-    row-gap: 8px;
-    margin: 0;
+    gap:var(--app-space-2);
+    row-gap:var(--app-space-2);
+    margin:0;
     font-size: var(--app-text-3xl);
     font-weight: 600;
     color: var(--td-text-color-primary);
@@ -3359,14 +3355,14 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   .breadcrumb-link {
     border: none;
     background: transparent;
-    padding: 4px 8px;
-    margin: -4px -8px;
+    padding:var(--app-space-1) var(--app-space-2);
+    margin:-4px -8px;
     font: inherit;
     color: var(--td-text-color-secondary);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap:var(--app-space-1);
     white-space: nowrap;
     border-radius: var(--app-radius-sm);
     transition: all var(--app-motion-instant) ease;
@@ -3382,7 +3378,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
     }
 
     &.dropdown {
-      padding-right: 6px;
+      padding-right:var(--app-space-2);
 
       :deep(.t-icon) {
         font-size: var(--app-text-base);
@@ -3408,7 +3404,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   }
 
   h2 {
-    margin: 0;
+    margin:0;
     color: var(--td-text-color-primary);
     font-family: var(--app-font-family);
     font-size: var(--app-text-4xl);
@@ -3417,7 +3413,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   }
 
   .document-subtitle {
-    margin: 0;
+    margin:0;
     color: var(--td-text-color-placeholder);
     font-family: var(--app-font-family);
     font-size: var(--app-text-base);
@@ -3428,8 +3424,8 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   .parser-hint {
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin: 2px 0 0;
+    gap:var(--app-space-1);
+    margin:2px 0 0;
     color: var(--td-warning-color);
     font-size: var(--app-text-sm);
     line-height: 1.4;
@@ -3451,7 +3447,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 
     .parser-hint-link {
       color: var(--td-brand-color);
-      margin-left: 2px;
+      margin-left:2px;
       white-space: nowrap;
     }
   }
@@ -3459,8 +3455,8 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   .storage-engine-warning {
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin: 2px 0 0;
+    gap:var(--app-space-1);
+    margin:2px 0 0;
     color: var(--td-warning-color);
     font-size: var(--app-text-sm);
     line-height: 1.4;
@@ -3482,7 +3478,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 
     .warning-link {
       color: var(--td-brand-color);
-      margin-left: 2px;
+      margin-left:2px;
       white-space: nowrap;
     }
   }
@@ -3502,7 +3498,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   color: var(--td-text-color-secondary);
   cursor: pointer;
   transition: all var(--app-motion-base) ease;
-  padding: 0;
+  padding:0;
 
   &:hover:not(:disabled) {
     background: var(--td-success-color-light);
@@ -3523,9 +3519,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 .faq-manager-wrapper {
   flex: 1;
   min-height: 0;
-  padding: 24px 32px;
+  padding:var(--app-space-6) var(--app-space-8);
   overflow-y: auto;
-  margin: 0 16px 0 4px;
+  margin:0 var(--app-space-4) 0 var(--app-space-1);
 }
 
 @keyframes contentFadeIn {
@@ -3545,7 +3541,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   display: grid;
   // 文档卡片信息量较大（标题 + 摘要 + 标签/类型），保持稍宽的最小列宽，避免一行塞太多导致内容拥挤。
   grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  gap: 10px;
+  gap:var(--app-space-3);
   align-content: flex-start;
   width: 100%;
 
@@ -3562,18 +3558,18 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 10px;
+    padding:var(--app-space-3);
   }
 
   .card-content-nav {
-    margin-bottom: 8px;
+    margin-bottom:var(--app-space-2);
   }
 
   .card-bottom {
     flex-shrink: 0;
-    margin-top: auto;
+    margin-top:auto;
     width: 100%;
-    padding: 0 14px;
+    padding:0 var(--app-space-4);
     box-sizing: border-box;
     height: 32px;
     display: flex;
@@ -3589,7 +3585,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 60px 20px;
+  padding:var(--app-space-10) var(--app-space-5);
   min-height: 100%;
 }
 
@@ -3613,21 +3609,21 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
     min-height: 0;
     display: flex;
     flex-direction: column;
-    padding: 12px;
+    padding:var(--app-space-3);
   }
 
   .card-content-nav {
     flex-shrink: 0;
     display: flex;
     align-items: flex-start;
-    gap: 0;
-    margin-bottom: 6px;
+    gap:0;
+    margin-bottom:var(--app-space-2);
   }
 
   .card-bottom {
     flex-shrink: 0;
-    margin-top: auto;
-    padding: 0 14px;
+    margin-top:auto;
+    padding:0 var(--app-space-4);
     box-sizing: border-box;
     height: 32px;
     width: 100%;
@@ -3644,27 +3640,27 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   background: var(--td-bg-color-container-hover);
 }
 
-.knowledge-layout {margin:0;padding:clamp(20px,2.6vw,42px) clamp(20px,3.1vw,54px) 0;background:var(--library-paper);gap:12px}
-.document-header .document-header-title {width:100%;min-width:0;gap:10px}
+.knowledge-layout {margin:0;padding:var(--app-page-pad) var(--app-page-pad) 0;background:var(--library-paper);gap:var(--app-space-3)}
+.document-header .document-header-title {width:100%;min-width:0;gap:var(--app-space-2)}
 .document-header .document-title-row {justify-content:space-between;flex-wrap:nowrap}
 .library-document-heading {min-width:0;flex:1}
-.library-parent-link {display:inline-flex;align-items:center;gap:2px;padding:2px 0;margin:0 0 8px;background:transparent;border:0;color:var(--library-muted);font:inherit;font-size:var(--app-text-sm);cursor:pointer}
-.document-header .document-breadcrumb {width:100%;min-width:0;margin:0;font-size:clamp(22px,2.2vw,34px);line-height:1.35;letter-spacing:-.035em}
+.library-parent-link {display:inline-flex;align-items:center;gap:2px;padding:2px 0;margin:0 0 var(--app-space-2);background:transparent;border:0;color:var(--library-muted);font:inherit;font-size:var(--app-text-sm);cursor:pointer}
+.document-header .document-breadcrumb {width:100%;min-width:0;margin:0;font-size:var(--app-page-title);line-height:1.25;letter-spacing:-.02em}
 .document-header .document-breadcrumb .breadcrumb-link {padding:0;margin:0;max-width:100%;color:var(--library-ink);font:inherit;font-weight:620}
 .document-header .breadcrumb-link span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.kb-view-tabs {align-self:flex-start;max-width:100%;overflow-x:auto;margin:0;padding:0;gap:4px;border-radius:0;background:none}
-.kb-view-tabs .kb-view-tab {border-radius:5px;color:var(--library-muted)}
+.kb-view-tabs {align-self:flex-start;max-width:100%;overflow-x:auto;margin:0;padding:0;gap:var(--app-space-1);border-radius:0;background:none}
+.kb-view-tabs .kb-view-tab {border-radius: var(--app-radius-xs);color:var(--library-muted)}
 .kb-view-tabs .kb-view-tab.active {background:var(--library-active);color:var(--library-on-active);box-shadow:none}
 .document-header .document-subtitle {color:var(--library-muted);margin:0;max-width:70ch}
-.library-doc-search {display:inline-flex;box-sizing:border-box;align-items:center;gap:7px;padding:0 10px;border:1px solid var(--library-line);background:var(--library-paper);border-radius:var(--app-radius-sm);color:var(--library-muted)}
+.library-doc-search {display:inline-flex;box-sizing:border-box;align-items:center;gap:var(--app-space-2);padding:0 var(--app-space-3);border:1px solid var(--library-line);background:var(--library-paper);border-radius:var(--app-radius-sm);color:var(--library-muted)}
 .library-doc-search input {font:inherit;min-width:0;width:100%;height:32px;background:transparent;color:var(--library-ink);border:0;outline:0}
 .library-doc-search input::placeholder{color:var(--library-muted)}
 .library-doc-search:focus-within {outline:2px solid var(--library-on-active);outline-offset:1px}
 .knowledge-layout :is(button,a):focus-visible {outline:2px solid var(--library-on-active);outline-offset:-2px}
 @media(max-width:720px) {
- .knowledge-layout{padding:10px 14px 0;gap:8px}.library-parent-link{min-height:36px;margin:0}
+ .knowledge-layout{padding:var(--app-space-3) var(--app-space-4) 0;gap:var(--app-space-2)}.library-parent-link{min-height:36px;margin:0}
  .kb-view-tabs .kb-view-tab,:deep(.kb-info-button),.kb-settings-button,.doc-view-toggle-btn,.doc-folder-path__tree-toggle {min-width:44px;min-height:44px}
- .document-header .document-header-title{gap:6px}.library-doc-search input{height:42px}
+ .document-header .document-header-title{gap:var(--app-space-2)}.library-doc-search input{height:42px}
 }
 .doc-folder-path .doc-folder-path__count {color:var(--library-muted)}
 .doc-filter-bar .doc-filter-actions :deep(.content-bar-icon-btn) {

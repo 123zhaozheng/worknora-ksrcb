@@ -696,19 +696,19 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
 
 .doc-card-view {
   width: 100%;
-  padding-top: 12px;
+  padding-top:var(--app-space-3);
 }
 
 .doc-section + .doc-section {
-  margin-top: 16px;
+  margin-top:var(--app-space-4);
 }
 
 .doc-section-header {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0 0 8px;
-  padding: 0 2px;
+  gap:var(--app-space-2);
+  margin:0 0 var(--app-space-2);
+  padding:0 2px;
   color: var(--td-text-color-secondary);
   font-size: var(--app-text-sm);
   font-weight: 500;
@@ -723,17 +723,17 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
 .doc-folder-strip {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  gap: 10px;
-  margin-bottom: 12px;
+  gap:var(--app-space-3);
+  margin-bottom:var(--app-space-3);
 }
 
 .doc-folder-tile {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap:var(--app-space-3);
   min-width: 0;
   min-height: 48px;
-  padding: 10px 12px;
+  padding:var(--app-space-3) var(--app-space-3);
   border: 1px solid transparent;
   border-radius: var(--app-radius-md);
   background: var(--td-bg-color-secondarycontainer);
@@ -786,7 +786,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
 .doc-card-list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  gap: 10px;
+  gap:var(--app-space-3);
   width: 100%;
   &.doc-card-list-animated { animation: contentFadeIn 0.32s ease-out; }
 }
@@ -796,7 +796,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   min-height: 120px;
   display: flex;
   flex-direction: column;
-  padding: 10px;
+  padding:var(--app-space-3);
   box-sizing: border-box;
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-md);
@@ -812,7 +812,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   }
 
   .card-content { min-width: 0; }
-  .card-content-nav { display: flex; align-items: flex-start; gap: 7px; height: 36px; margin-bottom: 4px; }
+  .card-content-nav { display: flex; align-items: flex-start; gap:var(--app-space-2); height: 36px; margin-bottom:var(--app-space-1); }
   .card-content-title {
     flex: 1;
     min-width: 0;
@@ -821,7 +821,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     -webkit-line-clamp: 2;
     overflow: hidden;
     overflow-wrap: anywhere;
-    padding: 0;
+    padding:0;
     border: 0;
     background: transparent;
     color: var(--td-text-color-primary);
@@ -839,8 +839,8 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     justify-content: center;
     width: 24px;
     height: 24px;
-    margin: -3px -5px 0 0;
-    padding: 0;
+    margin:-3px -5px 0 0;
+    padding:0;
     border: 0;
     border-radius: var(--app-radius-xs);
     background: transparent;
@@ -870,8 +870,8 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     justify-content: center;
     width: 24px;
     height: 24px;
-    margin: -3px -5px 0 0;
-    .card-select-checkbox { display: flex; margin: 0; padding: 0; line-height: 1; }
+    margin:-3px -5px 0 0;
+    .card-select-checkbox { display: flex; margin:0; padding:0; line-height: 1; }
     :deep(.t-checkbox__label) { display: none; }
   }
   .card-preview { min-height: 32px; }
@@ -890,23 +890,23 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-top: auto;
-    padding-top: 6px;
+    gap:var(--app-space-2);
+    margin-top:auto;
+    padding-top:var(--app-space-2);
     color: var(--td-text-color-placeholder);
     font-size: var(--app-text-xs);
     line-height: 18px;
   }
-  .card-time { flex-shrink: 0; margin-left: auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .card-time { flex-shrink: 0; margin-left:auto; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .card-tags-anchor { flex: 0 1 auto; min-width: 0; width: auto; }
   .card-folder {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap:var(--app-space-1);
     min-width: 0;
     max-width: 50%;
-    margin-left: auto;
-    padding: 0;
+    margin-left:auto;
+    padding:0;
     border: 0;
     background: transparent;
     color: var(--td-text-color-secondary);
@@ -924,16 +924,16 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   align-items: flex-start;
   align-content: flex-start;
   flex-wrap: nowrap;
-  gap: 5px;
+  gap:var(--app-space-1);
   height: 20px;
   overflow: hidden;
   button {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap:var(--app-space-1);
     max-width: 100%;
     height: 20px;
-    padding: 0 6px;
+    padding:0 var(--app-space-2);
     border: 1px solid var(--td-component-stroke);
     border-radius: var(--app-radius-xs);
     background: var(--td-bg-color-container);
@@ -952,7 +952,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   .card-tag-add {
     width: auto;
     max-width: 100%;
-    padding: 0;
+    padding:0;
     border-color: transparent;
     color: var(--td-text-color-placeholder);
     background: transparent;
@@ -969,7 +969,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
 .card-analyze, .card-draft {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap:var(--app-space-2);
   min-height: 28px;
   color: var(--td-brand-color);
   font-size: var(--app-text-sm);
@@ -979,7 +979,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
 .card-analyze-trace-btn {
   display: inline-flex;
   align-items: center;
-  padding: 3px;
+  padding:3px;
   border: 0;
   border-radius: var(--app-radius-xs);
   background: transparent;
@@ -1008,7 +1008,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   pointer-events: none;
   min-width: 220px;
   max-width: 360px;
-  padding: 12px 14px;
+  padding:var(--app-space-3) var(--app-space-4);
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-md);
@@ -1025,7 +1025,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     font-size: var(--app-text-base);
     font-weight: 600;
     color: var(--td-text-color-primary);
-    margin-bottom: 8px;
+    margin-bottom:var(--app-space-2);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1033,10 +1033,10 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
 
   .card-popover-status {
     font-size: var(--app-text-sm);
-    margin-bottom: 6px;
+    margin-bottom:var(--app-space-2);
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap:var(--app-space-2);
 
     &.parsing { color: var(--td-brand-color); }
     &.failure { color: var(--td-error-color); }
@@ -1047,7 +1047,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     font-size: var(--app-text-sm);
     color: var(--td-text-color-secondary);
     line-height: 1.5;
-    margin-bottom: 8px;
+    margin-bottom:var(--app-space-2);
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 5;
@@ -1058,10 +1058,10 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   .card-popover-source {
     font-size: var(--app-text-xs);
     color: var(--td-brand-color);
-    margin-bottom: 6px;
+    margin-bottom:var(--app-space-2);
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap:var(--app-space-1);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -1072,10 +1072,10 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 10px;
+    gap:var(--app-space-3);
     font-size: var(--app-text-xs);
     color: var(--td-text-color-secondary);
-    margin-bottom: 6px;
+    margin-bottom:var(--app-space-2);
   }
 
   .card-popover-created,
@@ -1085,13 +1085,13 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 8px;
+    gap:var(--app-space-2);
     font-size: var(--app-text-xs);
     color: var(--td-text-color-secondary);
   }
 
   .card-popover-channel {
-    padding: 1px 6px;
+    padding:1px var(--app-space-2);
     background: var(--td-warning-color-light);
     color: var(--td-warning-color);
     border-radius: var(--app-radius-xs);
@@ -1101,7 +1101,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     display: inline-flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 4px;
+    gap:var(--app-space-1);
     max-width: 100%;
   }
 
@@ -1112,7 +1112,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
     border-radius: var(--app-radius-pill);
     border-color: var(--td-component-stroke);
     color: var(--td-text-color-secondary);
-    padding: 0 6px;
+    padding:0 var(--app-space-2);
     background: transparent;
 
     .tag-text {
@@ -1127,15 +1127,15 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   }
 
   .card-popover-type {
-    padding: 1px 6px;
+    padding:1px var(--app-space-2);
     background: var(--td-bg-color-secondarycontainer);
     color: var(--td-text-color-secondary);
     border-radius: var(--app-radius-xs);
   }
 
   .card-popover-hint {
-    margin-top: 8px;
-    padding-top: 8px;
+    margin-top:var(--app-space-2);
+    padding-top:var(--app-space-2);
     border-top: 1px solid var(--td-component-stroke);
     font-size: var(--app-text-xs);
     color: var(--td-text-color-secondary);

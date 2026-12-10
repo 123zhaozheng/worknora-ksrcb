@@ -363,9 +363,9 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
                 <button v-if="item.tags.length > 5" type="button" class="row-tag row-tag--overflow"
                   :disabled="!canEdit" :title="item.tags.slice(5).map(tag => tag.name).join(', ')">+{{ item.tags.length - 5 }}</button>
               </div>
-              <button v-else-if="canEdit" type="button" class="row-tag-add">
-                <t-icon name="add" size="12px" />
-                {{ t('knowledgeBase.tagAddAction') }}
+              <button v-else-if="canEdit" type="button" class="row-tag-add"
+                :aria-label="t('knowledgeBase.tagAddAction')" :title="t('knowledgeBase.tagAddAction')">
+                <t-icon name="tag" size="14px" aria-hidden="true" /><t-icon name="add" size="10px" aria-hidden="true" />
               </button>
             </div>
           </KnowledgeTagPopover>
@@ -512,7 +512,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding-top: 12px;
+  padding-top:var(--app-space-3);
   background: transparent;
   /* 不能用 overflow:hidden，否则表头 position:sticky 相对外层滚动区失效 */
   overflow: visible;
@@ -524,14 +524,14 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   display: grid;
   grid-template-columns: 24px minmax(0, 1fr) minmax(180px, 24%) 100px 28px;
   align-items: center;
-  column-gap: 12px;
-  padding: 0 8px;
+  column-gap:var(--app-space-3);
+  padding:0 var(--app-space-2);
 }
 
 .doc-list-sticky-sentinel {
   height: 0;
-  margin: 0;
-  padding: 0;
+  margin:0;
+  padding:0;
   border: 0;
   pointer-events: none;
 }
@@ -558,20 +558,20 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 .doc-list-body {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 6px 0 72px;
+  gap:2px;
+  padding:var(--app-space-2) 0 72px;
 }
 
 .doc-section + .doc-section {
-  margin-top: 16px;
+  margin-top:var(--app-space-4);
 }
 
 .doc-section-header {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin: 0 0 8px;
-  padding: 0 2px;
+  gap:var(--app-space-2);
+  margin:0 0 var(--app-space-2);
+  padding:0 2px;
   color: var(--td-text-color-secondary);
   font-size: var(--app-text-sm);
   font-weight: 500;
@@ -586,16 +586,16 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 .doc-folder-strip {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  gap: 10px;
+  gap:var(--app-space-3);
 }
 
 .doc-folder-tile {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap:var(--app-space-3);
   min-width: 0;
   min-height: 48px;
-  padding: 10px 12px;
+  padding:var(--app-space-3) var(--app-space-3);
   border: 1px solid transparent;
   border-radius: var(--app-radius-md);
   background: var(--td-bg-color-secondarycontainer);
@@ -648,8 +648,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 .doc-list-row {
   position: relative;
   min-height: 68px;
-  padding-top: 10px;
-  padding-bottom: 10px;
+  padding-top:var(--app-space-3);
+  padding-bottom:var(--app-space-3);
   box-sizing: border-box;
   border-radius: var(--app-radius-md);
   font-size: var(--app-text-md);
@@ -674,24 +674,24 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   display: flex;
   align-items: center;
   min-width: 0;
-  padding: 0;
+  padding:0;
 
   &:first-child {
-    padding-left: 0;
+    padding-left:0;
   }
 
   &:last-child {
-    padding-right: 0;
+    padding-right:0;
   }
 }
 
 .cell-check {
   justify-content: center;
-  padding: 0;
+  padding:0;
 }
 
 .cell-name {
-  gap: 12px;
+  gap:var(--app-space-3);
   font-family: var(--app-font-family);
 }
 
@@ -701,7 +701,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 
 /* Visually hide the native label without removing its accessible name. */
 .doc-list-check {
-  margin: 0;
+  margin:0;
 
   :deep(.t-checkbox) {
     align-items: center;
@@ -713,11 +713,11 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   }
 
   :deep(.t-checkbox__input) {
-    margin: 0;
+    margin:0;
   }
 
   :deep(.t-checkbox__input-wrapper) {
-    margin: 0;
+    margin:0;
   }
 }
 
@@ -739,7 +739,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap:var(--app-space-1);
 }
 
 .row-file-name {
@@ -752,7 +752,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   line-height: 1.4;
   text-align: left;
   border: 0;
-  padding: 0;
+  padding:0;
   background: transparent;
   font-family: inherit;
   cursor: pointer;
@@ -762,7 +762,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 .row-file-meta {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap:var(--app-space-2);
   font-variant-numeric: tabular-nums;
   min-width: 0;
   white-space: nowrap;
@@ -776,9 +776,9 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   display: inline-flex;
   align-items: center;
   align-self: flex-start;
-  gap: 4px;
+  gap:var(--app-space-1);
   max-width: 100%;
-  padding: 0;
+  padding:0;
   border: 0;
   background: transparent;
   color: var(--td-text-color-placeholder);
@@ -811,9 +811,9 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 .row-status-tag {
   background: transparent;
   border: 0;
-  padding: 0;
+  padding:0;
   color: var(--td-text-color-secondary);
-  &.status-success::before { content: ''; width: 5px; height: 5px; margin-right: 6px; border-radius: 50%; background: var(--td-success-color); }
+  &.status-success::before { content: ''; width: 5px; height: 5px; margin-right:var(--app-space-2); border-radius: 50%; background: var(--td-success-color); }
   &.status-danger { color: var(--td-error-color); }
   &.status-warning { color: var(--td-warning-color); }
   &.status-primary { color: var(--td-brand-color); }
@@ -821,14 +821,14 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 }
 .row-title-line { display: flex; align-items: center; min-width: 0; }
 .row-tag-trigger { display: inline-flex; min-width: 0; max-width: 100%; }
-.row-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+.row-tags { display: flex; flex-wrap: wrap; align-items: center; gap:var(--app-space-1); min-width: 0; max-width: 100%; }
 .row-tag {
   flex: 0 0 auto;
   max-width: min(180px, 100%);
   box-sizing: border-box;
-  padding: 2px 7px;
+  padding:2px var(--app-space-2);
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--app-radius-xs);
   background: var(--td-bg-color-secondarycontainer);
   color: var(--td-text-color-secondary);
   font: inherit;
@@ -845,10 +845,10 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 .row-tag-add {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 2px 7px;
+  gap:var(--app-space-1);
+  padding:2px var(--app-space-2);
   border: 1px dashed var(--td-component-stroke);
-  border-radius: 5px;
+  border-radius: var(--app-radius-xs);
   background: transparent;
   color: var(--td-text-color-placeholder);
   font: inherit;
@@ -869,7 +869,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   &:hover { background: var(--td-bg-color-container-hover); }
 }
 .row-status-tag :deep(.t-icon) {
-  margin-right: 2px;
+  margin-right:2px;
 }
 
 .icon-spin {
@@ -884,7 +884,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   justify-content: center;
   border: 0;
   background: transparent;
-  border-radius: 5px;
+  border-radius: var(--app-radius-xs);
   color: var(--td-text-color-secondary);
   cursor: pointer;
   opacity: 0;
@@ -905,7 +905,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 .row-source {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
+  gap:var(--app-space-1);
 }
 .meta-sep { opacity: 0.6; }
 .doc-list-row.selected { background: var(--app-selection-bg); }
@@ -921,33 +921,33 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 @container doc-card-area (max-width: 720px) {
   .doc-list-header, .doc-list-row {
     grid-template-columns: 24px minmax(0, 1fr) 100px 28px;
-    column-gap: 8px;
+    column-gap:var(--app-space-2);
   }
   .doc-list-header .cell-tags { display: none; }
-  .doc-list-row .cell-tags { grid-column: 2; grid-row: 2; padding-left: 44px; }
-  .row-tags { padding-top: 6px; }
-  .row-tag-add { margin-top: 6px; }
+  .doc-list-row .cell-tags { grid-column: 2; grid-row: 2; padding-left:44px; }
+  .row-tags { padding-top:var(--app-space-2); }
+  .row-tag-add { margin-top:var(--app-space-2); }
   .cell-status { grid-column: 3; grid-row: 1; }
   .cell-actions { grid-column: 4; grid-row: 1; }
-  .row-file-meta { flex-wrap: wrap; gap: 2px 6px; }
+  .row-file-meta { flex-wrap: wrap; gap:2px var(--app-space-2); }
 }
 
 /* Rows read as files rather than independent cards. Keep the tag editor and
    parse state reachable on small screens, below the name instead of beside it. */
-.doc-list-row {min-height:75px;border-radius:0;border-bottom:1px solid var(--library-line);box-shadow:none}
+.doc-list-row {min-height:64px;border-radius:0;border-bottom:1px solid var(--library-line);box-shadow:none}
 .doc-list-header {color:var(--library-muted);border-bottom:1px solid var(--library-line);border-radius:0;background:var(--library-paper)}
 .row-file-name {font-weight:550;color:var(--library-ink)}
 .row-file-meta,.row-muted,.row-tag-add {color:var(--library-muted)}
 .doc-list-view {animation:none}
 @container doc-card-area (max-width:550px) {
-  .doc-list-header,.doc-list-row {grid-template-columns:22px minmax(0,1fr) 42px;gap:3px 7px;padding-inline:1px}
+  .doc-list-header,.doc-list-row {grid-template-columns:22px minmax(0,1fr) 42px;gap:3px var(--app-space-2);padding-inline:1px}
   .doc-list-header .cell-status,.doc-list-header .cell-tags {display:none}
   .doc-list-row .cell-check {grid-column:1;grid-row:1}
   .doc-list-row .cell-name {grid-column:2;grid-row:1}
   .doc-list-row .cell-actions {grid-column:3;grid-row:1;align-self:start}
   .doc-list-row .cell-status {grid-column:2;grid-row:2;padding-left:0}
   .doc-list-row .cell-tags {grid-column:2 / -1;grid-row:3;padding-left:0}
-  .doc-list-row .cell-name {align-items:flex-start;gap:8px}
+  .doc-list-row .cell-name {align-items:flex-start;gap:var(--app-space-2)}
   .row-file-name {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
   .row-file-meta {white-space:normal;line-height:1.4}.row-file-meta .row-source{display:none}.row-source+.meta-sep{display:none}
   .row-file-meta,.row-title-line{max-width:100%}

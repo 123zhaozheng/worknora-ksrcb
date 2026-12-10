@@ -261,15 +261,15 @@ watch(
   flex-shrink: 0;
   width: 220px;
   min-height: 0;
-  padding-right: 12px;
-  margin-right: 16px;
+  padding-right:var(--app-space-3);
+  margin-right:var(--app-space-4);
   border-right: 1px solid var(--td-component-stroke);
   box-sizing: border-box;
 
   &.is-collapsed {
     width: auto;
-    padding-right: 8px;
-    margin-right: 8px;
+    padding-right:var(--app-space-2);
+    margin-right:var(--app-space-2);
   }
 }
 
@@ -277,9 +277,9 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
+  gap:var(--app-space-2);
   height: 32px;
-  padding-bottom: 16px;
+  padding-bottom:var(--app-space-4);
   flex-shrink: 0;
 }
 
@@ -307,7 +307,7 @@ watch(
   flex-shrink: 0;
   width: 24px;
   height: 24px;
-  padding: 0;
+  padding:0;
   border: 0;
   border-radius: var(--app-radius-sm);
   background: transparent;
@@ -329,7 +329,7 @@ watch(
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 8px 0 12px;
+  padding:var(--app-space-2) 0 var(--app-space-3);
   scrollbar-width: thin;
 
   &::-webkit-scrollbar {
@@ -343,18 +343,18 @@ watch(
 }
 
 .kb-folder-tree__skeleton {
-  padding: 7px 8px;
+  padding:var(--app-space-2) var(--app-space-2);
 }
 
 .kb-folder-row {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap:var(--app-space-1);
   box-sizing: border-box;
   width: 100%;
   height: 32px;
-  margin-bottom: 2px;
-  padding: 0 4px 0 calc(4px + min(var(--kb-folder-depth, 0), var(--kb-folder-indent-max)) * var(--kb-folder-indent));
+  margin-bottom:2px;
+  padding:0 4px 0 calc(4px + min(var(--kb-folder-depth, 0), var(--kb-folder-indent-max)) * var(--kb-folder-indent));
   border-radius: var(--app-radius-sm);
   background: transparent;
   color: var(--td-text-color-primary);
@@ -379,8 +379,8 @@ watch(
     height: auto;
     min-height: 32px;
     align-items: flex-start;
-    padding-top: 6px;
-    padding-bottom: 6px;
+    padding-top:var(--app-space-2);
+    padding-bottom:var(--app-space-2);
     background: var(--app-selection-bg);
 
     .kb-folder-row__label,
@@ -399,7 +399,7 @@ watch(
     .kb-folder-row__toggle-placeholder,
     .kb-folder-row__icon,
     .kb-folder-row__trailing {
-      margin-top: 1px;
+      margin-top:1px;
     }
   }
 
@@ -455,7 +455,7 @@ watch(
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  margin-left: 2px;
+  margin-left:2px;
 }
 
 .kb-folder-row__count {
@@ -476,7 +476,7 @@ watch(
   pointer-events: none;
   width: 20px;
   height: 20px;
-  padding: 0;
+  padding:0;
   border: 0;
   border-radius: var(--app-radius-xs);
   background: var(--td-bg-color-container);
@@ -522,7 +522,7 @@ watch(
   flex: 1;
   min-width: 0;
   height: 22px;
-  padding: 0 6px;
+  padding:0 var(--app-space-2);
   border: 1px solid var(--td-brand-color);
   border-radius: var(--app-radius-xs);
   background: var(--td-bg-color-container);

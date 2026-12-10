@@ -5,11 +5,9 @@
       <div class="faq-header">
         <div class="faq-header-title">
           <div class="faq-title-row">
-            <h2 class="faq-breadcrumb">
-              <button type="button" class="breadcrumb-link" @click="handleNavigateToKbList">
-                {{ $t('menu.knowledgeBase') }}
-              </button>
-              <t-icon name="chevron-right" class="breadcrumb-separator" />
+            <div class="library-document-heading">
+              <button type="button" class="library-parent-link" @click="handleNavigateToKbList"><t-icon name="chevron-left" size="15px" />{{ $t('menu.knowledgeBase') }}</button>
+              <h1 class="faq-breadcrumb">
               <KBSwitcherDropdown
                 v-if="knowledgeList.length"
                 :kb-list="knowledgeList"
@@ -35,9 +33,8 @@
                   {{ kbInfo.name }}
                 </template>
               </button>
-              <t-icon name="chevron-right" class="breadcrumb-separator" />
-              <span class="breadcrumb-current">{{ $t('knowledgeEditor.faq.title') }}</span>
-            </h2>
+              </h1>
+            </div>
             <div class="kb-title-actions">
               <KBInfoPopover
                 v-if="kbInfo && !authStore.isLiteMode"
@@ -2831,7 +2828,7 @@ watch(() => entries.value.map(e => ({
   min-width: 0;
 
   .faq-answer-action { position: absolute; left: 8px; bottom: 8px; }
-  :deep(.t-textarea__inner) { padding-bottom: 44px; }
+  :deep(.t-textarea__inner) { padding-bottom:44px; }
 }
 
 .faq-manager {
@@ -2855,7 +2852,7 @@ watch(() => entries.value.map(e => ({
   display: flex;
   flex-direction: column;
   min-height: 0;
-  gap: 20px;
+  gap:var(--app-space-5);
 }
 
 // 与列表页一致：浅灰底圆角区，左侧筛选为白底卡片
@@ -2874,19 +2871,19 @@ watch(() => entries.value.map(e => ({
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 0;
+  padding:0;
   border: none;
   overflow: hidden;
   background: transparent;
 }
 
 .faq-filter-bar {
-  padding: 0 0 12px 0;
+  padding:0 0 var(--app-space-3) 0;
   flex-shrink: 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
+  gap:var(--app-space-2) var(--app-space-3);
 
   .faq-search-input {
     flex: 1 1 220px;
@@ -2898,7 +2895,7 @@ watch(() => entries.value.map(e => ({
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap:var(--app-space-3);
     min-width: 0;
 
     :deep(.t-popup__reference) {
@@ -2910,8 +2907,8 @@ watch(() => entries.value.map(e => ({
     flex: 0 0 auto;
     display: flex;
     align-items: center;
-    gap: 4px;
-    margin-left: auto;
+    gap:var(--app-space-1);
+    margin-left:auto;
 
     :deep(.content-bar-icon-btn) {
       color: var(--td-text-color-secondary);
@@ -2937,7 +2934,7 @@ watch(() => entries.value.map(e => ({
 
     &__trailing {
       flex: 0 0 auto;
-      margin-left: auto;
+      margin-left:auto;
     }
   }
 
@@ -2958,15 +2955,15 @@ watch(() => entries.value.map(e => ({
   }
 
   :deep(.t-input__prefix-icon) {
-    margin-right: 0;
+    margin-right:0;
   }
 }
 
 .faq-view-toggle {
   display: inline-flex;
   align-items: center;
-  padding: 2px;
-  margin-right: 4px;
+  padding:2px;
+  margin-right:var(--app-space-1);
   border-radius: var(--app-radius-sm);
   background: var(--td-bg-color-secondarycontainer);
 
@@ -2976,7 +2973,7 @@ watch(() => entries.value.map(e => ({
     justify-content: center;
     width: 28px;
     height: 26px;
-    padding: 0;
+    padding:0;
     border: 0;
     border-radius: var(--app-radius-xs);
     background: transparent;
@@ -3012,8 +3009,8 @@ watch(() => entries.value.map(e => ({
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
-  padding: 18px 20px;
+  gap:var(--app-space-4);
+  padding:var(--app-space-5) var(--app-space-5);
   border-bottom: 1px solid var(--td-component-stroke);
   transition: background-color var(--app-motion-fast) ease;
 
@@ -3049,7 +3046,7 @@ watch(() => entries.value.map(e => ({
   align-items: center;
 
   :deep(.t-checkbox__label) {
-    padding: 0;
+    padding:0;
   }
 }
 
@@ -3061,9 +3058,9 @@ watch(() => entries.value.map(e => ({
 .faq-list-question {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap:var(--app-space-2);
   max-width: 100%;
-  padding: 0;
+  padding:0;
   border: 0;
   background: transparent;
   color: var(--td-text-color-primary);
@@ -3096,7 +3093,7 @@ watch(() => entries.value.map(e => ({
 .faq-list-tag {
   width: fit-content;
   max-width: 100%;
-  margin-top: 8px;
+  margin-top:var(--app-space-2);
 
   :deep(.t-popup__reference) {
     display: block;
@@ -3134,11 +3131,11 @@ watch(() => entries.value.map(e => ({
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
-  gap: 4px 12px;
+  gap:var(--app-space-1) var(--app-space-3);
 }
 
 .faq-list-updated {
-  margin-top: 4px;
+  margin-top:var(--app-space-1);
   color: var(--td-text-color-placeholder);
   font-size: var(--app-text-sm);
 }
@@ -3147,12 +3144,12 @@ watch(() => entries.value.map(e => ({
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 16px;
-  margin-left: 8px;
+  gap:var(--app-space-4);
+  margin-left:var(--app-space-2);
 }
 
 .faq-list-more {
-  padding: 0;
+  padding:0;
   border: 0;
   background: transparent;
   color: var(--td-text-color-secondary);
@@ -3161,23 +3158,23 @@ watch(() => entries.value.map(e => ({
 .faq-list-details {
   flex: 1 1 100%;
   min-width: 0;
-  padding-top: 16px;
+  padding-top:var(--app-space-4);
   border-top: 1px solid var(--td-component-stroke);
   cursor: default;
 
   .is-selectable & {
-    margin-left: 36px;
+    margin-left:var(--app-space-10);
   }
 }
 
 .faq-list-detail-section {
   & + & {
-    margin-top: 16px;
+    margin-top:var(--app-space-4);
   }
 
   ul {
-    margin: 6px 0 0;
-    padding-left: 20px;
+    margin:var(--app-space-2) 0 0;
+    padding-left:var(--app-space-5);
     color: var(--td-text-color-secondary);
     font-size: var(--app-text-md);
     line-height: 1.7;
@@ -3194,8 +3191,8 @@ watch(() => entries.value.map(e => ({
 
 @media (max-width: 767px) {
   .faq-list-row {
-    gap: 12px;
-    padding: 16px 12px;
+    gap:var(--app-space-3);
+    padding:var(--app-space-4) var(--app-space-3);
   }
 
   .faq-list-main {
@@ -3203,8 +3200,8 @@ watch(() => entries.value.map(e => ({
   }
 
   .faq-list-actions {
-    gap: 8px;
-    margin-left: 0;
+    gap:var(--app-space-2);
+    margin-left:0;
   }
 
   .faq-list-meta {
@@ -3224,7 +3221,7 @@ watch(() => entries.value.map(e => ({
   .faq-list-row.is-selectable {
     .faq-list-meta,
     .faq-list-details {
-      margin-left: 32px;
+      margin-left:var(--app-space-8);
     }
   }
 }
@@ -3238,24 +3235,24 @@ watch(() => entries.value.map(e => ({
   align-items: flex-start;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 12px;
+  gap:var(--app-space-3);
   flex-shrink: 0;
 
   .faq-header-title {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap:var(--app-space-1);
   }
 
   .faq-title-row {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap:var(--app-space-2);
     flex-wrap: wrap;
     width: 100%;
 
     .faq-import-strip--in-title {
-      margin-bottom: 0;
+      margin-bottom:0;
       flex: 0 1 auto;
       min-width: 0;
       max-width: min(420px, 40vw);
@@ -3269,15 +3266,15 @@ watch(() => entries.value.map(e => ({
   .kb-title-actions {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap:var(--app-space-2);
     flex-shrink: 0;
   }
 
   .faq-breadcrumb {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin: 0;
+    gap:var(--app-space-2);
+    margin:0;
     font-size: var(--app-text-3xl);
     font-weight: 600;
     color: var(--td-text-color-primary);
@@ -3286,14 +3283,14 @@ watch(() => entries.value.map(e => ({
   .breadcrumb-link {
     border: none;
     background: transparent;
-    padding: 4px 8px;
-    margin: -4px -8px;
+    padding:var(--app-space-1) var(--app-space-2);
+    margin:-4px -8px;
     font: inherit;
     color: var(--td-text-color-secondary);
     cursor: pointer;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap:var(--app-space-1);
     border-radius: var(--app-radius-sm);
     transition: all var(--app-motion-instant) ease;
 
@@ -3308,7 +3305,7 @@ watch(() => entries.value.map(e => ({
     }
 
     &.dropdown {
-      padding-right: 6px;
+      padding-right:var(--app-space-2);
 
       :deep(.t-icon) {
         font-size: var(--app-text-base);
@@ -3334,7 +3331,7 @@ watch(() => entries.value.map(e => ({
   }
 
   h2 {
-    margin: 0;
+    margin:0;
     color: var(--td-text-color-primary);
     font-family: var(--app-font-family);
     font-size: var(--app-text-4xl);
@@ -3343,7 +3340,7 @@ watch(() => entries.value.map(e => ({
   }
 
   .faq-subtitle {
-    margin: 0;
+    margin:0;
     color: var(--td-text-color-placeholder);
     font-family: var(--app-font-family);
     font-size: var(--app-text-base);
@@ -3363,8 +3360,8 @@ watch(() => entries.value.map(e => ({
     justify-content: center;
     border: none;
     background: transparent;
-    padding: 2px;
-    margin: 0;
+    padding:2px;
+    margin:0;
     color: var(--td-success-color);
     cursor: pointer;
     line-height: 1;
@@ -3397,8 +3394,8 @@ watch(() => entries.value.map(e => ({
   }
 
   .faq-import-strip--panel {
-    margin-bottom: 0;
-    padding: 8px 10px;
+    margin-bottom:0;
+    padding:var(--app-space-2) var(--app-space-3);
     font-size: var(--app-text-sm);
     white-space: nowrap;
     box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1);
@@ -3414,10 +3411,10 @@ watch(() => entries.value.map(e => ({
   display: inline-flex;
   align-items: center;
   width: fit-content;
-  gap: 8px;
+  gap:var(--app-space-2);
   max-width: 100%;
-  margin-bottom: 10px;
-  padding: 4px 8px 4px 10px;
+  margin-bottom:var(--app-space-3);
+  padding:var(--app-space-1) var(--app-space-2) var(--app-space-1) var(--app-space-3);
   border-radius: var(--app-radius-sm);
   font-size: var(--app-text-sm);
   line-height: 1.4;
@@ -3475,7 +3472,7 @@ watch(() => entries.value.map(e => ({
 
   &__link {
     flex-shrink: 0;
-    padding: 0 4px;
+    padding:0 var(--app-space-1);
     height: auto;
     font-size: var(--app-text-sm);
   }
@@ -3487,8 +3484,8 @@ watch(() => entries.value.map(e => ({
     flex-shrink: 0;
     width: 20px;
     height: 20px;
-    margin: 0;
-    padding: 0;
+    margin:0;
+    padding:0;
     border: none;
     border-radius: var(--app-radius-xs);
     background: transparent;
@@ -3545,8 +3542,8 @@ watch(() => entries.value.map(e => ({
 .tag-filter-bar {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap:var(--app-space-3);
+  margin-bottom:var(--app-space-3);
 
   .tag-filter-label {
     color: var(--td-text-color-secondary);
@@ -3566,7 +3563,7 @@ watch(() => entries.value.map(e => ({
   color: var(--td-text-color-secondary);
   cursor: pointer;
   transition: all var(--app-motion-base) ease;
-  padding: 0;
+  padding:0;
 
   &:hover:not(:disabled) {
     background: var(--td-success-color-light);
@@ -3588,10 +3585,10 @@ watch(() => entries.value.map(e => ({
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding-right: 4px;
+  padding-right:var(--app-space-1);
 
   &.has-batch-bar {
-    padding-bottom: 76px;
+    padding-bottom:76px;
   }
 }
 
@@ -3603,7 +3600,7 @@ watch(() => entries.value.map(e => ({
   z-index: 6;
   display: flex;
   justify-content: center;
-  padding: 0 16px;
+  padding:0 var(--app-space-4);
   pointer-events: none;
 
   &>* {
@@ -3626,7 +3623,7 @@ watch(() => entries.value.map(e => ({
 .faq-skeleton-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-  gap: 12px;
+  gap:var(--app-space-3);
   width: 100%;
   animation: contentFadeIn 0.32s ease-out;
 
@@ -3637,17 +3634,17 @@ watch(() => entries.value.map(e => ({
       display: grid;
       grid-template-columns: minmax(0, 1fr) 120px;
       align-items: center;
-      gap: 12px 24px;
-      padding: 20px;
+      gap:var(--app-space-3) var(--app-space-6);
+      padding:var(--app-space-5);
 
       .faq-card-header {
         grid-column: 1 / -1;
-        padding: 0;
+        padding:0;
         border: 0;
       }
 
       .faq-skel-footer {
-        padding: 0;
+        padding:0;
         border: 0;
       }
     }
@@ -3659,16 +3656,16 @@ watch(() => entries.value.map(e => ({
   height: auto;
 
   .faq-card-header {
-    padding-bottom: 10px;
+    padding-bottom:var(--app-space-3);
     border-bottom: 1px solid var(--td-component-stroke);
   }
 
   .faq-card-body {
-    padding: 8px 0;
+    padding:var(--app-space-2) 0;
   }
 
   .faq-skel-footer {
-    padding-top: 8px;
+    padding-top:var(--app-space-2);
     border-top: 1px solid var(--td-component-stroke);
   }
 }
@@ -3685,11 +3682,11 @@ watch(() => entries.value.map(e => ({
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-lg);
   background: var(--td-bg-color-container);
-  padding: 10px;
+  padding:var(--app-space-3);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap:var(--app-space-2);
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
@@ -3716,8 +3713,8 @@ watch(() => entries.value.map(e => ({
 .faq-card-header {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-bottom: 10px;
+  gap:var(--app-space-2);
+  padding-bottom:var(--app-space-3);
   border-bottom: 1px solid var(--td-component-stroke);
   position: relative;
 }
@@ -3725,14 +3722,14 @@ watch(() => entries.value.map(e => ({
 .faq-header-top {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap:var(--app-space-3);
 }
 
 .faq-card-actions {
   display: flex;
   align-items: center;
-  gap: 6px;
-  margin-left: auto;
+  gap:var(--app-space-2);
+  margin-left:auto;
   flex-shrink: 0;
 }
 
@@ -3740,16 +3737,16 @@ watch(() => entries.value.map(e => ({
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding-top: 5px;
+  gap:var(--app-space-2);
+  padding-top:var(--app-space-1);
   border-top: 1px dashed var(--td-component-stroke);
 }
 
 .faq-meta-item {
   display: inline-flex;
   align-items: baseline;
-  gap: 5px;
-  padding: 3px 8px;
+  gap:var(--app-space-1);
+  padding:3px var(--app-space-2);
   border-radius: var(--app-radius-pill);
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
@@ -3771,9 +3768,9 @@ watch(() => entries.value.map(e => ({
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 6px;
-  padding: 8px 12px;
-  margin: 0 -10px -10px;
+  gap:var(--app-space-2);
+  padding:var(--app-space-2) var(--app-space-3);
+  margin:0 -10px -10px;
   background: rgba(48, 50, 54, 0.02);
   border-top: 1px solid var(--td-component-stroke);
   flex-wrap: nowrap;
@@ -3782,16 +3779,16 @@ watch(() => entries.value.map(e => ({
 .faq-card-status {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap:var(--app-space-1);
   flex-shrink: 0;
-  margin-left: auto;
+  margin-left:auto;
 }
 
 .status-item {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 3px 8px;
+  gap:var(--app-space-1);
+  padding:3px var(--app-space-2);
   border-radius: var(--app-radius-pill);
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
@@ -3816,8 +3813,8 @@ watch(() => entries.value.map(e => ({
 .status-item-compact {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 2px 4px;
+  gap:var(--app-space-2);
+  padding:2px var(--app-space-1);
   border-radius: var(--app-radius-xs);
   background: transparent;
   border: none;
@@ -3862,7 +3859,7 @@ watch(() => entries.value.map(e => ({
     border-radius: var(--app-radius-xs);
     border-color: var(--td-component-stroke);
     color: var(--td-text-color-disabled);
-    padding: 0 6px;
+    padding:0 var(--app-space-2);
     background: var(--td-bg-color-container-hover);
     font-size: var(--app-text-xs);
     font-weight: 400;
@@ -3940,7 +3937,7 @@ watch(() => entries.value.map(e => ({
 .faq-card-body {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap:var(--app-space-2);
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -3950,7 +3947,7 @@ watch(() => entries.value.map(e => ({
 .faq-section {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap:var(--app-space-2);
   min-width: 0;
   overflow: hidden;
 
@@ -3963,8 +3960,8 @@ watch(() => entries.value.map(e => ({
     letter-spacing: 0.5px;
     display: flex;
     align-items: center;
-    gap: 5px;
-    margin-bottom: 1px;
+    gap:var(--app-space-1);
+    margin-bottom:1px;
 
     &::before {
       content: '';
@@ -3978,16 +3975,16 @@ watch(() => entries.value.map(e => ({
     &.clickable {
       cursor: pointer;
       user-select: none;
-      padding: 2px 0;
+      padding:2px 0;
       border-radius: var(--app-radius-xs);
 
       &:hover {
         color: var(--td-text-color-primary);
         background: var(--td-bg-color-container);
-        padding-left: 4px;
-        padding-right: 4px;
-        margin-left: -4px;
-        margin-right: -4px;
+        padding-left:var(--app-space-1);
+        padding-right:var(--app-space-1);
+        margin-left:-4px;
+        margin-right:-4px;
       }
     }
 
@@ -3995,13 +3992,13 @@ watch(() => entries.value.map(e => ({
       font-size: var(--app-text-md);
       color: var(--td-text-color-placeholder);
       flex-shrink: 0;
-      margin-left: auto; // 让箭头靠右对齐
+      margin-left:auto; // 让箭头靠右对齐
     }
 
     .section-count {
       color: var(--td-text-color-placeholder);
       font-weight: 400;
-      margin-left: 4px;
+      margin-left:var(--app-space-1);
     }
   }
 
@@ -4021,7 +4018,7 @@ watch(() => entries.value.map(e => ({
 .faq-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 5px;
+  gap:var(--app-space-1);
   min-height: 18px;
   min-width: 0;
   width: 100%;
@@ -4043,10 +4040,10 @@ watch(() => entries.value.map(e => ({
 
 .question-tag {
   font-size: var(--app-text-xs);
-  padding: 3px 8px;
+  padding:3px var(--app-space-2);
   max-width: 100%;
   min-width: 0;
-  border-radius: 5px;
+  border-radius: var(--app-radius-xs);
   font-family: var(--app-font-family);
   flex: 0 1 auto;
 
@@ -4095,7 +4092,7 @@ watch(() => entries.value.map(e => ({
   color: var(--td-text-color-placeholder);
   font-size: var(--app-text-sm);
   font-style: italic;
-  padding: 8px 0;
+  padding:var(--app-space-2) 0;
   font-family: var(--app-font-family);
 }
 
@@ -4104,7 +4101,7 @@ watch(() => entries.value.map(e => ({
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 24px 16px;
+  padding:var(--app-space-6) var(--app-space-4);
   color: var(--td-text-color-secondary);
   font-size: var(--app-text-md);
   font-family: var(--app-font-family);
@@ -4121,13 +4118,13 @@ watch(() => entries.value.map(e => ({
   justify-content: center;
   align-items: center;
   min-height: 400px;
-  padding: 60px 20px;
+  padding:60px var(--app-space-5);
 
   .empty-content {
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 16px;
+    gap:var(--app-space-4);
     text-align: center;
     max-width: 400px;
   }
@@ -4163,7 +4160,7 @@ watch(() => entries.value.map(e => ({
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding:var(--app-space-5);
   backdrop-filter: blur(4px);
 }
 
@@ -4211,12 +4208,12 @@ watch(() => entries.value.map(e => ({
 }
 
 .faq-import-header {
-  padding: 24px 24px 16px;
+  padding:var(--app-space-6) var(--app-space-6) var(--app-space-4);
   border-bottom: 1px solid var(--td-component-stroke);
   flex-shrink: 0;
 
   .import-title {
-    margin: 0;
+    margin:0;
     font-family: var(--app-font-family);
     font-size: var(--app-text-2xl);
     font-weight: 600;
@@ -4228,7 +4225,7 @@ watch(() => entries.value.map(e => ({
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 24px;
+  padding:var(--app-space-6);
   min-height: 0;
   max-height: calc(90vh - 140px); // 减去 header 和 footer 的高度
 
@@ -4254,20 +4251,20 @@ watch(() => entries.value.map(e => ({
 }
 
 .faq-import-footer {
-  padding: 16px 24px;
+  padding:var(--app-space-4) var(--app-space-6);
   border-top: 1px solid var(--td-component-stroke);
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
+  gap:var(--app-space-3);
   flex-shrink: 0;
 }
 
 // 导入表单项
 .import-form-item {
-  margin-bottom: 24px;
+  margin-bottom:var(--app-space-6);
 
   &:last-child {
-    margin-bottom: 0;
+    margin-bottom:0;
   }
 }
 
@@ -4276,19 +4273,19 @@ watch(() => entries.value.map(e => ({
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
-  gap: 12px;
+  margin-bottom:var(--app-space-3);
+  gap:var(--app-space-3);
 }
 
 // 下载示例按钮
 .download-example-btn {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap:var(--app-space-2);
   font-family: var(--app-font-family);
   font-size: var(--app-text-md);
   font-weight: 500;
-  padding: 6px 14px;
+  padding:var(--app-space-2) var(--app-space-4);
   border-radius: var(--app-radius-sm);
   border: 1px solid var(--td-component-stroke);
   background: var(--td-bg-color-container);
@@ -4315,7 +4312,7 @@ watch(() => entries.value.map(e => ({
 // 导入表单标签
 .import-form-label {
   display: block;
-  margin-bottom: 0;
+  margin-bottom:0;
   font-family: var(--app-font-family);
   font-size: var(--app-text-base);
   font-weight: 500;
@@ -4326,7 +4323,7 @@ watch(() => entries.value.map(e => ({
   &.required::after {
     content: '*';
     color: var(--td-error-color);
-    margin-left: 4px;
+    margin-left:var(--app-space-1);
     font-weight: 600;
   }
 }
@@ -4377,7 +4374,7 @@ watch(() => entries.value.map(e => ({
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap:var(--app-space-3);
   text-align: center;
 }
 
@@ -4393,7 +4390,7 @@ watch(() => entries.value.map(e => ({
 .upload-text {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap:var(--app-space-1);
 }
 
 .upload-primary-text {
@@ -4419,7 +4416,7 @@ watch(() => entries.value.map(e => ({
 
 // 导入表单提示
 .import-form-tip {
-  margin-top: 8px;
+  margin-top:var(--app-space-2);
   font-family: var(--app-font-family);
   font-size: var(--app-text-sm);
   color: var(--td-text-color-disabled);
@@ -4428,8 +4425,8 @@ watch(() => entries.value.map(e => ({
 
 // 预览区域
 .import-preview {
-  margin-top: 20px;
-  padding: 16px;
+  margin-top:var(--app-space-5);
+  padding:var(--app-space-4);
   background: var(--td-bg-color-secondarycontainer);
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-md);
@@ -4438,9 +4435,9 @@ watch(() => entries.value.map(e => ({
 .preview-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 12px;
-  padding-bottom: 12px;
+  gap:var(--app-space-2);
+  margin-bottom:var(--app-space-3);
+  padding-bottom:var(--app-space-3);
   border-bottom: 1px solid var(--td-component-stroke);
 }
 
@@ -4459,15 +4456,15 @@ watch(() => entries.value.map(e => ({
 .preview-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap:var(--app-space-2);
+  margin-bottom:var(--app-space-2);
 }
 
 .preview-item {
   display: flex;
   align-items: flex-start;
-  gap: 12px;
-  padding: 10px 12px;
+  gap:var(--app-space-3);
+  padding:var(--app-space-3) var(--app-space-3);
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-sm);
@@ -4504,8 +4501,8 @@ watch(() => entries.value.map(e => ({
 }
 
 .preview-more {
-  margin-top: 8px;
-  padding-top: 8px;
+  margin-top:var(--app-space-2);
+  padding-top:var(--app-space-2);
   border-top: 1px solid var(--td-component-stroke);
   font-family: var(--app-font-family);
   font-size: var(--app-text-sm);
@@ -4520,7 +4517,7 @@ watch(() => entries.value.map(e => ({
 // FAQ 编辑器抽屉样式
 :deep(.faq-editor-drawer) {
   .t-drawer__body {
-    padding: 20px;
+    padding:var(--app-space-5);
     overflow-y: auto;
     display: flex;
     flex-direction: column;
@@ -4528,7 +4525,7 @@ watch(() => entries.value.map(e => ({
   }
 
   .t-drawer__header {
-    padding: 20px 24px;
+    padding:var(--app-space-5) var(--app-space-6);
     border-bottom: 1px solid var(--td-component-stroke);
     font-family: var(--app-font-family);
     font-size: var(--app-text-2xl);
@@ -4537,7 +4534,7 @@ watch(() => entries.value.map(e => ({
   }
 
   .t-drawer__footer {
-    padding: 16px 24px;
+    padding:var(--app-space-4) var(--app-space-6);
     border-top: 1px solid var(--td-component-stroke);
   }
 }
@@ -4576,13 +4573,13 @@ watch(() => entries.value.map(e => ({
 .faq-editor-drawer-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
+  gap:var(--app-space-3);
 }
 
 // 全宽输入框包装器 - 统一样式
 .full-width-input-wrapper {
   display: flex;
-  gap: 8px;
+  gap:var(--app-space-2);
   align-items: center;
   width: 100%;
 
@@ -4610,7 +4607,7 @@ watch(() => entries.value.map(e => ({
     width: 32px;
     height: 32px;
     min-width: 32px;
-    padding: 0;
+    padding:0;
     font-family: var(--app-font-family);
     transition: all var(--app-motion-base) ease;
     border-radius: var(--app-radius-md);
@@ -4655,7 +4652,7 @@ watch(() => entries.value.map(e => ({
 .textarea-container {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap:var(--app-space-2);
   width: 100%;
 }
 
@@ -4665,23 +4662,23 @@ watch(() => entries.value.map(e => ({
   font-family: var(--app-font-family);
   font-weight: 500;
   text-align: right;
-  padding-right: 40px;
+  padding-right:var(--app-space-10);
   line-height: 1;
 }
 
 .item-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap:var(--app-space-2);
   width: 100%;
-  margin-top: 8px;
+  margin-top:var(--app-space-2);
 }
 
 .item-row {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 10px 14px;
+  gap:var(--app-space-3);
+  padding:var(--app-space-3) var(--app-space-4);
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-md);
@@ -4691,7 +4688,7 @@ watch(() => entries.value.map(e => ({
 
   &.answer-row {
     align-items: flex-start;
-    padding: 12px 14px;
+    padding:var(--app-space-3) var(--app-space-4);
   }
 
   &:hover {
@@ -4720,14 +4717,14 @@ watch(() => entries.value.map(e => ({
     font-family: var(--app-font-family);
     white-space: pre-wrap;
     word-break: break-word;
-    padding: 0;
+    padding:0;
     font-weight: 400;
   }
 
   .remove-item-btn {
     flex-shrink: 0;
     color: var(--td-text-color-placeholder);
-    padding: 0;
+    padding:0;
     width: 24px;
     height: 24px;
     min-width: 24px;
@@ -4755,12 +4752,12 @@ watch(() => entries.value.map(e => ({
   }
 
   &.answer-row .remove-item-btn {
-    margin-top: 0;
+    margin-top:0;
   }
 }
 
 .form-tip {
-  margin-top: 6px;
+  margin-top:var(--app-space-2);
   font-size: var(--app-text-sm);
   color: var(--td-text-color-disabled);
   font-family: var(--app-font-family);
@@ -4774,39 +4771,39 @@ watch(() => entries.value.map(e => ({
   :deep(.t-form__label) {
     display: none !important;
     width: 0 !important;
-    padding: 0 !important;
-    margin: 0 !important;
+    padding:0 !important;
+    margin:0 !important;
   }
 
   :deep(.t-form__controls) {
-    margin-left: 0 !important;
+    margin-left:0 !important;
     width: 100% !important;
   }
 
   :deep(.t-form__controls-content) {
-    margin: 0 !important;
-    padding: 0 !important;
+    margin:0 !important;
+    padding:0 !important;
     width: 100% !important;
     display: block !important;
   }
 
   :deep(.t-form-item) {
-    margin-bottom: 0 !important;
-    padding: 0 !important;
+    margin-bottom:0 !important;
+    padding:0 !important;
   }
 }
 
 .settings-group {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap:0;
 }
 
 .setting-row {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 20px 0;
+  padding:var(--app-space-5) 0;
   border-bottom: 1px solid var(--td-component-stroke);
 
   &:last-child {
@@ -4815,7 +4812,7 @@ watch(() => entries.value.map(e => ({
 
   &.vertical {
     flex-direction: column;
-    gap: 12px;
+    gap:var(--app-space-3);
 
     .setting-control {
       width: 100%;
@@ -4825,13 +4822,13 @@ watch(() => entries.value.map(e => ({
 
   // 主要字段（标准问、答案）的强调样式
   &.setting-row-primary {
-    padding: 20px 0;
-    padding-left: 12px;
+    padding:var(--app-space-5) 0;
+    padding-left:var(--app-space-3);
     position: relative;
 
     // 第一个（标准问）去掉顶部间距
     &:first-child {
-      padding-top: 0;
+      padding-top:0;
     }
 
     // 左侧颜色标记（标准问和答案都用绿色）
@@ -4854,7 +4851,7 @@ watch(() => entries.value.map(e => ({
 
   // 可选字段（相似问、反例）的次要样式
   &.setting-row-optional {
-    padding-left: 12px;
+    padding-left:var(--app-space-3);
     position: relative;
 
     // 左侧颜色标记
@@ -4899,17 +4896,17 @@ watch(() => entries.value.map(e => ({
 .setting-info {
   flex: 1;
   max-width: 65%;
-  padding-right: 24px;
+  padding-right:var(--app-space-6);
 
   .setting-label-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
-    margin-bottom: 4px;
+    gap:var(--app-space-2);
+    margin-bottom:var(--app-space-1);
 
     label {
-      margin-bottom: 0;
+      margin-bottom:0;
     }
   }
 
@@ -4918,7 +4915,7 @@ watch(() => entries.value.map(e => ({
     font-weight: 500;
     color: var(--td-text-color-primary);
     display: block;
-    margin-bottom: 4px;
+    margin-bottom:var(--app-space-1);
   }
 
   .required-label {
@@ -4927,8 +4924,8 @@ watch(() => entries.value.map(e => ({
     color: var(--td-text-color-primary);
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    margin-bottom: 4px;
+    gap:var(--app-space-1);
+    margin-bottom:var(--app-space-1);
   }
 
   .required-mark {
@@ -4942,13 +4939,13 @@ watch(() => entries.value.map(e => ({
     font-weight: 600;
     color: var(--td-text-color-primary);
     display: block;
-    margin-bottom: 4px;
+    margin-bottom:var(--app-space-1);
   }
 
   .desc {
     font-size: var(--app-text-md);
     color: var(--td-text-color-secondary);
-    margin: 0;
+    margin:0;
     line-height: 1.5;
   }
 
@@ -4960,7 +4957,7 @@ watch(() => entries.value.map(e => ({
 
 .setting-row.vertical .setting-info {
   max-width: 100%;
-  padding-right: 0;
+  padding-right:0;
   width: 100%;
 }
 
@@ -5023,7 +5020,7 @@ watch(() => entries.value.map(e => ({
     background: transparent;
     font-size: var(--app-text-base);
     font-family: var(--app-font-family);
-    padding: 6px 12px;
+    padding:var(--app-space-2) var(--app-space-3);
     color: var(--td-text-color-primary);
 
     &:focus {
@@ -5070,7 +5067,7 @@ watch(() => entries.value.map(e => ({
     font-family: var(--app-font-family);
     line-height: 1.6;
     resize: vertical;
-    padding: 6px 12px;
+    padding:var(--app-space-2) var(--app-space-3);
     color: var(--td-text-color-primary);
 
     &:focus {
@@ -5127,14 +5124,14 @@ watch(() => entries.value.map(e => ({
 // Search test drawer styles - 与编辑器抽屉风格一致
 :deep(.faq-search-drawer) {
   .t-drawer__body {
-    padding: 20px;
+    padding:var(--app-space-5);
     display: flex;
     flex-direction: column;
     height: 100%;
   }
 
   .t-drawer__header {
-    padding: 20px 24px;
+    padding:var(--app-space-5) var(--app-space-6);
     border-bottom: 1px solid var(--td-component-stroke);
     font-family: var(--app-font-family);
     font-size: var(--app-text-2xl);
@@ -5146,11 +5143,11 @@ watch(() => entries.value.map(e => ({
 .search-test-content {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap:var(--app-space-4);
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding-right: 0;
+  padding-right:0;
 
   // 隐藏滚动条但保持滚动功能
   scrollbar-width: none; // Firefox
@@ -5167,66 +5164,66 @@ watch(() => entries.value.map(e => ({
   :deep(.t-form__label) {
     display: none !important;
     width: 0 !important;
-    padding: 0 !important;
-    margin: 0 !important;
+    padding:0 !important;
+    margin:0 !important;
   }
 
   :deep(.t-form__controls) {
-    margin-left: 0 !important;
+    margin-left:0 !important;
     width: 100% !important;
   }
 
   :deep(.t-form__controls-content) {
-    margin: 0 !important;
-    padding: 0 !important;
+    margin:0 !important;
+    padding:0 !important;
     width: 100% !important;
     display: block !important;
   }
 
   :deep(.t-form-item) {
-    margin-bottom: 0 !important;
-    padding: 0 !important;
+    margin-bottom:0 !important;
+    padding:0 !important;
   }
 }
 
 .slider-wrapper {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap:var(--app-space-3);
   width: 100%;
-  padding: 2px 0;
+  padding:2px 0;
 }
 
 .search-form .setting-row {
-  padding: 16px 0;
+  padding:var(--app-space-4) 0;
   border-bottom: 1px solid var(--td-component-stroke);
 
   &.search-first-row {
-    padding-top: 0;
+    padding-top:0;
   }
 
   &:last-child {
     border-bottom: none;
-    padding-bottom: 0;
+    padding-bottom:0;
   }
 
   .setting-info {
     max-width: 100%;
-    padding-right: 0;
-    margin-bottom: 8px;
+    padding-right:0;
+    margin-bottom:var(--app-space-2);
 
     label {
       font-size: var(--app-text-base);
       font-weight: 500;
       color: var(--td-text-color-primary);
       display: block;
-      margin-bottom: 4px;
+      margin-bottom:var(--app-space-1);
     }
 
     .desc {
       font-size: var(--app-text-sm);
       color: var(--td-text-color-secondary);
-      margin: 0;
+      margin:0;
       line-height: 1.4;
     }
   }
@@ -5254,7 +5251,7 @@ watch(() => entries.value.map(e => ({
   font-size: var(--app-text-base);
   font-weight: 500;
   color: var(--td-text-color-primary);
-  padding: 4px 8px;
+  padding:var(--app-space-1) var(--app-space-2);
   background: var(--td-bg-color-container);
   border-radius: var(--app-radius-sm);
 }
@@ -5280,8 +5277,8 @@ watch(() => entries.value.map(e => ({
 .search-results {
   display: flex;
   flex-direction: column;
-  padding-top: 20px;
-  padding-left: 0;
+  padding-top:var(--app-space-5);
+  padding-left:0;
   width: 100%;
   box-sizing: border-box;
 }
@@ -5289,11 +5286,11 @@ watch(() => entries.value.map(e => ({
 .results-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
-  margin-left: 0;
-  margin-right: 0;
-  padding-left: 0;
+  gap:var(--app-space-2);
+  margin-bottom:var(--app-space-4);
+  margin-left:0;
+  margin-right:0;
+  padding-left:0;
   font-family: var(--app-font-family);
   font-size: var(--app-text-base);
   font-weight: 600;
@@ -5310,7 +5307,7 @@ watch(() => entries.value.map(e => ({
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 48px 16px;
+  padding:48px var(--app-space-4);
   color: var(--td-text-color-secondary);
   font-family: var(--app-font-family);
   font-size: var(--app-text-base);
@@ -5323,14 +5320,14 @@ watch(() => entries.value.map(e => ({
 .results-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap:var(--app-space-3);
 }
 
 .result-card {
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-md);
   background: var(--td-bg-color-container);
-  padding: 14px;
+  padding:var(--app-space-4);
   transition: border-color var(--app-motion-base) ease, box-shadow var(--app-motion-base) ease;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   width: 100%;
@@ -5348,13 +5345,13 @@ watch(() => entries.value.map(e => ({
 .result-header {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  margin-bottom: 0;
+  gap:var(--app-space-2);
+  margin-bottom:0;
   border-bottom: none;
   cursor: pointer;
   user-select: none;
-  padding: 4px;
-  margin: -4px;
+  padding:var(--app-space-1);
+  margin:-4px;
   border-radius: var(--app-radius-sm);
   position: relative;
 
@@ -5364,19 +5361,19 @@ watch(() => entries.value.map(e => ({
 }
 
 .result-card.expanded .result-header {
-  margin-bottom: 12px;
-  padding-bottom: 12px;
+  margin-bottom:var(--app-space-3);
+  padding-bottom:var(--app-space-3);
   border-bottom: 1px solid var(--td-component-stroke);
-  margin-left: -4px;
-  margin-right: -4px;
-  padding-left: 4px;
-  padding-right: 4px;
+  margin-left:-4px;
+  margin-right:-4px;
+  padding-left:var(--app-space-1);
+  padding-right:var(--app-space-1);
 }
 
 .result-question-wrapper {
   display: flex;
   align-items: flex-start;
-  gap: 10px;
+  gap:var(--app-space-3);
   width: 100%;
 }
 
@@ -5385,7 +5382,7 @@ watch(() => entries.value.map(e => ({
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap:var(--app-space-1);
 }
 
 .result-question {
@@ -5397,7 +5394,7 @@ watch(() => entries.value.map(e => ({
   word-break: break-word;
   display: flex;
   align-items: flex-start;
-  gap: 6px;
+  gap:var(--app-space-2);
 
   .result-index {
     flex-shrink: 0;
@@ -5409,8 +5406,8 @@ watch(() => entries.value.map(e => ({
 .matched-question {
   display: flex;
   align-items: flex-start;
-  gap: 4px;
-  padding-left: 20px;
+  gap:var(--app-space-1);
+  padding-left:var(--app-space-5);
   font-size: var(--app-text-sm);
   line-height: 1.5;
 
@@ -5423,7 +5420,7 @@ watch(() => entries.value.map(e => ({
   .matched-text {
     color: var(--td-warning-color-active);
     background: linear-gradient(90deg, rgba(251, 191, 36, 0.15) 0%, rgba(251, 191, 36, 0.05) 100%);
-    padding: 1px 6px;
+    padding:1px var(--app-space-2);
     border-radius: var(--app-radius-xs);
     word-break: break-word;
   }
@@ -5431,10 +5428,10 @@ watch(() => entries.value.map(e => ({
 
 .result-meta {
   display: flex;
-  gap: 8px;
+  gap:var(--app-space-2);
   flex-wrap: wrap;
   flex-shrink: 0;
-  margin-left: auto;
+  margin-left:auto;
 }
 
 .expand-icon {
@@ -5452,7 +5449,7 @@ watch(() => entries.value.map(e => ({
 .score-tag,
 .match-type-tag {
   font-size: var(--app-text-sm);
-  padding: 4px 8px;
+  padding:var(--app-space-1) var(--app-space-2);
   border-radius: var(--app-radius-sm);
   font-family: var(--app-font-family);
 }
@@ -5460,9 +5457,9 @@ watch(() => entries.value.map(e => ({
 .result-body {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding-top: 12px;
-  margin-top: 0;
+  gap:var(--app-space-3);
+  padding-top:var(--app-space-3);
+  margin-top:0;
   border-top: 1px solid var(--td-component-stroke);
   position: relative;
   width: 100%;
@@ -5506,7 +5503,7 @@ watch(() => entries.value.map(e => ({
 .result-section {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap:var(--app-space-2);
 }
 
 // 批量标签弹窗样式 - 与导入对话框风格一致
@@ -5518,7 +5515,7 @@ watch(() => entries.value.map(e => ({
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
+  padding:var(--app-space-5);
   backdrop-filter: blur(4px);
 }
 
@@ -5560,15 +5557,15 @@ watch(() => entries.value.map(e => ({
 .batch-tag-container {
   display: flex;
   flex-direction: column;
-  padding: 24px;
+  padding:var(--app-space-6);
 }
 
 .batch-tag-header {
-  margin-bottom: 24px;
-  padding-right: 40px;
+  margin-bottom:var(--app-space-6);
+  padding-right:var(--app-space-10);
 
   .batch-tag-title {
-    margin: 0;
+    margin:0;
     font-size: var(--app-text-3xl);
     font-weight: 600;
     color: var(--td-text-color-primary);
@@ -5584,9 +5581,9 @@ watch(() => entries.value.map(e => ({
 .batch-tag-tip {
   display: flex;
   align-items: flex-start;
-  gap: 8px;
-  padding: 12px 16px;
-  margin-bottom: 20px;
+  gap:var(--app-space-2);
+  padding:var(--app-space-3) var(--app-space-4);
+  margin-bottom:var(--app-space-5);
   background: var(--td-brand-color-light);
   border: 1px solid var(--td-brand-color-focus);
   border-radius: var(--app-radius-md);
@@ -5596,23 +5593,23 @@ watch(() => entries.value.map(e => ({
 
   .tip-icon {
     flex-shrink: 0;
-    margin-top: 2px;
+    margin-top:2px;
     color: var(--td-brand-color);
   }
 }
 
 .batch-tag-form {
-  margin-top: 0;
+  margin-top:0;
 
   :deep(.t-form-item) {
-    margin-bottom: 0;
+    margin-bottom:0;
   }
 
   :deep(.t-form-item__label) {
     font-size: var(--app-text-base);
     font-weight: 500;
     color: var(--td-text-color-primary);
-    margin-bottom: 8px;
+    margin-bottom:var(--app-space-2);
   }
 }
 
@@ -5623,14 +5620,14 @@ watch(() => entries.value.map(e => ({
 .batch-tag-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 12px;
-  margin-top: 24px;
-  padding-top: 20px;
+  gap:var(--app-space-3);
+  margin-top:var(--app-space-6);
+  padding-top:var(--app-space-5);
   border-top: 1px solid var(--td-component-stroke);
 }
 
 .tag-select-empty {
-  padding: 8px 12px;
+  padding:var(--app-space-2) var(--app-space-3);
   text-align: center;
   color: var(--td-text-color-secondary);
   font-size: var(--app-text-base);
@@ -5641,7 +5638,7 @@ watch(() => entries.value.map(e => ({
   font-size: var(--app-text-sm);
   font-weight: 600;
   color: var(--td-text-color-secondary);
-  margin-bottom: 4px;
+  margin-bottom:var(--app-space-1);
   text-transform: uppercase;
   letter-spacing: 0.5px;
 }
@@ -5649,7 +5646,7 @@ watch(() => entries.value.map(e => ({
 .result-tags {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap:var(--app-space-1);
   width: 100%;
   min-width: 0;
 }
@@ -5669,4 +5666,10 @@ watch(() => entries.value.map(e => ({
   white-space: normal;
   line-height: 1.4;
 }
+
+.library-document-heading { min-width: 0; flex: 1; }
+.library-parent-link { display: inline-flex; align-items: center; gap: 2px; padding: 2px 0; margin: 0 0 var(--app-space-2); background: transparent; border: 0; color: var(--library-muted, var(--td-text-color-secondary)); font: inherit; font-size: var(--app-text-sm); cursor: pointer; }
+.library-parent-link:hover { color: var(--library-ink, var(--td-text-color-primary)); }
+.faq-header .faq-breadcrumb { margin: 0; font-size: var(--app-page-title); line-height: 1.25; letter-spacing: -.02em; font-weight: 650; }
+.faq-header .faq-breadcrumb .breadcrumb-link { padding: 0; margin: 0; color: var(--library-ink, var(--td-text-color-primary)); font: inherit; font-weight: 650; }
 </style>
