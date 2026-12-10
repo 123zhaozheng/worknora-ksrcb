@@ -254,8 +254,92 @@ func TestDepartmentLibraryAtomicSetupAndEligibility(t *testing.T) {
 	}
 	legacy := p
 	legacy.DepartmentOrganizations = nil
+	legacy.Organizations = nil
 	putTrainingPolicy(t, s.db, 9, legacy)
 	if blocked, e := s.NativeWorkspaceCreationBlocked(au); blocked || e != nil {
 		t.Fatal("native ordinary mode was changed for unmapped legacy membership", blocked, e)
+	}
+}
+
+func TestLibraryScopeReturningStaffAndWorkspaceFence(t *testing.T) {
+	s, p := libraryFixture(t)
+	admin := llActor("admin", types.TenantRoleOwner)
+	viewer := llActor("viewer", types.TenantRoleViewer)
+	kb, e := s.ChangeDepartmentLibrary(admin, "", "历史授权样例", 1)
+	if e != nil {
+		t.Fatal(e)
+	}
+	id := kb.Library.ID
+	st, e := s.state(admin, 42)
+	if e != nil {
+		t.Fatal(e)
+	}
+	// Directory operator has removed the prior grant on move/disable. Its past
+	// lease remains in policy; on return there is still no current library duty.
+	l := st.value.Libraries[id]
+	for _, a := range libraryRoleActions["reader"] {
+		l.Rules = append(l.Rules, Rule{Action: a, Subject: Subject{Kind: "employee", ID: st.value.Members["viewer"].EmployeeID}, Effect: "allow", CrossDepartment: true, ExpiresAt: "2000-01-01T00:00:00Z"})
+	}
+	st.value.Libraries[id] = l
+	putTrainingPolicy(t, s.db, 3, st.value)
+	r := Resource{TenantID: 42, KBID: id, DocID: "demo-version", Version: 1, FolderKnown: true, NativeAllowed: true}
+	if d, e := s.Decide(viewer, r, ReadDerived); e != nil || d.Allowed {
+		t.Fatal("return implicitly reactivated old permission", d, e)
+	}
+	if _, e = s.SetDepartmentLibraryRoles(admin, id, "viewer", 3, []string{"reader"}); e != nil {
+		t.Fatal("past role prevented explicit re-grant", e)
+	}
+	if d, e := s.Decide(viewer, r, ReadDerived); e != nil || !d.Allowed {
+		t.Fatal("new grant ineffective", d, e)
+	}
+	if _, e = s.SetDepartmentLibraryRoles(admin, id, "viewer", 4, []string{}); e != nil {
+		t.Fatal(e)
+	}
+	if d, _ := s.Decide(viewer, r, ReadDerived); d.Allowed {
+		t.Fatal("removal failed")
+	}
+	for _, user := range []string{"unassigned", "disabled", "api-principal", "viewer"} {
+		c := types.WithCaller(context.Background(), types.Caller{TenantID: 42, UserID: user})
+		if blocked, e := s.NativeWorkspaceCreationBlocked(c); !blocked || e != nil {
+			t.Fatal(user, blocked, e)
+		}
+	}
+	p.Organizations = nil
+	p.DepartmentOrganizations = nil
+	m := p.Members["admin"]
+	m.DirectoryAdmin = true
+	m.Active = false
+	p.Members["admin"] = m
+	putTrainingPolicy(t, s.db, 6, p)
+	if blocked, e := s.NativeWorkspaceCreationBlocked(viewer); !blocked || e != nil {
+		t.Fatal("bootstrap should not allow ordinary fallback", blocked, e)
+	}
+}
+
+func TestDepartmentLibraryShowsOwningOrganizationOnCrossDepartmentDiscovery(t *testing.T) {
+	s, _ := libraryFixture(t)
+	admin := llActor("admin", types.TenantRoleOwner)
+	other := llActor("other", types.TenantRoleViewer)
+	lib, e := s.ChangeDepartmentLibrary(admin, "", "异机构可见目录", 1)
+	if e != nil {
+		t.Fatal(e)
+	}
+	st, e := s.state(admin, 42)
+	if e != nil {
+		t.Fatal(e)
+	}
+	st.value.Organizations["branch"] = "分行示例"
+	st.value.DepartmentOrganizations["ops"] = "branch"
+	l := st.value.Libraries[lib.Library.ID]
+	l.Rules = append(l.Rules, policyRule(Catalog, "employee", st.value.Members["other"].EmployeeID, "allow", true))
+	st.value.Libraries[lib.Library.ID] = l
+	putTrainingPolicy(t, s.db, 3, st.value)
+	got, e := s.ListDepartmentLibraries(other)
+	if e != nil || len(got.Libraries) != 1 {
+		t.Fatal(got, e)
+	}
+	row := got.Libraries[0]
+	if row.Organization == nil || row.Organization.ID != "head" || row.Department.ID != "training" || row.CanManage {
+		t.Fatal(row)
 	}
 }

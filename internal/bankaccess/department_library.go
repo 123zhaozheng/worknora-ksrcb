@@ -20,10 +20,11 @@ import (
 var ErrLibrarySetup = errors.New("department library configuration incomplete")
 
 type DepartmentLibrary struct {
-	ID         string          `json:"id"`
-	Name       string          `json:"name"`
-	Department *DepartmentView `json:"department"`
-	CanManage  bool            `json:"can_manage"`
+	Organization *DepartmentView `json:"organization,omitempty"`
+	ID           string          `json:"id"`
+	Name         string          `json:"name"`
+	Department   *DepartmentView `json:"department"`
+	CanManage    bool            `json:"can_manage"`
 }
 type DepartmentLibraryList struct {
 	Revision   int64               `json:"revision"`
@@ -71,12 +72,17 @@ func mayCreateLibrary(a Actor, p Policy) bool {
 	return m.Active && managedBankMember(p, m) && (m.DepartmentManager || m.CanCreateLibrary) && a.Role.HasPermission(types.TenantRoleContributor)
 }
 
-// NativeWorkspaceCreationBlocked is subtractive: only a partitioned bank employee
-// loses the legacy Web create/copy/duplicate entry points. No bearer/API-key grant is issued here.
+// NativeWorkspaceCreationBlocked is subtractive. In a formally bootstrapped
+// bank workspace all authenticated principals must use the governed creation
+// path. This includes unassigned staff, suspended bank identities and API keys;
+// a tenant without a bank directory keeps its native behavior.
 func (s *Service) NativeWorkspaceCreationBlocked(ctx context.Context) (bool, error) {
-	a, ok := nativeWebActor(ctx)
-	if !ok {
-		return false, nil
+	if ctx == nil {
+		return false, ErrUnavailable
+	}
+	a, ok := ctx.Value(types.CallerContextKey).(types.Caller)
+	if !ok || a.TenantID == 0 {
+		return false, ErrUnavailable
 	}
 	st, e := s.state(ctx, a.TenantID)
 	if e != nil {
@@ -88,7 +94,7 @@ func (s *Service) NativeWorkspaceCreationBlocked(ctx context.Context) (bool, err
 		}
 		return false, nil
 	}
-	return managedBankMember(st.value, st.value.Members[a.UserID]), nil
+	return nativeLibraryCreationBlocked(st.value), nil
 }
 
 // Read under a short policy/native admission epoch; writes take an exclusive
@@ -151,7 +157,12 @@ func nativeDeptKB(tx *gorm.DB, st policyState, a Actor, id string) (types.Knowle
 	return kb, nil
 }
 func departmentLibrary(a Actor, st policyState, kb types.KnowledgeBase) DepartmentLibrary {
-	return DepartmentLibrary{ID: kb.ID, Name: kb.Name, Department: departmentView(st, st.value.Libraries[kb.ID].Department), CanManage: managerOf(a, st.value, kb.ID)}
+	dept := st.value.Libraries[kb.ID].Department
+	var org *DepartmentView
+	if id := st.value.DepartmentOrganizations[dept]; id != "" && st.value.Organizations[id] != "" {
+		org = &DepartmentView{ID: id, Name: st.value.Organizations[id]}
+	}
+	return DepartmentLibrary{ID: kb.ID, Name: kb.Name, Department: departmentView(st, dept), Organization: org, CanManage: managerOf(a, st.value, kb.ID)}
 }
 func (s *Service) ListDepartmentLibraries(ctx context.Context) (DepartmentLibraryList, error) {
 	out := DepartmentLibraryList{Libraries: []DepartmentLibrary{}}
@@ -353,7 +364,17 @@ func roleProjection(st policyState, a Actor, kb string, c deptCandidate) Library
 	l := st.value.Libraries[kb]
 	out := LibraryMember{UserID: c.ID, Name: c.Name, Roles: []string{}, AssignableRoles: []string{}}
 	have := map[Action]bool{}
+	now := time.Now().UTC()
 	for _, r := range l.Rules {
+		// A past employee lease is preserved as a deny-by-default fence after
+		// transfer/offboarding. Unlike an active special grant or explicit
+		// deny, it must not prevent a newly authorized manager reassigning a
+		// simple duty after a verified return to the department.
+		if r.Effect == "allow" && r.ExpiresAt != "" {
+			if expires, e := time.Parse(time.RFC3339Nano, r.ExpiresAt); e == nil && !now.Before(expires) {
+				continue
+			}
+		}
 		if libraryAction(r.Action) && memberMatches(m, r.Subject) {
 			if directLibraryRule(r, m) {
 				have[r.Action] = true
