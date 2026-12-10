@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { getMatchedControlledScope, type ControlledWorkspace, type ControlledIdentity } from '@/api/bankControlled'
+import { controlledHttpStatus,getMatchedControlledScope, type ControlledWorkspace, type ControlledIdentity } from '@/api/bankControlled'
 import { useAuthStore } from '@/stores/auth'
+import { isVisibilityRefusal } from './readOutcome'
 import { useControlledLabels } from './labels'
 import ControlledReader from './ControlledReader.vue'
 import ControlledScopeDetails from './ControlledScopeDetails.vue'
@@ -12,7 +13,7 @@ const auth=useAuthStore(), route=useRoute(), labels=useControlledLabels()
 const kbId=computed(() => typeof route.params.kbId==='string' ? route.params.kbId : '')
 const workspace=shallowRef<ControlledWorkspace|null>(null)
 const identity=shallowRef<ControlledIdentity|null>(null)
-const loading=ref(false)
+const loading=ref(false), scopeDenied=ref(false)
 const pane=ref<'reading'|'publication'>('reading')
 const hasOpenedReader=ref(false)
 const readerScopeUnverified=ref(false)
@@ -25,7 +26,7 @@ async function load(afterPublicationDenial=false) {
   loadCall?.abort()
   const call=loadCall=new AbortController()
   workspace.value=null;identity.value=null;hasOpenedReader.value=false;readerScopeUnverified.value=false;loading.value=false
-  publicationBlocked.value=afterPublicationDenial
+  publicationBlocked.value=afterPublicationDenial;scopeDenied.value=false
   if (!auth.currentUserId||!auth.effectiveTenantId||!kbId.value) return
   const requested=kbId.value
   const tenant=auth.effectiveTenantId
@@ -34,12 +35,13 @@ async function load(afterPublicationDenial=false) {
     const { identity: receipt, workspaces: scopes }=await getMatchedControlledScope(tenant,call.signal)
     if (call.signal.aborted) return
     const eligible=scopes.find(scope => scope.kb_id===requested)
-    if (!eligible) return
+    if (!eligible) {scopeDenied.value=true;return}
     pane.value=eligible.can_read && (afterPublicationDenial || !(route.query.panel==='publication'&&(eligible.can_author||eligible.can_review)))
       ? 'reading' : 'publication'
     hasOpenedReader.value=pane.value==='reading'
     workspace.value=eligible;identity.value=receipt
-  } catch {
+  } catch(error) {
+    if(!call.signal.aborted)scopeDenied.value=isVisibilityRefusal(controlledHttpStatus(error))
     // No fallback to native library details and no name supplied by the URL.
   } finally {
     if (!call.signal.aborted) loading.value=false
@@ -63,10 +65,11 @@ async function verifyReadScope(signal:AbortSignal) {
   if (!tenant||!user||!requested) throw new Error('No current controlled workspace')
   const {identity,workspaces}=await getMatchedControlledScope(tenant,signal)
   const eligible=workspaces.find(scope => scope.kb_id===requested&&scope.can_read)
-  if (signal.aborted||tenant!==auth.effectiveTenantId||user!==auth.currentUserId||requested!==kbId.value||
-      !eligible||identity.policy_revision<=0) {
+  if (signal.aborted||tenant!==auth.effectiveTenantId||user!==auth.currentUserId||requested!==kbId.value) {
     throw new Error('Current controlled reading scope could not be confirmed')
   }
+  if (!eligible) throw Object.assign(new Error('Current controlled scope is unavailable'),{$httpStatus:403})
+  if (identity.policy_revision<=0) throw new Error('Current policy revision could not be confirmed')
   return {workspace:eligible,identity,revision:identity.policy_revision}
 }
 function confirmReaderScope(authorized:ControlledWorkspace, receipt:ControlledIdentity) {
@@ -90,6 +93,7 @@ onBeforeUnmount(() => loadCall?.abort())
     <p v-if="loading" role="status">{{ labels.loading }}</p>
     <div v-else-if="!workspace&&!readerScopeUnverified" role="status">
       <p>{{ labels.unavailable }}</p>
+      <p v-if="scopeDenied">{{ labels.accessContact }}</p>
       <t-button type="button" variant="outline" @click="load()">{{ labels.retry }}</t-button>
     </div>
     <template v-else>

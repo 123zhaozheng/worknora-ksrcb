@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch, useId } fr
 import { controlledHttpStatus, getControlledSources, getControlledText, searchControlledSources,
   type ControlledText, type ControlledWorkspace, type ControlledIdentity, type SourcePin } from '@/api/bankControlled'
 import { restoreDialogFocus, trapDialogTab, useCompactViewport } from '@/composables/useCompactViewport'
+import { controlledReadError,isVisibilityRefusal } from './readOutcome'
 import { useControlledLabels } from './labels'
 
 const props=defineProps<{
@@ -15,8 +16,8 @@ const compact=useCompactViewport()
 const rows=shallowRef<SourcePin[]>([])
 const selected=shallowRef<SourcePin|null>(null)
 const text=shallowRef<ControlledText|null>(null)
-const listBusy=ref(false), textBusy=ref(false), listError=ref(false)
-const textError=ref<'oldSource'|'unavailable'|''>('')
+const listBusy=ref(false), textBusy=ref(false), listError=ref<'readDenied'|'unavailable'|''>('')
+const textError=ref<ReturnType<typeof controlledReadError>|''>('')
 const scopeUnverified=ref(false)
 const term=ref(''), applied=ref(''), zoom=ref(100)
 const form=ref<HTMLFormElement|null>(null)
@@ -51,7 +52,7 @@ async function loadList(query:string,preserve=false) {
   const offset=preserve ? scopeUnverified.value ? invalidatedOffset : rowList.value?.scrollTop??0 : 0
   listCall?.abort()
   const call=listCall=new AbortController()
-  listBusy.value=true; listError.value=false; rows.value=[]; applied.value=query
+  listBusy.value=true; listError.value=''; rows.value=[]; applied.value=query
   closePanel(false)
   try {
     // Recovery is a new authorization and list/search, never a retry of
@@ -71,9 +72,9 @@ async function loadList(query:string,preserve=false) {
     }
   } catch (error) {
     if (!call.signal.aborted) {
-      listError.value=true
       const status=controlledHttpStatus(error)
-      if (status===403||status===404||status===409) invalidateScope()
+      listError.value=isVisibilityRefusal(status)?'readDenied':'unavailable'
+      if (listError.value==='readDenied'||status===409) invalidateScope()
     }
   } finally {
     if (!call.signal.aborted) {
@@ -113,7 +114,8 @@ async function showPage(page:number) {
   } catch (error) {
     if (!call.signal.aborted) {
       const status=controlledHttpStatus(error)
-      textError.value=status===409 ? 'oldSource' : 'unavailable'
+      textError.value=controlledReadError(status)
+      if(textError.value==='readDenied')listError.value='readDenied'
       invalidateScope()
     }
   } finally {
@@ -165,7 +167,8 @@ onBeforeUnmount(() => { listCall?.abort();textCall?.abort() })
       </form>
       <p v-if="listBusy" role="status">{{ labels.loading }}</p>
       <div v-else-if="listError||scopeUnverified" :role="panelOpen?'status':'alert'">
-        <p>{{ listError ? labels.unavailable : labels.refreshScope }}</p>
+        <p>{{ listError&&!panelOpen ? labels.unavailable : labels.refreshScope }}</p>
+        <p v-if="listError==='readDenied'&&!panelOpen">{{ labels.accessContact }}</p>
         <t-button v-if="!panelOpen" variant="outline" type="button" @click="refreshList">{{ labels.retry }}</t-button>
       </div>
       <p v-else-if="!rows.length" role="status">{{ applied ? labels.noMatch : labels.none }}</p>
@@ -191,7 +194,8 @@ onBeforeUnmount(() => { listCall?.abort();textCall?.abort() })
         </header>
         <p v-if="textBusy" role="status">{{ labels.loading }}</p>
         <div v-else-if="textError" role="alert">
-          <p>{{ labels[textError] }}</p>
+          <p>{{ textError==='readDenied'?labels.unavailable:labels[textError] }}</p>
+          <p v-if="textError==='readDenied'">{{ labels.accessContact }}</p>
           <t-button variant="outline" type="button" @click="refreshList">{{ labels.refresh }}</t-button>
         </div>
         <template v-else-if="text&&selected">

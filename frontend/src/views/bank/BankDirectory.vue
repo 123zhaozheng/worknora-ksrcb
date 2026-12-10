@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { type Candidate, type Person, type Unit, archiveUnit, getCandidates, getDirectory, issue, saveMember, saveUnit } from '@/api/bankDirectory'
+import { useAuthStore } from '@/stores/auth'
 import BankMoreActions from './BankMoreActions.vue'
-import {nextAssignment,directoryDepartmentName} from './permissions'
+import {nextAssignment,directoryDepartmentName,directoryDuties,hasDirectoryDepartment} from './permissions'
 import { useBankScope, useFormFocus } from './useBankScope'
 
 type Kind='organizations'|'departments'
@@ -11,16 +12,21 @@ const editing=shallowRef<Edit|null>(null),name=ref(''),org=ref(''),dept=ref(''),
 const q=ref(''),results=shallowRef<Candidate[]>([]),searched=ref(false),searching=ref(false),searchError=ref('')
 let finder:AbortController|undefined
 const {heading,open,restore}=useFormFocus()
+const auth=useAuthStore()
 function clearSearch(){finder?.abort();searching.value=false;searched.value=false;searchError.value='';results.value=[]}
 function reset(){editing.value=null;name.value='';org.value='';dept.value='';q.value='';clearSearch()}
 const {data,loading,saving,receipt,problem,reload,change}=useBankScope(getDirectory,reset)
 const units=computed(()=>data.value?.departments??[]),orgs=computed(()=>data.value?.organizations??[])
 const members=computed(()=>data.value?.members??[])
+const assignedPeople=computed(()=>members.value.filter(person=>hasDirectoryDepartment(person,units.value)))
+// A successful directory read establishes the caller's role. Protection on a
+// different account does not mean that account is an organization administrator.
+const adminWithoutDepartment=computed(()=>Boolean(data.value&&auth.currentUserId&&!assignedPeople.value.some(m=>m.user_id===auth.currentUserId)))
 const orgName=(id?:string)=>orgs.value.find(x=>x.id===id)?.name||'尚未归属机构'
 function pathOf(id?:string){const d=units.value.find(x=>x.id===id);return d?orgName(d.organization_id)+' / '+directoryDepartmentName(d):'尚未分配'}
 const orphan=computed(()=>units.value.filter(d=>!orgs.value.some(o=>o.id===d.organization_id)))
-function unitEditor(kind:Kind,e:Event,unit?:Unit,parent='',remove=false){editing.value={kind,unit,mode:remove?'archive':'unit'};name.value=unit?.name||'';org.value=unit?.organization_id||parent||orgs.value[0]?.id||'';open(e)}
-function editMember(p:Candidate,e:Event,previous?:Person){if(previous?.protected)return;editing.value={mode:'person',person:p,previous};dept.value=previous?.department_id||'';manager.value=previous?.department_manager===true;create.value=previous?.can_create_library===true;active.value=previous?.active??true;open(e)}
+function unitEditor(kind:Kind,e:Event,unit?:Unit,parent='',remove=false){receipt.value='';editing.value={kind,unit,mode:remove?'archive':'unit'};name.value=unit?.name||'';org.value=unit?.organization_id||parent||orgs.value[0]?.id||'';open(e)}
+function editMember(p:Candidate,e:Event,previous?:Person){if(previous?.protected)return;receipt.value='';editing.value={mode:'person',person:p,previous};dept.value=previous?.department_id||'';manager.value=previous?.department_manager===true;create.value=previous?.can_create_library===true;active.value=previous?.active??true;open(e)}
 const moving=computed(()=>editing.value?.mode==='person'&&Boolean(editing.value.previous?.department_id)&&editing.value.previous?.department_id!==dept.value)
 function deptChanged(){if(moving.value){manager.value=false;create.value=false}}
 function toggleActive(){if(!active.value){manager.value=false;create.value=false}}
@@ -62,7 +68,7 @@ onBeforeUnmount(()=>finder?.abort())
   <h2 ref="heading" tabindex="-1">{{editing.mode==='person'?(editing.previous?'调整人员职责':'分配人员'):((editing.mode==='archive'?'归档':editing.unit?'修改':'新建')+(editing.kind==='organizations'?'机构':'部门'))}}</h2>
   <template v-if="editing.mode==='person'">
    <p><strong>{{editing.person.name}}</strong><span v-if="editing.previous"> · 当前 {{pathOf(editing.previous.department_id)}}</span></p>
-   <label>所属部门<select v-model="dept" class="bank-input" required :disabled="saving" @change="deptChanged"><option value="" disabled>选择部门</option><option v-for="d in units" :key="d.id" :value="d.id">{{orgName(d.organization_id)}} / {{directoryDepartmentName(d)}}</option></select></label>
+   <label>所属部门<select aria-label="所属部门" v-model="dept" class="bank-input" required :disabled="saving" @change="deptChanged"><option value="" disabled>选择部门</option><option v-for="d in units" :key="d.id" :value="d.id">{{orgName(d.organization_id)}} / {{directoryDepartmentName(d)}}</option></select></label>
    <label class="bank-check"><input type="checkbox" v-model="active" @change="toggleActive" :disabled="saving">启用任职</label>
    <p v-if="moving" class="bank-notice">调岗后原部门职责不会保留。请先保存新部门，再另行授予职责。</p>
    <p v-else-if="!active" class="bank-notice">停用后将失去该任职带来的权限。账号本身不会被删除。</p>
@@ -77,7 +83,7 @@ onBeforeUnmount(()=>finder?.abort())
   <template v-else-if="editing.mode==='archive'"><p>确认归档「{{editing.unit?.name}}」？仍有人员、库或授权关联时不能归档。</p></template>
   <template v-else>
    <p v-if="editing.kind==='departments'&&editing.unit&&!editing.unit.name" class="bank-notice">{{directoryDepartmentName(editing.unit)}}。请核对原部门，再填写名称和所属机构。</p>
-   <label v-if="editing.kind==='departments'">所属机构<select v-model="org" class="bank-input" :disabled="saving||Boolean(editing.unit?.organization_id)" required><option v-for="o in orgs" :key="o.id" :value="o.id">{{o.name}}</option></select></label>
+   <label v-if="editing.kind==='departments'">所属机构<select aria-label="所属机构" v-model="org" class="bank-input" :disabled="saving||Boolean(editing.unit?.organization_id)" required><option v-for="o in orgs" :key="o.id" :value="o.id">{{o.name}}</option></select></label>
    <label>{{editing.kind==='organizations'?'机构名称':'部门名称'}}<input v-model="name" class="bank-input" required maxlength="80" :disabled="saving" autocomplete="off"></label>
   </template>
   <div class="bank-actions"><button class="bank-btn bank-primary" type="submit" :disabled="saving||loading">{{saving?'保存中…':editing.mode==='archive'?'确认归档':editing.mode==='person'&&!active?'确认停用任职':'保存'}}</button><button class="bank-btn" type="button" :disabled="saving" @click="cancel">取消</button></div>
@@ -97,7 +103,8 @@ onBeforeUnmount(()=>finder?.abort())
  <p v-else>建立部门后，即可给员工分配部门和职责。</p>
  <p role="alert" v-if="searchError">{{searchError}}</p><p role="status" v-if="searched&&!results.length">未找到匹配的在用账号。请核对登录名，或请空间管理员从“设置 → 空间成员”邀请员工，待对方接受后再分配部门。</p>
  <ul v-if="results.length" class="bank-unit-list"><li v-for="p in results" :key="p.user_id" class="bank-row bank-head"><span>{{p.name}} · {{pathOf(known(p)?.department_id)}}</span><button class="bank-btn" :disabled="known(p)?.protected" :data-bank-focus="'search-'+p.user_id" @click="editMember(p,$event,known(p))">{{known(p)?'调整职责':'分配部门'}}</button></li></ul>
- <h3>已分配人员</h3><p v-if="!members.length">还没有已分配人员。</p><ul class="bank-unit-list"><li v-for="m in members" :key="m.user_id" class="bank-row bank-head"><div><strong>{{m.name}}</strong><p class="bank-meta">{{pathOf(m.department_id)}} · {{!m.active?'已停用':m.department_manager?'部门知识库管理员':m.can_create_library?'员工 · 可建库':'员工'}}</p></div><button class="bank-btn" :disabled="m.protected" :data-bank-focus="'member-'+m.user_id" @click="editMember(m,$event,m)">{{m.protected?'受保护人员':'调整职责'}}</button></li></ul>
+ <p v-if="adminWithoutDepartment" class="bank-meta">当前账号：组织管理员 · 尚未分配部门</p>
+ <h3>已分配人员</h3><p v-if="!assignedPeople.length">还没有已分配人员。</p><ul class="bank-unit-list"><li v-for="m in assignedPeople" :key="m.user_id" class="bank-row bank-head"><div><strong>{{m.name}}</strong><p class="bank-meta">{{pathOf(m.department_id)}} · {{directoryDuties(m,m.user_id===auth.currentUserId)}}</p></div><button class="bank-btn" :disabled="m.protected" :data-bank-focus="'member-'+m.user_id" @click="editMember(m,$event,m)">{{m.protected?'受保护人员':'调整职责'}}</button></li></ul>
  </section>
  </template></div></main>
 </template>

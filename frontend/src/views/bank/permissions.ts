@@ -18,3 +18,14 @@ export function nextRoles(person:Pick<LibraryMember,'roles'|'assignable_roles'>,
 export function directoryDepartmentName(d:{id:string;name?:string}) {
  return d.name?.trim() || '待命名部门（原部门编码：'+d.id+'）'
 }
+
+export function hasDirectoryDepartment(person:Pick<Person,'department_id'>, departments:ReadonlyArray<{id:string}>) {
+ return Boolean(person.department_id&&departments.some(d=>d.id===person.department_id))
+}
+export function directoryDuties(person:Pick<Person,'active'|'protected'|'department_manager'|'can_create_library'>, isConfirmedDirectoryAdministrator=false) {
+ if(!person.active)return '已停用'
+ if(isConfirmedDirectoryAdministrator)return '组织管理员'
+ if(person.department_manager)return '部门知识库管理员'
+ if(person.protected)return '受保护账号'
+ return person.can_create_library?'员工 · 可建库':'员工'
+}
