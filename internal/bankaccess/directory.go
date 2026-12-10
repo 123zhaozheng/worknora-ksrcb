@@ -248,6 +248,13 @@ func (s *Service) mutateDirectory(ctx context.Context, rev int64, action string,
 		if !directoryAdmin(a, p.Members[a.UserID]) || !tm.Role.HasPermission(types.TenantRoleAdmin) {
 			return ErrDenied
 		}
+		// Capture membership state by value for a human-meaningful audit verb.
+		prior := make(map[string]Member)
+		if action == "directory_member_update" {
+			for id, m := range p.Members {
+				prior[id] = m
+			}
+		}
 		target, err := f(&p, tx, a)
 		if err != nil {
 			return err
@@ -268,7 +275,8 @@ func (s *Service) mutateDirectory(ctx context.Context, rev int64, action string,
 		}
 		result.ID = target
 		event := Event{ID: uuid.NewString(), TenantID: a.TenantID, ActorID: a.UserID, Action: action, Outcome: "allowed", Reason: "directory", PolicyRevision: rev + 1, OccurredAt: time.Now().UTC()}
-		if tx.Create(&event).Error != nil {
+		change := directoryTarget(event, target, prior, p)
+		if tx.Create(&event).Error != nil || tx.Create(&change).Error != nil {
 			return ErrUnavailable
 		}
 		return nil

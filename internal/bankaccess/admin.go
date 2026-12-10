@@ -339,7 +339,7 @@ func (s *Service) QueryAudit(ctx context.Context, in AuditQuery) ([]Event, error
 	}
 	if in.Limit <= 0 || in.Limit > auditMaxRows ||
 		(in.KBID != "" && !validIdentifier(in.KBID)) ||
-		(in.Action != "" && in.Action != "policy_update" && !validAction(Action(in.Action))) ||
+		(in.Action != "" && in.Action != "policy_update" && !directoryAuditAction(in.Action) && !validAction(Action(in.Action))) ||
 		(in.Outcome != "" && in.Outcome != "allowed" && in.Outcome != "denied") {
 		return nil, ErrInvalid
 	}
@@ -369,6 +369,9 @@ func (s *Service) QueryAudit(ctx context.Context, in AuditQuery) ([]Event, error
 	out := []Event{}
 	if q.Order("occurred_at DESC,id DESC").Limit(in.Limit).Find(&out).Error != nil {
 		return nil, ErrUnavailable
+	}
+	if e := s.attachDirectoryTargets(ctx, a.TenantID, out); e != nil {
+		return nil, e
 	}
 	return out, nil
 }

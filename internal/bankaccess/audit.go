@@ -18,17 +18,20 @@ type ReceiptItem struct {
 }
 
 type Event struct {
-	ID              string    `json:"trace_id"`
-	TenantID        uint64    `json:"-"`
-	ActorID         string    `json:"actor_id"`
-	KBID            string    `json:"kb_id" gorm:"column:kb_id"`
-	DocID           string    `json:"doc_id"`
-	Action          string    `json:"action"`
-	Outcome         string    `json:"outcome"`
-	Reason          string    `json:"reason"`
-	PolicyRevision  int64     `json:"policy_revision"`
-	ResourceVersion int64     `json:"resource_version"`
-	OccurredAt      time.Time `json:"occurred_at"`
+	DirectoryTargetKind string    `json:"directory_target_kind,omitempty" gorm:"-"`
+	DirectoryTargetID   string    `json:"directory_target_id,omitempty" gorm:"-"`
+	DirectoryChange     string    `json:"directory_change,omitempty" gorm:"-"`
+	ID                  string    `json:"trace_id"`
+	TenantID            uint64    `json:"-"`
+	ActorID             string    `json:"actor_id"`
+	KBID                string    `json:"kb_id" gorm:"column:kb_id"`
+	DocID               string    `json:"doc_id"`
+	Action              string    `json:"action"`
+	Outcome             string    `json:"outcome"`
+	Reason              string    `json:"reason"`
+	PolicyRevision      int64     `json:"policy_revision"`
+	ResourceVersion     int64     `json:"resource_version"`
+	OccurredAt          time.Time `json:"occurred_at"`
 }
 
 func (Event) TableName() string { return "bank_access_events" }

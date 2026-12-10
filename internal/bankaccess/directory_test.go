@@ -10,12 +10,20 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
 	"net/http/httptest"
+	"os"
 	"testing"
 )
 
 func directoryFixture(t *testing.T) (*Service, Policy, context.Context, context.Context) {
 	t.Helper()
 	s, p := openTrainingStore(t)
+	migration, e := os.ReadFile("../../migrations/sqlite/000058_bank_directory_change_targets.up.sql")
+	if e != nil {
+		t.Fatal(e)
+	}
+	if e = s.db.Exec(string(migration)).Error; e != nil {
+		t.Fatal(e)
+	}
 	for _, sql := range []string{
 		"CREATE TABLE users(id TEXT PRIMARY KEY, username TEXT, is_active BOOLEAN, deleted_at DATETIME)",
 		"INSERT INTO users VALUES ('admin','组织专员',1,NULL),('reader','林运营',1,NULL),('other','张员工',1,NULL),('new','潘新员',1,NULL),('foreign','潘外部',1,NULL),('inactive','潘停用',0,NULL)",
@@ -282,4 +290,32 @@ func TestDisabledDiscoveryExplicitAndSafe(t *testing.T) {
 		t.Fatal(out)
 	}
 	who(context.Background(), s, 403)
+}
+
+func TestDirectoryTraceFailsClosedRecordsTargetAndDoesNotDiscloseNames(t *testing.T) {
+	s, p, admin, _ := directoryFixture(t)
+	p.Organizations = map[string]string{"h": "总行"}
+	p.DepartmentOrganizations = map[string]string{"training": "h", "ops": "h"}
+	putTrainingPolicy(t, s.db, 2, p)
+	if _, e := s.assignMember(admin, "new", ass(2, "training", true, false, false)); e != nil {
+		t.Fatal(e)
+	}
+	events, e := s.QueryAudit(admin, AuditQuery{Limit: 5, Action: "directory_member_update"})
+	if e != nil || len(events) != 1 || events[0].DirectoryChange != "assign" || events[0].DirectoryTargetID != "new" || events[0].DirectoryTargetKind != "employee" {
+		t.Fatalf("%v %v", events, e)
+	}
+	b, _ := json.Marshal(events)
+	if bytes.Contains(b, []byte("潘新员")) {
+		t.Fatal("username copied to audit")
+	}
+	if e = s.db.Exec("DROP TABLE bank_directory_change_targets").Error; e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.assignMember(admin, "new", ass(3, "ops", true, false, false)); !errors.Is(e, ErrUnavailable) {
+		t.Fatal("no audit should rollback", e)
+	}
+	st, e := s.state(admin, 42)
+	if e != nil || st.revision != 3 || st.value.Members["new"].Department != "training" {
+		t.Fatal("failed non-atomic update", e)
+	}
 }
