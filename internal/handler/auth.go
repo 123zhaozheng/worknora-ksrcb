@@ -2,12 +2,9 @@ package handler
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
 	"encoding/base64"
 	"encoding/json"
 	stderrors "errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -23,12 +20,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
-
-var liteSetupToken string
-
-// SetLiteSetupToken is called by the native desktop host before serving requests.
-// Web deployments leave it empty and cannot issue anonymous administrator tokens.
-func SetLiteSetupToken(token string) { liteSetupToken = token }
 
 const (
 	oidcNonceCookieName   = "weknora_oidc_nonce"
@@ -958,99 +949,6 @@ func (h *AuthHandler) SwitchTenant(c *gin.Context) {
 	c.JSON(http.StatusOK, dto.NewAuthLoginResponse(resp))
 }
 
-// @Summary      自动初始化（Lite 桌面版）
-// @Description  Lite 版专用：首次启动时自动创建默认用户和空间并返回令牌，首次及后续启动均须通过桌面原生凭据认证，免除手动注册/登录流程
-// @Tags         认证
-// @Accept       json
-// @Produce      json
-// @Success      200  {object}  types.LoginResponse
-// @Failure      403  {object}  errors.AppError  "非 Lite 版本"
-// @Router       /auth/auto-setup [post]
-func (h *AuthHandler) AutoSetup(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	if Edition != "lite" {
-		appErr := errors.NewForbiddenError("auto-setup is only available in lite edition")
-		c.Error(appErr)
-		return
-	}
-
-	if liteSetupToken == "" ||
-		subtle.ConstantTimeCompare([]byte(c.GetHeader("X-WeKnora-Desktop-Token")), []byte(liteSetupToken)) != 1 {
-		_ = c.Error(errors.NewUnauthorizedError("desktop authentication is required"))
-		return
-	}
-
-	const defaultEmail = "admin@weknora.local"
-
-	user, _ := h.userService.GetUserByEmail(ctx, defaultEmail)
-	if user == nil {
-		logger.Info(ctx, "Auto-setup: creating default user and tenant for lite edition")
-
-		randomBytes := make([]byte, 24)
-		if _, err := rand.Read(randomBytes); err != nil {
-			appErr := errors.NewInternalServerError("auto-setup failed: unable to generate credentials")
-			c.Error(appErr)
-			return
-		}
-		randomPassword := base64.RawURLEncoding.EncodeToString(randomBytes)
-		randomUsername := fmt.Sprintf("user_%s", base64.RawURLEncoding.EncodeToString(randomBytes[:6]))
-
-		_, err := h.userService.Register(ctx, &types.RegisterRequest{
-			Username: randomUsername,
-			Email:    defaultEmail,
-			Password: randomPassword,
-		})
-		if err != nil {
-			logger.Errorf(ctx, "Auto-setup: failed to register default user: %v", err)
-			appErr := errors.NewInternalServerError("auto-setup failed").WithDetails(err.Error())
-			c.Error(appErr)
-			return
-		}
-		user, _ = h.userService.GetUserByEmail(ctx, defaultEmail)
-		if user == nil {
-			appErr := errors.NewInternalServerError("auto-setup failed: user not found after registration")
-			c.Error(appErr)
-			return
-		}
-	}
-
-	accessToken, refreshToken, err := h.userService.GenerateTokens(ctx, user)
-	if err != nil {
-		logger.Errorf(ctx, "Auto-setup: failed to generate tokens: %v", err)
-		appErr := errors.NewInternalServerError("auto-setup failed").WithDetails(err.Error())
-		c.Error(appErr)
-		return
-	}
-
-	tenant, _ := h.tenantService.GetTenantByID(ctx, user.TenantID)
-
-	logger.Info(ctx, "Auto-setup: completed successfully")
-	c.JSON(http.StatusOK, dto.NewAuthLoginResponse(&types.LoginResponse{
-		Success:      true,
-		Message:      "Auto-setup successful",
-		User:         user,
-		ActiveTenant: tenant,
-		Memberships: []types.Membership{{
-			TenantID:   user.TenantID,
-			TenantName: tenantNameOrEmpty(tenant),
-			Role:       types.TenantRoleOwner,
-		}},
-		Token:        accessToken,
-		RefreshToken: refreshToken,
-	}))
-}
-
-// tenantNameOrEmpty returns t.Name when t is non-nil, "" otherwise.
-// Used by AutoSetup to populate Membership.TenantName without crashing
-// if the tenant lookup failed.
-func tenantNameOrEmpty(t *types.Tenant) string {
-	if t == nil {
-		return ""
-	}
-	return t.Name
-}
-
 // ValidateToken godoc
 // @Summary      验证令牌
 // @Description  验证访问令牌是否有效
@@ -1101,4 +999,12 @@ func (h *AuthHandler) ValidateToken(c *gin.Context) {
 		"message": "Token is valid",
 		"user":    user.ToUserInfo(),
 	})
+}
+
+// tenantNameOrEmpty returns t.Name when t is non-nil, "" otherwise.
+func tenantNameOrEmpty(t *types.Tenant) string {
+	if t == nil {
+		return ""
+	}
+	return t.Name
 }

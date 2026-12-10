@@ -117,8 +117,7 @@ type rbacGuards struct {
 	// Lookup closures resolve a request's :id into the resource's creator
 	// user ID. Captured up front so the handler-level methods don't have
 	// to be exported into every Register* function as well.
-	kbCreator    middleware.CreatorLookup
-	agentCreator middleware.CreatorLookup
+	kbCreator middleware.CreatorLookup
 	// kbCreatorFromKbIDParam reads :kbId (not :id) for the
 	// /initialization/* routes whose KB is addressed by :kbId.
 	kbCreatorFromKbIDParam middleware.CreatorLookup
@@ -136,11 +135,10 @@ type rbacGuards struct {
 	// agent). Captured here so route lines can reference g.KBAccess()
 	// without having to plumb the services through every Register*
 	// function.
-	kbService         middleware.KBLookup
-	knowledgeService  middleware.KnowledgeLookup
-	chunkService      middleware.ChunkLookup
-	kbShareService    interfaces.KBShareService
-	agentShareService interfaces.AgentShareService
+	kbService        middleware.KBLookup
+	knowledgeService middleware.KnowledgeLookup
+	chunkService     middleware.ChunkLookup
+	kbShareService   interfaces.KBShareService
 
 	// apiKeyAuthorizer is the single source of truth for which routes an
 	// X-API-Key principal may call. Routes opt in via the apiKeyGroup
@@ -154,7 +152,6 @@ type rbacGuards struct {
 func newRBACGuards(
 	cfg *config.Config,
 	kbHandler *handler.KnowledgeBaseHandler,
-	agentHandler *handler.CustomAgentHandler,
 	knowledgeHandler *handler.KnowledgeHandler,
 	chunkHandler *handler.ChunkHandler,
 	wikiHandler *handler.WikiPageHandler,
@@ -162,15 +159,11 @@ func newRBACGuards(
 	knowledgeService interfaces.KnowledgeService,
 	chunkService interfaces.ChunkService,
 	kbShareService interfaces.KBShareService,
-	agentShareService interfaces.AgentShareService,
 ) *rbacGuards {
 	g := &rbacGuards{cfg: cfg, apiKeyAuthorizer: middleware.NewAPIKeyRouteAuthorizer()}
 	if kbHandler != nil {
 		g.kbCreator = kbHandler.KBCreatorLookup
 		g.kbCreatorFromKbIDParam = kbHandler.KBCreatorLookupFromKbIDParam
-	}
-	if agentHandler != nil {
-		g.agentCreator = agentHandler.AgentCreatorLookup
 	}
 	if knowledgeHandler != nil {
 		g.knowledgeKBCreator = knowledgeHandler.KBCreatorLookupFromKnowledgeID
@@ -186,7 +179,6 @@ func newRBACGuards(
 	g.knowledgeService = knowledgeService
 	g.chunkService = chunkService
 	g.kbShareService = kbShareService
-	g.agentShareService = agentShareService
 	return g
 }
 
@@ -459,13 +451,6 @@ func (g *rbacGuards) OwnedKBOrAdminFromKbIDParam() gin.HandlerFunc {
 	return middleware.RequireOwnershipOrRole(types.TenantRoleAdmin, g.kbCreatorFromKbIDParam, g.cfg)
 }
 
-// OwnedAgentOrAdmin: same shape as OwnedKBOrAdmin but for CustomAgent.
-// Built-in agents (IsBuiltin=true) are tenant-owned; their creator
-// lookup returns "" and only Admin+ may mutate them.
-func (g *rbacGuards) OwnedAgentOrAdmin() gin.HandlerFunc {
-	return middleware.RequireOwnershipOrRole(types.TenantRoleAdmin, g.agentCreator, g.cfg)
-}
-
 // OwnedKnowledgeKBOrAdmin: per-knowledge mutations (update / delete /
 // reparse / image edit) — the URL :id is a knowledge id, the lookup
 // walks it back to the owning KB's CreatorID. Same "creator OR Admin+"
@@ -560,7 +545,7 @@ func (g *rbacGuards) KBAccessRead(param string) gin.HandlerFunc {
 		types.OrgRoleViewer,
 		g.kbService,
 		g.kbShareService,
-		g.agentShareService,
+		nil, // retired agent-share fallback
 		g.cfg,
 	)
 }
@@ -574,7 +559,7 @@ func (g *rbacGuards) KBAccessWrite(param string) gin.HandlerFunc {
 		types.OrgRoleEditor,
 		g.kbService,
 		g.kbShareService,
-		g.agentShareService,
+		nil, // retired agent-share fallback
 		g.cfg,
 	)
 }
@@ -589,7 +574,7 @@ func (g *rbacGuards) KBAccessReadFromKnowledgeIDParam(param string) gin.HandlerF
 		types.OrgRoleViewer,
 		g.kbService,
 		g.kbShareService,
-		g.agentShareService,
+		nil, // retired agent-share fallback
 		g.cfg,
 	)
 }
@@ -602,7 +587,7 @@ func (g *rbacGuards) KBAccessWriteFromKnowledgeIDParam(param string) gin.Handler
 		types.OrgRoleEditor,
 		g.kbService,
 		g.kbShareService,
-		g.agentShareService,
+		nil, // retired agent-share fallback
 		g.cfg,
 	)
 }
@@ -616,7 +601,7 @@ func (g *rbacGuards) KBAccessReadFromChunkIDParam(param string) gin.HandlerFunc 
 		types.OrgRoleViewer,
 		g.kbService,
 		g.kbShareService,
-		g.agentShareService,
+		nil, // retired agent-share fallback
 		g.cfg,
 	)
 }
@@ -630,7 +615,7 @@ func (g *rbacGuards) KBAccessWriteFromChunkIDParam(param string) gin.HandlerFunc
 		types.OrgRoleEditor,
 		g.kbService,
 		g.kbShareService,
-		g.agentShareService,
+		nil, // retired agent-share fallback
 		g.cfg,
 	)
 }

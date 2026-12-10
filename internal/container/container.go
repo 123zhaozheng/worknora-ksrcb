@@ -8,7 +8,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/Tencent/WeKnora/internal/deployment"
 	"io"
 	"net"
 	"net/url"
@@ -37,10 +36,6 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Tencent/WeKnora/internal/agent/approval"
-	"github.com/Tencent/WeKnora/internal/agent/hitl"
-	"github.com/Tencent/WeKnora/internal/agent/operations"
-	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	dorisRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/doris"
@@ -55,8 +50,6 @@ import (
 	tencentVectorDBRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/tencentvectordb"
 	weaviateRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/weaviate"
 	"github.com/Tencent/WeKnora/internal/application/service"
-	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
-	"github.com/Tencent/WeKnora/internal/application/service/credential"
 	"github.com/Tencent/WeKnora/internal/application/service/file"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/application/service/sandboxalloc"
@@ -77,11 +70,8 @@ import (
 	rssConnector "github.com/Tencent/WeKnora/internal/datasource/connector/rss"
 	seafileConnector "github.com/Tencent/WeKnora/internal/datasource/connector/seafile"
 	yuqueConnector "github.com/Tencent/WeKnora/internal/datasource/connector/yuque"
-	"github.com/Tencent/WeKnora/internal/event"
 	"github.com/Tencent/WeKnora/internal/handler"
-	"github.com/Tencent/WeKnora/internal/handler/session"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
-	infra_web_search "github.com/Tencent/WeKnora/internal/infrastructure/web_search"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/mcp"
 	"github.com/Tencent/WeKnora/internal/mcpserver"
@@ -90,8 +80,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/limiter" // register built-in vendors
 	"github.com/Tencent/WeKnora/internal/models/utils/ollama"
 	"github.com/Tencent/WeKnora/internal/router"
-	"github.com/Tencent/WeKnora/internal/sandbox"
-	"github.com/Tencent/WeKnora/internal/sandbox/admission"
 	"github.com/Tencent/WeKnora/internal/storageallowlist"
 	"github.com/Tencent/WeKnora/internal/stream"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
@@ -118,7 +106,6 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	if err := modelruntime.Initialize(config.ConfigDir()); err != nil {
 		logger.Warnf(context.Background(), "Load models catalog overlay failed: %v", err)
 	}
-	full := !deployment.KnowledgeOnly()
 	ctx := context.Background()
 	logger.Debugf(ctx, "[Container] Starting container initialization...")
 
@@ -166,9 +153,6 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(repository.NewKnowledgeSpanRepository))
 	must(container.Provide(repository.NewChunkRepository))
 	must(container.Provide(repository.NewKnowledgeTagRepository))
-	must(container.Provide(repository.NewSessionRepository))
-	must(container.Provide(repository.NewMessageRepository))
-	must(container.Provide(repository.NewMessageSuggestionRepository))
 	must(container.Provide(repository.NewModelRepository))
 	must(container.Provide(repository.NewUserRepository))
 	must(container.Provide(repository.NewAuthTokenRepository))
@@ -177,76 +161,20 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(neo4jRepo.NewNeo4jRepository))
 	must(container.Provide(neo4jRepo.NewGraphSearchRepository))
 	must(container.Provide(repository.NewGraphSearchEvidenceRepository))
-	must(container.Provide(repository.NewMCPServiceRepository))
-	must(container.Provide(repository.NewMCPToolApprovalRepository))
-	must(container.Provide(repository.NewAgentPromptRepository))
-	must(container.Provide(repository.NewAgentGrantRepository))
-	must(container.Provide(repository.NewCredentialVaultRepository))
-	must(container.Provide(repository.NewAgentRunSuspensionRepository))
-	must(container.Provide(repository.NewMCPOAuthRepository))
-	must(container.Provide(repository.NewTenantSandboxConfigRepository))
-	must(container.Provide(repository.NewTenantSkillRepository))
-	must(container.Provide(repository.NewCustomAgentRepository))
 	must(container.Provide(repository.NewOrganizationRepository))
 	must(container.Provide(repository.NewKBShareRepository))
-	must(container.Provide(repository.NewAgentShareRepository))
-	must(container.Provide(repository.NewEmbedChannelRepository))
 	must(container.Provide(repository.NewMCPEndpointRepository))
-	must(container.Provide(repository.NewTenantDisabledSharedAgentRepository))
 	must(container.Provide(repository.NewUserResourceFavoriteRepository))
-	must(container.Provide(service.NewWebSearchStateService))
-	must(container.Provide(repository.NewDataSourceRepository))
-	must(container.Provide(repository.NewSyncLogRepository))
 	must(container.Provide(repository.NewWikiPageRepository))
 	must(container.Provide(repository.NewTaskPendingOpsRepository))
 	must(container.Provide(repository.NewTaskDeadLetterRepository))
-	must(container.Provide(repository.NewSandboxAllocationRepository))
 
 	// MCP manager for managing MCP client connections
-	logger.Debugf(ctx, "[Container] Registering MCP manager...")
-	must(container.Provide(mcp.NewMCPManager))
-	must(container.Invoke(registerMCPCleanup))
-	must(container.Provide(mcp.NewOAuthManager))
 
 	// Sandbox manager fallback is disabled; executable backends are resolved
 	// from named workspace configurations. Lite additionally provides a host
 	// manager that resolveSandboxForExecution uses only when the process is
 	// Lite and the session has no named remote config. Web never gets one.
-	logger.Debugf(ctx, "[Container] Registering sandbox manager...")
-	must(container.Provide(newSandboxManager))
-	must(container.Provide(provideHostApprovalModeLoader))
-	must(container.Provide(provideHostProjectDirsLoader))
-	must(container.Provide(provideHostApprovalModes))
-	must(container.Provide(hostProjectLookup))
-	must(container.Provide(hostModeLookup))
-	must(container.Provide(provideHostSandboxManager))
-	// Per-tenant sandbox backends: the resolver builds a manager per request
-	// from the tenant's own configuration, falling back to the singleton above
-	// for tenants that configured nothing.
-	must(container.Provide(service.NewTenantSandboxConfigLoader))
-	must(container.Provide(service.NewForkBootstrapperFromRepos))
-	must(container.Provide(func(b *service.ForkBootstrapper) sandbox.SessionBootstrapper {
-		if b == nil {
-			return nil
-		}
-		return b
-	}))
-	must(container.Provide(newAdmissionRegistry))
-	must(container.Provide(newSessionBindingStore))
-	must(container.Provide(newTenantSandboxResolver))
-	// The resolver admits user-mode sessions, so the allocation service has to
-	// exist before the first Invoke that builds a TenantSandboxResolver
-	// (the chat pipeline plugins construct SessionService, which does).
-	must(container.Provide(func(
-		repo interfaces.SandboxAllocationRepository,
-		configs repository.TenantSandboxConfigRepository,
-		sessions interfaces.SessionRepository,
-	) *sandboxalloc.Service {
-		return sandboxalloc.New(repo, configs, sessions, sandboxRedisNamespace())
-	}))
-	must(container.Provide(newBackgroundActivityRegistry))
-	must(container.Provide(newBackgroundNoticeInbox))
-	must(container.Provide(service.NewBackgroundWork))
 
 	// Business service layer
 	logger.Debugf(ctx, "[Container] Registering business services...")
@@ -270,7 +198,6 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(
 		container.Provide(service.NewKBShareService),
 	) // KBShareService must be registered before KnowledgeService and KnowledgeTagService
-	must(container.Provide(service.NewAgentShareService))
 	must(container.Provide(service.NewKnowledgeService))
 	must(container.Decorate(func(native interfaces.KnowledgeService, db *gorm.DB) (interfaces.KnowledgeService, error) {
 		controlled, ok := native.(interface {
@@ -289,22 +216,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewKnowledgeTagService))
 	must(container.Provide(embedding.NewBatchEmbedder))
 	must(container.Provide(service.NewModelService))
-	must(container.Provide(service.NewDatasetService))
-	must(container.Provide(service.NewEvaluationService))
 	must(container.Provide(service.NewUserService))
 	must(container.Provide(service.NewSystemSettingService))
 	must(container.Provide(service.NewModelCatalogService))
-	must(container.Provide(func(
-		repo repository.TenantSandboxConfigRepository,
-		agents interfaces.CustomAgentRepository,
-		skills repository.TenantSkillRepository,
-		files interfaces.StorageBackendResolver,
-	) *service.TenantSandboxConfigService {
-		return service.NewTenantSandboxConfigService(repo, agents, buildGlobalSandboxConfig(), skills, files)
-	}))
-	must(container.Provide(func(s *service.TenantSandboxConfigService) service.WorkspaceSandboxPolicy {
-		return s
-	}))
 	must(container.Provide(service.NewWeKnoraCloudService))
 
 	// Extract services - register individual extracters with names
@@ -320,33 +234,21 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(func(s *service.KnowledgeBaseProfileService) interfaces.TaskHandler { return s },
 		dig.Name("knowledgeBaseProfile")))
 
-	must(container.Provide(service.NewMessageService))
-	must(container.Provide(service.NewMessageSuggestionService))
-	must(container.Provide(service.NewMCPServiceService))
-	must(container.Provide(service.NewMCPToolApprovalService))
-	must(container.Provide(service.NewCustomAgentService))
 	must(container.Provide(service.NewUserResourceFavoriteService))
 	must(container.Provide(service.NewWikiPageService))
 	must(container.Provide(service.NewWikiIngestService, dig.Name("wikiIngest")))
 	must(container.Provide(service.NewWikiLintService))
-	must(container.Provide(service.NewEmbedChannelService))
 	must(container.Provide(service.NewMCPEndpointService))
 	must(container.Provide(mcpserver.NewServer))
 
 	// Web search service (needed by AgentService)
-	logger.Debugf(ctx, "[Container] Registering web search registry and providers...")
-	must(container.Provide(infra_web_search.NewRegistry))
-	must(container.Provide(repository.NewWebSearchProviderRepository))
 	must(container.Provide(repository.NewVectorStoreRepository))
 	must(container.Provide(repository.NewStorageBackendRepository))
 	must(container.Provide(repository.NewResourceRepository))
-	must(container.Provide(repository.NewTemporaryDocumentRepository))
 	must(container.Provide(service.NewResourceCatalogWithStorage))
 	// TenantStoreOwnership adapter used by the retriever factory functions
 	// to verify that a resolved VectorStore belongs to the caller's tenant.
 	must(container.Provide(retriever.NewVectorStoreRepoOwnership))
-	must(container.Provide(service.NewWebSearchService))
-	must(container.Provide(service.NewWebSearchProviderService))
 	must(container.Provide(NewEngineFactory))
 	// StoreRegistry: same instance as RetrieveEngineRegistry, exposed as StoreRegistry interface.
 	// NewRetrieveEngineRegistry always returns *retriever.RetrieveEngineRegistry which implements both.
@@ -361,159 +263,12 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewStorageBackendServiceWithResources))
 	must(container.Provide(func(s *service.StorageBackendService) interfaces.StorageBackendService { return s }))
 	must(container.Provide(func(s *service.StorageBackendService) interfaces.StorageBackendResolver { return s }))
-	// Config deletion drains in-flight creates on the same admission registry
-	// the resolver injects into managers, then drops that config's machines.
-	must(container.Invoke(func(
-		svc *service.TenantSandboxConfigService,
-		repo interfaces.SandboxAllocationRepository,
-		reg admission.Registry,
-	) {
-		svc.WithAllocationRepo(repo).WithAdmission(reg)
-	}))
 
 	// Agent service layer (requires event bus, web search service)
 	// SessionService is passed as parameter to CreateAgentEngine method when creating AgentService
-	logger.Debugf(ctx, "[Container] Registering event bus and agent service...")
-	must(container.Provide(event.NewEventBus))
-	must(container.Provide(service.NewSessionSandboxPinner))
-	must(container.Provide(func(
-		cfg *config.Config,
-		prompts interfaces.AgentPromptRepository,
-		suspensions interfaces.AgentRunSuspensionRepository,
-		rdb *redis.Client,
-	) *hitl.Broker {
-		opts := []hitl.Option{hitl.WithSuspensionStore(suspensions)}
-		if cfg != nil && cfg.Agent != nil {
-			opts = append(opts, hitl.WithSuspendExpiry(cfg.Agent.PromptExpiry()))
-		}
-		return hitl.NewBroker(prompts, rdb, opts...)
-	}))
-	must(container.Provide(service.NewSuspendedRunService))
-	must(container.Provide(func(
-		cfg *config.Config, s interfaces.MCPToolApprovalService, broker *hitl.Broker,
-		grants interfaces.AgentGrantRepository,
-	) *approval.Gate {
-		return approval.NewGate(cfg, &approval.Adapter{Svc: s}, broker).WithGrants(grants)
-	}))
-	// Expose Gate as MCPApproval interface so AgentService and others can depend on the abstraction.
-	must(container.Provide(func(g *approval.Gate) approval.MCPApproval { return g }))
-	must(container.Provide(credential.NewVault))
-	must(container.Provide(credential.NewHandleStore))
-	must(container.Provide(func(
-		g *approval.Gate, v *credential.Vault, h *credential.HandleStore,
-	) *credential.Submitter {
-		return credential.NewSubmitter(g, v, h)
-	}))
-	// Agent catalog operations dispatch into the router, which is built later
-	// and binds itself to this dispatcher.
-	must(container.Provide(operations.NewHandlerDispatcher))
-	// Collaboration workers bind SessionService after the dependency graph is built.
-	must(container.Provide(service.NewAgentCollaboration))
-	must(container.Provide(service.NewNotificationService))
-	must(container.Provide(service.NewAutomationService))
-	must(container.Provide(service.NewAgentService))
 
 	// Session service (depends on agent service)
 	// SessionService is created after AgentService and passes itself to AgentService.CreateAgentEngine when needed
-
-	logger.Debugf(ctx, "[Container] Registering session service...")
-	must(container.Provide(service.NewSessionService))
-	must(container.Provide(service.NewTenantSkillService))
-	// The member-facing half of env vars is its own service because its
-	// authority is different in kind: it derives the identity from the context
-	// and touches only that identity's rows.
-	must(container.Provide(service.NewUserEnvService))
-
-	// ArtifactCollector drains skill-generated files from the sandbox on
-	// each agent turn. The factory returns nil when the sandbox backend does
-	// not support per-session file inspection; downstream code guards on nil.
-	must(container.Provide(service.NewArtifactCollectorFromSandboxManager))
-
-	// WorkspaceCheckpointer commits the sandbox /workspace after each agent
-	// turn so session fork can roll a forked sandbox back to a given message.
-	// The process-wide Manager is DisabledManager, so the runner and ID lookup
-	// go through the session pin + per-tenant resolver — the same path
-	// ArtifactCollector already uses. Direct Manager type-asserts still win
-	// when a deployment injects a SessionBoundManager as the process default.
-	must(container.Provide(func(
-		pinner *service.SessionSandboxPinner,
-		host service.HostSandboxManager,
-	) *service.HostSessionResolver {
-		return service.NewHostSessionResolver(pinner, host.Manager, host.Desktop)
-	}))
-	must(container.Provide(func(
-		mgr sandbox.Manager,
-		resolver sandbox.TenantSandboxResolver,
-		pinner *service.SessionSandboxPinner,
-		host *service.HostSessionResolver,
-	) *service.PinnedSessionSandbox {
-		return service.NewPinnedSessionSandbox(pinner, resolver, mgr, host)
-	}))
-	must(container.Provide(newShellJobService))
-	must(container.Provide(func(
-		mgr sandbox.Manager,
-		pinned *service.PinnedSessionSandbox,
-		activity interfaces.ActivityRegistry,
-	) *service.WorkspaceCheckpointer {
-		if runner, ok := mgr.(service.SandboxShellRunner); ok {
-			return service.NewWorkspaceCheckpointer(runner).WithActivityRegistry(activity)
-		}
-		return service.NewWorkspaceCheckpointer(pinned).WithActivityRegistry(activity)
-	}))
-	must(container.Provide(func(
-		mgr sandbox.Manager,
-		pinned *service.PinnedSessionSandbox,
-	) session.SandboxIDLookup {
-		if lookup, ok := mgr.(session.SandboxIDLookup); ok {
-			return lookup
-		}
-		if pinned == nil {
-			return nil
-		}
-		return pinned
-	}))
-	must(container.Provide(func(
-		mgr sandbox.Manager,
-		pinned *service.PinnedSessionSandbox,
-	) service.SessionForkSandboxPort {
-		if port, ok := mgr.(service.SessionForkSandboxPort); ok {
-			return port
-		}
-		if pinned == nil {
-			return nil
-		}
-		return pinned
-	}))
-	must(container.Provide(service.NewSessionForkServiceFromRepos))
-	must(container.Invoke(func(f *service.SessionForkService, a *sandboxalloc.Service) {
-		f.WithAllocations(a)
-	}))
-	must(container.Provide(func(
-		mgr sandbox.Manager,
-		pinned *service.PinnedSessionSandbox,
-	) service.SessionRewindSandboxPort {
-		if port, ok := mgr.(service.SessionRewindSandboxPort); ok {
-			return port
-		}
-		if pinned == nil {
-			return nil
-		}
-		return pinned
-	}))
-	must(container.Provide(service.NewSessionBusyGate))
-	must(container.Provide(service.NewSessionRewindServiceFromRepos))
-
-	// SandboxTerminalService opens interactive PTYs on session sandboxes for
-	// the frontend terminal panel. First-use provisioning takes a sandbox
-	// config ID already resolved by the WebSocket handler (own or shared agent).
-	must(container.Provide(service.NewSandboxTerminalService))
-	// One-shot desktop handshake tickets. Falls back to an in-process store
-	// when Redis is absent (Lite mode), same as the binding store.
-	must(container.Provide(service.NewSandboxDesktopTicketStore))
-	must(container.Provide(service.NewSandboxDesktopLastStore))
-	// Desktop relay. It rides SandboxTerminalService's resolution path so the
-	// desktop always lands on the session's existing sandbox.
-	must(container.Provide(service.NewSandboxDesktopService))
 
 	logger.Debugf(ctx, "[Container] Registering task enqueuer...")
 	redisAvailable := os.Getenv("REDIS_ADDR") != ""
@@ -548,153 +303,19 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		// worker pool against one provider, so install an in-process governor.
 		must(container.Invoke(registerLiteModelConcurrencyLimiter))
 	}
-	must(container.Provide(service.NewTemporaryDocumentService))
-	must(container.Invoke(startTemporaryDocumentCleanup))
 
 	// Chat pipeline components for processing chat requests
-	logger.Debugf(ctx, "[Container] Registering chat pipeline plugins...")
 
 	// Data source sync framework
-	logger.Debugf(ctx, "[Container] Registering data source sync framework...")
-	must(container.Provide(initConnectorRegistry))
-	must(container.Provide(datasource.NewScheduler))
-	must(container.Provide(service.NewDataSourceService))
-	must(container.Invoke(startDataSourceScheduler))
-	logger.Debugf(ctx, "[Container] Data source sync framework registered")
 	must(container.Invoke(startAuditLogRetention))
 	logger.Debugf(ctx, "[Container] Audit log retention runner registered")
 	must(container.Provide(service.NewHousekeepingService))
 	must(container.Invoke(startHousekeepingService))
 	logger.Debugf(ctx, "[Container] Knowledge housekeeping runner registered")
-	must(container.Provide(chatpipeline.NewEventManager))
-	must(container.Invoke(chatpipeline.NewPluginSearch))
-	must(container.Invoke(chatpipeline.NewPluginRerank))
-	must(container.Invoke(chatpipeline.NewPluginWebFetch))
-	must(container.Invoke(chatpipeline.NewPluginMerge))
-	must(container.Invoke(chatpipeline.NewPluginDataAnalysis))
-	must(container.Invoke(chatpipeline.NewPluginIntoChatMessage))
-	must(container.Invoke(chatpipeline.NewPluginChatCompletion))
-	must(container.Invoke(chatpipeline.NewPluginChatCompletionStream))
-	must(container.Invoke(chatpipeline.NewPluginFilterTopK))
-	must(container.Invoke(chatpipeline.NewPluginQueryUnderstand))
-	must(container.Invoke(chatpipeline.NewPluginLoadHistory))
-	must(container.Invoke(chatpipeline.NewPluginExtractEntity))
-	must(container.Invoke(chatpipeline.NewPluginSearchEntity))
-	must(container.Invoke(chatpipeline.NewPluginSearchParallel))
-	must(container.Invoke(chatpipeline.NewPluginWikiBoost))
-	logger.Debugf(ctx, "[Container] Chat pipeline plugins registered")
-
-	// TenantSkillService is provided next to SessionService (handlers need
-	// it), but Invoke constructs the whole chain. SessionService needs
-	// *chatpipeline.EventManager, which only exists after the pipeline
-	// block above — starting the reaper any earlier panics.
-	// The allocation service itself is provided before the resolver: the
-	// pipeline Invokes above construct SessionService, which needs it.
-	must(container.Invoke(func(
-		p *service.SessionSandboxPinner, skills *service.TenantSkillService, a *sandboxalloc.Service,
-	) {
-		p.WithPlacer(a)
-		skills.WithPlacer(a)
-	}))
-	// Tombstones are allocation rows. Wire the cleaner only where a remote
-	// sandbox config can be resolved. Lite and host stay unwired, so a delete
-	// there does not write one.
-	must(container.Provide(sandboxalloc.NewWorkspaceCleaner))
-	must(container.Invoke(func(
-		s interfaces.SessionService,
-		c *sandboxalloc.WorkspaceCleaner,
-		resolver sandbox.TenantSandboxResolver,
-	) {
-		if handler.Edition == "lite" || resolver == nil {
-			return
-		}
-		if svc, ok := s.(interface {
-			WithWorkspaceCleaner(*sandboxalloc.WorkspaceCleaner)
-		}); ok {
-			svc.WithWorkspaceCleaner(c)
-		}
-	}))
-	// Deleting a Web account retires that account's sessions before the user
-	// row goes. Lite and host stay unwired, same as session deletion, so a
-	// delete there does not write allocation rows.
-	must(container.Invoke(func(
-		u interfaces.UserService,
-		c *sandboxalloc.WorkspaceCleaner,
-		resolver sandbox.TenantSandboxResolver,
-	) {
-		if handler.Edition == "lite" || resolver == nil {
-			return
-		}
-		if svc, ok := u.(interface {
-			WithSandboxReleaser(service.SandboxOwnerReleaser)
-		}); ok {
-			svc.WithSandboxReleaser(c)
-		}
-	}))
-	// Admin release uses the same cleaner. Lite and host stay unwired, so
-	// those editions do not gain a path that writes allocation rows.
-	must(container.Invoke(func(
-		cfgSvc *service.TenantSandboxConfigService,
-		cleaner *sandboxalloc.WorkspaceCleaner,
-		resolver sandbox.TenantSandboxResolver,
-	) {
-		if handler.Edition == "lite" || resolver == nil {
-			return
-		}
-		cfgSvc.WithUserMachineReleaser(cleaner)
-	}))
-	if full {
-		must(container.Invoke(startTenantSkillReaper))
-	}
-
-	logger.Debugf(ctx, "[Container] Tenant skill reaper registered")
-	must(
-		container.Invoke(
-			func(r *service.AgentCollaboration, s interfaces.SessionService, cleaner interfaces.ResourceCleaner) {
-				r.Bind(s)
-				cleaner.RegisterWithName("AgentCollaboration", func() error {
-					ctx, cancel := context.WithTimeout(context.Background(), cleanupStepTimeout)
-					defer cancel()
-					return r.Runtime.Stop(ctx)
-				})
-			},
-		),
-	)
-	must(container.Provide(func(
-		sessions interfaces.SessionRepository,
-		resolver sandbox.TenantSandboxResolver,
-		mgr sandbox.Manager,
-	) *service.ForkSnapshotReaper {
-		return service.NewForkSnapshotReaperFromRepos(
-			sessions, service.NewResolverForkSnapshotDeleter(resolver, mgr),
-		)
-	}))
-	if full {
-		must(container.Invoke(startForkSnapshotReaper))
-	}
-
-	logger.Debugf(ctx, "[Container] Fork snapshot reaper registered")
-	must(container.Provide(func(
-		svc *sandboxalloc.Service, cleaner *sandboxalloc.WorkspaceCleaner,
-		configs repository.TenantSandboxConfigRepository, redisClient *redis.Client,
-	) *sandboxalloc.UserMachineGC {
-		var client redis.UniversalClient
-		if redisClient != nil {
-			client = redisClient
-		}
-		return sandboxalloc.NewUserMachineGC(svc, cleaner, configs, client)
-	}))
-	if full {
-		must(container.Invoke(startUserMachineGC))
-	}
-
-	logger.Debugf(ctx, "[Container] User machine GC registered")
 
 	// HTTP handlers layer
 	logger.Debugf(ctx, "[Container] Registering HTTP handlers...")
 	must(container.Provide(handler.NewTenantHandler))
-	must(container.Provide(handler.NewTenantMemberHandler))
-	must(container.Provide(handler.NewTenantInvitationHandler))
 	must(container.Provide(handler.NewAuditLogHandler))
 	must(container.Provide(handler.NewKnowledgeBaseHandler))
 	must(container.Provide(handler.NewGraphSearchHandler))
@@ -702,116 +323,20 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(handler.NewChunkHandler))
 	must(container.Provide(handler.NewFAQHandler))
 	must(container.Provide(handler.NewTagHandler))
-	must(container.Provide(session.NewHandler))
-	must(container.Provide(handler.NewMessageHandler))
-	must(container.Provide(handler.NewMessageSuggestionHandler))
 	must(container.Provide(handler.NewModelHandler))
-	must(container.Provide(handler.NewSandboxConfigHandler))
-	must(container.Provide(func(
-		s *service.TenantSkillService, streams interfaces.StreamManager,
-	) *handler.SandboxSkillHandler {
-		return handler.NewSandboxSkillHandler(s, streams)
-	}))
-	must(container.Provide(handler.NewMeEnvVarHandler))
-	must(container.Provide(handler.NewEvaluationHandler))
 	must(container.Provide(handler.NewInitializationHandler))
 	must(container.Provide(handler.NewAuthHandler))
 	must(container.Provide(service.NewDocumentProgressService))
 	must(container.Provide(handler.NewSystemHandler))
-	// Dig resolves exact types; adapt the registered service to the handler's
-	// narrower SharedAgentLookup interface at the composition boundary.
-	must(container.Provide(func(
-		mcpService interfaces.MCPServiceService,
-		toolApprovals interfaces.MCPToolApprovalService,
-		gate *approval.Gate,
-		models interfaces.ModelService,
-		agents interfaces.AgentShareService,
-		grants interfaces.AgentGrantRepository,
-		secureForms *credential.Submitter,
-	) *handler.MCPServiceHandler {
-		return handler.NewMCPServiceHandler(mcpService, toolApprovals, gate, models, agents).
-			WithGrants(grants).WithSecureForms(secureForms)
-	}))
-	must(container.Provide(handler.NewCredentialVaultHandler))
-	must(container.Invoke(func(agents interfaces.AgentService, handles *credential.HandleStore) {
-		if handles == nil {
-			return
-		}
-		if s, ok := agents.(interface{ SetSecretHandles(tools.SecretHandles) }); ok {
-			s.SetSecretHandles(handles)
-		}
-	}))
-	must(container.Invoke(func(
-		sessions *session.Handler, mcp *handler.MCPServiceHandler,
-		broker *hitl.Broker, runs *service.SuspendedRunService, rewind *service.SessionRewindService,
-		collaboration *service.AgentCollaboration, automations *service.AutomationService,
-		sessionService interfaces.SessionService,
-		messages *handler.MessageHandler, gate *approval.Gate, streams interfaces.StreamManager,
-	) {
-		rewind.SetSuspendedRuns(runs)
-		sessions.SetSuspendedRuns(broker, runs)
-		sessions.SetCollaborationStopper(collaboration.Stop)
-		// Automation runs resume under their automation, delegated ones
-		// through the collaboration scheduler; neither as an ordinary chat.
-		sessions.SetDelegatedPromptRouter(func(ctx context.Context, p *types.AgentPrompt) bool {
-			return automations.HandlesPrompt(ctx, p) || collaboration.HandlesPrompt(ctx, p)
-		})
-		messages.DelegatedPrompts = collaboration.PendingPrompts
-		messages.CollaborationStatuses = collaboration.HistoryStatuses
-		collaboration.BindRecovery(broker, gate, streams)
-		collaboration.ParentEvents = sessions.CollaborationEvents
-		collaboration.ChildEvents = sessions.CollaborationEvents
-		collaboration.ParentSteer = sessions.CollaborationSteer
-		runs.RecoverAnswered = func(ctx context.Context, p *types.AgentPrompt) (bool, error) {
-			if ok, err := automations.RecoverAnswered(ctx, p); ok || err != nil {
-				return ok, err
-			}
-			return collaboration.RecoverAnswered(ctx, p)
-		}
-		automations.Bind(sessionService, broker, runs, streams)
-		automations.Events = sessions.CollaborationEvents
-		automations.StopDelegation = collaboration.StopOwned
-		broker.SetRunHooks(runs.Hooks())
-		runs.StopDelegation = func(ctx context.Context, p *types.AgentPrompt) error {
-			return collaboration.StopPrompt(ctx, p)
-		}
-		mcp.SetRunResumer(sessions)
-		mcp.SetScheduledPromptRouter(automations.HandlesPrompt)
-		if full {
-			collaboration.Runtime.Start(context.Background())
-			automations.Start(context.Background())
-		}
-
-	}))
 	// Start only after the delegation close hook is installed.
-	if full {
-		must(container.Invoke(startAgentPromptReaper))
-	}
 
-	must(container.Provide(handler.NewMCPCredentialsHandler))
-	must(container.Provide(handler.NewMCPOAuthHandler))
 	must(container.Provide(handler.NewModelCredentialsHandler))
-	must(container.Provide(handler.NewWebSearchProviderCredentialsHandler))
-	must(container.Provide(handler.NewDataSourceCredentialsHandler))
-	must(container.Provide(handler.NewWebSearchHandler))
-	must(container.Provide(handler.NewWebSearchProviderHandler))
 	must(container.Provide(handler.NewVectorStoreHandler))
 	must(container.Provide(handler.NewStorageBackendHandler))
-	must(container.Provide(handler.NewCustomAgentHandler))
 	must(container.Provide(handler.NewUserResourceFavoriteHandler))
-	must(container.Provide(func(
-		s *service.TenantSkillService, agents interfaces.AgentShareService,
-	) *handler.SkillHandler {
-		return handler.NewSkillHandler(s, s, agents)
-	}))
-	must(container.Provide(handler.NewOrganizationHandler))
-	must(container.Provide(handler.NewAutomationHandler))
 
-	// Data source handler
-	must(container.Provide(handler.NewDataSourceHandler))
 	// Wiki page handler
 	must(container.Provide(handler.NewWikiPageHandler))
-	must(container.Provide(handler.NewEmbedChannelHandler))
 	must(container.Provide(handler.NewMCPEndpointHandler))
 	must(container.Provide(handler.NewWeKnoraCloudHandler))
 	logger.Debugf(ctx, "[Container] HTTP handlers registered")
@@ -834,18 +359,6 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// persistence succeeded immediately before trigger enqueue failed). Re-arm
 	// them only after the matching handlers are ready.
 	must(container.Invoke(recoverPendingWikiTasks))
-
-	if full {
-		must(container.Invoke(startShellJobSweeper))
-	}
-
-	// Background shell jobs shut down before the database and streams: their
-	// watchers write terminal state locally and must not race the cleanup that
-	// follows. Cleanup runs in reverse, so promote runs them first. A missing
-	// name is a no-op, so the web build can invoke this without a local hook.
-	must(container.Invoke(func(cleaner interfaces.ResourceCleaner, _ *service.ShellJobService) {
-		cleaner.Promote("LocalShellJobs")
-	}))
 
 	logger.Infof(ctx, "[Container] Container initialization completed successfully")
 	return container
@@ -2227,31 +1740,6 @@ func startUserMachineGC(gc *sandboxalloc.UserMachineGC, cleaner interfaces.Resou
 		}
 	}()
 	cleaner.RegisterWithName("UserMachineGC", func() error {
-		close(stop)
-		return nil
-	})
-}
-
-// startTemporaryDocumentCleanup removes expired session attachments and their
-// extracted images. The durable expiry timestamp is the source of truth; the
-// ticker only controls how quickly storage is reclaimed.
-func startTemporaryDocumentCleanup(svc interfaces.TemporaryDocumentService, cleaner interfaces.ResourceCleaner) {
-	stop := make(chan struct{})
-	go func() {
-		ticker := time.NewTicker(10 * time.Minute)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				if err := svc.CleanupExpired(context.Background()); err != nil {
-					logger.Warnf(context.Background(), "[TemporaryDocument] cleanup failed: %v", err)
-				}
-			case <-stop:
-				return
-			}
-		}
-	}()
-	cleaner.RegisterWithName("TemporaryDocumentCleanup", func() error {
 		close(stop)
 		return nil
 	})

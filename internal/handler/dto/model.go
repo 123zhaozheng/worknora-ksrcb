@@ -3,7 +3,6 @@ package dto
 import (
 	"context"
 
-	"github.com/Tencent/WeKnora/internal/deployment"
 	"strings"
 	"time"
 
@@ -247,7 +246,7 @@ func NewModelResponse(ctx context.Context, m *types.Model) *ModelResponse {
 		AppID:               m.Parameters.AppID,
 		Spec:                m.Parameters.Spec,
 	}
-	bankEmployee := deployment.BankEnrollment() && !types.BankConfigurationAdmin(ctx)
+	bankEmployee := !types.BankConfigurationAdmin(ctx)
 	canManageBuiltin := m.IsBuiltin && types.IsSystemAdminFromContext(ctx) && !bankEmployee
 	if bankEmployee {
 		params.AppID = ""

@@ -171,13 +171,6 @@ type ListOrganizationSharedAgentsResponse struct {
 	Total   int                                 `json:"total"`
 }
 
-// ListSkillsResponse is the JSON body written by this handler.
-type ListSkillsResponse struct {
-	Success         bool                `json:"success" example:"true"`
-	Data            []SkillInfoResponse `json:"data"`
-	SkillsAvailable bool                `json:"skills_available" extensions:"x-agent"`
-}
-
 // ListResponse is the JSON body written by this handler.
 type ListResponse struct {
 	Success                 bool                   `json:"success" example:"true"`

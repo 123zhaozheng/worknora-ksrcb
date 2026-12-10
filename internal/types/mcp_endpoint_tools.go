@@ -2,8 +2,6 @@ package types
 
 import (
 	"strings"
-
-	"github.com/Tencent/WeKnora/internal/deployment"
 )
 
 // MCPEndpointToolGroup partitions the endpoint tool catalog by the kind of
@@ -77,7 +75,7 @@ var mcpEndpointToolCatalog = []MCPEndpointToolDefinition{
 }
 
 func (def MCPEndpointToolDefinition) needsSelectedKB() bool {
-	return deployment.KnowledgeOnly() && def.Group == MCPEndpointToolGroupIngest
+	return def.Group == MCPEndpointToolGroupIngest
 }
 
 func (def MCPEndpointToolDefinition) available() bool {

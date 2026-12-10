@@ -3,7 +3,6 @@ package types
 import (
 	"database/sql/driver"
 	"encoding/json"
-	"github.com/Tencent/WeKnora/internal/deployment"
 	"strings"
 	"time"
 
@@ -977,12 +976,12 @@ func (kb *KnowledgeBase) MarshalJSON() ([]byte, error) {
 	redacted.StorageConfig.SecretID = ""
 	redacted.StorageConfig.SecretKey = ""
 	redacted.VLMConfig.APIKey = ""
-	if deployment.BankEnrollment() {
-		// Generic knowledge JSON is consumed by lists, tools and readers.
-		// Only the authenticated configuration plane needs legacy locations.
-		redacted.StorageConfig = StorageConfig{}
-		redacted.VLMConfig.BaseURL = ""
-	}
+
+	// Generic knowledge JSON is consumed by lists, tools and readers.
+	// Only the authenticated configuration plane needs legacy locations.
+	redacted.StorageConfig = StorageConfig{}
+	redacted.VLMConfig.BaseURL = ""
+
 	aux := struct {
 		*alias
 		Capabilities KBCapabilities `json:"capabilities"`

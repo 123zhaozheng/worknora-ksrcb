@@ -25,7 +25,6 @@ import (
 
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/config"
-	"github.com/Tencent/WeKnora/internal/deployment"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -252,29 +251,7 @@ func (s *userService) Register(ctx context.Context, req *types.RegisterRequest) 
 func shouldPromoteBootstrapSystemAdmin(
 	ctx context.Context, userRepo interfaces.UserRepository, email string,
 ) bool {
-	if deployment.BankEnrollment() {
-		return false
-	}
-	bootstrapEmail := strings.TrimSpace(os.Getenv(BootstrapSystemAdminEmailEnv))
-	if bootstrapEmail == "" || !strings.EqualFold(strings.TrimSpace(email), bootstrapEmail) {
-		return false
-	}
-	_, total, err := userRepo.ListSystemAdmins(ctx, 0, 1)
-	if err != nil {
-		logger.Warnf(ctx,
-			"[bootstrap] %s=%s: cannot verify existing system admins, skipping promotion: %v",
-			BootstrapSystemAdminEmailEnv, secutils.SanitizeForLog(bootstrapEmail), err,
-		)
-		return false
-	}
-	if total > 0 {
-		logger.Infof(ctx,
-			"[bootstrap] %s=%s: %d system admin(s) already exist; not promoting on registration",
-			BootstrapSystemAdminEmailEnv, secutils.SanitizeForLog(bootstrapEmail), total,
-		)
-		return false
-	}
-	return true
+	return false
 }
 
 // Login authenticates a user and returns tokens

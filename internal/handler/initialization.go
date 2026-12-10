@@ -18,7 +18,6 @@ import (
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/assets"
 	"github.com/Tencent/WeKnora/internal/config"
-	"github.com/Tencent/WeKnora/internal/deployment"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -1635,7 +1634,7 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 	// whether credentials are configured.
 	ownWorkspace := kb != nil && kb.TenantID == types.CallerFromContext(ctx).TenantID
 	includeIntegrationDetail := ownWorkspace && dto.CanViewIntegrationSecrets(ctx)
-	if deployment.BankEnrollment() && !types.BankConfigurationAdmin(ctx) {
+	if !types.BankConfigurationAdmin(ctx) {
 		// Employee forms select model identifiers, not connector credentials
 		// or bucket locations. Do not inherit new admin response fields.
 		for _, m := range models {

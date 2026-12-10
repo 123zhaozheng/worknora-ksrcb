@@ -66,21 +66,3 @@ type WorkspaceMembersResponse struct {
 	Page     int                          `json:"page"      extensions:"x-agent"`
 	PageSize int                          `json:"page_size" extensions:"x-agent"`
 }
-
-// ListCurrentWorkspaceMembers godoc
-// @Summary 查询当前空间成员
-// @Tags 空间成员
-// @Produce json
-// @Param q query string false "按邮箱或用户名筛选" extensions(x-agent)
-// @Param page query int false "页码，从 1 开始" default(1) minimum(1) extensions(x-agent,x-agent-maximum=10000)
-// @Param page_size query int false "每页成员数量" default(20) minimum(1) maximum(100) extensions(x-agent,x-agent-maximum=50)
-// @Success 200 {object} DataResponse{data=WorkspaceMembersResponse}
-// @Security Bearer
-// @x-agent {"id":"workspace.list_members","risk":"read","root":"data.members","max_items":50}
-// @x-agent-hint "Lists active members of the current workspace with username, email and workspace role. q filters username/email, not role; to find all owners/admins paginate until meta.total is covered and filter role. Workspace owner/admin roles do not imply system administrator status. Does not include pending invitations or change membership."
-// @Router /tenants/current/members [get]
-func (h *TenantMemberHandler) ListCurrentWorkspaceMembers(c *gin.Context) {
-	if bindCurrentWorkspace(c) {
-		h.ListMembers(c)
-	}
-}

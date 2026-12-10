@@ -8,13 +8,10 @@ package main
 
 import (
 	"context"
-	"os"
-	"strings"
 
 	"go.uber.org/dig"
 
 	"github.com/Tencent/WeKnora/internal/application/service"
-	"github.com/Tencent/WeKnora/internal/deployment"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -55,21 +52,12 @@ func runStartupBootstrap(c *dig.Container) {
 	}
 
 	// Bank accounts never acquire system privileges by matching an email on restart.
-	if deployment.BankEnrollment() {
-		return
-	}
-	email := strings.TrimSpace(os.Getenv(bootstrapEnvVar))
-	if email == "" {
-		return
-	}
+
+	return
+
 	// dig.Invoke resolves UserService from the container; if user
 	// service registration is broken we want to know loudly, but still
 	// not abort startup — bootstrap is best-effort.
-	if err := c.Invoke(func(userSvc interfaces.UserService) {
-		bootstrapSystemAdmin(ctx, userSvc, email)
-	}); err != nil {
-		logger.Warnf(ctx, "[bootstrap] failed to resolve UserService: %v", err)
-	}
 }
 
 // bootstrapSystemAdmin promotes the user identified by `email` to system

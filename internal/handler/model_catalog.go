@@ -3,7 +3,6 @@ package handler
 import (
 	"encoding/base64"
 	"encoding/json"
-	"github.com/Tencent/WeKnora/internal/deployment"
 	"net/http"
 	"slices"
 	"strings"
@@ -382,7 +381,7 @@ func (h *ModelHandler) ResolveModelCatalog(c *gin.Context) {
 		"model":        resolved.Spec,
 		"capabilities": caps,
 	}
-	if deployment.BankEnrollment() && !types.BankConfigurationAdmin(ctx) {
+	if !types.BankConfigurationAdmin(ctx) {
 		// Resolved model overlays can contain administrator-defined protocol overrides.
 		delete(data, "model")
 	}

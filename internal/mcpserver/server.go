@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/config"
-	"github.com/Tencent/WeKnora/internal/deployment"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/ratelimit"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -101,9 +100,9 @@ func NewServer(
 	// lives for the whole process so the cleanup goroutine never stops.
 	go s.limiter.StartCleanup(make(chan struct{}))
 	instructions := serverInstructions
-	if deployment.KnowledgeOnly() {
-		instructions = "Knowledge workspace: list accessible knowledge bases, search or read documents, browse Wiki, folders and FAQ. An explicitly scoped endpoint may create and edit Markdown drafts or delete ordinary documents; no direct publishing or URL imports. Only listed tools are available."
-	}
+
+	instructions = "Knowledge workspace: list accessible knowledge bases, search or read documents, browse Wiki, folders and FAQ. An explicitly scoped endpoint may create and edit Markdown drafts or delete ordinary documents; no direct publishing or URL imports. Only listed tools are available."
+
 	s.mcp = server.NewMCPServer(
 		serverName,
 		serverVersion,
@@ -218,9 +217,7 @@ func (s *Server) toolCatalog() []server.ServerTool {
 		{Tool: deleteDocumentTool(), Handler: s.handleDeleteDocument},
 	}
 	catalog = append(catalog, s.libraryTools()...)
-	if !deployment.KnowledgeOnly() {
-		return catalog
-	}
+
 	enabled := make(map[string]bool)
 	for _, d := range types.MCPEndpointToolCatalog() {
 		enabled[d.Name] = true

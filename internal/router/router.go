@@ -2,7 +2,6 @@ package router
 
 import (
 	"context"
-	"github.com/Tencent/WeKnora/internal/deployment"
 	"os"
 	"strings"
 	"time"
@@ -15,13 +14,10 @@ import (
 	"go.uber.org/dig"
 	"gorm.io/gorm"
 
-	"github.com/Tencent/WeKnora/internal/agent/operations"
-	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/bankaccess"
 	"github.com/Tencent/WeKnora/internal/bankconnector"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/handler"
-	"github.com/Tencent/WeKnora/internal/handler/session"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/mcpserver"
 	"github.com/Tencent/WeKnora/internal/middleware"
@@ -37,77 +33,45 @@ type RouterParams struct {
 
 	BankDB *gorm.DB `optional:"true"`
 
-	Config                       *config.Config
-	FileService                  interfaces.FileService
-	UserService                  interfaces.UserService
-	KBService                    interfaces.KnowledgeBaseService
-	KnowledgeService             interfaces.KnowledgeService
-	ChunkService                 interfaces.ChunkService
-	SessionService               interfaces.SessionService
-	MessageService               interfaces.MessageService
-	ModelService                 interfaces.ModelService
-	EvaluationService            interfaces.EvaluationService
-	KBShareService               interfaces.KBShareService
-	AgentShareService            interfaces.AgentShareService
-	KBHandler                    *handler.KnowledgeBaseHandler
-	GraphSearchHandler           *handler.GraphSearchHandler
-	KnowledgeHandler             *handler.KnowledgeHandler
-	TenantHandler                *handler.TenantHandler
-	TenantService                interfaces.TenantService
-	TenantAPIKeyService          interfaces.TenantAPIKeyService
-	TenantMemberService          interfaces.TenantMemberService
-	TenantMemberHandler          *handler.TenantMemberHandler
-	TenantInvitationHandler      *handler.TenantInvitationHandler
-	AuditLogHandler              *handler.AuditLogHandler
-	AuditLogService              interfaces.AuditLogService
-	ChunkHandler                 *handler.ChunkHandler
-	SessionHandler               *session.Handler
-	MessageHandler               *handler.MessageHandler
-	MessageSuggestionHandler     *handler.MessageSuggestionHandler
-	ModelHandler                 *handler.ModelHandler
-	ModelCredentialsHandler      *handler.ModelCredentialsHandler
-	SandboxConfigHandler         *handler.SandboxConfigHandler
-	SandboxSkillHandler          *handler.SandboxSkillHandler
-	MeEnvVarHandler              *handler.MeEnvVarHandler
-	CredentialVaultHandler       *handler.CredentialVaultHandler
-	EvaluationHandler            *handler.EvaluationHandler
-	AuthHandler                  *handler.AuthHandler
-	InitializationHandler        *handler.InitializationHandler
-	SystemHandler                *handler.SystemHandler
-	MCPServiceHandler            *handler.MCPServiceHandler
-	MCPCredentialsHandler        *handler.MCPCredentialsHandler
-	MCPOAuthHandler              *handler.MCPOAuthHandler
-	WebSearchHandler             *handler.WebSearchHandler
-	WebSearchProviderHandler     *handler.WebSearchProviderHandler
-	WebSearchCredentialsHandler  *handler.WebSearchProviderCredentialsHandler
-	VectorStoreHandler           *handler.VectorStoreHandler
-	StorageBackendHandler        *handler.StorageBackendHandler
-	StorageBackendResolver       interfaces.StorageBackendResolver
-	ResourceCatalog              interfaces.ResourceCatalog
-	FAQHandler                   *handler.FAQHandler
-	TagHandler                   *handler.TagHandler
-	CustomAgentHandler           *handler.CustomAgentHandler
-	UserFavoriteHandler          *handler.UserResourceFavoriteHandler
-	SkillHandler                 *handler.SkillHandler
-	OrganizationHandler          *handler.OrganizationHandler
-	EmbedChannelHandler          *handler.EmbedChannelHandler
-	EmbedChannelService          interfaces.EmbedChannelService
-	MCPEndpointHandler           *handler.MCPEndpointHandler
-	MCPEndpointService           interfaces.MCPEndpointService
-	MCPServer                    *mcpserver.Server
-	RedisClient                  *redis.Client
-	DataSourceHandler            *handler.DataSourceHandler
-	DataSourceCredentialsHandler *handler.DataSourceCredentialsHandler
-	WeKnoraCloudHandler          *handler.WeKnoraCloudHandler
-	WikiPageHandler              *handler.WikiPageHandler
-	AutomationHandler            *handler.AutomationHandler
-	HostSandbox                  service.HostSandboxManager
-	OperationDispatcher          *operations.HandlerDispatcher
+	Config                  *config.Config
+	FileService             interfaces.FileService
+	UserService             interfaces.UserService
+	KBService               interfaces.KnowledgeBaseService
+	KnowledgeService        interfaces.KnowledgeService
+	ChunkService            interfaces.ChunkService
+	KBShareService          interfaces.KBShareService
+	KBHandler               *handler.KnowledgeBaseHandler
+	GraphSearchHandler      *handler.GraphSearchHandler
+	KnowledgeHandler        *handler.KnowledgeHandler
+	TenantHandler           *handler.TenantHandler
+	TenantService           interfaces.TenantService
+	TenantAPIKeyService     interfaces.TenantAPIKeyService
+	TenantMemberService     interfaces.TenantMemberService
+	AuditLogHandler         *handler.AuditLogHandler
+	AuditLogService         interfaces.AuditLogService
+	ChunkHandler            *handler.ChunkHandler
+	ModelHandler            *handler.ModelHandler
+	ModelCredentialsHandler *handler.ModelCredentialsHandler
+	AuthHandler             *handler.AuthHandler
+	InitializationHandler   *handler.InitializationHandler
+	SystemHandler           *handler.SystemHandler
+	VectorStoreHandler      *handler.VectorStoreHandler
+	StorageBackendHandler   *handler.StorageBackendHandler
+	StorageBackendResolver  interfaces.StorageBackendResolver
+	ResourceCatalog         interfaces.ResourceCatalog
+	FAQHandler              *handler.FAQHandler
+	TagHandler              *handler.TagHandler
+	UserFavoriteHandler     *handler.UserResourceFavoriteHandler
+	MCPEndpointHandler      *handler.MCPEndpointHandler
+	MCPEndpointService      interfaces.MCPEndpointService
+	MCPServer               *mcpserver.Server
+	RedisClient             *redis.Client
+	WeKnoraCloudHandler     *handler.WeKnoraCloudHandler
+	WikiPageHandler         *handler.WikiPageHandler
 }
 
 // NewRouter 创建新的路由
 func NewRouter(params RouterParams) *gin.Engine {
-	full := !deployment.KnowledgeOnly()
 	r := gin.New()
 	r.ContextWithFallback = true
 	// 清理 FormFile/MultipartForm 解析产生的 multipart 临时文件，避免容器 /tmp 持续增长。
@@ -173,61 +137,27 @@ func NewRouter(params RouterParams) *gin.Engine {
 		))
 	}
 
-	// Embed page framing policy: emit a per-channel `frame-ancestors` CSP so the
-	// embed SPA page (/embed/:channelId) can only be iframed by the channel's
-	// allowed origins. This is the page-level counterpart to the API Origin
-	// allowlist enforced in EmbedAuth. Registered before the static handler so
-	// it runs for the embed HTML response.
-	if full && params.EmbedChannelService != nil {
-		r.Use(embedFrameAncestorsMiddleware(params.EmbedChannelService))
-	}
-
-	// Lite bundles the frontend; other editions can explicitly opt in.
-	if handler.Edition == "lite" || strings.TrimSpace(os.Getenv("WEKNORA_WEB_DIR")) != "" {
+	// The frontend is normally served by nginx; WEKNORA_WEB_DIR opts into serving it here.
+	if strings.TrimSpace(os.Getenv("WEKNORA_WEB_DIR")) != "" {
 		serveFrontendStatic(r)
-	}
-
-	// IM 回调路由（在认证中间件之前注册，使用各平台自身的签名验证）
-	if full {
-
-		// Web embed 公开路由（使用 publish token 鉴权，不走全局 Auth）
-		RegisterEmbedPublicRoutes(
-			r,
-			params.EmbedChannelHandler,
-			params.EmbedChannelService,
-			params.TenantService,
-			params.RedisClient,
-			params.FileService,
-			params.StorageBackendResolver,
-			params.ResourceCatalog,
-		)
 	}
 
 	// Workspace MCP server surface (/mcp/:endpoint_id): bearer-token auth per
 	// endpoint, so it must precede the global Auth middleware.
 	RegisterMCPServerRoutes(r, params.MCPServer, params.MCPEndpointService, params.TenantService)
-	if governed != nil && bankFeatureEnabled() {
+	if governed != nil {
 		bankconnector.New(params.BankDB).RegisterPublic(r, params.RedisClient)
 	}
 
-	// Short-lived capability URLs for IM and other clients that cannot attach
+	// Short-lived capability URLs (e.g. MCP resource links) for clients that cannot attach
 	// WeKnora authentication headers.
 	serveResourceGrants(r, params.ResourceCatalog, params.TenantService, params.FileService, params.StorageBackendResolver)
 
-	// Sandbox terminal WebSocket (self-authenticated via a short-lived
-	// query ticket — see RegisterSandboxTerminalRoutes; browsers cannot set
-	// auth headers on the WS handshake, so this must precede the global Auth
-	// middleware). The ticket is minted by an authenticated POST.
-	if full {
-		RegisterSandboxTerminalRoutes(r, params.SessionHandler)
-		RegisterSandboxDesktopRoutes(r, params.SessionHandler)
-	}
-
 	// 认证中间件
 	r.Use(middleware.Auth(params.TenantService, params.UserService, params.TenantMemberService, params.TenantAPIKeyService, params.Config))
-	if deployment.BankEnrollment() {
-		r.Use(middleware.AuditServiceProvider(params.AuditLogService), bankConfigGuard())
-	}
+
+	r.Use(middleware.AuditServiceProvider(params.AuditLogService), bankConfigGuard())
+
 	if governed != nil {
 		r.Use(bankLegacyFence(governed, false))
 	}
@@ -245,15 +175,6 @@ func NewRouter(params RouterParams) *gin.Engine {
 	// The middleware is registered unconditionally; when disabled it's a no-op.
 	r.Use(langfuse.GinMiddleware())
 
-	// Audit log injection — middleware/rbac.go's reject paths and the
-	// admin-only /tenants/:id/audit-log endpoint pull the service out
-	// of the gin context. Provider is a no-op when AuditLogService is
-	// nil (e.g. lite mode without DB), so the rbac path degrades to
-	// "log to stderr only" instead of crashing.
-	if !deployment.BankEnrollment() {
-		r.Use(middleware.AuditServiceProvider(params.AuditLogService))
-	}
-
 	// 需要认证的API路由
 	v1 := r.Group("/api/v1")
 	{
@@ -265,7 +186,6 @@ func NewRouter(params RouterParams) *gin.Engine {
 		rbacGuards := newRBACGuards(
 			params.Config,
 			params.KBHandler,
-			params.CustomAgentHandler,
 			params.KnowledgeHandler,
 			params.ChunkHandler,
 			params.WikiPageHandler,
@@ -273,7 +193,6 @@ func NewRouter(params RouterParams) *gin.Engine {
 			params.KnowledgeService,
 			params.ChunkService,
 			params.KBShareService,
-			params.AgentShareService,
 		)
 
 		// API-key gate: single authority for X-API-Key principals. Runs
@@ -282,26 +201,24 @@ func NewRouter(params RouterParams) *gin.Engine {
 		// apiKeyGroup helpers. Must be attached BEFORE the Register* calls
 		// so that sub-groups inherit it.
 		v1.Use(rbacGuards.apiKeyAuthorizer.Middleware())
-		if governed != nil && bankFeatureEnabled() {
+		if governed != nil {
 			v1.Use(requireBankInteractive())
 			composeBankRoutes(v1, params, governed, rbacGuards)
 			bankconnector.New(params.BankDB).RegisterManagement(v1)
 		}
 
-		if deployment.BankEnrollment() && params.AuthHandler != nil {
+		if params.AuthHandler != nil {
 			params.AuthHandler.EnableBankEnrollment(params.BankDB)
 		}
 		RegisterAuthRoutes(v1, params.AuthHandler, rbacGuards)
-		if deployment.BankEnrollment() {
+		{
 			// Parser configuration is still needed by operations. Directory, switching,
 			// membership, invite and sharing endpoints have no bank product semantics.
 			kv := v1.Group("/tenants/kv", rbacGuards.SystemAdmin())
 			kv.GET("/:key", params.TenantHandler.GetTenantKV)
 			kv.PUT("/:key", params.TenantHandler.UpdateTenantKV)
-		} else {
-			RegisterTenantRoutes(v1, params.TenantHandler, params.TenantMemberHandler, params.TenantInvitationHandler, params.AuditLogHandler, rbacGuards)
-			RegisterMyInvitationRoutes(v1, params.TenantInvitationHandler)
 		}
+
 		RegisterKnowledgeBaseRoutes(v1, params.KBHandler, rbacGuards)
 		RegisterImageAttrRoutes(v1, params.KBHandler, rbacGuards)
 		RegisterKnowledgeBaseActivityRoutes(v1, params.AuditLogHandler, rbacGuards)
@@ -316,42 +233,13 @@ func NewRouter(params RouterParams) *gin.Engine {
 			params.StorageBackendResolver,
 			params.ResourceCatalog,
 		)
-		// Message-scoped image proxy: shared-agent replies belong to the
-		// caller's session but may reference resources stored in the agent's
-		// source workspace. Authorization is derived from the persisted message,
-		// never from a client-provided workspace ID. Replies produced by the
-		// caller's own agent over an org-shared KB fall back to the KB share
-		// relation instead (#3022).
-		if full {
-			serveMessageScopedFiles(
-				v1,
-				rbacGuards,
-				params.MessageService,
-				params.AgentShareService,
-				params.TenantService,
-				params.FileService,
-				params.StorageBackendResolver,
-				params.ResourceCatalog,
-				params.KBShareService,
-				params.KBService,
-				params.KnowledgeService,
-			)
-		}
-
 		RegisterKnowledgeTagRoutes(v1, params.TagHandler, rbacGuards)
 		RegisterKnowledgeRoutes(v1, params.KnowledgeHandler, rbacGuards)
 		RegisterGraphSearchRoutes(v1, params.GraphSearchHandler, rbacGuards)
 		RegisterFAQRoutes(v1, params.FAQHandler, rbacGuards)
 		RegisterChunkRoutes(v1, params.ChunkHandler, rbacGuards)
-		if full {
-			RegisterSessionRoutes(v1, params.SessionHandler, params.MessageSuggestionHandler, rbacGuards)
-			RegisterChatRoutes(v1, params.SessionHandler, rbacGuards)
-			RegisterMessageRoutes(v1, params.MessageHandler, rbacGuards)
-		} else {
-			registerKnowledgeSearch(v1, params.SessionHandler, rbacGuards)
-		}
+
 		RegisterModelRoutes(v1, params.ModelHandler, params.ModelCredentialsHandler, rbacGuards)
-		RegisterEvaluationRoutes(v1, params.EvaluationHandler, rbacGuards)
 		RegisterInitializationRoutes(v1, params.InitializationHandler, rbacGuards)
 		params.SystemHandler.BindDeploymentCapabilities(deploymentCapabilitiesFromRouter(params))
 		RegisterSystemRoutes(v1, params.SystemHandler, rbacGuards)
@@ -359,28 +247,11 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterVectorStoreRoutes(v1, params.VectorStoreHandler, rbacGuards)
 		RegisterStorageBackendRoutes(v1, params.StorageBackendHandler, rbacGuards)
 		RegisterUserFavoriteRoutes(v1, params.UserFavoriteHandler, rbacGuards)
-		if !deployment.BankEnrollment() {
-			RegisterOrganizationRoutes(v1, params.OrganizationHandler, rbacGuards)
-		}
+
 		RegisterMCPEndpointRoutes(v1, params.MCPEndpointHandler, rbacGuards)
-		RegisterDataSourceRoutes(v1, params.DataSourceHandler, params.DataSourceCredentialsHandler, rbacGuards)
 		RegisterWeKnoraCloudRoutes(v1, params.WeKnoraCloudHandler, rbacGuards)
 		RegisterWikiPageRoutes(v1, params.WikiPageHandler, rbacGuards)
 
-		if full {
-			// Optional standalone Agent surfaces. The outward knowledge MCP
-			// server above is not the MCP client configured by these routes.
-			RegisterSandboxConfigRoutes(v1, params.SandboxConfigHandler, params.SandboxSkillHandler, rbacGuards)
-			RegisterMyEnvVarRoutes(v1, params.MeEnvVarHandler)
-			RegisterMyCredentialVaultRoutes(v1, params.CredentialVaultHandler)
-			RegisterMCPServiceRoutes(v1, params.MCPServiceHandler, params.MCPCredentialsHandler, params.MCPOAuthHandler, rbacGuards)
-			RegisterWebSearchRoutes(v1, params.WebSearchHandler, rbacGuards)
-			RegisterWebSearchProviderRoutes(v1, params.WebSearchProviderHandler, params.WebSearchCredentialsHandler, rbacGuards)
-			RegisterCustomAgentRoutes(v1, params.CustomAgentHandler, rbacGuards)
-			RegisterSkillRoutes(v1, params.SkillHandler, rbacGuards)
-			RegisterEmbedChannelRoutes(v1, params.EmbedChannelHandler, rbacGuards)
-			RegisterAutomationRoutes(v1, params.AutomationHandler, rbacGuards)
-		}
 		RegisterChunkerDebugRoutes(v1, rbacGuards)
 
 		// Fail fast if any declared API-key policy points at a route
@@ -388,12 +259,6 @@ func NewRouter(params RouterParams) *gin.Engine {
 		// stale template would silently 403 every API key on that route,
 		// so we panic at startup instead of shipping a dead policy.
 		rbacGuards.assertAPIKeyPoliciesMatchRoutes(r)
-	}
-
-	// The dispatcher is the built-in agent’s tool bridge, not the outward KB MCP server.
-	if full && params.OperationDispatcher != nil {
-		assertOperationRoutesExist(r, operations.Builtin())
-		params.OperationDispatcher.Bind(r)
 	}
 
 	return r

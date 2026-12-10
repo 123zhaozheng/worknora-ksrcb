@@ -25,13 +25,12 @@ import (
 // Provides functionality for creating, retrieving, updating, and deleting tenants
 // through the REST API endpoints
 type TenantHandler struct {
-	service        interfaces.TenantService
-	apiKeyService  interfaces.TenantAPIKeyService
-	userService    interfaces.UserService
-	memberService  interfaces.TenantMemberService
-	kbService      interfaces.KnowledgeBaseService
-	messageService interfaces.MessageService
-	config         *config.Config
+	service       interfaces.TenantService
+	apiKeyService interfaces.TenantAPIKeyService
+	userService   interfaces.UserService
+	memberService interfaces.TenantMemberService
+	kbService     interfaces.KnowledgeBaseService
+	config        *config.Config
 	// systemSettingSvc resolves runtime tenant policies and limits.
 	// Reading goes DB > ENV >
 	// in-code default, so a SystemAdmin's UI override applies on the
@@ -64,7 +63,6 @@ func NewTenantHandler(
 	userService interfaces.UserService,
 	memberService interfaces.TenantMemberService,
 	kbService interfaces.KnowledgeBaseService,
-	messageService interfaces.MessageService,
 	config *config.Config,
 	systemSettingSvc interfaces.SystemSettingService,
 	modelService interfaces.ModelService,
@@ -75,7 +73,6 @@ func NewTenantHandler(
 		userService:      userService,
 		memberService:    memberService,
 		kbService:        kbService,
-		messageService:   messageService,
 		config:           config,
 		systemSettingSvc: systemSettingSvc,
 		modelService:     modelService,
@@ -1283,7 +1280,7 @@ func (h *TenantHandler) GetTenantKV(c *gin.Context) {
 	key := secutils.SanitizeForLog(c.Param("key"))
 
 	switch key {
-	case "web-search-config", "parser-engine-config", "storage-engine-config":
+	case "parser-engine-config", "storage-engine-config":
 		if !dto.CanViewIntegrationSecrets(ctx) {
 			c.Error(errors.NewForbiddenError("integration configuration requires admin access"))
 			return
@@ -1291,9 +1288,6 @@ func (h *TenantHandler) GetTenantKV(c *gin.Context) {
 	}
 
 	switch key {
-	case "web-search-config":
-		h.GetTenantWebSearchConfig(c)
-		return
 	case "prompt-templates":
 		h.GetPromptTemplates(c)
 		return
@@ -1303,17 +1297,8 @@ func (h *TenantHandler) GetTenantKV(c *gin.Context) {
 	case "storage-engine-config":
 		h.GetTenantStorageEngineConfig(c)
 		return
-	case "chat-history-config":
-		h.GetTenantChatHistoryConfig(c)
-		return
 	case "retrieval-config":
 		h.GetTenantRetrievalConfig(c)
-		return
-	case "memory-config":
-		h.GetTenantMemoryConfig(c)
-		return
-	case "assistant-config":
-		h.GetTenantAssistantConfig(c)
 		return
 	case "default-settings":
 		h.GetTenantDefaultSettings(c)
@@ -1344,7 +1329,7 @@ func (h *TenantHandler) UpdateTenantKV(c *gin.Context) {
 	key := secutils.SanitizeForLog(c.Param("key"))
 
 	switch key {
-	case "web-search-config", "parser-engine-config", "storage-engine-config":
+	case "parser-engine-config", "storage-engine-config":
 		if !dto.CanViewIntegrationSecrets(ctx) {
 			c.Error(errors.NewForbiddenError("integration configuration requires admin access"))
 			return
@@ -1352,26 +1337,14 @@ func (h *TenantHandler) UpdateTenantKV(c *gin.Context) {
 	}
 
 	switch key {
-	case "web-search-config":
-		h.updateTenantWebSearchConfigInternal(c)
-		return
 	case "parser-engine-config":
 		h.updateTenantParserEngineConfigInternal(c)
 		return
 	case "storage-engine-config":
 		h.updateTenantStorageEngineConfigInternal(c)
 		return
-	case "chat-history-config":
-		h.updateTenantChatHistoryConfigInternal(c)
-		return
 	case "retrieval-config":
 		h.updateTenantRetrievalConfigInternal(c)
-		return
-	case "memory-config":
-		h.updateTenantMemoryConfigInternal(c)
-		return
-	case "assistant-config":
-		h.updateTenantAssistantConfigInternal(c)
 		return
 	case "default-settings":
 		h.updateTenantDefaultSettingsInternal(c)
@@ -1619,56 +1592,6 @@ func (h *TenantHandler) GetPromptTemplates(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data":    localized,
-	})
-}
-
-// GetTenantChatHistoryConfig returns the tenant's chat history KB configuration.
-func (h *TenantHandler) GetTenantChatHistoryConfig(c *gin.Context) {
-	ctx := c.Request.Context()
-	tenant, _ := types.TenantInfoFromContext(ctx)
-	if tenant == nil {
-		logger.Error(ctx, "Workspace is empty")
-		c.Error(errors.NewBadRequestError("Workspace is empty"))
-		return
-	}
-	data := tenant.ChatHistoryConfig
-	if data == nil {
-		data = &types.ChatHistoryConfig{}
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    data,
-	})
-}
-
-// updateTenantChatHistoryConfigInternal updates the tenant's chat history KB configuration.
-// When enabled with an embedding model and no KB exists yet, it auto-creates a hidden KB.
-func (h *TenantHandler) updateTenantChatHistoryConfigInternal(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	// The frontend sends: enabled, embedding_model_id
-	// knowledge_base_id is managed internally.
-	var req types.ChatHistoryConfig
-	if err := c.ShouldBindJSON(&req); err != nil {
-		logger.Error(ctx, "Failed to parse request parameters", err)
-		c.Error(errors.NewValidationError("Invalid request data").WithDetails(err.Error()))
-		return
-	}
-
-	cfg, err := h.messageService.UpdateChatHistoryConfig(ctx, &req)
-	if err != nil {
-		if appErr, ok := errors.IsAppError(err); ok {
-			c.Error(appErr)
-		} else {
-			logger.ErrorWithFields(ctx, err, nil)
-			c.Error(errors.NewInternalServerError("Failed to update chat history config").WithDetails(err.Error()))
-		}
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    cfg,
-		"message": "Chat history configuration updated successfully",
 	})
 }
 

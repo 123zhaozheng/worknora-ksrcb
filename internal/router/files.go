@@ -479,44 +479,6 @@ func fileAccessError(c *gin.Context, err error) bool {
 	return true
 }
 
-// serveMessageScopedFiles registers the authenticated proxy used by the chat
-// renderer for assistant-message resources. The chat API-key capability is
-// sufficient because GetMessage enforces ownership of the API key's session.
-func serveMessageScopedFiles(
-	r *gin.RouterGroup,
-	g *rbacGuards,
-	messageService interfaces.MessageService,
-	agentShareService interfaces.AgentShareService,
-	tenantService interfaces.TenantService,
-	globalFileService interfaces.FileService,
-	storageResolver interfaces.StorageBackendResolver,
-	resourceCatalog interfaces.ResourceCatalog,
-	kbShareService interfaces.KBShareService,
-	kbService interfaces.KnowledgeBaseService,
-	knowledgeService interfaces.KnowledgeService,
-) {
-	g.apiKeyRoute(
-		r,
-		http.MethodGet,
-		"/sessions/:id/messages/:message_id/files",
-		apiKeyChat(apiKeyFullAccess()),
-		g.Viewer(),
-		newMessageScopedFileServeHandler(
-			messageService,
-			agentShareService,
-			tenantService,
-			globalFileService,
-			storageResolver,
-			resourceCatalog,
-			messageKBShareAuthorizer{
-				ShareGuard: kbShareService,
-				KBs:        kbService,
-				Knowledges: knowledgeService,
-			},
-		),
-	)
-}
-
 // servePresignedFiles serves files via HMAC-signed URLs without requiring authentication.
 // This is used by IM channels to serve images that are embedded in bot replies.
 //
