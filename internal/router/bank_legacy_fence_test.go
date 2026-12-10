@@ -66,3 +66,38 @@ func TestBankLegacyFenceKeepsOrdinaryAndDoesNotGuessScope(t *testing.T) {
 		})
 	}
 }
+
+type bankCreationTestIndex struct {
+	bankMarkerTestIndex
+	blocked bool
+	calls   int
+}
+
+func (i *bankCreationTestIndex) NativeWorkspaceCreationBlocked(context.Context) (bool, error) {
+	i.calls++
+	return i.blocked, i.err
+}
+func TestBankDepartmentDedicatedCreateFence(t *testing.T) {
+	for _, tt := range []struct {
+		method, path, url string
+		blocked           bool
+		want, calls       int
+	}{
+		{"POST", "/api/v1/knowledge-bases", "/api/v1/knowledge-bases", true, 403, 1},
+		{"POST", "/api/v1/knowledge-bases/copy", "/api/v1/knowledge-bases/copy", true, 403, 1},
+		{"POST", "/api/v1/knowledge-bases/:id/duplicate", "/api/v1/knowledge-bases/demo/duplicate", true, 403, 1},
+		{"GET", "/api/v1/knowledge-bases", "/api/v1/knowledge-bases", true, 204, 0},
+		{"POST", "/api/v1/knowledge-bases", "/api/v1/knowledge-bases", false, 204, 1},
+		{"POST", "/api/v1/bank/libraries", "/api/v1/bank/libraries", true, 204, 0},
+	} {
+		index := &bankCreationTestIndex{blocked: tt.blocked}
+		r := gin.New()
+		r.Use(bankLegacyFence(index, true), bankLegacyFence(index, false))
+		r.Handle(tt.method, tt.path, func(c *gin.Context) { c.Status(204) })
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest(tt.method, tt.url, nil))
+		if rec.Code != tt.want || index.calls != tt.calls {
+			t.Fatal(tt, rec.Code, index.calls)
+		}
+	}
+}
