@@ -68,11 +68,14 @@ const uiStore = useUIStore();
 let ismask = ref(false)
 const { t } = useI18n();
 
-// Preserve the desktop/native layout for unrelated routes. Both the normal
-// knowledge screens and their future policy-scoped siblings share this shell.
+// Preserve desktop and unrelated routes. At small widths the department
+// workspaces use the same focus-managed menu as the rest of the knowledge area.
 const compact = useCompactViewport()
-const compactKnowledge = computed(() => compact.value &&
-    (route.name === 'knowledgeBaseList' || route.name === 'knowledgeBaseDetail'||route.name === 'controlledKnowledgeWorkspace'))
+const compactKnowledgeRoutes = new Set([
+    'knowledgeBaseList', 'knowledgeBaseDetail', 'controlledKnowledgeWorkspace',
+    'bankDirectory', 'bankLibraryDesk',
+])
+const compactKnowledge = computed(() => compact.value && compactKnowledgeRoutes.has(String(route.name || '')))
 const compactNavOpen = ref(false)
 const compactNav = ref<HTMLElement | null>(null)
 const compactNavTrigger = ref<HTMLButtonElement | null>(null)

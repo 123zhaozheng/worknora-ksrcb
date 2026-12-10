@@ -7,3 +7,10 @@
 .bank-more{position:relative}.bank-more>summary{list-style:none}.bank-more>summary::-webkit-details-marker{display:none}
 .bank-more-items{position:absolute;inset-inline-end:0;z-index:3;display:grid;min-width:8rem;max-width:min(15rem,85vw);padding:4px;border:1px solid var(--edge);border-radius:10px;background:var(--paper);box-shadow:0 5px 18px rgba(19,40,30,.12)}
 .bank-more-items .bank-btn{justify-content:flex-start;border-color:transparent}.bank-more>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* A long name may put the actions on a new line. Keep the dropdown anchor
+   against the inline end so its menu opens into the available column. */
+@media(max-width:620px){
+ .bank-inner,.bank-form,.bank-stack{grid-template-columns:minmax(0,1fr)}
+ .bank-head>.bank-more,.bank-head>.bank-actions{margin-inline-start:auto}
+}
