@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {nextAssignment,nextRoles} from './permissions'
+import {nextAssignment,nextRoles,directoryDepartmentName} from './permissions'
 const m={department_id:'ops',active:true}
 test('new employee can be delegated department creation without manager promotion',()=>{
  assert.deepEqual(nextAssignment(undefined,'ops',true,false,true,'contributor'),{department_id:'ops',active:true,department_manager:false,can_create_library:true})
@@ -24,4 +24,10 @@ test('new grant cannot inject a role outside the returned assignable set',()=>{
 })
 test('when all three roles are assignable only explicit selections survive',()=>{
  assert.deepEqual(nextRoles({roles:['author','reader'],assignable_roles:['reader','author','reviewer']},['reviewer']),['reviewer'])
+})
+
+test('two unlabeled legacy departments are distinguishable without typing an ID',()=>{
+ const a=directoryDepartmentName({id:'OPS'}),b=directoryDepartmentName({id:'RISK',name:' '})
+ assert.notEqual(a,b);assert.match(a,/OPS/);assert.match(b,/RISK/)
+ assert.equal(directoryDepartmentName({id:'OPS',name:'运营管理部'}),'运营管理部')
 })

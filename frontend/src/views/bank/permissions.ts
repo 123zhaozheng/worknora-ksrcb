@@ -12,3 +12,9 @@ export function nextAssignment(previous:Pick<Person,'department_id'|'active'>|un
 export function nextRoles(person:Pick<LibraryMember,'roles'|'assignable_roles'>,picked:LibraryRole[]):LibraryRole[] {
  return (['reader','author','reviewer'] as const).filter(r=>person.assignable_roles.includes(r)?picked.includes(r):person.roles.includes(r))
 }
+
+// Legacy policy departments can lack a display label. Only the trusted
+// directory page shows their stable code, to avoid binding the wrong unit.
+export function directoryDepartmentName(d:{id:string;name?:string}) {
+ return d.name?.trim() || '待命名部门（原部门编码：'+d.id+'）'
+}

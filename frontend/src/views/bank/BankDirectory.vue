@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { type Candidate, type Person, type Unit, archiveUnit, getCandidates, getDirectory, issue, saveMember, saveUnit } from '@/api/bankDirectory'
 import BankMoreActions from './BankMoreActions.vue'
-import {nextAssignment} from './permissions'
+import {nextAssignment,directoryDepartmentName} from './permissions'
 import { useBankScope, useFormFocus } from './useBankScope'
 
 type Kind='organizations'|'departments'
@@ -17,7 +17,7 @@ const {data,loading,saving,receipt,problem,reload,change}=useBankScope(getDirect
 const units=computed(()=>data.value?.departments??[]),orgs=computed(()=>data.value?.organizations??[])
 const members=computed(()=>data.value?.members??[])
 const orgName=(id?:string)=>orgs.value.find(x=>x.id===id)?.name||'尚未归属机构'
-function pathOf(id?:string){const d=units.value.find(x=>x.id===id);return d?orgName(d.organization_id)+' / '+d.name:'尚未分配'}
+function pathOf(id?:string){const d=units.value.find(x=>x.id===id);return d?orgName(d.organization_id)+' / '+directoryDepartmentName(d):'尚未分配'}
 const orphan=computed(()=>units.value.filter(d=>!orgs.value.some(o=>o.id===d.organization_id)))
 function unitEditor(kind:Kind,e:Event,unit?:Unit,parent='',remove=false){editing.value={kind,unit,mode:remove?'archive':'unit'};name.value=unit?.name||'';org.value=unit?.organization_id||parent||orgs.value[0]?.id||'';open(e)}
 function editMember(p:Candidate,e:Event,previous?:Person){if(previous?.protected)return;editing.value={mode:'person',person:p,previous};dept.value=previous?.department_id||'';manager.value=previous?.department_manager===true;create.value=previous?.can_create_library===true;active.value=previous?.active??true;open(e)}
@@ -62,7 +62,7 @@ onBeforeUnmount(()=>finder?.abort())
   <h2 ref="heading" tabindex="-1">{{editing.mode==='person'?(editing.previous?'调整人员职责':'分配人员'):((editing.mode==='archive'?'归档':editing.unit?'修改':'新建')+(editing.kind==='organizations'?'机构':'部门'))}}</h2>
   <template v-if="editing.mode==='person'">
    <p><strong>{{editing.person.name}}</strong><span v-if="editing.previous"> · 当前 {{pathOf(editing.previous.department_id)}}</span></p>
-   <label>所属部门<select v-model="dept" class="bank-input" required :disabled="saving" @change="deptChanged"><option value="" disabled>选择部门</option><option v-for="d in units" :key="d.id" :value="d.id">{{orgName(d.organization_id)}} / {{d.name}}</option></select></label>
+   <label>所属部门<select v-model="dept" class="bank-input" required :disabled="saving" @change="deptChanged"><option value="" disabled>选择部门</option><option v-for="d in units" :key="d.id" :value="d.id">{{orgName(d.organization_id)}} / {{directoryDepartmentName(d)}}</option></select></label>
    <label class="bank-check"><input type="checkbox" v-model="active" @change="toggleActive" :disabled="saving">启用任职</label>
    <p v-if="moving" class="bank-notice">调岗后原部门职责不会保留。请先保存新部门，再另行授予职责。</p>
    <p v-else-if="!active" class="bank-notice">停用后将失去该任职带来的权限。账号本身不会被删除。</p>
@@ -76,6 +76,7 @@ onBeforeUnmount(()=>finder?.abort())
   </template>
   <template v-else-if="editing.mode==='archive'"><p>确认归档「{{editing.unit?.name}}」？仍有人员、库或授权关联时不能归档。</p></template>
   <template v-else>
+   <p v-if="editing.kind==='departments'&&editing.unit&&!editing.unit.name" class="bank-notice">{{directoryDepartmentName(editing.unit)}}。请核对原部门，再填写名称和所属机构。</p>
    <label v-if="editing.kind==='departments'">所属机构<select v-model="org" class="bank-input" :disabled="saving||Boolean(editing.unit?.organization_id)" required><option v-for="o in orgs" :key="o.id" :value="o.id">{{o.name}}</option></select></label>
    <label>{{editing.kind==='organizations'?'机构名称':'部门名称'}}<input v-model="name" class="bank-input" required maxlength="80" :disabled="saving" autocomplete="off"></label>
   </template>
@@ -87,9 +88,9 @@ onBeforeUnmount(()=>finder?.abort())
  <article v-for="o in orgs" :key="o.id" class="bank-row bank-stack">
   <div class="bank-head"><h3>{{o.name}}</h3><div class="bank-actions"><button class="bank-btn" :data-bank-focus="'department-new-'+o.id" @click="unitEditor('departments',$event,undefined,o.id)">新建部门</button><BankMoreActions :label="o.name+'的机构操作'"><button class="bank-btn" @click="unitEditor('organizations',$event,o)">修改机构</button><button class="bank-btn" @click="unitEditor('organizations',$event,o,'',true)">归档机构</button></BankMoreActions></div></div>
   <p v-if="!units.some(d=>d.organization_id===o.id)" class="bank-meta">该机构还没有部门。</p>
-  <ul class="bank-unit-list"><li v-for="d in units.filter(x=>x.organization_id===o.id)" :key="d.id" class="bank-head bank-row"><span>{{d.name}}</span><BankMoreActions :label="o.name+' / '+d.name+'的部门操作'"><button class="bank-btn" @click="unitEditor('departments',$event,d)">修改部门</button><button class="bank-btn" @click="unitEditor('departments',$event,d,'',true)">归档部门</button></BankMoreActions></li></ul>
+  <ul class="bank-unit-list"><li v-for="d in units.filter(x=>x.organization_id===o.id)" :key="d.id" class="bank-head bank-row"><span>{{directoryDepartmentName(d)}}</span><BankMoreActions :label="o.name+' / '+d.name+'的部门操作'"><button class="bank-btn" @click="unitEditor('departments',$event,d)">修改部门</button><button class="bank-btn" @click="unitEditor('departments',$event,d,'',true)">归档部门</button></BankMoreActions></li></ul>
  </article>
- <div v-if="orphan.length" class="bank-stack"><h3>尚未归属机构的部门</h3><div v-for="d in orphan" :key="d.id" class="bank-row bank-head"><span>{{d.name}}</span><button class="bank-btn" :disabled="!orgs.length" @click="unitEditor('departments',$event,d)">关联机构</button></div></div>
+ <div v-if="orphan.length" class="bank-stack"><h3>尚未归属机构的部门</h3><div v-for="d in orphan" :key="d.id" class="bank-row bank-head"><span>{{directoryDepartmentName(d)}}</span><button class="bank-btn" :disabled="!orgs.length" @click="unitEditor('departments',$event,d)">关联机构</button></div></div>
  </section>
  <section v-if="!editing" class="bank-card"><h2><t-icon name="usergroup"/> 人员与职责</h2>
  <form v-if="units.length" class="bank-form" @submit.prevent="search"><label>查找已有账号<input v-model="q" class="bank-input" type="search" required maxlength="50" placeholder="输入姓名或账号" @input="clearSearch"></label><div><button class="bank-btn" :disabled="searching||!q.trim()">{{searching?'查找中…':'查找人员'}}</button></div></form>
