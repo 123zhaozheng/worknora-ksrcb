@@ -22,3 +22,9 @@
 .department-page .empty{display:grid;justify-items:center;gap:var(--app-space-3);padding:var(--app-space-10) var(--app-space-3);text-align:center;color:var(--library-muted)}.department-page .empty p{margin:0}.department-page .empty p{margin:var(--app-space-2) 0 var(--app-space-4)}.department-page .status-line{margin:var(--app-space-4) 0 0;color:var(--library-on-active);font-size:var(--app-text-base)}
 .department-page :is(a,input,button,select):focus-visible{outline:2px solid var(--library-on-active);outline-offset:2px}
 @media(max-width:720px){.department-page{padding:var(--app-space-4)}.department-page .department-heading{gap:var(--app-space-3)}.department-page .action{min-height:44px}.department-page .grant-row{flex-wrap:wrap}.department-page .grant-right{max-width:8em}.department-page .dept-glyph{width:42px;height:45px}}
+
+.department-page .action.icon{width:var(--app-control-h);padding:0;flex:none;color:var(--library-muted)}.department-page .action.icon:hover{color:var(--library-on-active)}.department-page a.action{text-decoration:none}
+.department-page .row-actions{display:flex;align-items:center;gap:var(--app-space-1);flex:none}
+.department-page .form-hint{display:flex;align-items:center;gap:var(--app-space-2)}
+.department-page .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.department-page .department-tools .filter{margin-inline-start:auto}

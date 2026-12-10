@@ -83,24 +83,24 @@ onBeforeUnmount(() => loadCall?.abort())
 
 <template>
   <main class="controlled-workspace" :aria-busy="loading">
-    <header class="controlled-workspace__row">
-      <router-link :to="fromDepartment ? {name:'departmentWorkspace',query:{view:'access'}} : {name:'knowledgeBaseList'}"><t-icon name="chevron-left" size="18px" />{{ fromDepartment ? deptLabels.workspace : labels.back }}</router-link>
-      <h1>{{ workspace?.name||labels.libraries }}</h1>
+    <header class="controlled-workspace__head">
+      <router-link class="controlled-workspace__back" :to="fromDepartment ? {name:'departmentWorkspace',query:{view:'access'}} : {name:'knowledgeBaseList'}"><t-icon name="chevron-left" size="15px" />{{ fromDepartment ? deptLabels.workspace : labels.back }}</router-link>
+      <div class="controlled-workspace__title">
+        <h1>{{ workspace?.name||labels.libraries }}</h1>
+        <ControlledScopeDetails v-if="workspace" :workspace="workspace" explain-catalog
+          :current-department="identity?.department?.name" />
+      </div>
     </header>
-    <ControlledScopeDetails v-if="workspace" :workspace="workspace" explain-catalog
-      :current-department="identity?.department?.name" />
     <p v-if="publicationBlocked" ref="publicationNotice" role="status" tabindex="-1">{{ labels.publicationDenied }}</p>
-    <p v-if="loading" role="status">{{ labels.loading }}</p>
+    <p v-if="loading" role="status" class="controlled-workspace__status"><t-loading size="16px" />{{ labels.loading }}</p>
     <div v-else-if="!workspace&&!readerScopeUnverified" role="status">
       <p>{{ labels.unavailable }}</p>
-      <t-button type="button" variant="outline" @click="load()">{{ labels.retry }}</t-button>
+      <t-button type="button" variant="outline" @click="load()"><template #icon><t-icon name="refresh" /></template>{{ labels.retry }}</t-button>
     </div>
     <template v-else>
-      <div v-if="workspace?.can_read&&canPublish" class="controlled-workspace__row" role="group" :aria-label="labels.libraries">
-        <t-button type="button" :variant="pane==='reading'?'base':'outline'" :aria-pressed="pane==='reading'"
-          @click="showReader">{{ labels.read }}</t-button>
-        <t-button type="button" :variant="pane==='publication'?'base':'outline'" :aria-pressed="pane==='publication'"
-          @click="showPublication">{{ labels.publications }}</t-button>
+      <div v-if="workspace?.can_read&&canPublish" class="controlled-workspace__tabs" role="group" :aria-label="labels.libraries">
+        <button type="button" :aria-pressed="pane==='reading'" @click="showReader"><t-icon name="book-open" size="16px" aria-hidden="true" />{{ labels.read }}</button>
+        <button type="button" :aria-pressed="pane==='publication'" @click="showPublication"><t-icon name="file-edit" size="16px" aria-hidden="true" />{{ labels.publications }}</button>
       </div>
       <ControlledReader v-if="hasOpenedReader&&(workspace?.can_read||readerScopeUnverified)" v-show="pane==='reading'"
         :kb-id="kbId" :verify-read-scope="verifyReadScope" @invalidate-scope="invalidateReaderScope" @confirm-scope="confirmReaderScope" />
@@ -114,15 +114,26 @@ onBeforeUnmount(() => loadCall?.abort())
 </template>
 
 <style scoped>
-.controlled-workspace { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:hidden;
-  padding:var(--app-space-5); gap:var(--app-space-3); }
-.controlled-workspace__row { display:flex; align-items:center; flex-wrap:wrap; gap:var(--app-space-2); }
-.controlled-workspace h1 { flex:1 1 14rem; overflow-wrap:anywhere; margin:0; font-size:var(--app-text-3xl); }
-.controlled-workspace a { display:inline-flex; align-items:center; min-height:44px; text-decoration:none; color:var(--td-brand-color); }
-.controlled-workspace a:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:2px; }
+.controlled-workspace { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:auto;
+  padding:var(--app-page-pad) var(--app-page-pad) 0; gap:var(--app-space-4); background:var(--library-paper); }
+.controlled-workspace > * { width:100%; max-width:var(--app-page-max); margin-inline:auto; box-sizing:border-box; }
+.controlled-workspace__head { display:grid; gap:var(--app-space-2); }
+.controlled-workspace__title { display:flex; align-items:center; flex-wrap:wrap; gap:var(--app-space-2) var(--app-space-4); }
+.controlled-workspace h1 { flex:1 1 14rem; overflow-wrap:anywhere; margin:0; font-size:var(--app-page-title); font-weight:650; line-height:1.25; letter-spacing:-.02em; }
+.controlled-workspace__back { display:inline-flex; align-items:center; gap:2px; width:fit-content; text-decoration:none;
+  color:var(--library-muted, var(--td-text-color-secondary)); font-size:var(--app-text-sm); }
+.controlled-workspace__back:hover { color:var(--library-ink, var(--td-text-color-primary)); }
+.controlled-workspace a:focus-visible, .controlled-workspace__tabs button:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:2px; }
+.controlled-workspace__status { display:flex; align-items:center; gap:var(--app-space-2); color:var(--td-text-color-secondary); margin:0; }
+.controlled-workspace__tabs { display:flex; gap:var(--app-space-6); border-bottom:1px solid var(--library-line, var(--td-component-stroke)); }
+.controlled-workspace__tabs button { display:inline-flex; align-items:center; gap:var(--app-space-2); min-height:44px; padding:0 var(--app-space-1);
+  background:none; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; font:inherit; color:var(--library-muted, var(--td-text-color-secondary)); cursor:pointer; }
+.controlled-workspace__tabs button[aria-pressed="true"] { color:var(--library-on-active, var(--td-brand-color)); border-bottom-color:currentColor; font-weight:600; }
+/* The tab already names the pane; keep the heading for assistive tech only. */
+.controlled-workspace__tabs ~ :deep(.controlled-queue) #controlled-queue-title,
+.controlled-workspace__tabs ~ :deep(.controlled-results) > h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 @media(max-width:720px) {
-  .controlled-workspace { padding:var(--app-space-3); gap:var(--app-space-2); }
+  .controlled-workspace { padding:var(--app-space-3) var(--app-space-3) 0; }
   .controlled-workspace h1 { flex-basis:100%; }
-  .controlled-workspace__row :deep(button) { min-height:44px; }
 }
 </style>

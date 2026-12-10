@@ -1,4 +1,5 @@
 <script setup lang="ts">
+const actionIcon: Record<string, string> = { submit: 'send', approve: 'check-circle', return: 'rollback', withdraw: 'close-circle', reconcile: 'refresh' }
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { controlledHttpStatus, createControlledDraft, getControlledQueue, performPublicationAction, uploadControlledDraft,
   type ControlledDraft, type ControlledQueue, type PublicationAction } from '@/api/bankControlled'
@@ -182,17 +183,17 @@ onBeforeUnmount(() => { readCall?.abort();writeCall?.abort() })
   <section ref="fallback" class="controlled-queue" tabindex="-1" aria-labelledby="controlled-queue-title">
     <header class="controlled-queue__row">
       <h2 id="controlled-queue-title">{{ labels.publications }}</h2>
-      <t-button type="button" variant="outline" :disabled="loading||saving" @click="cancel(false);load(true)">{{ labels.refresh }}</t-button>
+      <t-button type="button" variant="text" shape="square" :aria-label="labels.refresh" :title="labels.refresh" :disabled="loading||saving" @click="cancel(false);load(true)"><template #icon><t-icon name="refresh" /></template></t-button>
     </header>
-    <p v-if="loading" role="status">{{ labels.loading }}</p>
+    <p v-if="loading" role="status" class="controlled-queue__status"><t-loading size="16px" />{{ labels.loading }}</p>
     <p v-if="problem" role="alert">{{ labels[problem] }}</p>
     <p v-else-if="receipt&&!loading" role="status">{{ labels.receipt }}</p>
     <form v-if="queue?.can_author" class="controlled-form" @submit.prevent="save">
       <div v-if="canUpload" role="group" :aria-label="labels.text" class="controlled-queue__row controlled-form__actions">
         <t-button type="button" :variant="inputMode==='text'?'base':'outline'" :aria-pressed="inputMode==='text'"
-          :disabled="saving" @click="setInputMode('text')">{{ labels.enterText }}</t-button>
+          :disabled="saving" @click="setInputMode('text')"><template #icon><t-icon name="edit-1" /></template>{{ labels.enterText }}</t-button>
         <t-button type="button" :variant="inputMode==='file'?'base':'outline'" :aria-pressed="inputMode==='file'"
-          :disabled="saving" @click="setInputMode('file')">{{ labels.selectTextFile }}</t-button>
+          :disabled="saving" @click="setInputMode('file')"><template #icon><t-icon name="upload" /></template>{{ labels.selectTextFile }}</t-button>
       </div>
       <p v-if="inputMode==='text'&&!canUpload">{{ labels.plainOnly }}</p><p v-if="record" role="status">{{ labels.newVersion }}</p>
       <label><span>{{ labels.title }}</span><input ref="titleField" v-model="title" required maxlength="512" :disabled="saving" /></label>
@@ -209,27 +210,27 @@ onBeforeUnmount(() => { readCall?.abort();writeCall?.abort() })
         <input v-model="reviewer" required maxlength="36" :disabled="saving" /></label>
       <p v-if="big" role="alert">{{ labels.textLimit }}</p>
       <div class="controlled-queue__row controlled-form__actions">
-        <t-button type="submit" :loading="saving&&!selected" :disabled="!canSave">{{ labels.save }}</t-button>
-        <t-button type="button" variant="outline" :disabled="saving" @click="clear">{{ labels.clear }}</t-button>
+        <t-button type="submit" :loading="saving&&!selected" :disabled="!canSave"><template #icon><t-icon name="save" /></template>{{ labels.save }}</t-button>
+        <t-button type="button" variant="outline" :disabled="saving" @click="clear"><template #icon><t-icon name="clear" /></template>{{ labels.clear }}</t-button>
       </div>
     </form>
-    <p v-if="queue&&!queue.rows.length&&!loading">{{ labels.none }}</p>
+    <p v-if="queue&&!queue.rows.length&&!loading" class="controlled-queue__empty"><t-icon name="file-add" size="28px" aria-hidden="true" />{{ labels.none }}</p>
     <ul class="controlled-queue__drafts">
       <li v-for="row in queue?.rows||[]" :key="row.record_id+'/'+row.version">
         <div class="controlled-queue__row">
           <h3>{{ row.title }}</h3>
           <t-tag :theme="row.active?'success':'default'" variant="light">{{ state(row) }}</t-tag>
-          <small>{{ labels.publicVersion }} {{ row.version }} · {{ labels.revision }} {{ row.revision }}</small>
+          <small class="controlled-queue__ver" :title="labels.publicVersion+' '+row.version+' · '+labels.revision+' '+row.revision">v{{ row.version }}.{{ row.revision }}</small>
         </div>
         <p v-if="row.source_name"><strong>{{ labels.filedAs }}：</strong>{{ row.source_name }}</p>
         <p v-if="row.reason"><strong>{{ labels.reason }}:</strong> {{ row.reason }}</p>
-        <pre v-if="row.content">{{ row.content }}</pre>
+        <pre v-if="row.content" class="controlled-queue__preview">{{ row.content }}</pre>
         <div v-if="row.allowed_actions.length" class="controlled-queue__row controlled-form__actions">
           <t-button v-for="action in row.allowed_actions" :key="action" type="button" variant="outline"
             :theme="action==='withdraw'?'danger':'default'" :disabled="loading||saving||Boolean(selected)"
-            @click="begin(row,action,$event)">{{ labels[action] }}</t-button>
+            @click="begin(row,action,$event)"><template #icon><t-icon :name="actionIcon[action]||'chevron-right'" /></template>{{ labels[action] }}</t-button>
           <t-button v-if="queue?.can_author&&row.status==='returned'&&row.allowed_actions.includes('submit')"
-            type="button" variant="outline" :disabled="loading||saving||Boolean(selected)" @click="revise(row)">{{ labels.newVersion }}</t-button>
+            type="button" variant="outline" :disabled="loading||saving||Boolean(selected)" @click="revise(row)"><template #icon><t-icon name="file-add" /></template>{{ labels.newVersion }}</t-button>
         </div>
         <form v-if="selected?.row.record_id===row.record_id&&selected.row.version===row.version" class="controlled-form controlled-form--confirm"
           @submit.prevent="confirm" @keydown.esc.stop.prevent="!saving&&cancel()">
@@ -249,7 +250,7 @@ onBeforeUnmount(() => { readCall?.abort();writeCall?.abort() })
 </template>
 
 <style scoped>
-.controlled-queue { flex:1; min-height:0; min-width:0; overflow:auto; padding:var(--app-space-1); }
+.controlled-queue { flex:1; min-height:0; min-width:0; padding:0 0 var(--app-space-8); }
 .controlled-queue__row { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--app-space-2); }
 .controlled-queue__row h2,.controlled-queue__row h3 { margin:0; overflow-wrap:anywhere; }
 .controlled-queue__drafts { display:grid; gap:var(--app-space-3); padding:0; list-style:none; }
@@ -265,5 +266,17 @@ onBeforeUnmount(() => { readCall?.abort();writeCall?.abort() })
 .controlled-form--confirm { border-top:1px solid var(--td-component-stroke); padding-top:var(--app-space-2); }
 .controlled-queue pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; max-height:18rem; overflow:auto; }
 .controlled-queue small { color:var(--td-text-color-secondary); }
+.controlled-queue__row h2 { font-size:var(--app-text-2xl); font-weight:600; }
+.controlled-queue__row h3 { flex:1; min-width:0; font-size:var(--app-text-xl); font-weight:600; }
+.controlled-queue__drafts li { display:grid; gap:var(--app-space-3); padding:var(--app-space-4); }
+.controlled-queue__drafts li p { margin:0; }
+.controlled-queue__ver { font-variant-numeric:tabular-nums; }
+.controlled-queue .controlled-queue__preview { margin:0; max-height:none; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;
+  color:var(--td-text-color-secondary); font-size:var(--app-text-md); line-height:1.6; }
+.controlled-queue__status { display:flex; align-items:center; gap:var(--app-space-2); color:var(--td-text-color-secondary); }
+.controlled-queue__empty { display:grid; justify-items:center; gap:var(--app-space-3); padding:var(--app-space-10) var(--app-space-4); color:var(--td-text-color-secondary); text-align:center; }
+.controlled-form { padding:var(--app-space-4); border:1px solid var(--td-component-stroke); border-radius:var(--app-radius-lg); gap:var(--app-space-3); }
+.controlled-form--confirm { border:0; border-top:1px solid var(--td-component-stroke); border-radius:0; padding:var(--app-space-3) 0 0; }
+.controlled-form small { color:var(--td-text-color-placeholder); }
 @media(max-width:720px) { .controlled-form input,.controlled-queue :deep(button) { min-height:44px; } }
 </style>

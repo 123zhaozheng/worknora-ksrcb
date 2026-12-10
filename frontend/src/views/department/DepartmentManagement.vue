@@ -85,9 +85,10 @@ onBeforeUnmount(() => call?.abort())
       <span class="book-glyph"><t-icon name="book" size="19px" /></span>
       <span class="grant-copy"><strong>{{ row.name }}</strong></span>
       <div class="row-actions">
-        <button v-if="row.can_rename" type="button" class="action quiet" data-testid="dept-rename" :aria-label="labels.rename+'：'+row.name" @click="open({kind:'rename',row},$event)">{{ labels.rename }}</button>
-        <button type="button" class="action" data-testid="dept-published-readers" @click="open({kind:'published',row},$event)">注册员工查阅</button>
-        <button type="button" class="action" data-testid="dept-readers"  :aria-label="'目录成员授权：'+row.name" @click="open({kind:'readers',row},$event)">目录成员授权</button>
+        <button v-if="row.can_rename" type="button" class="action icon" data-testid="dept-rename" :aria-label="labels.rename+'：'+row.name" :title="labels.rename" @click="open({kind:'rename',row},$event)"><t-icon name="edit" size="16px" aria-hidden="true" /></button>
+        <button type="button" class="action icon" data-testid="dept-published-readers" :aria-label="'注册员工查阅：'+row.name" title="注册员工查阅" @click="open({kind:'published',row},$event)"><t-icon name="user-checked" size="16px" aria-hidden="true" /></button>
+        <button type="button" class="action icon" data-testid="dept-readers" :aria-label="'目录成员授权：'+row.name" title="目录成员授权" @click="open({kind:'readers',row},$event)"><t-icon name="usergroup-add" size="16px" aria-hidden="true" /></button>
+        <RouterLink class="action icon" :to="{name:'controlledKnowledgeWorkspace',params:{kbId:row.kb_id},query:{from:'department'}}" :aria-label="'打开：'+row.name" title="打开"><t-icon name="chevron-right" size="16px" aria-hidden="true" /></RouterLink>
       </div>
     </li>
   </ul>
@@ -95,14 +96,14 @@ onBeforeUnmount(() => call?.abort())
     <p>{{ query.trim() ? labels.noMatch : labels.noLibraries }}</p>
   </div>
   <dialog ref="dialog" class="dept-dialog" aria-labelledby="dept-dialog-title" @cancel.prevent="!saving && close()">
-    <div v-if="intent?.kind==='published'"><header><h2 id="dept-dialog-title">{{intent.row.name}} · 注册员工查阅</h2><button class="action" type="button" @click="close">关闭</button></header><PublishedAccess :library-id="intent.row.kb_id"/></div>
+    <div v-if="intent?.kind==='published'"><header><h2 id="dept-dialog-title">{{intent.row.name}} · 注册员工查阅</h2><button class="action quiet icon" type="button" :aria-label="labels.close" :title="labels.close" @click="close"><t-icon name="close" size="18px" aria-hidden="true" /></button></header><PublishedAccess :library-id="intent.row.kb_id"/></div>
     <form v-else-if="intent" @submit.prevent="save">
       <header><h2 id="dept-dialog-title">{{ intent.kind==='create'?labels.create:intent.kind==='rename'?labels.rename:labels.readers }}</h2>
         <button type="button" class="action quiet" data-testid="dept-close" :disabled="saving" :aria-label="labels.close" @click="close"><t-icon name="close" size="18px"/></button>
       </header>
       <template v-if="intent.kind==='readers'">
         <p class="subject">{{ intent.row.name }}</p>
-        <p v-if="busy && !assignments" role="status">{{ labels.loading }}</p>
+        <p v-if="busy && !assignments" role="status" class="form-hint"><t-loading size="16px" /> {{ labels.loading }}</p>
         <template v-else-if="assignments && !problem">
           <label v-if="members.length" class="dept-field">{{ labels.member }}
             <select v-model="member" data-testid="dept-member" :disabled="busy">
@@ -112,7 +113,7 @@ onBeforeUnmount(() => call?.abort())
               </option>
             </select>
           </label>
-          <p v-else role="status">{{ labels.noMembers }}</p>
+          <p v-else role="status" class="form-hint"><t-icon name="usergroup" size="16px" aria-hidden="true" /> {{ labels.noMembers }}</p>
           <p class="form-hint">{{ labels.accessNote }}</p>
         </template>
       </template>
@@ -125,10 +126,10 @@ onBeforeUnmount(() => call?.abort())
       </template>
       <p v-if="problem" role="alert">{{ labels[problem] }}</p>
       <footer><button type="button" class="action" data-testid="dept-cancel" :disabled="saving" @click="close">{{ labels.cancel }}</button>
-        <button v-if="problem" type="button" class="action primary" data-testid="dept-refresh" @click="reload">{{ labels.refresh }}</button>
+        <button v-if="problem" type="button" class="action primary" data-testid="dept-refresh" @click="reload"><t-icon name="refresh" size="16px" aria-hidden="true" />{{ labels.refresh }}</button>
         <button v-else-if="intent.kind==='readers'" type="submit" class="action primary" :data-testid="wasAssigned?'dept-revoke':'dept-grant'"
-          :disabled="busy || !assignments || !member">{{ wasAssigned?labels.revoke:labels.grant }}</button>
-        <button v-else type="submit" class="action primary" data-testid="dept-save" :disabled="busy || !validName">{{ labels.save }}</button>
+          :disabled="busy || !assignments || !member"><t-icon :name="wasAssigned?'user-blocked':'user-add'" size="16px" aria-hidden="true" />{{ wasAssigned?labels.revoke:labels.grant }}</button>
+        <button v-else type="submit" class="action primary" data-testid="dept-save" :disabled="busy || !validName"><t-icon name="check" size="16px" aria-hidden="true" />{{ labels.save }}</button>
       </footer>
     </form>
   </dialog>

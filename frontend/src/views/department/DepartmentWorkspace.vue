@@ -112,7 +112,7 @@ onBeforeUnmount(() => call?.abort())
       </div>
       <template v-else>
         <div class="department-tools">
-          <h2>{{ tab==='admin' ? labels.manage : labels.access }}</h2>
+          <h2 :class="{ 'sr-only': canManage }">{{ tab==='admin' ? labels.manage : labels.access }}</h2>
           <label class="filter"><t-icon name="search" size="16px"/><input v-model="query" type="search" data-testid="dept-search"
             :aria-label="labels.search" :placeholder="labels.search"></label>
         </div>
