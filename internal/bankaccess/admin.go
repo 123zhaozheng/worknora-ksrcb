@@ -26,18 +26,20 @@ func departmentView(st policyState, id string) *DepartmentView {
 }
 
 type Capabilities struct {
-	TenantID               uint64          `json:"tenant_id"`
-	PolicyRevision         int64           `json:"policy_revision"`
-	Employee               bool            `json:"employee"`
-	Administrator          bool            `json:"administrator"`
-	Department             *DepartmentView `json:"department,omitempty"`
-	Organization           *DepartmentView `json:"organization,omitempty"`
-	BankDirectoryEnabled   bool            `json:"bank_directory_enabled,omitempty"`
-	DirectoryAdministrator bool            `json:"directory_administrator,omitempty"`
-	EmployeeID             string          `json:"employee_id,omitempty"`
-	DepartmentManager      bool            `json:"department_manager,omitempty"`
-	CanCreateLibrary       bool            `json:"can_create_library,omitempty"`
-	OrdinaryScopedSearch   bool            `json:"ordinary_scoped_search,omitempty"`
+	TenantID                     uint64          `json:"tenant_id"`
+	PolicyRevision               int64           `json:"policy_revision"`
+	Employee                     bool            `json:"employee"`
+	Administrator                bool            `json:"administrator"`
+	Department                   *DepartmentView `json:"department,omitempty"`
+	Organization                 *DepartmentView `json:"organization,omitempty"`
+	BankDirectoryEnabled         bool            `json:"bank_directory_enabled"`
+	NativeLibraryCreationBlocked bool            `json:"native_library_creation_blocked"`
+	AssignmentStatus             string          `json:"assignment_status,omitempty"`
+	DirectoryAdministrator       bool            `json:"directory_administrator,omitempty"`
+	EmployeeID                   string          `json:"employee_id,omitempty"`
+	DepartmentManager            bool            `json:"department_manager,omitempty"`
+	CanCreateLibrary             bool            `json:"can_create_library,omitempty"`
+	OrdinaryScopedSearch         bool            `json:"ordinary_scoped_search,omitempty"`
 }
 
 type Workspace struct {
@@ -118,16 +120,19 @@ func (s *Service) WhoAmI(ctx context.Context) (Capabilities, error) {
 		return Capabilities{}, err
 	}
 	out := Capabilities{TenantID: a.TenantID}
-	out.BankDirectoryEnabled = len(st.value.Organizations) > 0
-	if !out.BankDirectoryEnabled {
-		for _, admin := range st.value.Members {
-			if admin.DirectoryAdmin && admin.Active {
-				out.BankDirectoryEnabled = true
-				break
+	out.BankDirectoryEnabled = nativeLibraryCreationBlocked(st.value)
+	out.NativeLibraryCreationBlocked = out.BankDirectoryEnabled
+	m, exists := st.value.Members[a.UserID]
+	if out.BankDirectoryEnabled {
+		out.AssignmentStatus = "unassigned"
+		if exists && m.Department != "" {
+			if m.Active {
+				out.AssignmentStatus = "active"
+			} else {
+				out.AssignmentStatus = "inactive"
 			}
 		}
 	}
-	m, exists := st.value.Members[a.UserID]
 	if exists && m.Active {
 		out.Employee, out.PolicyRevision = true, st.revision
 		out.Administrator = permittedAdmin(a, m)

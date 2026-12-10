@@ -245,3 +245,41 @@ func TestDirectoryBootstrapHTTPAndNativeRemoval(t *testing.T) {
 		t.Fatal(n, c)
 	}
 }
+
+func TestDisabledDiscoveryExplicitAndSafe(t *testing.T) {
+	s, p, admin, reader := directoryFixture(t)
+	who := func(ctx context.Context, svc *Service, want int) Capabilities {
+		t.Helper()
+		gin.SetMode(gin.TestMode)
+		r := gin.New()
+		r.Use(func(c *gin.Context) { c.Request = c.Request.WithContext(ctx); c.Next() })
+		RegisterDisabledDiscovery(r.Group("/api/v1"), svc)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/bank/access/whoami", nil))
+		if rec.Code != want {
+			t.Fatal(rec.Code, rec.Body.String())
+		}
+		var w struct {
+			Data Capabilities `json:"data"`
+		}
+		_ = json.Unmarshal(rec.Body.Bytes(), &w)
+		return w.Data
+	}
+	out := who(reader, s, 200)
+	if !out.NativeLibraryCreationBlocked || out.Employee || out.BankDirectoryEnabled || out.Organization != nil {
+		t.Fatal(out)
+	}
+	m := p.Members["admin"]
+	m.DirectoryAdmin = false
+	p.Members["admin"] = m
+	putTrainingPolicy(t, s.db, 2, p)
+	out = who(admin, s, 200)
+	if out.NativeLibraryCreationBlocked || out.BankDirectoryEnabled || out.Employee || out.TenantID != 42 {
+		t.Fatal(out)
+	}
+	out = who(reader, nil, 200)
+	if out.TenantID != 42 || out.NativeLibraryCreationBlocked {
+		t.Fatal(out)
+	}
+	who(context.Background(), s, 403)
+}

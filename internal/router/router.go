@@ -276,6 +276,8 @@ func NewRouter(params RouterParams) *gin.Engine {
 		if governed != nil && bankFeatureEnabled() {
 			v1.Use(requireBankInteractive())
 			composeBankRoutes(v1, params, governed, rbacGuards)
+		} else {
+			bankaccess.RegisterDisabledDiscovery(v1, governed)
 		}
 
 		RegisterAuthRoutes(v1, params.AuthHandler, rbacGuards)
