@@ -329,3 +329,50 @@ func TestTextSourceMigrationKeepsManualDraftAndReceipt(t *testing.T) {
 		t.Fatalf("manual receipt not preserved: %#v, %v", replay, err)
 	}
 }
+
+func TestDraftAndSubmitRequireCurrentIndependentReviewer(t *testing.T) {
+	db := lifecycleDB(t)
+	ctx := context.Background()
+	allowed := false
+	checks := 0
+	s := Store{DB: db, Authorize: func(context.Context, *gorm.DB, Scope, Permission) error { return nil },
+		CheckReviewer: func(_ context.Context, tx *gorm.DB, sc Scope, target string) error {
+			if _, ok := tx.Statement.ConnPool.(gorm.TxCommitter); !ok {
+				t.Fatal("not inside write transaction")
+			}
+			checks++
+			if !allowed || target != reviewer || sc.ActorID != author {
+				return ErrDenied
+			}
+			return nil
+		}}
+	scope := Scope{TenantID: 19, KBID: library, ActorID: author}
+	in := DraftInput{Title: "营业部交接测试指引", Content: "虚构业务流程，现场岗提交清单，独立复核岗检查。", ReviewerID: reviewer}
+	key := uuid.NewString()
+	if _, created, e := s.Create(ctx, scope, key, in); created || !errors.Is(e, ErrDenied) {
+		t.Fatal(created, e)
+	}
+	var n int64
+	if db.Table(versionTable).Count(&n).Error != nil || n != 0 {
+		t.Fatal("draft despite invalid reviewer")
+	}
+	allowed = true
+	v, fresh, e := s.Create(ctx, scope, key, in)
+	if e != nil || !fresh {
+		t.Fatal(fresh, e)
+	}
+	allowed = false
+	if _, e = s.Apply(ctx, scope, v.RecordID, v.Number, v.Revision, Submit, ""); !errors.Is(e, ErrDenied) {
+		t.Fatal("stale reviewer at submit", e)
+	}
+	if db.Table(eventTable).Where("action=?", "submit").Count(&n).Error != nil || n != 0 {
+		t.Fatal("unauthorized handoff")
+	}
+	// A withdrawn private draft needs no current reviewer.
+	if _, e = s.Apply(ctx, scope, v.RecordID, v.Number, v.Revision, Withdraw, "复核人员已调岗，撤回后重新指派"); e != nil {
+		t.Fatal(e)
+	}
+	if checks != 3 {
+		t.Fatal(checks)
+	}
+}

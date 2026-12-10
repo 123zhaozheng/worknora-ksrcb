@@ -33,7 +33,18 @@ type bankRouteKey struct {
 
 // These are Gin route templates after routing, never client-supplied URL
 // prefixes, request bodies, or storage paths.
+const directoryPath = "/api/v1/bank/access/directory"
+
 var bankInteractiveRoutes = map[bankRouteKey]struct{}{
+	{http.MethodGet, directoryPath}:                                                       {},
+	{http.MethodGet, directoryPath + "/candidates"}:                                       {},
+	{http.MethodPost, directoryPath + "/organizations"}:                                   {},
+	{http.MethodPut, directoryPath + "/organizations/:id"}:                                {},
+	{http.MethodPost, directoryPath + "/organizations/:id/archive"}:                       {},
+	{http.MethodPost, directoryPath + "/departments"}:                                     {},
+	{http.MethodPut, directoryPath + "/departments/:id"}:                                  {},
+	{http.MethodPost, directoryPath + "/departments/:id/archive"}:                         {},
+	{http.MethodPut, directoryPath + "/members/:id"}:                                      {},
 	{http.MethodPost, bankOrdinaryScopedSearchPath}:                                       {},
 	{http.MethodGet, "/api/v1/bank/access/whoami"}:                                        {},
 	{http.MethodGet, "/api/v1/bank/access/workspaces"}:                                    {},
@@ -89,6 +100,9 @@ func classifyBankRoute(method, template string) bankRoutePlan {
 	// at admission and again in the shared worker/service copy path.
 	if method == http.MethodPost && template == "/api/v1/knowledge-bases/copy" {
 		return bankNativeOrdinaryCopy
+	}
+	if isDepartmentLibraryRoute(method, template) {
+		return bankInteractive
 	}
 	key := bankRouteKey{method, template}
 	if _, ok := bankInteractiveRoutes[key]; ok {

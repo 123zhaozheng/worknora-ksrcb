@@ -10,6 +10,13 @@ func TestBankInteractiveRouteAdmissionUsesExactMethodAndTemplate(t *testing.T) {
 		method, route string
 		want          bankRoutePlan
 	}{
+		{http.MethodGet, "/api/v1/bank/libraries", bankInteractive},
+		{http.MethodPost, "/api/v1/bank/libraries", bankInteractive},
+		{http.MethodPatch, "/api/v1/bank/libraries/:id", bankInteractive},
+		{http.MethodGet, "/api/v1/bank/libraries/:id/members", bankInteractive},
+		{http.MethodPut, "/api/v1/bank/libraries/:id/members/:user", bankInteractive},
+		{http.MethodGet, "/api/v1/bank/libraries/:id/reviewers", bankInteractive},
+		{http.MethodDelete, "/api/v1/bank/libraries/:id", bankLegacyScoped},
 		{http.MethodGet, bankReadingPrefix + "/catalog", bankInteractive},
 		{http.MethodPost, bankOrdinaryScopedSearchPath, bankInteractive},
 		{http.MethodGet, bankOrdinaryScopedSearchPath, bankLegacyScoped},

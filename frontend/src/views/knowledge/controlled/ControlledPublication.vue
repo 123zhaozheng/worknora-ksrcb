@@ -2,6 +2,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { controlledHttpStatus, createControlledDraft, getControlledQueue, performPublicationAction, uploadControlledDraft,
   type ControlledDraft, type ControlledQueue, type PublicationAction } from '@/api/bankControlled'
+import { getReviewers, type Candidate } from '@/api/bankDirectory'
 import { restoreDialogFocus } from '@/composables/useCompactViewport'
 import { useControlledLabels } from './labels'
 
@@ -12,6 +13,7 @@ type Problem='oldDraft'|'forbidden'|'unavailable'|'failed'|'fileFormat'|'fileLim
 const queue=shallowRef<ControlledQueue|null>(null)
 const selected=shallowRef<{row:ControlledDraft; action:PublicationAction}|null>(null)
 const title=ref(''), body=ref(''), reviewer=ref(''), record=ref(''), reason=ref('')
+const reviewers=shallowRef<Candidate[]>([]), reviewerProblem=ref(false)
 const inputMode=ref<'text'|'file'>('text'), file=shallowRef<File|null>(null)
 const fileInput=ref<HTMLInputElement|null>(null)
 const loading=ref(false), saving=ref(false), receipt=ref(false)
@@ -30,7 +32,7 @@ const fileProblem=computed(() => {
   return ''
 })
 const canSave=computed(() => Boolean(queue.value?.can_author && !loading.value && !saving.value && !selected.value &&
-  !big.value && title.value.trim() && /^[a-zA-Z0-9_-]{1,36}$/.test(reviewer.value.trim()) &&
+  !big.value && title.value.trim() && reviewers.value.some(x=>x.user_id===reviewer.value) &&
   (inputMode.value==='file' ? canUpload.value && file.value && !fileProblem.value : body.value.trim())))
 let readCall:AbortController|undefined, writeCall:AbortController|undefined
 let actionOrigin:HTMLElement|null=null
@@ -50,7 +52,7 @@ function denyPublicationScope() {
   // A terminal denial makes the old parent receipt and the entire queue
   // unsafe to display. Stop requests; only the parent may verify fresh scope.
   readCall?.abort();writeCall?.abort()
-  queue.value=null;loading.value=false;saving.value=false;receipt.value=false
+  queue.value=null;reviewers.value=[];loading.value=false;saving.value=false;receipt.value=false
   cancel(false);clear()
   emit('invalidateScope')
 }
@@ -84,11 +86,23 @@ function clear() {
 async function load(reset=false) {
   readCall?.abort()
   const call=readCall=new AbortController()
-  loading.value=true
+  loading.value=true;reviewers.value=[];reviewerProblem.value=false
   if (reset) { problem.value='';receipt.value=false }
   try {
     const reply=await getControlledQueue(props.kbId,call.signal)
     if (!call.signal.aborted) {
+      if (reply.can_author) {
+        try {
+          const candidates=await getReviewers(props.kbId,call.signal)
+          if(call.signal.aborted)return
+          reviewers.value=candidates.reviewers
+          if(reviewer.value&&!reviewers.value.some(x=>x.user_id===reviewer.value))reviewer.value=''
+        } catch(e) {
+          if(call.signal.aborted)return
+          if([403,404].includes(controlledHttpStatus(e)??0)){denyPublicationScope();return}
+          reviewerProblem.value=true
+        }
+      }
       queue.value=reply
       if (!reply.can_author) clear()
       else if (!reply.can_upload_text && inputMode.value==='file') {
@@ -206,7 +220,11 @@ onBeforeUnmount(() => { readCall?.abort();writeCall?.abort() })
         <p v-if="fileProblem" role="alert">{{ labels[fileProblem] }}</p>
       </template>
       <label><span>{{ labels.reviewerId }}</span><small>{{ labels.reviewerHelp }}</small>
-        <input v-model="reviewer" required maxlength="36" :disabled="saving" /></label>
+        <select v-model="reviewer" required :disabled="saving||loading||!reviewers.length">
+          <option disabled value="">{{labels.chooseReviewer}}</option>
+          <option v-for="candidate in reviewers" :key="candidate.user_id" :value="candidate.user_id">{{ candidate.name }}</option>
+        </select>
+        <small v-if="!loading&&!reviewers.length" role="status">{{reviewerProblem?labels.reviewerUnavailable:labels.noReviewers}}</small></label>
       <p v-if="big" role="alert">{{ labels.textLimit }}</p>
       <div class="controlled-queue__row controlled-form__actions">
         <t-button type="submit" :loading="saving&&!selected" :disabled="!canSave">{{ labels.save }}</t-button>
@@ -258,9 +276,9 @@ onBeforeUnmount(() => { readCall?.abort();writeCall?.abort() })
 .controlled-form { display:grid; gap:var(--app-space-2); margin:var(--app-space-2) 0; }
 .controlled-form label { min-width:0; display:grid; gap:var(--app-space-1); }
 .controlled-form p,.controlled-form h4 { margin:0; }
-.controlled-form input,.controlled-form textarea { box-sizing:border-box; width:100%; padding:var(--app-space-2); font:inherit;
+.controlled-form input,.controlled-form select,.controlled-form textarea { box-sizing:border-box; width:100%; padding:var(--app-space-2); font:inherit;
   color:var(--td-text-color-primary); background:var(--td-bg-color-container); border:1px solid var(--td-component-stroke); border-radius:var(--app-radius-sm); }
-.controlled-form input:focus-visible,.controlled-form textarea:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:2px; }
+.controlled-form input:focus-visible,.controlled-form select:focus-visible,.controlled-form textarea:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:2px; }
 .controlled-form__actions { justify-content:flex-start; }
 .controlled-form--confirm { border-top:1px solid var(--td-component-stroke); padding-top:var(--app-space-2); }
 .controlled-queue pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; max-height:18rem; overflow:auto; }

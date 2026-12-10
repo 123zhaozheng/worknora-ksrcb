@@ -59,22 +59,28 @@ type LibraryPolicy struct {
 }
 
 type Member struct {
-	Active      bool     `json:"active"`
-	EmployeeID  string   `json:"employee_id"`
-	Department  string   `json:"department"`
-	Groups      []string `json:"groups,omitempty"`
-	Positions   []string `json:"positions,omitempty"`
-	Clearance   Level    `json:"clearance"`
-	PolicyAdmin bool     `json:"policy_admin,omitempty"`
+	Active            bool     `json:"active"`
+	EmployeeID        string   `json:"employee_id"`
+	Department        string   `json:"department"`
+	Groups            []string `json:"groups,omitempty"`
+	Positions         []string `json:"positions,omitempty"`
+	Clearance         Level    `json:"clearance"`
+	PolicyAdmin       bool     `json:"policy_admin,omitempty"`
+	GeneratedSubject  bool     `json:"generated_subject,omitempty"` // no HR number was supplied
+	DirectoryAdmin    bool     `json:"directory_admin,omitempty"`   // trusted bootstrap only
+	DepartmentManager bool     `json:"department_manager,omitempty"`
+	CanCreateLibrary  bool     `json:"can_create_library,omitempty"`
 }
 
 // Members are supplied by a trusted directory operator, keyed by the native
 // user ID. Request bodies for document operations never contribute identity.
 type Policy struct {
-	Members          map[string]Member        `json:"members"`
-	Space            Scope                    `json:"space,omitempty"`
-	Libraries        map[string]LibraryPolicy `json:"libraries"`
-	DepartmentLabels map[string]string        `json:"department_labels,omitempty"`
+	Organizations           map[string]string        `json:"organizations,omitempty"`
+	DepartmentOrganizations map[string]string        `json:"department_organizations,omitempty"`
+	Members                 map[string]Member        `json:"members"`
+	Space                   Scope                    `json:"space,omitempty"`
+	Libraries               map[string]LibraryPolicy `json:"libraries"`
+	DepartmentLabels        map[string]string        `json:"department_labels,omitempty"`
 }
 
 func inspectJSON(dec *json.Decoder, depth int) error {
@@ -129,7 +135,7 @@ func decodePolicy(raw string) (Policy, error) {
 }
 
 func validPolicy(p Policy) bool {
-	if p.Members == nil || p.Libraries == nil || len(p.Members) > 4000 || len(p.Libraries) > MaxLibraries || len(p.DepartmentLabels) > 4000 ||
+	if !validDirectorySchema(p) || p.Members == nil || p.Libraries == nil || len(p.Members) > 4000 || len(p.Libraries) > MaxLibraries || len(p.DepartmentLabels) > 4000 ||
 		!validScope(p.Space) {
 		return false
 	}
@@ -142,7 +148,7 @@ func validPolicy(p Policy) bool {
 	}
 	employee := make(map[string]bool)
 	for user, member := range p.Members {
-		if !validIdentifier(user) || !validIdentifier(member.EmployeeID) || !validIdentifier(member.Department) ||
+		if !validIdentifier(user) || !validIdentifier(member.EmployeeID) || (!validIdentifier(member.Department) && !(member.DirectoryAdmin && member.Department == "")) ||
 			member.Clearance.rank() == 0 || employee[member.EmployeeID] || len(member.Groups) > 100 || len(member.Positions) > 100 {
 			return false
 		}
@@ -239,7 +245,7 @@ func evaluateAt(p Policy, actor Actor, target Resource, action Action, at time.T
 		return "actor_denied", time.Time{}
 	}
 	member, exists := p.Members[actor.UserID]
-	if !exists || !member.Active {
+	if !exists || !member.Active || member.Department == "" {
 		return "actor_denied", time.Time{}
 	}
 	library, configured := p.Libraries[target.KBID]

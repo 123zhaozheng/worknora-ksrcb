@@ -9,6 +9,7 @@ export type ControlledWorkspace = {
 }
 export type ControlledIdentity = {
   tenant_id: number; policy_revision: number; employee: boolean; administrator: boolean
+  organization?: ControlledDepartment; directory_administrator?:boolean; department_manager?:boolean; can_create_library?:boolean; assignment_status?:'unassigned'|'active'|'inactive'; bank_directory_enabled?:boolean; native_library_creation_blocked?:boolean
   department?: ControlledDepartment; ordinary_scoped_search: boolean
 }
 export type SourcePin = {
@@ -115,6 +116,12 @@ export async function getControlledIdentity(signal?: AbortSignal): Promise<Contr
     employee: x.employee === true, administrator: x.administrator === true,
     department: x.employee === true ? optionalDepartment(x.department) : undefined,
     ordinary_scoped_search: x.ordinary_scoped_search === true,
+    assignment_status:['active','inactive','unassigned'].includes(String(x.assignment_status))?x.assignment_status as ControlledIdentity['assignment_status']:undefined,
+    bank_directory_enabled:x.bank_directory_enabled===true, native_library_creation_blocked:x.native_library_creation_blocked===true,
+    directory_administrator:x.directory_administrator===true,
+    department_manager:x.employee===true&&x.department_manager===true,
+    can_create_library:x.employee===true&&x.can_create_library===true,
+    organization:x.employee===true?optionalDepartment(x.organization):undefined,
   }
 }
 export async function getControlledWorkspaces(signal?: AbortSignal): Promise<ControlledWorkspace[]> {

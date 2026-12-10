@@ -24,13 +24,14 @@ import (
 // BankPublicationOptions binds independent native access, interactive actor,
 // and current policy. Do not use route/JSON input to manufacture callbacks.
 type BankPublicationOptions struct {
-	DB         *gorm.DB
-	Native     interfaces.KnowledgeService
-	ReadGuard  gin.HandlerFunc
-	WriteGuard gin.HandlerFunc
-	Actor      func(context.Context) (tenant uint64, user string, ok bool)
-	Grants     func(context.Context, bankpublication.Scope) (author bool, review bool, controlled bool, err error)
-	Authorize  bankpublication.AuthorizeMutation
+	DB            *gorm.DB
+	Native        interfaces.KnowledgeService
+	ReadGuard     gin.HandlerFunc
+	WriteGuard    gin.HandlerFunc
+	Actor         func(context.Context) (tenant uint64, user string, ok bool)
+	Grants        func(context.Context, bankpublication.Scope) (author bool, review bool, controlled bool, err error)
+	Authorize     bankpublication.AuthorizeMutation
+	CheckReviewer func(context.Context, *gorm.DB, bankpublication.Scope, string) error
 }
 
 type publicationNative interface {
@@ -62,7 +63,7 @@ func RegisterBankPublicationRoutes(r *gin.RouterGroup, opts BankPublicationOptio
 	if !ok {
 		return
 	}
-	store := bankpublication.Store{DB: opts.DB, Authorize: opts.Authorize}
+	store := bankpublication.Store{DB: opts.DB, Authorize: opts.Authorize, CheckReviewer: opts.CheckReviewer}
 	base := "/knowledge-bases/:id/bank-publication"
 	scopeFor := func(c *gin.Context, needed types.OrgMemberRole) (bankpublication.Scope, bool, bool, bool) {
 		c.Header("Cache-Control", "private, no-store")
