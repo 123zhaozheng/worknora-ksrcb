@@ -195,6 +195,23 @@ func TestDirectoryMoveDisableAndScopeFences(t *testing.T) {
 		t.Fatal(e)
 	}
 	requireRead(reader, false)
+	gotEvents, e := s.QueryAudit(admin, AuditQuery{Limit: 10, Action: "directory_member_update"})
+	if e != nil || len(gotEvents) != 4 {
+		t.Fatalf("trace length: %+v %v", gotEvents, e)
+	}
+	byRev := map[int64]string{}
+	for _, ev := range gotEvents {
+		if ev.DirectoryTargetKind != "employee" || ev.DirectoryTargetID != "reader" {
+			t.Fatalf("target: %+v", ev)
+		}
+		byRev[ev.PolicyRevision] = ev.DirectoryChange
+	}
+	if byRev[3] != "transfer" || byRev[4] != "set_responsibilities" || byRev[5] != "disable" || byRev[6] != "reactivate" {
+		t.Fatalf("incorrect transfer history: %+v", byRev)
+	}
+	if _, e = s.QueryAudit(reader, AuditQuery{Limit: 10, Action: "directory_member_update"}); !errors.Is(e, ErrDenied) {
+		t.Fatal("employee acquired directory traces", e)
+	}
 }
 func TestDirectoryBootstrapHTTPAndNativeRemoval(t *testing.T) {
 	s, _, admin, reader := directoryFixture(t)

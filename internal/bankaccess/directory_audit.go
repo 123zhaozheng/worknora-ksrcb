@@ -13,7 +13,7 @@ type directoryTrace struct {
 func (directoryTrace) TableName() string { return "bank_directory_change_targets" }
 func directoryAuditAction(a string) bool {
 	switch a {
-	case "directory_bootstrap", "organization_save", "organization_archive", "department_save", "department_archive", "directory_member_update":
+	case "directory_bootstrap", "organization_create", "organization_rename", "organization_archive", "department_create", "department_rename", "department_archive", "directory_member_update":
 		return true
 	}
 	return false
@@ -21,10 +21,14 @@ func directoryAuditAction(a string) bool {
 func directoryTarget(e Event, target string, prior map[string]Member, p Policy) directoryTrace {
 	kind, verb := "", ""
 	switch e.Action {
-	case "organization_save":
-		kind, verb = "organization", "save"
-	case "department_save":
-		kind, verb = "department", "save"
+	case "organization_create":
+		kind, verb = "organization", "create"
+	case "organization_rename":
+		kind, verb = "organization", "rename"
+	case "department_create":
+		kind, verb = "department", "create"
+	case "department_rename":
+		kind, verb = "department", "rename"
 	case "organization_archive":
 		kind, verb = "organization", "archive"
 	case "department_archive":

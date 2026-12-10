@@ -103,7 +103,11 @@ func expireEmployeeAllows(p *Policy, id string) {
 	})
 }
 func (s *Service) saveUnit(ctx context.Context, kind, id string, in unitInput) (directoryChange, error) {
-	return s.mutateDirectory(ctx, in.Revision, kind+"_save", func(p *Policy, _ *gorm.DB, _ Actor) (string, error) {
+	action := kind + "_rename"
+	if id == "" {
+		action = kind + "_create"
+	}
+	return s.mutateDirectory(ctx, in.Revision, action, func(p *Policy, _ *gorm.DB, _ Actor) (string, error) {
 		if !validDirectoryName(in.Name) {
 			return "", ErrInvalid
 		}
