@@ -1,13 +1,13 @@
 export default {
   modelCatalog: {
     title: '模型目录',
-    description: '模型目录决定添加模型时可选的模型列表，以及上下文窗口、是否支持思考等默认参数。在这里修改后，所有空间立即生效。',
+    description: '模型目录决定添加模型时可选的模型列表，以及上下文窗口、是否支持思考等默认参数。在这里修改后，全行立即生效。',
     howItWorks: '配置如何生效',
     layers: {
       builtin: '内置目录：随版本发布的默认模型清单。',
       deployment: '部署文件：服务器上的 models.json，可覆盖内置目录。',
       console: '管理员修改：在本页所做的修改，优先于以上两者。',
-      explicit: '各空间在模型配置中填写的参数始终优先；修改目录不会改写已保存的模型。'
+      explicit: '各机构在模型配置中填写的参数始终优先；修改目录不会改写已保存的模型。'
     },
     add: '添加模型',
     more: '更多',
@@ -60,7 +60,7 @@ export default {
     noLevels: '无',
     sourceLink: '厂商文档',
     customHint: '这是管理员在本页添加的模型，参数均来自这里的配置。',
-    fieldsHint: '各空间在模型配置中填写的参数仍然优先。输入框留空即恢复默认值。',
+    fieldsHint: '各机构在模型配置中填写的参数仍然优先。输入框留空即恢复默认值。',
     context: '上下文窗口',
     contextDesc: '模型一次可处理的最大 token 数。',
     output: '最大输出',
@@ -119,7 +119,7 @@ export default {
     historyVersion: '版本 {version}',
     historyCurrent: '当前',
     historyRestore: '恢复',
-    historyRestoreConfirm: '恢复到版本 {version} 的配置，并立即对所有空间生效？',
+    historyRestoreConfirm: '恢复到版本 {version} 的配置，并立即对全行生效？',
     historyEmpty: '暂无历史版本',
     historyModels: '修改了 {count} 个模型',
     historyNoOverrides: '无管理员修改'

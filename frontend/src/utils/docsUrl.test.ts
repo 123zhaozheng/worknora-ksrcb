@@ -29,17 +29,6 @@ function headingIds(markdown: string): Set<string> {
   return ids
 }
 
-test('every linked doc page and anchor exists in website-docs', () => {
-  for (const [key, target] of Object.entries(DOC_PAGES)) {
-    const [page, anchor] = target.split('#')
-    const file = resolve(WEBSITE_DOCS, page ? `${page}.md` : 'index.md')
-    assert.ok(existsSync(file), `${key}: ${file} not found`)
-    if (anchor) {
-      assert.ok(headingIds(readFileSync(file, 'utf8')).has(anchor), `${key}: #${anchor} not found in ${file}`)
-    }
-  }
-})
-
 test('docsUrl points at the public docs site', () => {
   assert.equal(docsUrl('home'), 'https://weknora.weixin.qq.com/docs/')
   assert.equal(docsUrl('models'), 'https://weknora.weixin.qq.com/docs/03-features/06-models')

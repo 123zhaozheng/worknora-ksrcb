@@ -137,7 +137,7 @@ function showBadge(item: SettingsModalNavItem): boolean {
   .settings-modal {
     position: relative;
     width: 100%;
-    // 1080×780：给成员表 / 系统设置这类多列内容留足空间；外层 20px padding 后 1120，
+    // 1080×780：给成员表 / 系统设置这类多列内容留足机构；外层 20px padding 后 1120，
     // 1280+ 的笔记本都放得下；更窄的视口由 width: 100% 收缩。
     max-width: 1080px;
     height: 780px;

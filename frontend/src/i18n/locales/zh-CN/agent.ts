@@ -18,7 +18,7 @@ export default {
     help: {
       label: '助手说明',
       title: 'WeKnora 助手能做什么',
-      identity: '助手以你的身份工作。它能看到和修改的范围，与你在这个空间里的角色一致，不会超出你的权限。',
+      identity: '助手以你的身份工作。它能看到和修改的范围，与你在这个机构里的角色一致，不会超出你的权限。',
       page: '打开后会附带当前页面，可以据此梳理内容、配置智能体和自动化，或代为填写表单。它不会替你点击按钮或保存。',
       access: '输入框下方可以切换权限：只读、修改前确认、自动执行。删除始终需要你确认。管理员限制的最高等级无法突破。'
     },
@@ -37,7 +37,7 @@ export default {
       chat: '我可以概括这次对话做了什么，核对最后一轮回答，并帮你想好还能接着问什么。',
       message: '我可以追溯这条回答的来源、核对关键信息，帮你整理成可复用的内容。',
       artifacts: '我可以按时间和类型整理这些文件，找到它们来自哪次对话，以及怎样让智能体把结果保存下来。',
-      organizations: '我可以帮你看清各共享空间里有哪些知识库和智能体，以及怎样创建、加入或邀请成员。'
+      organizations: '我可以帮你看清各协作机构里有哪些知识库和智能体，以及怎样创建、加入或邀请成员。'
     },
     settingsPages: {
       fallback: {
@@ -77,14 +77,14 @@ export default {
         q3: '工作区变量和我个人的变量有什么区别？'
       },
       tenant: {
-        description: '我可以帮你看这个空间的名称、配额和基本信息，以及哪些可以改。',
-        q1: '这个空间的名称和存储配额是多少？',
-        q2: '怎样修改空间名称或描述？',
+        description: '我可以帮你看这个机构的名称、配额和基本信息，以及哪些可以改。',
+        q1: '这个机构的名称和存储配额是多少？',
+        q2: '怎样修改机构名称或描述？',
         q3: '存储快用完时会有什么影响？'
       },
       members: {
         description: '我可以帮你看成员和角色、说明邀请方式，以及各角色能做什么。',
-        q1: '这个空间现在有哪些成员、分别是什么角色？',
+        q1: '这个机构现在有哪些成员、分别是什么角色？',
         q2: '怎样邀请新成员加入？',
         q3: '管理员和普通成员的权限差在哪里？'
       },
@@ -95,15 +95,15 @@ export default {
         q3: '怎样给历史对话建立索引？'
       },
       memory: {
-        description: '我可以区分工作区记忆和个人记忆，并说明怎样让智能体记住空间约定。',
+        description: '我可以区分工作区记忆和个人记忆，并说明怎样让智能体记住机构约定。',
         q1: '工作区记忆和我的个人记忆有什么不同？',
         q2: '现在启用了哪些记忆规则？',
-        q3: '怎样让智能体记住这个空间的约定？'
+        q3: '怎样让智能体记住这个机构的约定？'
       },
       ollama: {
-        description: '我可以指导你连接本机 Ollama，并把拉下来的模型加到这个空间。',
+        description: '我可以指导你连接本机 Ollama，并把拉下来的模型加到这个机构。',
         q1: '怎样连接本机的 Ollama？',
-        q2: '连上之后要怎样把模型加到空间里？',
+        q2: '连上之后要怎样把模型加到机构里？',
         q3: 'Ollama 连不上时通常要检查什么？'
       },
       weknoracloud: {
@@ -149,9 +149,9 @@ export default {
         q3: '升级前需要检查或备份什么？'
       },
       'system-global': {
-        description: '我可以帮你看这套部署的全局配置、用户与空间，以及安全相关开关。',
+        description: '我可以帮你看这套部署的全局配置、用户与机构，以及安全相关开关。',
         q1: '这套部署的全局配置有哪些？',
-        q2: '怎样管理平台上的用户和空间？',
+        q2: '怎样管理平台上的用户和机构？',
         q3: '安全相关的开关分别管什么？'
       },
       'system-global-access': {
@@ -167,10 +167,10 @@ export default {
         q3: '系统管理员和普通用户差在哪里？'
       },
       'system-global-tenant': {
-        description: '我可以说明平台上的空间策略、默认配额，以及新建空间时会套用什么。',
-        q1: '新建空间时会套用哪些默认设置？',
-        q2: '怎样限制一个人能创建多少个空间？',
-        q3: '空间的默认存储配额是多少？'
+        description: '我可以说明平台上的机构策略、默认配额，以及新建机构时会套用什么。',
+        q1: '新建机构时会套用哪些默认设置？',
+        q2: '怎样限制一个人能创建多少个机构？',
+        q3: '机构的默认存储配额是多少？'
       },
       'system-global-runtime': {
         description: '我可以说明运行时、任务和资源相关的全局选项分别影响什么。',
@@ -191,9 +191,9 @@ export default {
         q3: '哪些项不建议在生产环境随便改？'
       },
       'model-catalog': {
-        description: '我可以帮你浏览模型目录、说明怎样把厂商模型加到空间。',
+        description: '我可以帮你浏览模型目录、说明怎样把厂商模型加到机构。',
         q1: '目录里有哪些厂商和模型可以接入？',
-        q2: '怎样把目录里的模型加到当前空间？',
+        q2: '怎样把目录里的模型加到本行？',
         q3: '某个厂商还缺什么配置才能用？'
       },
       'runtime-queues': {
@@ -203,20 +203,20 @@ export default {
         q3: '怎样查看某个队列里正在跑的任务？'
       },
       'platform-api-keys': {
-        description: '我可以区分平台 Key 和空间 Key，并说明怎样创建和作废。',
-        q1: '平台 API Key 和空间 Key 有什么区别？',
-        q2: '怎样创建一把只能访问某个空间的 Key？',
+        description: '我可以区分平台 Key 和机构 Key，并说明怎样创建和作废。',
+        q1: '平台 API Key 和机构 Key 有什么区别？',
+        q2: '怎样创建一把只能访问某个机构的 Key？',
         q3: '密钥泄露后要怎么立刻作废？'
       },
       'system-audit-log': {
         description: '我可以帮你筛选审计记录、找出高风险操作，并说明日志保留多久。',
         q1: '最近有哪些高风险操作？',
-        q2: '怎样按人、按空间筛选审计记录？',
+        q2: '怎样按人、按机构筛选审计记录？',
         q3: '这些日志会保留多久？'
       },
       'integration-im': {
-        description: '我可以指导你把飞书、企微等 IM 接到这个空间，并排查收不到消息的原因。',
-        q1: '怎样把飞书或企微接到这个空间？',
+        description: '我可以指导你把飞书、企微等 IM 接到这个机构，并排查收不到消息的原因。',
+        q1: '怎样把飞书或企微接到这个机构？',
         q2: '接入后用户要怎样在 IM 里用智能体？',
         q3: '机器人收不到消息时要检查什么？'
       },
@@ -359,7 +359,7 @@ export default {
     },
     access: {
       title: '权限等级',
-      capped: '空间管理员未开放这一等级',
+      capped: '系统管理员未开放这一等级',
       page: {
         label: '查看和填写当前页面',
         desc: '读取左侧页面，并可代为填写表单；不会点击按钮或保存'
@@ -457,9 +457,9 @@ export default {
       artifactRecent: '最近生成了哪些文件？',
       artifactSources: '这些文件分别来自哪次对话？',
       artifactCreate: '怎样让智能体把结果保存成文件？',
-      organizationShared: '这些共享空间分别共享了哪些知识库和智能体？',
-      organizationJoin: '怎样加入一个已有的共享空间？',
-      organizationCreate: '怎样创建一个共享空间并邀请成员？'
+      organizationShared: '这些协作机构分别共享了哪些知识库和智能体？',
+      organizationJoin: '怎样加入一个已有的协作机构？',
+      organizationCreate: '怎样创建一个协作机构并邀请成员？'
     }
   },
   agentSettings: {
@@ -653,7 +653,7 @@ export default {
       durationMinutes: '{n} 分钟'
     },
     grants: {
-      intro: '这里的操作在以后的运行中无需再次审批。只针对具体资源；更换智能体或你的空间角色变化后自动失效。需要每次审批的工具不会出现在这里。',
+      intro: '这里的操作在以后的运行中无需再次审批。只针对具体资源；更换智能体或你的机构角色变化后自动失效。需要每次审批的工具不会出现在这里。',
       active: '已授权',
       none: '暂无长期授权',
       lapsed: '配置已变化，此授权暂不生效',
@@ -976,7 +976,7 @@ export default {
       historyRounds: '保留最近几轮对话作为上下文',
       retainRetrievalHistory: '保留此前轮次的知识库检索结果。关闭时每轮重新检索',
       rewrite: '多轮对话时自动改写用户问题，消解指代和补全省略',
-      memoryEnabled: '允许该智能体读取并补充你的长期记忆。关闭后，与它的对话既不会读取记忆，也不会新增记忆。空间或个人设置关闭时，这里开启也不会生效',
+      memoryEnabled: '允许该智能体读取并补充你的长期记忆。关闭后，与它的对话既不会读取记忆，也不会新增记忆。机构或个人设置关闭时，这里开启也不会生效',
       queryUnderstandModel: '用于问题理解（改写与意图识别）的模型，留空则复用主对话模型',
       rewriteSystemPrompt: '用于问题改写的系统提示词（留空使用默认）',
       rewriteUserPrompt: '用于问题改写的用户提示词模板（留空使用默认）',
@@ -1428,9 +1428,9 @@ export default {
           list_tasks: '查询队列任务'
         },
         workspace: {
-          get: '查询当前空间信息',
-          update: '修改当前空间基本信息',
-          list_members: '查询当前空间成员'
+          get: '查询本行信息',
+          update: '修改本行基本信息',
+          list_members: '查询当前全行员工'
         },
         system: {
           get_info: '查询版本与系统信息'
@@ -1475,8 +1475,8 @@ export default {
           uninstall: '卸载技能',
           set_enabled: '设置技能启用状态',
           list: '获取可执行技能列表',
-          list_catalog: '获取工作空间技能列表',
-          get_catalog: '获取工作空间技能详情',
+          list_catalog: '获取工作机构技能列表',
+          get_catalog: '获取工作机构技能详情',
           install_catalog: '将目录技能安装到沙箱'
         },
         automation: {
@@ -1858,7 +1858,7 @@ export default {
       rerankModel: 'ReRank 模型',
       rerankModelDesc: '用于对知识库检索结果进行重排序，提高回答准确性',
       rerankModelPlaceholder: '请选择 ReRank 模型',
-      rerankModelOptionalHint: '当前作用域内暂无 RAG 类型知识库，可不填；后续若加入 RAG 知识库，将自动使用空间默认重排模型，仍建议显式配置。',
+      rerankModelOptionalHint: '当前作用域内暂无 RAG 类型知识库，可不填；后续若加入 RAG 知识库，将自动使用机构默认重排模型，仍建议显式配置。',
       maxIterations: '最大迭代次数',
       maxIterationsLimit: '限制',
       maxIterationsUnlimited: '不限制',
@@ -1895,14 +1895,14 @@ export default {
       skillsConfig: '技能',
       skillsConfigDesc: '先选择运行沙箱，再从下面列表选用技能。没装到该沙箱的会显示「安装」，装好后才能勾选。',
       hostSkillsConfigDesc: '从下面列表选用已经装到这台电脑上的技能。没装的会显示「安装」，装好后才能勾选。',
-      hostSkillsSelectionDesc: '这里列出空间目录中的技能。已经装到这台电脑上的可以直接用；没装的请先点「安装」。',
+      hostSkillsSelectionDesc: '这里列出机构目录中的技能。已经装到这台电脑上的可以直接用；没装的请先点「安装」。',
       hostSelectSkillsDesc: '勾选要给这个智能体用的技能。没装到这台电脑上的不能勾选，请先点右侧「安装」。',
       hostSkillsAllListHint: '「全部」只包含已经装到这台电脑上的技能。没装的不会自动带上，点「安装」装好后才会算进去。',
       hostInstallToThisComputer: '安装到这台电脑',
       hostUpgradeOnThisComputer: '把这台电脑上的技能升级到目录版本',
       hostSkillDisabled: '已在本机停用',
       skillsSelection: '技能列表',
-      skillsSelectionDesc: '这里列出空间目录中的技能。已装到当前沙箱的可以直接用；没装的请先点「安装」。',
+      skillsSelectionDesc: '这里列出机构目录中的技能。已装到当前沙箱的可以直接用；没装的请先点「安装」。',
       skillsAll: '全部',
       skillsSelected: '指定',
       skillsNone: '禁用',
@@ -1911,7 +1911,7 @@ export default {
       skillsAllListHint: '「全部」只包含已装到此沙箱的技能。没装的不会自动带上，点「安装」装好后才会算进去。',
       skillsGroupAvailable: '可用',
       skillsGroupUnavailable: '不可用',
-      noSkillsAvailable: '空间目录里还没有技能。',
+      noSkillsAvailable: '机构目录里还没有技能。',
       skillsNeedSandbox: '请先选择运行沙箱。',
       goSandboxSettings: '管理沙箱',
       goSkillSettings: '管理技能',
@@ -1926,7 +1926,7 @@ export default {
       sandboxBackendDefault: '不启用',
       sandboxBackendHint: '未选择时不会执行技能脚本。',
       sandboxBackendMissing: '配置已删除',
-      sandboxNoConfigs: '当前空间还没有沙箱，技能脚本不会执行。',
+      sandboxNoConfigs: '本行还没有沙箱，技能脚本不会执行。',
       skillsInfoTitle: '技能与沙箱如何联动？',
       skillsInfoContent: '技能是预装的专业知识模块，脚本在所选沙箱中隔离执行。可用列表来自该沙箱已安装的技能；同一会话的沙箱一旦创建，后续附件、产物与销毁都会锁定在创建时那份配置上，改沙箱只影响之后新建的会话。'
     },
@@ -1948,8 +1948,8 @@ export default {
     },
     shareScope: {
       title: '共享范围说明',
-      desc: '空间成员以只读方式使用该智能体，将遵循您当前配置的能力与资源；您对智能体的修改会同步给已共享的空间。如需允许空间成员编辑知识库内容，请将知识库共享到空间。',
-      skillSecretsWarning: '该智能体启用了技能：空间成员使用时，技能会在本空间的沙箱中运行，并带上管理员为技能配置的环境变量（如 API Key），成员可以让智能体读出这些值。请在可以接受这一点时再共享。',
+      desc: '全行员工以只读方式使用该智能体，将遵循您当前配置的能力与资源；您对智能体的修改会同步给已共享的机构。如需允许全行员工编辑知识库内容，请将知识库共享到机构。',
+      skillSecretsWarning: '该智能体启用了技能：全行员工使用时，技能会在本行的沙箱中运行，并带上管理员为技能配置的环境变量（如 API Key），成员可以让智能体读出这些值。请在可以接受这一点时再共享。',
       knowledgeBase: '知识库',
       chatModel: '对话模型',
       rerankModel: '重排模型',
@@ -1974,7 +1974,7 @@ export default {
       title: '暂无自定义智能体',
       description: '点击右上角按钮创建您的第一个智能体',
       sharedTitle: '暂无共享智能体',
-      sharedDescription: '您可以加入空间或请求他人将智能体共享给您',
+      sharedDescription: '您可以加入机构或请求他人将智能体共享给您',
       favoritesTitle: '暂无收藏',
       favoritesDescription: '在智能体卡片右上角点击星标即可收藏',
       recentsTitle: '暂无最近访问',
@@ -1983,8 +1983,8 @@ export default {
     sections: {
       builtin: '内置',
       mine: '我创建的',
-      tenantOthers: '本空间 · 其他成员',
-      tenantReadonly: '本空间 · 仅查看',
+      tenantOthers: '本行 · 其他成员',
+      tenantReadonly: '本行 · 仅查看',
       sharedByMe: '我共享的',
       sharedEditable: '共享给我 · 可编辑',
       sharedReadonly: '共享给我 · 仅查看'

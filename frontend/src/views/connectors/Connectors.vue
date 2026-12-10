@@ -91,15 +91,18 @@ onBeforeUnmount(() => { generation++ })
               <details>
                 <summary>
                   <span class="connectors__name">{{ toolText(tool.name) }}</span>
-                  <span v-if="scopes" class="connectors__state" :class="{ 'is-configured': scopes.has(tool.name) }">
-                    {{ scopes.has(tool.name) ? copy.configured : copy.notConfigured }}
+                  <span v-if="scopes" class="connectors__state" :class="{ 'is-configured': scopes.has(tool.name) }"
+                    :title="scopes.has(tool.name) ? copy.configured : copy.notConfigured"
+                    :aria-label="scopes.has(tool.name) ? copy.configured : copy.notConfigured" role="img">
+                    <t-icon :name="scopes.has(tool.name) ? 'check-circle-filled' : 'minus-circle'" size="16px" aria-hidden="true" />
                   </span>
                   <t-icon class="connectors__arrow" name="chevron-right" size="15px" aria-hidden="true" />
                 </summary>
                 <div class="connectors__detail">
                   <p v-if="toolText(tool.name, true, tool.requires_selected_kb)">{{ toolText(tool.name, true, tool.requires_selected_kb) }}</p>
                   <code>{{ tool.name }}</code>
-                  <p v-if="scopes?.has(tool.name)" class="connectors__scope">{{ copy.scope }} ·
+                  <p v-if="scopes?.has(tool.name)" class="connectors__scope" :title="copy.scope">
+                    <t-icon :name="scopes.get(tool.name) === 'workspace' ? 'layers' : 'folder'" size="14px" aria-hidden="true" />
                     {{ scopes.get(tool.name) === 'workspace' ? copy.workspace : copy.selected }}
                   </p>
                 </div>
@@ -150,16 +153,14 @@ onBeforeUnmount(() => { generation++ })
 .connectors summary { list-style: none; display: flex; align-items: center; gap: var(--app-space-3); cursor: pointer; min-height: 48px; padding: 0 var(--app-space-3); }
 .connectors summary::-webkit-details-marker { display: none; }
 .connectors__name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--app-text-lg); }
-.connectors__state { color: var(--ink-muted); font-size: var(--app-text-sm); }
-.connectors__state.is-configured { color: var(--on-active); }
-.connectors__state.is-configured::before { content: ''; display: inline-block; width: .4rem; height: .4rem; border-radius: 50%;
-  margin-inline-end: .35rem; background: currentColor; vertical-align: .1em; }
+.connectors__state { display: inline-flex; color: var(--ink-muted); opacity: .6; }
+.connectors__state.is-configured { color: var(--on-active); opacity: 1; }
 .connectors__arrow { flex: none; color: var(--ink-muted); transition: transform var(--app-motion-fast) ease-out; }
 details[open] > summary .connectors__arrow { transform: rotate(90deg); }
 .connectors__detail { padding: 0 var(--app-space-3) var(--app-space-4); }
 .connectors__detail p, .connectors__rules p { margin: 0 0 var(--app-space-2); line-height: 1.6; color: var(--ink-muted); }
 .connectors__detail code { font: var(--app-text-sm)/1.8 var(--app-font-family-mono); border-radius: var(--app-radius-xs); background: var(--shelf); padding: 2px var(--app-space-2); overflow-wrap: anywhere; }
-.connectors__detail .connectors__scope { font-size: var(--app-text-sm); margin: var(--app-space-2) 0 0; }
+.connectors__detail .connectors__scope { display: flex; align-items: center; gap: var(--app-space-1); font-size: var(--app-text-sm); margin: var(--app-space-2) 0 0; }
 .connectors__rules { color: var(--ink-muted); font-size: var(--app-text-md); }
 .connectors__rules summary { width: fit-content; gap: var(--app-space-2); padding: 0 var(--app-space-2); }
 .connectors__rules p { max-width: 70ch; padding-inline: var(--app-space-2); }

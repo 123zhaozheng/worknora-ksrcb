@@ -156,7 +156,7 @@ export default {
       description: '选择此知识库要写入的向量存储。绑定不可更改 — 如需将现有 KB 迁移到其他存储，请创建新 KB 并重新索引。',
       loading: '正在加载向量存储列表...',
       engineLabel: '向量存储',
-      engineDesc: '从全局向量存储配置中选择，或保持系统默认以使用空间的 RETRIEVE_DRIVER 引擎。',
+      engineDesc: '从全局向量存储配置中选择，或保持系统默认以使用机构的 RETRIEVE_DRIVER 引擎。',
       boundLabel: '已绑定的向量存储',
       systemDefault: '系统默认',
       immutableHint: '创建后不可更改。如需迁移，请创建一个绑定到目标存储的新 KB 并重新索引。',
@@ -483,11 +483,11 @@ export default {
       storageChangeConfirm: '知识库中已有文件，更改存储引擎后旧文件可能无法正常访问。是否确认更改？'
     },
     share: {
-      description: '将知识库共享给空间，让空间成员可以访问和使用',
+      description: '将知识库共享给机构，让全行员工可以访问和使用',
       hintTitle: '共享说明',
       addShare: '共享',
       unshareConfirm: '确定要取消对「{name}」的共享吗？',
-      tip1: '共享后，空间成员将根据设定的权限访问此知识库',
+      tip1: '共享后，全行员工将根据设定的权限访问此知识库',
       tip2: '可编辑权限允许成员修改知识库内容，只读权限仅允许检索和问答'
     },
     buttons: {
@@ -501,7 +501,7 @@ export default {
     postCreateHint: {
       title: '创建成功',
       footer: '可继续调整配置，设置共享与数据源，完成后点击「保存并关闭」。',
-      followUpDesc: '可在左侧配置数据源，或在「共享管理」中发布到空间'
+      followUpDesc: '可在左侧配置数据源，或在「共享管理」中发布到机构'
     },
     wikiBrowser: {
       editBtn: '编辑',
@@ -1006,7 +1006,7 @@ export default {
   knowledgeList: {
     create: '新建知识库',
     subtitle: '管理和组织您的知识库，支持文档型和问答型知识库',
-    sharedToOrgs: '已共享给 {count} 个空间',
+    sharedToOrgs: '已共享给 {count} 个机构',
     uninitializedBanner: '部分知识库尚未初始化，需要先在设置中配置模型信息才能添加知识文档',
     features: {
       knowledgeGraph: '知识图谱',
@@ -1017,9 +1017,9 @@ export default {
     detail: {
       title: '共享知识库',
       sourceType: '来源方式',
-      sourceTypeKbShare: '知识库直接共享到本空间',
+      sourceTypeKbShare: '知识库直接共享到本行',
       sourceTypeAgent: '智能体可访问（通过共享智能体可见）',
-      sourceOrg: '来源空间',
+      sourceOrg: '来源机构',
       sourceFromAgent: '智能体',
       agentKbStrategy: '智能体知识库策略',
       agentKbStrategyAll: '全部知识库',
@@ -1038,8 +1038,8 @@ export default {
     sections: {
       pinned: '置顶',
       mine: '我创建的',
-      tenantOthers: '本空间 · 其他成员',
-      tenantReadonly: '本空间 · 仅查看',
+      tenantOthers: '本行 · 其他成员',
+      tenantReadonly: '本行 · 仅查看',
       sharedByMe: '我共享的',
       sharedEditable: '共享给我 · 可编辑',
       sharedReadonly: '共享给我 · 仅查看'
@@ -1064,7 +1064,7 @@ export default {
       title: '暂无知识库',
       description: '点击左侧快捷操作"新建知识库"按钮创建第一个知识库',
       sharedTitle: '暂无共享知识库',
-      sharedDescription: '您可以加入共享空间或请求他人共享知识库给您',
+      sharedDescription: '您可以加入协作机构或请求他人共享知识库给您',
       favoritesTitle: '暂无收藏',
       favoritesDescription: '在知识库卡片右上角点击星标即可收藏',
       recentsTitle: '暂无最近访问',
@@ -1722,7 +1722,7 @@ export default {
       permissionAdmin: '可编辑、管理共享设置',
       permissionEditor: '可编辑文档与标签',
       permissionViewer: '仅查看与检索',
-      fromOrg: '来自空间',
+      fromOrg: '来自机构',
       sharedAt: '共享于',
       lastUpdated: '最后更新'
     }

@@ -152,7 +152,7 @@ export default {
   memorySettings: {
     title: '我的记忆',
     description: '这里是助手跨会话记住的关于你的内容。你可以随时查看、修改和删除，删除后不会再被使用。',
-    workspaceDisabled: '当前空间尚未开启长期记忆，管理员开启后这里的开关才会生效。',
+    workspaceDisabled: '本行尚未开启长期记忆，管理员开启后这里的开关才会生效。',
     enableLabel: '为我启用长期记忆',
     enableDescription: '关闭后助手不再读取或新增你的记忆，已有记忆会保留，重新开启即可继续使用。',
     agentDisabledHint: '单个智能体也可以单独关闭长期记忆。被关闭的智能体在对话中既不会读取你的记忆，也不会新增记忆；换用其他智能体不受影响。',
@@ -317,10 +317,10 @@ export default {
   defaultSettings: {
     loadFailed: '默认设置加载失败，请重试后再编辑。',
     title: '默认配置',
-    description: '集中管理本空间各项功能默认使用的模型和搜索引擎。',
+    description: '集中管理本行各项功能默认使用的模型和搜索引擎。',
     introTitle: '资源未单独指定时使用这里的默认值',
-    introDescription: '智能体、知识库或单次对话明确选择的模型优先；没有选择时使用这里的空间默认；空间也没设置时，使用部署内置的默认模型。',
-    readOnly: '仅空间管理员可以修改，你可以查看当前生效的默认值。',
+    introDescription: '智能体、知识库或单次对话明确选择的模型优先；没有选择时使用这里的机构默认；机构也没设置时，使用部署内置的默认模型。',
+    readOnly: '仅系统管理员可以修改，你可以查看当前生效的默认值。',
     modelGroup: '模型',
     webSearchGroup: '网络搜索',
     unsetPlaceholder: '未设置（使用系统默认）',
@@ -329,36 +329,36 @@ export default {
       chat: {
         label: '默认对话模型',
         description: '新建智能体和问答默认使用，也作为后台任务的兜底模型。',
-        none: '空间内没有可用的对话模型，问答和后台生成将无法使用。'
+        none: '机构内没有可用的对话模型，问答和后台生成将无法使用。'
       },
       utility: {
         label: '轻量生成模型',
         description: '用于生成会话标题、MCP 服务使用说明、记忆提取等短文本任务，可选更快更便宜的模型。',
-        none: '空间内没有可用的对话模型，标题和说明生成将无法使用。'
+        none: '机构内没有可用的对话模型，标题和说明生成将无法使用。'
       },
       embedding: {
         label: '默认 Embedding 模型',
         description: '新建知识库时默认选用。已有知识库不受影响。',
-        none: '空间内没有可用的 Embedding 模型，无法新建知识库。'
+        none: '机构内没有可用的 Embedding 模型，无法新建知识库。'
       },
       rerank: {
         label: '默认 Rerank 模型',
         description: '未单独配置重排模型的检索和内置智能体使用。',
-        none: '空间内没有可用的 Rerank 模型，检索将按召回顺序返回。'
+        none: '机构内没有可用的 Rerank 模型，检索将按召回顺序返回。'
       },
       vlm: {
         label: '默认视觉模型',
         description: '用于图片理解和多模态解析的默认选择。',
-        none: '空间内没有可用的视觉模型，图片理解不可用。'
+        none: '机构内没有可用的视觉模型，图片理解不可用。'
       },
       asr: {
         label: '默认语音识别模型',
         description: '用于音视频转写的默认选择。',
-        none: '空间内没有可用的语音识别模型，音视频转写不可用。'
+        none: '机构内没有可用的语音识别模型，音视频转写不可用。'
       }
     },
     hints: {
-      workspace: '使用空间设置。',
+      workspace: '使用机构设置。',
       system: '未设置，当前使用系统默认：{name}',
       auto: '未设置，当前自动使用首个可用模型：{name}',
       followChat: '未设置，跟随默认对话模型：{name}',
@@ -381,8 +381,8 @@ export default {
     description: '让助手跨会话记住成员说过的个人信息、偏好、事实与在办事项。',
     introTitle: '默认关闭，需要你显式开启',
     introDescription: '长期记忆会保留成员在对话中说过的内容，因此默认不开启。开启后每位成员的记忆彼此隔离，成员可以在「我的记忆」里随时查看、修改、删除或整体关闭。生效中的个人信息与偏好会进入之后的每一轮对话；事实和在办事项只在相关问题时召回。',
-    enableLabel: '在本空间启用长期记忆',
-    enableDescription: '关闭后本空间的所有会话都不会读取或写入记忆。',
+    enableLabel: '在本行启用长期记忆',
+    enableDescription: '关闭后本行的所有会话都不会读取或写入记忆。',
     writeModeLabel: '记忆写入方式',
     writeModeDescription: '决定什么内容会被记住。',
     writeModeExplicit: '仅显式记录',
@@ -404,7 +404,7 @@ export default {
     interestThresholdLabel: '成为长期关注的次数',
     interestThresholdDescription: '同一个主题被问到这么多次后，才会作为长期关注记下来。设为 1 会把每个一次性问题都记下来，通常太吵。',
     instructionsLabel: '自定义挖掘规则',
-    instructionsDescription: '追加到挖掘提示词里的空间规则，用来表达产品猜不到的策略，例如「永远不要记录客户姓名」。',
+    instructionsDescription: '追加到挖掘提示词里的机构规则，用来表达产品猜不到的策略，例如「永远不要记录客户姓名」。',
     instructionsPlaceholder: '一行一条规则，例如：永远不要记录客户姓名',
     maxItemsLabel: '每人记忆上限',
     maxItemsDescription: '超出后按重要度与使用时间归档最低的若干条，归档的记忆仍可在「我的记忆」里查看。',
@@ -471,8 +471,8 @@ export default {
       title: '沙箱配置',
       description: '配置智能体运行技能脚本的隔离环境。每个智能体选择一份配置。',
       pageHintTitle: '什么是沙箱？',
-      pageHint: '沙箱是智能体执行技能脚本的隔离环境。一个空间可以添加多份配置（Docker、E2B、CubeSandbox），每个智能体选择一份。技能安装在「技能管理」页，写入所选配置的镜像；未选择沙箱时不会执行技能脚本。',
-      editorDescription: '配置空间运行环境，Docker、CubeSandbox 和 E2B 使用同一套管理流程。',
+      pageHint: '沙箱是智能体执行技能脚本的隔离环境。一个机构可以添加多份配置（Docker、E2B、CubeSandbox），每个智能体选择一份。技能安装在「技能管理」页，写入所选配置的镜像；未选择沙箱时不会执行技能脚本。',
+      editorDescription: '配置机构运行环境，Docker、CubeSandbox 和 E2B 使用同一套管理流程。',
       stepConnection: '连接',
       stepTemplate: '模板',
       stepRuntime: '运行配置',
@@ -493,7 +493,7 @@ export default {
       backendType: '沙箱类型',
       backendTypePlaceholder: '选择沙箱类型',
       scriptPolicyLabel: '允许在沙箱中执行技能脚本',
-      scriptPolicyDesc: '关闭后本空间所有智能体只能阅读技能内容，不再执行脚本；已在运行的远端沙箱需结束会话后才释放。',
+      scriptPolicyDesc: '关闭后本行所有智能体只能阅读技能内容，不再执行脚本；已在运行的远端沙箱需结束会话后才释放。',
       backendDescriptions: {
         cube: '适合私有化或内网部署的自建 MicroVM 集群',
         e2b: 'E2B 托管服务或兼容 E2B 的集群',
@@ -502,7 +502,7 @@ export default {
       dockerDisabledAlert: '当前部署未启用 Docker 沙箱',
       dockerDisabledHint: '本机 docker.sock 等同宿主机 root。仅私有化单机需要时，由系统管理员在「设置 → 系统设置 → 网络安全」中打开。',
       dockerDisabledCard: '部署未启用 Docker 沙箱，此配置不会再创建容器',
-      dockerHostRisk: '留空或 unix:// 会使用 WeKnora 所在机器的 Docker 守护进程，权限等同该机 root，只适合私有化单机。多套空间共用同一主机时请改用 Cube 或 E2B。远程 tcp:// 必须填写 TLS 证书目录。',
+      dockerHostRisk: '留空或 unix:// 会使用 WeKnora 所在机器的 Docker 守护进程，权限等同该机 root，只适合私有化单机。多套机构共用同一主机时请改用 Cube 或 E2B。远程 tcp:// 必须填写 TLS 证书目录。',
       addConfig: '添加沙箱',
       viewClusterGuide: '集群搭建指南',
       configName: '配置名称',
@@ -557,7 +557,7 @@ export default {
       addRule: '添加规则',
       addHeader: '添加 Header',
       removeRule: '删除该规则',
-      noConfigs: '还没有沙箱配置。智能体未选择空间配置时不会执行技能脚本。',
+      noConfigs: '还没有沙箱配置。智能体未选择机构配置时不会执行技能脚本。',
       identityFieldHint: '该配置下有沙箱运行时，以下项无法修改：后端类型、API 端点、API Key、沙箱域名、Proxy 端点。',
       connectionLockedBySkills: '该沙箱已安装 Skill。连接地址、凭据和 DNS 会改变技能快照所属环境，且 DNS 需重建模板才能生效；请新建一份沙箱。',
       connectionLockedByInFlight: '该沙箱正在安装或移除 Skill，完成前不能更换连接、凭据或 DNS。',
@@ -588,12 +588,12 @@ export default {
       forceDelete: '强制删除',
       disableScripts: '禁用沙箱执行',
       enableScripts: '启用沙箱执行',
-      disableScriptsConfirm: '禁用后，本空间内所有智能体将无法在沙箱中执行技能脚本；仍可阅读技能内容。已在运行中的远端沙箱不会自动销毁，需结束或删除相关会话后才会释放。是否继续？',
-      scriptsDisabled: '已禁用本空间沙箱执行',
-      scriptsEnabled: '已恢复本空间沙箱执行',
+      disableScriptsConfirm: '禁用后，本行内所有智能体将无法在沙箱中执行技能脚本；仍可阅读技能内容。已在运行中的远端沙箱不会自动销毁，需结束或删除相关会话后才会释放。是否继续？',
+      scriptsDisabled: '已禁用本行沙箱执行',
+      scriptsEnabled: '已恢复本行沙箱执行',
       policySaveFailed: '更新沙箱执行策略失败',
       legacyConfig: '已废弃',
-      namedBackendHint: '空间配置是唯一运行时来源；智能体没有选择配置时不会执行技能脚本。',
+      namedBackendHint: '机构配置是唯一运行时来源；智能体没有选择配置时不会执行技能脚本。',
       weknoraTemplateTitle: 'WeKnora 标准模板',
       weknoraDockerImage: 'WeKnora 标准镜像',
       weknoraDockerImageHint: '每次会话独占一个长驻容器，脚本、shell 命令与文件都在同一个容器内，会话结束或空闲超时后回收。',
@@ -772,7 +772,7 @@ export default {
       userSandboxesInInventory: '其中 {count} 台是用户共用沙箱，影响该用户在此配置下的全部会话。',
       userSandboxesTitle: '用户共用沙箱',
       userSandboxOwner: '用户',
-      userSandboxOwnerOtherWorkspace: '其他空间的用户',
+      userSandboxOwnerOtherWorkspace: '其他机构的用户',
       userSandboxLiveSessions: '会话数',
       userSandboxEmptySince: '空置起点',
       userSandboxReclaimAfter: '预计回收',
@@ -879,7 +879,7 @@ export default {
         toggle: '环境变量',
         toggleHide: '收起环境变量',
         none: '这个技能没有声明环境变量。',
-        workspaceTitle: '空间共用值',
+        workspaceTitle: '机构共用值',
         workspaceHint: '所有没有填写自己值的成员都会用这里的值。成员可以在「设置 → 沙箱密钥」里填自己的值。',
         required: '必填',
         isSet: '已设置',
@@ -887,21 +887,21 @@ export default {
         placeholderSet: '已存值，填入新值即替换',
         placeholderUnset: '填入值',
         save: '保存',
-        saveSuccess: '空间共用值已保存',
-        saveFailed: '空间共用值保存失败。',
+        saveSuccess: '机构共用值已保存',
+        saveFailed: '机构共用值保存失败。',
         clear: '清除',
-        clearConfirm: '清除 {name} 的空间共用值？声明会保留，没有自己值的成员之后会缺少这个值。',
-        clearSuccess: '已清除空间共用值。',
+        clearConfirm: '清除 {name} 的机构共用值？声明会保留，没有自己值的成员之后会缺少这个值。',
+        clearSuccess: '已清除机构共用值。',
         valueTooLong: '单个值不能超过 {max} 字节。'
       }
     },
     skills: {
       title: '技能管理',
-      description: '技能属于空间目录，可以只登记，也可以装到一份或多份沙箱。智能体只能启用当前沙箱里已就绪的技能。',
+      description: '技能属于机构目录，可以只登记，也可以装到一份或多份沙箱。智能体只能启用当前沙箱里已就绪的技能。',
       helpTooltip: '目录里的技能可以不装任何沙箱。脚本要跑起来，必须装进智能体所用的那份沙箱镜像。Docker、Cube、E2B 互不通用，装到几份就要装几次。',
       hostTarget: '本机',
       host: {
-        description: '技能属于空间目录。装到这台电脑上之后，智能体才能启用。',
+        description: '技能属于机构目录。装到这台电脑上之后，智能体才能启用。',
         helpTooltip: '目录里的技能可以先只登记。脚本要跑起来，需要装到这台电脑上。',
         emptyDesc: '还没有技能。添加后会装到这台电脑上。',
         addStepInstallDesc: '确认解析结果后选择安装模型。技能会装到这台电脑上。',
@@ -930,7 +930,7 @@ export default {
       addProgress: '添加进度',
       addStepRegister: '登记',
       addStepInstall: '安装',
-      addStepRegisterDesc: '粘贴来源或上传 zip，先登记到空间目录。',
+      addStepRegisterDesc: '粘贴来源或上传 zip，先登记到机构目录。',
       addStepInstallDesc: '确认解析结果后，选择要写入的沙箱。也可以跳过，稍后在列表里安装。',
       addFinish: '完成',
       addRegisteredAs: '已登记为「{name}」',
@@ -988,8 +988,8 @@ export default {
     mcpService: 'MCP服务',
     versionInfo: '版本信息',
     taskQueue: '任务队列',
-    tenantInfo: '空间信息',
-    workspaceSettings: '空间设置',
+    tenantInfo: '机构信息',
+    workspaceSettings: '机构设置',
     system: '系统设置',
     storage: {
       title: '存储引擎',
@@ -1214,7 +1214,7 @@ export default {
       },
       modelsSection: {
         title: '云模型接入',
-        descReady: '将 WeKnora Cloud 提供的四类标准模型注册到当前空间，用于对话、向量检索、重排序与多模态理解。',
+        descReady: '将 WeKnora Cloud 提供的四类标准模型注册到本行，用于对话、向量检索、重排序与多模态理解。',
         descPending: '请先保存上方凭证，再在此添加云模型。',
         statusAdded: '已添加',
         statusPending: '待配置凭证',
@@ -1228,12 +1228,12 @@ export default {
     },
     roleDenied: {
       title: '权限不足',
-      desc: '你当前的角色无权访问此设置项。请联系本空间的管理员获取所需角色。'
+      desc: '你当前的角色无权访问此设置项。请联系本行的管理员获取所需角色。'
     },
     capabilityUnavailable: '当前部署不支持此功能，已返回可用页面。',
     navGroups: {
       account: '账户',
-      workspace: '空间',
+      workspace: '机构',
       modelsRuntime: '模型',
       dataExtensions: '数据与扩展',
       systemAdministration: '系统管理',

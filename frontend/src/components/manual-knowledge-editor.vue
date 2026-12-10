@@ -1230,7 +1230,7 @@ onBeforeUnmount(() => {
   min-width: 0;
   padding: 0;
   background: transparent;
-  /* 负外边距抵掉内边距：文字和下方编辑卡左对齐，hover 底色仍有呼吸空间 */
+  /* 负外边距抵掉内边距：文字和下方编辑卡左对齐，hover 底色仍有呼吸机构 */
   margin: 0 -8px;
 
   .t-input {

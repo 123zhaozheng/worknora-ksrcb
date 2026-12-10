@@ -2943,7 +2943,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   }
 }
 
-// 标签筛选浮层：点击工具栏入口展开，不占文档列表横向空间
+// 标签筛选浮层：点击工具栏入口展开，不占文档列表横向机构
 
 .tag-content {
   flex: 1;
@@ -3314,7 +3314,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   }
 }
 
-// Header 样式（无底部分割线，留更多空间给下方内容区）
+// Header 样式（无底部分割线，留更多机构给下方内容区）
 .document-header {
   display: flex;
   align-items: flex-start;
