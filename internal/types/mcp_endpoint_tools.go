@@ -1,6 +1,10 @@
 package types
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/Tencent/WeKnora/internal/deployment"
+)
 
 // MCPEndpointToolGroup partitions the endpoint tool catalog by the kind of
 // access a tool needs. Groups map onto tenant API key capabilities so the
@@ -24,6 +28,11 @@ const (
 	MCPEndpointToolGrepChunks         = "grep_chunks"
 	MCPEndpointToolListDocuments      = "list_documents"
 	MCPEndpointToolReadDocument       = "read_document"
+	MCPEndpointToolListFolders        = "list_document_folders"
+	MCPEndpointToolFAQList            = "faq_list"
+	MCPEndpointToolFAQRead            = "faq_read"
+	MCPEndpointToolWikiGraph          = "wiki_graph"
+	MCPEndpointToolWikiStats          = "wiki_stats"
 	MCPEndpointToolAsk                = "ask"
 	MCPEndpointToolWikiSearch         = "wiki_search"
 	MCPEndpointToolWikiReadPage       = "wiki_read_page"
@@ -41,7 +50,9 @@ type MCPEndpointToolDefinition struct {
 	// Destructive marks tools that mutate or delete workspace content; the UI
 	// leaves them unchecked by default and the server requires the ingest
 	// capability for them.
-	Destructive bool `json:"destructive"`
+	Destructive        bool `json:"destructive"`
+	Optional           bool `json:"-"` // A new capability must not change existing or default grants.
+	RequiresSelectedKB bool `json:"requires_selected_kb,omitempty"`
 }
 
 // mcpEndpointToolCatalog is the ordered catalog. Order is the display order.
@@ -51,6 +62,11 @@ var mcpEndpointToolCatalog = []MCPEndpointToolDefinition{
 	{Name: MCPEndpointToolGrepChunks, Group: MCPEndpointToolGroupRetrieve},
 	{Name: MCPEndpointToolListDocuments, Group: MCPEndpointToolGroupRetrieve},
 	{Name: MCPEndpointToolReadDocument, Group: MCPEndpointToolGroupRetrieve},
+	{Name: MCPEndpointToolListFolders, Group: MCPEndpointToolGroupRetrieve, Optional: true},
+	{Name: MCPEndpointToolFAQList, Group: MCPEndpointToolGroupRetrieve, Optional: true},
+	{Name: MCPEndpointToolFAQRead, Group: MCPEndpointToolGroupRetrieve, Optional: true},
+	{Name: MCPEndpointToolWikiGraph, Group: MCPEndpointToolGroupWiki, Optional: true},
+	{Name: MCPEndpointToolWikiStats, Group: MCPEndpointToolGroupWiki, Optional: true},
 	{Name: MCPEndpointToolAsk, Group: MCPEndpointToolGroupChat},
 	{Name: MCPEndpointToolWikiSearch, Group: MCPEndpointToolGroupWiki},
 	{Name: MCPEndpointToolWikiReadPage, Group: MCPEndpointToolGroupWiki},
@@ -60,15 +76,39 @@ var mcpEndpointToolCatalog = []MCPEndpointToolDefinition{
 	{Name: MCPEndpointToolDeleteDocument, Group: MCPEndpointToolGroupIngest, Destructive: true},
 }
 
+func (def MCPEndpointToolDefinition) needsSelectedKB() bool {
+	return deployment.KnowledgeOnly() && def.Group == MCPEndpointToolGroupIngest
+}
+
+func (def MCPEndpointToolDefinition) available() bool {
+	if !deployment.KnowledgeOnly() {
+		return true
+	}
+	switch def.Group {
+	case MCPEndpointToolGroupRetrieve, MCPEndpointToolGroupWiki, MCPEndpointToolGroupIngest:
+		return true
+	default:
+		return false
+	}
+}
+
 // MCPEndpointToolCatalog returns a copy of the ordered tool catalog.
 func MCPEndpointToolCatalog() []MCPEndpointToolDefinition {
-	out := make([]MCPEndpointToolDefinition, len(mcpEndpointToolCatalog))
-	copy(out, mcpEndpointToolCatalog)
+	out := make([]MCPEndpointToolDefinition, 0, len(mcpEndpointToolCatalog))
+	for _, def := range mcpEndpointToolCatalog {
+		if def.available() {
+			def.RequiresSelectedKB = def.needsSelectedKB()
+			out = append(out, def)
+		}
+	}
 	return out
 }
 
 // MCPEndpointToolGroups returns the groups in display order.
 func MCPEndpointToolGroups() []MCPEndpointToolGroup {
+	if deployment.KnowledgeOnly() {
+		return []MCPEndpointToolGroup{MCPEndpointToolGroupRetrieve, MCPEndpointToolGroupWiki, MCPEndpointToolGroupIngest}
+	}
 	return []MCPEndpointToolGroup{
 		MCPEndpointToolGroupRetrieve,
 		MCPEndpointToolGroupChat,
@@ -77,12 +117,12 @@ func MCPEndpointToolGroups() []MCPEndpointToolGroup {
 	}
 }
 
-// DefaultMCPEndpointTools is the allowlist a new endpoint starts with: every
-// read-only tool, nothing that writes.
+// DefaultMCPEndpointTools is the allowlist a new endpoint starts with: the original
+// retrieval and Wiki set (plus ask in the full profile), never new grants or writes.
 func DefaultMCPEndpointTools() []string {
 	out := make([]string, 0, len(mcpEndpointToolCatalog))
-	for _, def := range mcpEndpointToolCatalog {
-		if !def.Destructive {
+	for _, def := range MCPEndpointToolCatalog() {
+		if !def.Destructive && !def.Optional {
 			out = append(out, def.Name)
 		}
 	}
@@ -112,7 +152,7 @@ func NormalizeMCPEndpointTools(in []string) []string {
 		wanted[name] = struct{}{}
 	}
 	out := make([]string, 0, len(wanted))
-	for _, def := range mcpEndpointToolCatalog {
+	for _, def := range MCPEndpointToolCatalog() {
 		if _, ok := wanted[def.Name]; ok {
 			out = append(out, def.Name)
 		}
@@ -157,7 +197,7 @@ func MCPEndpointScope(ep *MCPEndpoint) TenantAPIKeyScope {
 		ScopeType:        APIKeyScopeTenant,
 		FullAccess:       false,
 		KnowledgeBaseIDs: kbIDs,
-		Capabilities:     StringArray(MCPEndpointCapabilitiesForTools(ep.Tools)),
+		Capabilities:     StringArray(MCPEndpointCapabilitiesForTools(ep.EffectiveTools())),
 	}
 }
 

@@ -196,60 +196,6 @@ export default {
     filterByAgent: '에이전트별 필터',
     filterByAgentWithName: '에이전트별 필터: {name}',
     filterAllAgents: '전체 에이전트',
-    claw: {
-      title: 'WeKnora Skill',
-      subtitle: 'WeKnora REST API로 문서를 가져오고 하이브리드 검색(벡터+키워드)을 수행합니다. 파일/URL/Markdown 업로드 및 검색에 사용.',
-      capabilitiesTitle: 'Skill 기능',
-      stepsTitle: '구성 단계',
-      openApiSettings: 'API 정보 열기',
-      copy: '복사',
-      copyEnvSuccess: '환경 변수 예시가 복사되었습니다',
-      copyCmdSuccess: '설치 명령이 복사되었습니다',
-      ecosystemNote: 'Skill은 ClawHub({\'@\'}lyingbug/weknora)에 호스팅됩니다. 전체 API 문서는 ClawHub 페이지를 참고하세요.',
-      installCta: 'ClawHub 열기',
-      installCtaHint: 'WeKnora Skill 설치 · 새 탭에서 열림',
-      hubMeta: 'ClawHub · {\'@\'}lyingbug/weknora · MIT-0',
-      steps: {
-        verify: {
-          title: '연결 확인',
-          desc: '에이전트로 지식베이스 목록 또는 검색을 실행해 연결을 확인하세요.'
-        },
-        install: {
-          title: 'Skill 설치',
-          desc: 'OpenClaw CLI가 설치된 환경에서 아래 명령을 실행하거나 ClawHub 안내를 따르세요.'
-        },
-        env: {
-          title: '환경 변수 설정',
-          desc: '셸 또는 ~/.zshrc, ~/.bashrc에 WEKNORA_BASE_URL과 WEKNORA_API_KEY를 설정하세요. 아래 예시는 현재 API 주소를 사용하며, API Key는 실제 값으로 바꾸세요.'
-        },
-        api: {
-          title: 'API 자격 증명',
-          desc: '설정 → API 정보에서 API Key와 주소를 복사하세요.'
-        }
-      },
-      capabilities: {
-        browse: {
-          title: '지식 탐색',
-          desc: '지식베이스·항목 목록, 상세 보기 및 관리.'
-        },
-        search: {
-          title: '하이브리드 검색',
-          desc: '단일 KB hybrid-search 및 교차 KB knowledge-search.'
-        },
-        manual: {
-          title: 'Markdown 작성',
-          desc: 'Markdown으로 지식 항목을 생성·편집.'
-        },
-        url: {
-          title: 'URL 가져오기',
-          desc: 'URL로 웹 페이지를 지식베이스에 가져오고 파싱 상태를 확인.'
-        },
-        upload: {
-          title: '파일 업로드',
-          desc: 'PDF, Word, Excel 등을 업로드하고 자동 파싱·벡터화.'
-        }
-      }
-    },
     chrome: {
       title: '지식 관리 어시스턴트',
       subtitle: '자체 호스팅 WeKnora와 함께: 사이드바에서 질문하고, 웹 페이지를 클리핑하며, Markdown 메모를 지식베이스에 저장하세요.',
@@ -498,6 +444,7 @@ export default {
       toolsHint: '선택한 도구만 클라이언트 도구 목록에 나타나며, 선택하지 않은 도구는 이름으로 호출해도 거부됩니다. 쓰기 도구는 기본적으로 꺼져 있습니다.',
       clearGroup: '해제',
       selectGroup: '모두 선택',
+      writeScopeRequired: "쓰기 도구를 활성화하기 전에 특정 지식 베이스를 선택하세요.",
       toolsRequired: '도구를 하나 이상 선택하세요',
       groups: {
         retrieve: '검색 및 읽기',
@@ -507,6 +454,19 @@ export default {
       },
       tools: {
         list_knowledge_bases: '지식 베이스 목록',
+        list_document_folders: "문서 폴더",
+        list_document_foldersDesc: "폴더 구조와 문서 수를 확인합니다.",
+        faq_list: "FAQ 목록",
+        faq_listDesc: "키워드로 활성 FAQ 질문과 ID를 검색합니다.",
+        faq_read: "FAQ 답변",
+        faq_readDesc: "활성 질문에 등록된 답변을 읽습니다.",
+        wiki_graph: "위키 관계도",
+        wiki_graphDesc: "페이지 사이의 링크와 특정 페이지 주변을 봅니다.",
+        wiki_stats: "위키 통계",
+        wiki_statsDesc: "페이지·링크·고립 페이지 수를 확인합니다.",
+        add_documentScopedDesc: "지정된 일반 지식 베이스에 마크다운 초안을 만듭니다. URL 가져오기나 직접 게시는 불가능합니다.",
+        update_documentScopedDesc: "지정된 일반 지식 베이스에서 게시되지 않은 초안만 편집합니다.",
+        delete_documentScopedDesc: "지정된 일반 지식 베이스에서 문서와 색인을 영구 삭제합니다.",
         list_knowledge_basesDesc: '범위 내 지식 베이스와 지원하는 검색 방식을 반환합니다',
         search_knowledge: '의미 검색',
         search_knowledgeDesc: '자연어 질문과 관련된 구절을 출처와 함께 찾습니다',
@@ -583,7 +543,6 @@ export default {
       api: 'API 연동',
       chrome: 'Chrome 확장',
       cli: 'CLI',
-      claw: 'Claw Skill',
       mcpserver: 'MCP 서버'
     }
   },

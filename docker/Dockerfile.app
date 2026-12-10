@@ -30,8 +30,8 @@ WORKDIR /app
 
 # 通过构建参数接收敏感信息
 ARG GOPRIVATE_ARG
-ARG GOPROXY_ARG
-ARG GOSUMDB_ARG=off
+ARG GOPROXY_ARG=https://proxy.golang.org,direct
+ARG GOSUMDB_ARG=sum.golang.org
 ARG APK_MIRROR_ARG
 
 # 设置Go环境变量
@@ -47,7 +47,7 @@ RUN if [ -n "$APK_MIRROR_ARG" ]; then \
     apt-get install -y git build-essential libsqlite3-dev curl
 
 # Install migrate tool
-RUN go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@latest
+RUN --mount=type=cache,target=/go/pkg/mod go install -tags 'postgres' github.com/golang-migrate/migrate/v4/cmd/migrate@v4.19.1
 
 # Copy go mod files. go.mod replace-points anydoc at ./third_party/anydoc-go,
 # so that module's go.mod must exist before `go mod download`.
@@ -55,7 +55,8 @@ COPY go.mod go.sum ./
 COPY third_party/anydoc-go/go.mod third_party/anydoc-go/go.mod
 RUN --mount=type=cache,target=/go/pkg/mod go mod download
 COPY cmd/download cmd/download
-RUN go run cmd/download/duckdb/duckdb.go
+RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
+    go run cmd/download/duckdb/duckdb.go
 COPY . .
 RUN --mount=type=cache,target=/go/pkg/mod bash ./scripts/copy-licenses.sh /license-bundle
 
@@ -101,17 +102,13 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     fi
 RUN --mount=type=cache,target=/go/pkg/mod cp -r /go/pkg/mod/github.com/yanyiwu/ /app/yanyiwu/
 
-# Final stage
-FROM debian:12.12-slim
+# Shared KB image. BuildKit does not traverse the BrowserSkill stage from this target.
+FROM debian:12.12-slim AS kb-runtime
+ENV WEKNORA_DEPLOYMENT_PROFILE=knowledge
 
 WORKDIR /app
 
 ARG APK_MIRROR_ARG
-
-# Pairing derives the gateway URL from the user's page origin by default.
-ENV BROWSERSKILL_BINARY=/opt/weknora/browserskill/bsk \
-    BROWSERSKILL_EXTENSION_PATH=/opt/weknora/browserskill/browser-skill-weknora-0.4.1.zip
-COPY --from=browserskill /opt/weknora/browserskill /opt/weknora/browserskill
 
 # Create a non-root user first
 RUN useradd -m -s /bin/bash appuser
@@ -127,19 +124,7 @@ RUN if [ -n "$APK_MIRROR_ARG" ]; then \
     fi && \
     apt-get update && \
     apt-get install -y --no-install-recommends \
-        build-essential postgresql-client default-mysql-client tzdata sed curl bash vim wget \
-        libsqlite3-0 \
-        python3 python3-pip python3-dev libffi-dev libssl-dev \
-        nodejs npm \
-        gosu \
-        ffmpeg qpdf && \
-    python3 -m pip install --break-system-packages --upgrade pip setuptools wheel && \
-    mkdir -p /home/appuser/.local/bin && \
-    curl -LsSf https://astral.sh/uv/install.sh | CARGO_HOME=/home/appuser/.cargo UV_INSTALL_DIR=/home/appuser/.local/bin sh && \
-    chown -R appuser:appuser /home/appuser && \
-    ln -sf /home/appuser/.local/bin/uvx /usr/local/bin/uvx && \
-    chmod +x /usr/local/bin/uvx && \
-    apt-get clean && \
+        tzdata sed curl bash gosu libsqlite3-0 ffmpeg qpdf && \
     rm -rf /var/lib/apt/lists/*
 
 # Create data directories and set permissions
@@ -152,18 +137,14 @@ COPY --from=builder /app/yanyiwu/ /go/pkg/mod/github.com/yanyiwu/
 
 # Copy the binary from the builder stage
 COPY --from=builder /app/config ./config
-COPY --from=builder /app/scripts ./scripts
 COPY --from=builder /app/migrations ./migrations
 COPY --from=builder /app/dataset/samples ./dataset/samples
 COPY --from=builder /root/.duckdb /home/appuser/.duckdb
 COPY --from=builder /app/WeKnora .
 COPY --from=builder /license-bundle/ ./
 
-# Copy and make entrypoint script executable
-COPY --from=builder /app/scripts/docker-entrypoint.sh ./scripts/docker-entrypoint.sh
-
-# Make scripts executable
-RUN chmod +x ./scripts/*.sh
+# Only ship operational scripts, not CI, packaging or optional agent installers.
+COPY --from=builder --chmod=0755 /app/scripts/docker-entrypoint.sh /app/scripts/migrate.sh ./scripts/
 
 # Expose ports
 EXPOSE 8080
@@ -171,3 +152,24 @@ EXPOSE 8080
 
 ENTRYPOINT ["./scripts/docker-entrypoint.sh"]
 CMD ["./WeKnora"]
+
+# Opt-in compatibility target for deployments that still run the original agent.
+FROM kb-runtime AS full
+ENV WEKNORA_DEPLOYMENT_PROFILE=full
+# Pairing derives the gateway URL from the user's page origin by default.
+ENV BROWSERSKILL_BINARY=/opt/weknora/browserskill/bsk \
+    BROWSERSKILL_EXTENSION_PATH=/opt/weknora/browserskill/browser-skill-weknora-0.4.1.zip
+COPY --from=browserskill /opt/weknora/browserskill /opt/weknora/browserskill
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential postgresql-client default-mysql-client vim wget \
+        python3 python3-pip python3-dev libffi-dev libssl-dev nodejs npm && \
+    python3 -m pip install --break-system-packages --upgrade pip setuptools wheel && \
+    mkdir -p /home/appuser/.local/bin && \
+    curl -LsSf https://astral.sh/uv/install.sh | CARGO_HOME=/home/appuser/.cargo UV_INSTALL_DIR=/home/appuser/.local/bin sh && \
+    chown -R appuser:appuser /home/appuser && \
+    ln -sf /home/appuser/.local/bin/uvx /usr/local/bin/uvx && \
+    rm -rf /var/lib/apt/lists/*
+
+# Bare 'docker build' selects the lightweight bank distribution as well.
+FROM kb-runtime AS knowledge

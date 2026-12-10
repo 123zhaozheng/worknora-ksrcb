@@ -11,6 +11,7 @@ export interface McpEndpoint {
   token_hint: string
   knowledge_base_ids: string[]
   tools: string[]
+  effective_tools?: string[]
   default_agent_id: string
   rate_limit_per_minute: number
   /** Public path the MCP client connects to, relative to the server origin. */
@@ -26,6 +27,7 @@ export interface McpEndpointToolDefinition {
   name: string
   group: McpEndpointToolGroup
   destructive: boolean
+  requires_selected_kb?: boolean
 }
 
 export interface McpEndpointToolCatalog {

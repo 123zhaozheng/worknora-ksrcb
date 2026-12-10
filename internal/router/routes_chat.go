@@ -158,7 +158,11 @@ func RegisterChatRoutes(r *gin.RouterGroup, handler *session.Handler, g *rbacGua
 		agentChat.POST("/:session_id", handler.AgentQA)
 	}
 
-	// 新增知识检索接口，不需要session_id
+	registerKnowledgeSearch(r, handler, g)
+}
+
+// Document retrieval is independent of chat/session generation.
+func registerKnowledgeSearch(r *gin.RouterGroup, handler *session.Handler, g *rbacGuards) {
 	knowledgeSearch := g.apiKeyGroup(r.Group("/knowledge-search", g.Viewer()), apiKeyRetrieve(apiKeyFullAccess()))
 	{
 		knowledgeSearch.POST("", handler.SearchKnowledge)

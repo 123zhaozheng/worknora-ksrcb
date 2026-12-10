@@ -720,6 +720,7 @@ export default {
       toolsHint: 'Only checked tools appear in the client tool list; unchecked tools are refused even when called by name. Write tools are off by default.',
       clearGroup: 'Clear',
       selectGroup: 'Select all',
+      writeScopeRequired: "Select specific libraries before enabling write tools.",
       toolsRequired: 'Select at least one tool',
       groups: {
         retrieve: 'Retrieval & reading',
@@ -729,6 +730,19 @@ export default {
       },
       tools: {
         list_knowledge_bases: 'List knowledge bases',
+        list_document_folders: "Document folders",
+        list_document_foldersDesc: "Browse folder paths and document counts.",
+        faq_list: "Browse FAQ",
+        faq_listDesc: "Find enabled FAQ questions and their IDs by keyword.",
+        faq_read: "Read FAQ answer",
+        faq_readDesc: "Read maintained answers for an enabled FAQ question.",
+        wiki_graph: "Wiki graph",
+        wiki_graphDesc: "Explore links between pages or focus on one page.",
+        wiki_stats: "Wiki statistics",
+        wiki_statsDesc: "Count pages, links and orphan pages.",
+        add_documentScopedDesc: "Create a Markdown draft in a selected ordinary library. No URL imports or direct publication.",
+        update_documentScopedDesc: "Edit an unpublished Markdown draft in a selected ordinary library.",
+        delete_documentScopedDesc: "Permanently delete a document and its index from a selected ordinary library.",
         list_knowledge_basesDesc: 'Return the knowledge bases in scope and the retrieval modes each supports',
         search_knowledge: 'Semantic search',
         search_knowledgeDesc: 'Find relevant passages for a natural-language question, with sources',
@@ -805,7 +819,6 @@ export default {
       api: 'API Integration',
       chrome: 'Chrome Extension',
       cli: 'CLI',
-      claw: 'Claw Skill',
       mcpserver: 'MCP Server'
     },
     api: {
@@ -1035,59 +1048,5 @@ export default {
       installCtaHint: 'Official extension · opens in a new tab',
       storeMeta: 'Chrome Web Store · v1.0.0'
     },
-    claw: {
-      title: 'WeKnora Skill',
-      subtitle: 'Import documents and run hybrid retrieval (vector + keyword) via the WeKnora REST API—for uploads, URL imports, Markdown entries, and cross-KB search.',
-      capabilitiesTitle: 'Skill capabilities',
-      capabilities: {
-        upload: {
-          title: 'Upload files',
-          desc: 'Upload PDF, Word, Excel, and more; automatic parsing and vectorization.'
-        },
-        url: {
-          title: 'Import URLs',
-          desc: 'Fetch web pages by URL into a knowledge base with parse-status polling.'
-        },
-        manual: {
-          title: 'Write Markdown',
-          desc: 'Create or edit knowledge entries as Markdown—ideal for meeting notes.'
-        },
-        search: {
-          title: 'Hybrid search',
-          desc: 'Per-KB hybrid-search and cross-KB knowledge-search combining vector and keyword recall.'
-        },
-        browse: {
-          title: 'Browse knowledge',
-          desc: 'List knowledge bases and entries, view details, and manage imported content.'
-        }
-      },
-      stepsTitle: 'Setup steps',
-      steps: {
-        api: {
-          title: 'Get API credentials',
-          desc: 'Copy API Key and base URL from Settings → API Info.'
-        },
-        env: {
-          title: 'Configure environment',
-          desc: 'Set WEKNORA_BASE_URL and WEKNORA_API_KEY in your shell or ~/.zshrc / ~/.bashrc. The example below uses your current API base URL—replace the API Key with your actual value.'
-        },
-        install: {
-          title: 'Install the skill',
-          desc: 'Run the command below in an environment with the OpenClaw CLI installed, or follow the ClawHub page instructions.'
-        },
-        verify: {
-          title: 'Verify connection',
-          desc: 'Ask the agent to list knowledge bases or run a search to confirm credentials and connectivity.'
-        }
-      },
-      openApiSettings: 'Open API Info',
-      copy: 'Copy',
-      copyEnvSuccess: 'Environment example copied',
-      copyCmdSuccess: 'Install command copied',
-      ecosystemNote: 'Skill hosted on ClawHub ({\'@\'}lyingbug/weknora). See the ClawHub page for full API docs and version history.',
-      installCta: 'Open ClawHub',
-      installCtaHint: 'Install WeKnora Skill · opens in a new tab',
-      hubMeta: 'ClawHub · {\'@\'}lyingbug/weknora · MIT-0'
-    }
   }
 }

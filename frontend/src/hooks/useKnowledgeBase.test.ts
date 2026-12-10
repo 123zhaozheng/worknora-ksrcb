@@ -136,3 +136,17 @@ test('a rejected old metadata request leaves the current document intact', async
   assert.equal(hook.details.id, 'b')
   assert.equal(hook.details.title, 'b-current.pdf')
 })
+
+test('a rejected document is not left in a loading state or populated by an older reply', async t => {
+  const { hook,metadata } = setup(t)
+  hook.getCardDetails({id:'old'})
+  hook.getCardDetails({id:'denied'})
+  assert.equal(hook.details.detailLoading,true)
+  metadata[1].reject(new Error('forbidden'))
+  await flush()
+  metadata[0].resolve(detail('old'))
+  await flush()
+  assert.equal(hook.details.detailLoading,false)
+  assert.equal(hook.details.detailLoadError,true)
+  assert.equal(hook.details.id,'')
+})

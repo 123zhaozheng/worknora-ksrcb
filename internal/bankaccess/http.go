@@ -15,7 +15,10 @@ import (
 
 // RouteCapabilities are set only by the coordinator after mounting exact
 // native endpoints. Their presence is a UI discovery hint, never a grant.
-type RouteCapabilities struct{ OrdinaryScopedSearch bool }
+type RouteCapabilities struct {
+	OrdinaryScopedSearch bool
+	NativeKB             NativeKBPreparer
+}
 
 // Register is mounted beneath the native authenticated, synchronous Web
 // pipeline. It never binds an identity anew or opts in API-key calls.
@@ -29,6 +32,11 @@ func Register(r *gin.RouterGroup, s *Service, options ...RouteCapabilities) {
 		}
 		c.Next()
 	})
+	var preparer NativeKBPreparer
+	if len(options) == 1 {
+		preparer = options[0].NativeKB
+	}
+	registerDepartmentRoutes(g, s, preparer)
 	g.GET("/whoami", func(c *gin.Context) {
 		v, e := s.WhoAmI(c.Request.Context())
 		if e == nil {
@@ -45,21 +53,8 @@ func Register(r *gin.RouterGroup, s *Service, options ...RouteCapabilities) {
 		bankReply(c, v, e)
 	})
 	g.PUT("/policy", func(c *gin.Context) {
-		if c.ContentType() != "application/json" {
-			bankHTTPError(c, ErrInvalid)
-			return
-		}
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, MaxPolicyBytes)
 		var in EditablePolicy
-		b, e := io.ReadAll(c.Request.Body)
-		if e != nil || inspectJSON(json.NewDecoder(bytes.NewReader(b)), 0) != nil {
-			bankHTTPError(c, ErrInvalid)
-			return
-		}
-		d := json.NewDecoder(bytes.NewReader(b))
-		d.DisallowUnknownFields()
-		if d.Decode(&in) != nil || d.Decode(new(any)) != io.EOF {
-			bankHTTPError(c, ErrInvalid)
+		if !strictBankJSON(c, &in, MaxPolicyBytes) {
 			return
 		}
 		rev, err := s.UpdatePolicy(c.Request.Context(), in)
@@ -139,4 +134,21 @@ func bankHTTPError(c *gin.Context, e error) {
 		status = http.StatusConflict
 	}
 	c.AbortWithStatusJSON(status, gin.H{"success": false, "message": http.StatusText(status)})
+}
+
+// Strict decoding prevents silent scope selectors, duplicate fields and mixed payloads.
+func strictBankJSON(c *gin.Context, out any, max int64) bool {
+	if c.ContentType() == "application/json" {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, max)
+		b, e := io.ReadAll(c.Request.Body)
+		if e == nil && inspectJSON(json.NewDecoder(bytes.NewReader(b)), 0) == nil {
+			d := json.NewDecoder(bytes.NewReader(b))
+			d.DisallowUnknownFields()
+			if d.Decode(out) == nil && d.Decode(new(any)) == io.EOF {
+				return true
+			}
+		}
+	}
+	bankHTTPError(c, ErrInvalid)
+	return false
 }

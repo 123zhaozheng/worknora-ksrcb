@@ -13,7 +13,7 @@ function routeBlock(name) {
 
 test('platform shell is the only place that mounts the settings modal', () => {
   // Two copies each fetch their own data, so a save in one leaves the other stale.
-  assert.equal(platformShell.match(/<Settings\s*\/>/g)?.length, 1)
+  assert.equal(platformShell.match(/<Settings\b[^>]*\/>/g)?.length, 1)
   assert.doesNotMatch(router, /views\/settings\/Settings\.vue/)
 })
 
@@ -22,4 +22,10 @@ test('/platform/settings keeps a route but renders nothing into the outlet', () 
   assert.match(block, /path: "settings"/)
   assert.match(block, /component: SettingsRouteOutlet/)
   assert.match(router, /const SettingsRouteOutlet = defineComponent\(\{[^}]*render: \(\) => null/)
+})
+
+test('legacy Claw bookmarks have a destination, not an installer or a full-mode exception', () => {
+  const start = router.indexOf("=== 'integration-claw'")
+  assert.notEqual(start, -1)
+  assert.match(router.slice(start, start + 120), /=== 'integration-claw'\) \{\s*next\(\{ name: 'connectors', replace: true \}\)/)
 })

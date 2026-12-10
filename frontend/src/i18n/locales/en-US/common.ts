@@ -1,4 +1,5 @@
 export default {
+  libraryFrame: {"nav": "Main navigation", "home": "Library", "all": "All libraries", "connectors": "Connectors", "find": "Find a library"},
   notifications: {
     pending: 'Needs attention',
     history: 'Notification history',
@@ -395,7 +396,6 @@ export default {
     all: 'All',
     clear: 'Clear',
     website: 'Official Website',
-    clawhubSkill: 'Claw Skill',
     github: 'GitHub',
     githubStarTip: 'Open the repo on GitHub — star it if you find it useful',
     on: 'On',
@@ -574,6 +574,7 @@ export default {
     withWebSearch: 'Web Search'
   },
   preview: {
+    parsedCopy: 'Parsed text',
     tab: 'Preview',
     loading: 'Loading document preview...',
     loadFailed: 'Failed to load document preview',

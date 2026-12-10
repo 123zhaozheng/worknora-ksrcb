@@ -21,7 +21,7 @@ const flush = async () => {
   await vue.nextTick()
 }
 
-async function fixture() {
+async function fixture(offersAsk = true) {
   const calls = { knowledgeBases: 0, sharedKnowledgeBases: 0, agents: 0 }
   const resources = vue.reactive({
     rawKnowledgeBases: [] as { id: string; name: string }[],
@@ -63,7 +63,9 @@ async function fixture() {
     '@/api/mcp-endpoint': {
       listMcpEndpoints: async () => ({ data: [endpoint] }),
       getMcpEndpointToolCatalog: async () => ({ data: {
-        groups: ['chat'], tools: [{ name: 'ask', group: 'chat', destructive: false }], default_tools: ['ask'],
+        groups: offersAsk ? ['chat'] : ['retrieve'],
+        tools: offersAsk ? [{ name: 'ask', group: 'chat', destructive: false }] : [{ name: 'read_document', group: 'retrieve', destructive: false }],
+        default_tools: offersAsk ? ['ask'] : ['read_document'],
       } }),
     },
     './mcpServerIntegration': integration,
@@ -150,4 +152,14 @@ test('returning from connection settings preserves unsaved configuration', async
   assert.deepEqual([...f.endpoint.knowledge_base_ids], ['shared-kb'])
   assert.deepEqual(f.calls, { knowledgeBases: 2, sharedKnowledgeBases: 2, agents: 2 },
     'returning to configuration must reload options even after an earlier load')
+})
+
+test('a knowledge-only catalog loads libraries without requesting the disabled agent directory', async t => {
+  const f = await fixture(false)
+  t.after(f.close)
+  f.state.openEdit(f.endpoint)
+  await flush()
+  assert.deepEqual(f.calls, { knowledgeBases: 1, sharedKnowledgeBases: 1, agents: 0 })
+  assert.equal(f.state.askSelected, false)
+  assert.equal(f.state.agentOptions.length, 0)
 })

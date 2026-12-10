@@ -1,9 +1,12 @@
 <template>
-    <div class="main" :class="{ 'platform-compact-knowledge': compactKnowledge }"
+    <div class="main" :class="{ 'platform-compact-knowledge': compactKnowledge, 'library-workspace': libraryWorkspace }"
         ref="dropzone" :style="{ '--sidebar-width': `${uiStore.sidebarDisplayWidth}px` }">
-        <button v-if="compactKnowledge" ref="compactNavTrigger" type="button" class="platform-nav-trigger"
-            aria-haspopup="dialog" :aria-expanded="compactNavOpen" aria-controls="platform-knowledge-navigation"
-            @click="openCompactNav"><t-icon name="menu" size="20px" />{{ t('menu.expandSidebar') }}</button>
+        <header v-if="compactKnowledge" class="library-mobile-bar">
+            <button ref="compactNavTrigger" type="button" class="platform-nav-trigger"
+                :aria-label="t('menu.expandSidebar')" aria-haspopup="dialog" :aria-expanded="compactNavOpen"
+                aria-controls="platform-knowledge-navigation" @click="openCompactNav"><t-icon name="menu" size="20px" /></button>
+            <span>{{ t('libraryFrame.home') }}</span>
+        </header>
         <div v-if="compactKnowledge && compactNavOpen" class="platform-nav-mask" aria-hidden="true"
             @click="closeCompactNav()" />
         <div id="platform-knowledge-navigation" ref="compactNav" class="platform-knowledge-navigation"
@@ -17,41 +20,42 @@
                 <button type="button" ref="compactNavClose" :aria-label="t('common.close')" :title="t('common.close')"
                     @click="closeCompactNav()"><t-icon name="close" size="20px" /></button>
             </div>
-            <Menu />
+            <KnowledgeWorkspaceNav v-if="libraryWorkspace" :compact="compactKnowledge" @navigate="closeCompactNav()" />
+            <Menu v-else />
         </div>
         <div v-if="isRouterAlive" class="platform-route-outlet" :inert="compactKnowledge && compactNavOpen">
             <RouterView />
         </div>
-        <!-- WeKnora 助手：停靠时作为布局右栏挤压页面，悬浮时浮在页面上；都不加遮罩，
-             跨页面保留会话，从侧栏、右侧边缘按钮或命令面板唤出（设置里可选） -->
-        <AssistantPanel />
-        <AssistantLauncher />
-        <AssistantPageBridge />
+        <template v-if="!libraryWorkspace">
+            <AssistantPanel />
+            <AssistantLauncher />
+            <AssistantPageBridge />
+            <GlobalCommandPalette />
+            <NewUserGuide />
+        </template>
         <div class="upload-mask" v-show="ismask">
             <UploadMask></UploadMask>
         </div>
         <!-- 全局设置模态框，供所有 platform 子路由使用 -->
-        <Settings />
-        <!-- 全局命令面板 (⌘K)，随 platform 路由存活 -->
-        <GlobalCommandPalette />
+        <Settings v-if="uiStore.showSettingsModal || route.name === 'settings'" />
         <!-- 知识库文件上传进度浮层：上传队列放在 store 里，切换页面不中断 -->
         <UploadTasksPanel />
-        <!-- 带遮罩层的新手引导：首次进入自动开启，可从用户菜单顶部昵称旁帮助按钮重新打开 -->
-        <NewUserGuide />
     </div>
 </template>
 <script setup lang="ts">
-import Menu from '@/components/menu.vue'
-import { computed, ref, onMounted, onUnmounted, nextTick, provide, watch } from 'vue';
+const Menu = defineAsyncComponent(() => import('@/components/menu.vue'))
+import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, nextTick, provide, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router'
+import KnowledgeWorkspaceNav from './KnowledgeWorkspaceNav.vue'
+import { isLibraryRoute } from './libraryRoutes'
 import UploadMask from '@/components/upload-mask.vue'
-import Settings from '@/views/settings/Settings.vue'
-import GlobalCommandPalette from '@/components/GlobalCommandPalette.vue'
-import AssistantPanel from '@/components/assistant/AssistantPanel.vue'
-import AssistantLauncher from '@/components/assistant/AssistantLauncher.vue'
-import AssistantPageBridge from '@/components/assistant/AssistantPageBridge.vue'
+const Settings = defineAsyncComponent(() => import('@/views/settings/Settings.vue'))
+const GlobalCommandPalette = defineAsyncComponent(() => import('@/components/GlobalCommandPalette.vue'))
+const AssistantPanel = defineAsyncComponent(() => import('@/components/assistant/AssistantPanel.vue'))
+const AssistantLauncher = defineAsyncComponent(() => import('@/components/assistant/AssistantLauncher.vue'))
+const AssistantPageBridge = defineAsyncComponent(() => import('@/components/assistant/AssistantPageBridge.vue'))
 import UploadTasksPanel from '@/components/upload-tasks/UploadTasksPanel.vue'
-import NewUserGuide from '@/components/NewUserGuide.vue'
+const NewUserGuide = defineAsyncComponent(() => import('@/components/NewUserGuide.vue'))
 import { useCommandPaletteStore } from '@/stores/commandPalette'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { useUIStore } from '@/stores/ui'
@@ -71,8 +75,9 @@ const { t } = useI18n();
 // Preserve the desktop/native layout for unrelated routes. Both the normal
 // knowledge screens and their future policy-scoped siblings share this shell.
 const compact = useCompactViewport()
-const compactKnowledge = computed(() => compact.value &&
-    (route.name === 'knowledgeBaseList' || route.name === 'knowledgeBaseDetail'||route.name === 'controlledKnowledgeWorkspace'))
+const libraryWorkspace = computed(() => isLibraryRoute(route.name))
+provide('library:workspace', libraryWorkspace)
+const compactKnowledge = computed(() => compact.value && libraryWorkspace.value)
 const compactNavOpen = ref(false)
 const compactNav = ref<HTMLElement | null>(null)
 const compactNavTrigger = ref<HTMLButtonElement | null>(null)
@@ -263,8 +268,7 @@ onMounted(() => {
     // 支持通过 URL 查询参数打开全局命令面板，例如旧路径
     // /platform/knowledge-search?q=foo 重定向后携带 ?cmdk=foo
     maybeOpenCmdkFromRoute()
-    // 后台预取对话输入栏资源，进入 creatChat / chat 时复用缓存
-    void useChatResourcesStore().prefetchChatInput()
+    if (!libraryWorkspace.value) void useChatResourcesStore().prefetchChatInput()
 });
 
 // 监听路由变化，兼容 SPA 内部跳转时的 ?cmdk= 参数
@@ -275,10 +279,11 @@ watch(() => route.query.cmdk, () => {
 function maybeOpenCmdkFromRoute() {
     if (!('cmdk' in route.query)) return
     const q = String(route.query.cmdk ?? '')
-    commandPaletteStore.openPalette(q)
+    if (!libraryWorkspace.value) commandPaletteStore.openPalette(q)
     // 清除 query，避免回退/刷新时反复触发
     const newQuery = { ...route.query }
     delete (newQuery as any).cmdk
+    if (libraryWorkspace.value && q) newQuery.q = q
     router.replace({ path: route.path, query: newQuery, hash: route.hash })
 }
 
@@ -311,6 +316,23 @@ onUnmounted(() => {
     background: var(--td-bg-color-container);
 }
 
+.library-workspace {
+    --library-rail: #eceeec;
+    --library-shelf: #f6f7f5;
+    --library-active: #dceee1;
+    --library-on-active: #225937;
+    --library-line: #e0e5df;
+    --library-ink: #202723;
+    --library-muted: #59645e;
+    --library-paper: #fff;
+    background: var(--library-paper);
+    min-width: 0;
+}
+html[theme-mode="dark"] .library-workspace {
+    --library-rail: #202522; --library-shelf: #262b28; --library-active: #304c39;
+    --library-on-active: #cff1d9; --library-line: #39423b; --library-ink: #e5ece7;
+    --library-muted: #afbcb2; --library-paper: #1d211f;
+}
 .platform-knowledge-navigation { display: contents; }
 .platform-nav-trigger, .platform-nav-heading { display: none; }
 .platform-nav-trigger, .platform-nav-heading button {
@@ -340,6 +362,9 @@ onUnmounted(() => {
         margin: var(--app-space-1) var(--app-space-3) 0;
         padding: 0 var(--app-space-2);
     }
+    .library-mobile-bar {display:flex;align-items:center;gap:6px;min-height:48px;padding:0 10px;box-sizing:border-box;
+        border-bottom:1px solid var(--library-line);background:var(--library-shelf);color:var(--library-ink);font-weight:600}
+    .library-mobile-bar .platform-nav-trigger {align-self:center;min-width:44px;margin:0;padding:0;border:0;background:transparent}
     .platform-nav-mask {
         position: fixed;
         inset: 0;

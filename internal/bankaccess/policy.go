@@ -59,22 +59,26 @@ type LibraryPolicy struct {
 }
 
 type Member struct {
-	Active      bool     `json:"active"`
-	EmployeeID  string   `json:"employee_id"`
-	Department  string   `json:"department"`
-	Groups      []string `json:"groups,omitempty"`
-	Positions   []string `json:"positions,omitempty"`
-	Clearance   Level    `json:"clearance"`
-	PolicyAdmin bool     `json:"policy_admin,omitempty"`
+	Active          bool     `json:"active"`
+	EmployeeID      string   `json:"employee_id"`
+	Department      string   `json:"department"`
+	Groups          []string `json:"groups,omitempty"`
+	Positions       []string `json:"positions,omitempty"`
+	Clearance       Level    `json:"clearance"`
+	DepartmentAdmin bool     `json:"department_admin,omitempty"`
+	PolicyAdmin     bool     `json:"policy_admin,omitempty"`
 }
 
 // Members are supplied by a trusted directory operator, keyed by the native
 // user ID. Request bodies for document operations never contribute identity.
 type Policy struct {
-	Members          map[string]Member        `json:"members"`
-	Space            Scope                    `json:"space,omitempty"`
-	Libraries        map[string]LibraryPolicy `json:"libraries"`
-	DepartmentLabels map[string]string        `json:"department_labels,omitempty"`
+	Members   map[string]Member        `json:"members"`
+	Space     Scope                    `json:"space,omitempty"`
+	Libraries map[string]LibraryPolicy `json:"libraries"`
+	// DepartmentReaders holds only the additional, same-department basic reading assignments.
+	// They are not delegated cross-department or independent of native/directory admission.
+	DepartmentReaders map[string]map[string]bool `json:"department_readers,omitempty"`
+	DepartmentLabels  map[string]string          `json:"department_labels,omitempty"`
 }
 
 func inspectJSON(dec *json.Decoder, depth int) error {
@@ -149,6 +153,16 @@ func validPolicy(p Policy) bool {
 		employee[member.EmployeeID] = true
 		for _, id := range slices.Concat(member.Groups, member.Positions) {
 			if !validIdentifier(id) {
+				return false
+			}
+		}
+	}
+	for kb, readers := range p.DepartmentReaders {
+		if _, ok := p.Libraries[kb]; !ok || len(readers) > 4000 {
+			return false
+		}
+		for id, assigned := range readers {
+			if !validIdentifier(id) || !assigned {
 				return false
 			}
 		}
@@ -273,6 +287,9 @@ func evaluateAt(p Policy, actor Actor, target Resource, action Action, at time.T
 	crossDepartment := member.Department != library.Department
 	for index, scope := range check {
 		fence := scopeAt(scope, member, crossDepartment, index == 1, action, at)
+		if index == 1 {
+			p.applyDepartmentReading(&fence, target.KBID, member, action)
+		}
 		if fence.denied {
 			return "explicit_deny", time.Time{}
 		}

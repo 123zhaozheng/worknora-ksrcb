@@ -1,3 +1,5 @@
+> **昆小知发行版**：Windows 本机 Docker 验收请看[隔离自测](docs/bank/windows-docker-selftest.md)；服务部署请用[知识工作台部署指南](docs/bank/knowledge-profile.md)，从本仓库构建 frontend/app；下文保留上游 WeKnora 文档。
+
 <p align="center">
   <a href="https://weknora.weixin.qq.com">
     <picture>

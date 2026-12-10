@@ -17,6 +17,8 @@ export type PdfLocateResult = { found: boolean; precise: boolean; page?: number;
 const props = defineProps<{
   data: ArrayBuffer | null
   fileName?: string
+  reading?: boolean
+  toolbarTarget?: HTMLElement | null
   locate?: SourceLocateRequest | null
 }>()
 
@@ -69,7 +71,7 @@ function pageRatio(page: number): number {
 }
 
 function pageStyle(page: number) {
-  return { aspectRatio: `1 / ${pageRatio(page)}`, width: `${zoom.value * 100}%` }
+  return { aspectRatio: `1 / ${pageRatio(page)}`, width: props.reading ? `min(${zoom.value * 100}%, ${920 * zoom.value}px)` : `${zoom.value * 100}%` }
 }
 
 function setPageRef(page: number, el: unknown) {
@@ -108,7 +110,7 @@ async function openDocument(data: ArrayBuffer) {
 
 function renderScale(page: PdfPage): number {
   const vp = page.getViewport({ scale: 1 })
-  const width = Math.max(200, containerWidth * zoom.value)
+  const width = Math.max(200, (props.reading ? Math.min(920, containerWidth) : containerWidth) * zoom.value)
   return width / vp.width
 }
 
@@ -241,6 +243,12 @@ function onScroll() {
 function rerenderVisible() {
   const pages = [...rendered.keys()]
   for (const p of pages) void renderPage(p)
+}
+
+function turnPage(step:number) {
+  const page = currentPage.value + step
+  const el = pageElements.get(page)
+  if (el && scroller.value) scroller.value.scrollTop = el.offsetTop
 }
 
 function setZoom(next: number) {
@@ -467,17 +475,20 @@ defineExpose({ relocate: () => applyLocate(props.locate) })
         </div>
       </div>
     </div>
-    <div v-if="pageCount" class="pdf-source-viewer__bar">
+    <Teleport :to="toolbarTarget || 'body'" :disabled="!toolbarTarget">
+    <div v-if="pageCount" class="pdf-source-viewer__bar" :class="{ 'pdf-source-viewer__bar--inline':toolbarTarget }">
+      <button v-if="reading" type="button" class="reading-control" :disabled="currentPage<=1" :title="t('chat.referenceSourcePrevious')" :aria-label="t('chat.referenceSourcePrevious')" @click="turnPage(-1)"><t-icon name="chevron-left" /></button>
       <template v-if="locatedTargets.length > 1">
         <t-button variant="text" size="small" :disabled="selectedTarget === 0" :aria-label="t('chat.referenceSourcePrevious')" @click="jumpToTarget(selectedTarget - 1)">‹</t-button>
         <span>{{ selectedTarget + 1 }} / {{ locatedTargets.length }}</span>
         <t-button variant="text" size="small" :disabled="selectedTarget === locatedTargets.length - 1" :aria-label="t('chat.referenceSourceNext')" @click="jumpToTarget(selectedTarget + 1)">›</t-button>
       </template>
-      <span class="pdf-source-viewer__page">{{ pageLabel }}</span>
+      <span class="pdf-source-viewer__page" aria-live="polite">{{ pageLabel }}</span>
+      <button v-if="reading" type="button" class="reading-control" :disabled="currentPage>=pageCount" :title="t('chat.referenceSourceNext')" :aria-label="t('chat.referenceSourceNext')" @click="turnPage(1)"><t-icon name="chevron-right" /></button>
       <t-button
         theme="default" variant="text" size="small" shape="square"
         :aria-label="t('preview.zoomOut')" :title="t('preview.zoomOut')"
-        @click="setZoom(zoom - 0.2)"
+        :disabled="zoom<=0.5" @click="setZoom(zoom - 0.2)"
       >
         <template #icon><t-icon name="zoom-out" /></template>
       </t-button>
@@ -485,11 +496,12 @@ defineExpose({ relocate: () => applyLocate(props.locate) })
       <t-button
         theme="default" variant="text" size="small" shape="square"
         :aria-label="t('preview.zoomIn')" :title="t('preview.zoomIn')"
-        @click="setZoom(zoom + 0.2)"
+        :disabled="zoom>=3" @click="setZoom(zoom + 0.2)"
       >
         <template #icon><t-icon name="zoom-in" /></template>
       </t-button>
     </div>
+    </Teleport>
   </div>
 </template>
 
@@ -597,6 +609,7 @@ defineExpose({ relocate: () => applyLocate(props.locate) })
   color: var(--td-text-color-secondary);
 }
 
+.pdf-source-viewer__bar--inline {position:static; order:-1; padding:0; border-radius:0; box-shadow:none; background:transparent}
 .pdf-source-viewer__page {
   padding: 0 6px;
   font-variant-numeric: tabular-nums;

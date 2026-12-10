@@ -69,7 +69,7 @@ func TestDesktopTTLRefresherFromRequiresTimeoutCapability(t *testing.T) {
 
 func startDesktopScript(t *testing.T) string {
 	t.Helper()
-	body, err := os.ReadFile(filepath.Join("..", "..", "docker", "scripts", "start-desktop.sh"))
+	body, err := os.ReadFile(filepath.Join("testdata", "upstream", "start-desktop.sh"))
 	require.NoError(t, err)
 	return string(body)
 }

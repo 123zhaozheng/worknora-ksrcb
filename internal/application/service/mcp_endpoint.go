@@ -133,6 +133,9 @@ func (s *mcpEndpointService) Create(
 		DefaultAgentID:     agentID,
 		RateLimitPerMinute: rate,
 	}
+	if row.NeedsSelectedKB() {
+		return nil, "", apperrors.NewBadRequestError("select specific knowledge bases before enabling write tools")
+	}
 	if err := requireKeyCoversEndpoint(ctx, row); err != nil {
 		return nil, "", err
 	}
@@ -200,6 +203,9 @@ func (s *mcpEndpointService) Update(
 			return nil, err
 		}
 		ep.RateLimitPerMinute = rate
+	}
+	if ep.NeedsSelectedKB() && (upd.Enabled == nil || *upd.Enabled) {
+		return nil, apperrors.NewBadRequestError("select specific knowledge bases before enabling write tools")
 	}
 	if err := requireKeyCoversEndpoint(ctx, ep); err != nil {
 		return nil, err

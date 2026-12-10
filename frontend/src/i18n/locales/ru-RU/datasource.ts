@@ -196,60 +196,6 @@ export default {
     filterByAgent: 'Фильтр по агенту',
     filterByAgentWithName: 'Фильтр по агенту: {name}',
     filterAllAgents: 'Все агенты',
-    claw: {
-      title: 'WeKnora Skill',
-      subtitle: 'Импорт документов и гибридный поиск (вектор + ключевые слова) через REST API WeKnora — загрузки, URL, Markdown и поиск.',
-      capabilitiesTitle: 'Возможности Skill',
-      stepsTitle: 'Шаги настройки',
-      openApiSettings: 'Открыть API-информацию',
-      copy: 'Копировать',
-      copyEnvSuccess: 'Пример переменных скопирован',
-      copyCmdSuccess: 'Команда установки скопирована',
-      ecosystemNote: 'Skill размещён на ClawHub ({\'@\'}lyingbug/weknora). Полная документация API — на странице ClawHub.',
-      installCta: 'Открыть ClawHub',
-      installCtaHint: 'Установка WeKnora Skill · откроется в новой вкладке',
-      hubMeta: 'ClawHub · {\'@\'}lyingbug/weknora · MIT-0',
-      steps: {
-        verify: {
-          title: 'Проверка',
-          desc: 'Попросите агента вывести список БЗ или выполнить поиск.'
-        },
-        install: {
-          title: 'Установка Skill',
-          desc: 'Выполните команду ниже в среде с OpenClaw CLI или следуйте инструкциям на ClawHub.'
-        },
-        env: {
-          title: 'Переменные окружения',
-          desc: 'Задайте WEKNORA_BASE_URL и WEKNORA_API_KEY в shell или ~/.zshrc / ~/.bashrc. Пример ниже использует текущий API URL — замените API Key на фактическое значение.'
-        },
-        api: {
-          title: 'API-учётные данные',
-          desc: 'Скопируйте API Key и URL в «Настройки → API-информация».'
-        }
-      },
-      capabilities: {
-        browse: {
-          title: 'Просмотр знаний',
-          desc: 'Списки БЗ и записей, детали и управление контентом.'
-        },
-        search: {
-          title: 'Гибридный поиск',
-          desc: 'hybrid-search по одной БЗ и knowledge-search по нескольким.'
-        },
-        manual: {
-          title: 'Markdown',
-          desc: 'Создание и правка записей в формате Markdown.'
-        },
-        url: {
-          title: 'Импорт URL',
-          desc: 'Загрузка веб-страниц по URL с отслеживанием parse_status.'
-        },
-        upload: {
-          title: 'Загрузка файлов',
-          desc: 'PDF, Word, Excel и др. с автоматическим разбором.'
-        }
-      }
-    },
     chrome: {
       title: 'Помощник по знаниям',
       subtitle: 'Для self-hosted WeKnora: вопросы в боковой панели, клиппинг страниц и Markdown-заметки в базы знаний прямо при просмотре.',
@@ -498,6 +444,7 @@ export default {
       toolsHint: 'В список клиента попадают только отмеченные инструменты; неотмеченные отклоняются даже при вызове по имени. Инструменты записи по умолчанию выключены.',
       clearGroup: 'Снять',
       selectGroup: 'Выбрать все',
+      writeScopeRequired: "Для записи сначала выберите конкретные базы знаний.",
       toolsRequired: 'Выберите хотя бы один инструмент',
       groups: {
         retrieve: 'Поиск и чтение',
@@ -507,6 +454,19 @@ export default {
       },
       tools: {
         list_knowledge_bases: 'Список баз знаний',
+        list_document_folders: "Папки документов",
+        list_document_foldersDesc: "Структура папок и число документов.",
+        faq_list: "Список FAQ",
+        faq_listDesc: "Поиск включённых вопросов и их идентификаторов.",
+        faq_read: "Ответ FAQ",
+        faq_readDesc: "Ответ на включённый вопрос по идентификатору.",
+        wiki_graph: "Граф Wiki",
+        wiki_graphDesc: "Связи между страницами или соседями одной страницы.",
+        wiki_stats: "Статистика Wiki",
+        wiki_statsDesc: "Число страниц, ссылок и изолированных страниц.",
+        add_documentScopedDesc: "Создаёт черновик Markdown в выбранной обычной базе без импорта URL и публикации.",
+        update_documentScopedDesc: "Изменяет только неопубликованный черновик Markdown в выбранной обычной базе.",
+        delete_documentScopedDesc: "Навсегда удаляет документ и его индекс в выбранной обычной базе.",
         list_knowledge_basesDesc: 'Возвращает базы знаний в области и поддерживаемые режимы поиска',
         search_knowledge: 'Семантический поиск',
         search_knowledgeDesc: 'Находит релевантные фрагменты по вопросу на естественном языке, с источниками',
@@ -583,7 +543,6 @@ export default {
       api: 'API-интеграция',
       chrome: 'Расширение Chrome',
       cli: 'CLI',
-      claw: 'Claw Skill',
       mcpserver: 'MCP-сервер'
     }
   },

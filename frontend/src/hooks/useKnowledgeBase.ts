@@ -32,6 +32,8 @@ export default function (knowledgeBaseId?: string) {
     parse_status: "",
     error_message: "",
 	custom_metadata: {} as Record<string, unknown>,
+    detailLoading: false,
+    detailLoadError: false,
     chunkLoading: false,
     chunkLoadError: "",
     tags: [] as Array<{ id: string; name: string; color?: string }>,
@@ -95,6 +97,9 @@ export default function (knowledgeBaseId?: string) {
     activeKnowledgeId = item.id;
     chunkRequestGeneration++;
     Object.assign(details, {
+      detailLoading: true,
+      detailLoadError: false,
+      total: 0,
       title: "",
       time: "",
       md: [],
@@ -131,9 +136,16 @@ export default function (knowledgeBaseId?: string) {
 			custom_metadata: data.custom_metadata || {},
             tags: data.tags?.length ? data.tags : (item?.tags || []),
           });
+        } else {
+          details.detailLoadError = true;
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (requestGeneration === detailRequestGeneration) details.detailLoadError = true;
+      })
+      .finally(() => {
+        if (requestGeneration === detailRequestGeneration) details.detailLoading = false;
+      });
     getfDetails(item.id, 1);
   };
   

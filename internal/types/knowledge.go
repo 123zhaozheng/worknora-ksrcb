@@ -327,6 +327,9 @@ type ManualKnowledgeMetadata struct {
 
 // ManualKnowledgePayload represents the payload for manual knowledge operations.
 type ManualKnowledgePayload struct {
+	// OnlyIfDraft is server-only. A delegated edit may never overwrite a row
+	// that a reviewer published between the initial read and the SQL write.
+	OnlyIfDraft bool `json:"-" yaml:"-" form:"-" swaggerignore:"true"`
 	// Document title.
 	Title string `json:"title" extensions:"x-agent"`
 	// Markdown content. The assistant may send a full document; the API limit

@@ -196,60 +196,6 @@ export default {
     filterByAgent: '按智能体筛选',
     filterByAgentWithName: '按智能体筛选：{name}',
     filterAllAgents: '全部智能体',
-    claw: {
-      title: 'WeKnora Skill',
-      subtitle: '通过 WeKnora REST API 导入文档并执行混合检索（向量 + 关键词）。适用于上传文件/URL/Markdown 到知识库、跨库检索与浏览知识内容。',
-      capabilitiesTitle: 'Skill 能力',
-      stepsTitle: '配置步骤',
-      openApiSettings: '打开 API 信息',
-      copy: '复制',
-      copyEnvSuccess: '已复制环境变量示例',
-      copyCmdSuccess: '已复制安装命令',
-      ecosystemNote: 'Skill 托管于 ClawHub（{\'@\'}lyingbug/weknora），完整 API 说明与版本历史请参见 ClawHub 页面。',
-      installCta: '前往 ClawHub',
-      installCtaHint: '安装 WeKnora Skill · 将在新标签页打开',
-      hubMeta: 'ClawHub · {\'@\'}lyingbug/weknora · MIT-0',
-      steps: {
-        verify: {
-          title: '验证连接',
-          desc: '安装后让 Agent 列出知识库或执行一次检索，确认 API 凭证与网络可达。'
-        },
-        install: {
-          title: '安装 Skill',
-          desc: '在已安装 OpenClaw CLI 的环境中执行下方命令，或前往 ClawHub 页面按指引安装。'
-        },
-        env: {
-          title: '配置环境变量',
-          desc: '在终端或 ~/.zshrc、~/.bashrc 中设置 WEKNORA_BASE_URL 与 WEKNORA_API_KEY。下方示例已填入当前 API 地址，请将 API Key 替换为实际值。'
-        },
-        api: {
-          title: '获取 API 凭证',
-          desc: '在「设置 → API 信息」中复制 API Key 与 API 地址。'
-        }
-      },
-      capabilities: {
-        browse: {
-          title: '浏览知识库',
-          desc: '列出知识库与条目、查看详情，管理已导入的知识内容。'
-        },
-        search: {
-          title: '混合检索',
-          desc: '单库 hybrid-search 与跨库 knowledge-search，结合向量与关键词召回。'
-        },
-        manual: {
-          title: '写入 Markdown',
-          desc: '以 Markdown 形式创建或编辑知识条目，适合会议记录与结构化笔记。'
-        },
-        url: {
-          title: '导入网页',
-          desc: '通过 URL 抓取网页内容并写入知识库，支持解析状态轮询。'
-        },
-        upload: {
-          title: '上传文件',
-          desc: '将 PDF、Word、Excel 等文档上传至知识库，自动解析与向量化。'
-        }
-      }
-    },
     chrome: {
       title: '知识管理助手',
       subtitle: '配合 WeKnora 自建服务使用：在任意网页侧边栏提问、剪藏内容、Markdown 速记，将浏览中的知识沉淀到你的知识库。',
@@ -498,6 +444,7 @@ export default {
       toolsHint: '只有勾选的工具会出现在客户端的工具列表中，未勾选的工具即使按名字调用也会被拒绝。写入类工具默认关闭。',
       clearGroup: '取消全选',
       selectGroup: '全选',
+      writeScopeRequired: "启用写入工具前，请先选择具体知识库。",
       toolsRequired: '至少勾选一个工具',
       groups: {
         retrieve: '检索与阅读',
@@ -507,6 +454,19 @@ export default {
       },
       tools: {
         list_knowledge_bases: '列出知识库',
+        list_document_folders: "文件夹目录",
+        list_document_foldersDesc: "查看文件夹层级与文档数量。",
+        faq_list: "FAQ 条目",
+        faq_listDesc: "按关键词浏览已启用的问题，返回条目编号。",
+        faq_read: "读取 FAQ 答案",
+        faq_readDesc: "通过条目编号读取已启用问题的维护答案。",
+        wiki_graph: "Wiki 关联图",
+        wiki_graphDesc: "查看页面之间的引用，可聚焦到单个词条。",
+        wiki_stats: "Wiki 概览",
+        wiki_statsDesc: "查看页面数、链接数及孤立页面数。",
+        add_documentScopedDesc: "在指定的普通库中新建 Markdown 草稿，不导入链接或直接发布。",
+        update_documentScopedDesc: "仅编辑指定普通库的 Markdown 草稿，不覆盖已发布文档。",
+        delete_documentScopedDesc: "永久删除指定普通库中的文档及其索引。",
         list_knowledge_basesDesc: '返回端点范围内的知识库及其支持的检索方式',
         search_knowledge: '语义搜索',
         search_knowledgeDesc: '按自然语言问题在知识库中检索相关片段并附来源',
@@ -583,7 +543,6 @@ export default {
       api: 'API 集成',
       chrome: 'Chrome 插件',
       cli: 'CLI',
-      claw: 'Claw Skill',
       mcpserver: 'MCP Server'
     }
   },

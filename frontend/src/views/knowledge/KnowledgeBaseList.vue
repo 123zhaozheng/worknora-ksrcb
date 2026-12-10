@@ -5,8 +5,7 @@
         <div class="header-title" style="--wails-draggable: drag">
           <div class="title-row" style="--wails-draggable: drag">
             <h2 style="--wails-draggable: drag">
-              <ResourceIcon type="knowledge" :size="24" />
-              {{ $t('knowledgeBase.title') }}
+              {{ pageHeading }}
             </h2>
             <div class="header-actions" :class="{ 'header-actions-lite': authStore.isLiteMode }" style="--wails-draggable: no-drag">
               <ResourceListToolbar v-if="authStore.isLiteMode" hide-scopes v-model="spaceSelection" v-model:query="keyword" />
@@ -20,10 +19,9 @@
                </t-tooltip>
              </div>
           </div>
-          <p class="header-subtitle" style="--wails-draggable: drag">{{ $t('knowledgeList.subtitle') }}</p>
         </div>
       </div>
-      <ResourceListToolbar v-if="!authStore.isLiteMode" v-model="spaceSelection" v-model:query="keyword" :count-all="allKnowledgeBases"
+      <ResourceListToolbar v-if="!authStore.isLiteMode" sidebar-scopes v-model="spaceSelection" v-model:query="keyword" :count-all="allKnowledgeBases"
       :count-mine="kbs.length" :count-by-org="effectiveSharedCountByOrg" :count-favorites="kbFavoritesCount"
       :count-recents="kbRecentsCount" />
       <div class="kb-list-main">
@@ -778,6 +776,11 @@ const { scope: spaceSelection, creator: creatorFilter, query: keyword } = useLis
   defaultCreator: 'all',
 })
 
+const pageHeading = computed(() => {
+  const key = { all:'libraryFrame.all', mine:'listSpaceSidebar.workspace', favorites:'listSpaceSidebar.favorites', recents:'listSpaceSidebar.recents' }[spaceSelection.value as 'all'|'mine'|'favorites'|'recents']
+  return key ? t(key) : orgStore.organizations?.find(org => org.id === spaceSelection.value)?.name || t('knowledgeBase.title')
+})
+
 // Per-user favorites + recents (localStorage-backed). isFavorite & touchRecent
 // are wired into card render and click handlers below. The tab counts live
 // next to the resolved lists below so they count the same entries the lists
@@ -1493,11 +1496,9 @@ const handleCardClick = (kb: KB) => {
   // Track this open in the per-user "recent" list before navigating —
   // matches the user mental model "this is what I last worked on".
   pins.touchRecent('kb', kb.id)
-  if (isInitialized(kb)) {
-    goDetail(kb.id)
-  } else {
-    goSettings(kb.id)
-  }
+  // A missing model prevents ingestion, not reading existing documents.
+  // Configuration remains an explicit action in the permission-gated menu.
+  goDetail(kb.id)
 }
 
 // toggleFavoriteKb is the click handler for the star icon rendered on
@@ -1639,15 +1640,6 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
   min-height: 200px;
   padding: 12px;
   background: var(--td-bg-color-container);
-}
-
-.header-subtitle {
-  margin: 0;
-  color: var(--td-text-color-placeholder);
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-base);
-  font-weight: 400;
-  line-height: 20px;
 }
 
 .header-actions {
@@ -1950,6 +1942,53 @@ watch(keyword, () => { collapsedKbSections.value = new Set() })
 
 .resource-list-header();
 
+
+/* A library index, not a dashboard: one reading edge, one row per base.
+   Existing permissions, keyboard actions and role-specific menus stay intact. */
+.kb-list-container {
+  background:var(--library-paper,var(--td-bg-color-container)); color:var(--library-ink,var(--td-text-color-primary));
+  container:library-index / inline-size;
+}
+.kb-list-content {padding:clamp(24px,3.3vw,58px) clamp(22px,3.2vw,56px) 0}
+.header {margin-bottom:19px}
+.header .title-row h2 {font-size:clamp(23px,2.1vw,32px);line-height:1.3;letter-spacing:-.035em;font-weight:620}
+.header .header-actions .header-action-btn {
+  width:auto;min-width:0;height:36px;padding:0 13px;gap:5px;border:0;border-radius:7px;
+  box-shadow:none;background:var(--library-on-active);color:var(--library-paper);
+  :deep(.t-icon), :deep(.btn-icon-wrapper) {color:inherit}
+  &:hover {filter:brightness(.93)}
+}
+.kb-list-main {padding-top:4px}
+.kb-card-wrap {display:flex;flex-direction:column;gap:0}
+.kb-section-header {margin:0;min-height:42px;color:var(--library-muted);font-size:12px}
+.kb-card-wrap .kb-card {
+  display:grid;grid-template-columns:minmax(150px,1.17fr) minmax(90px,1fr) minmax(80px,.65fr);
+  align-items:center;gap:8px 18px;min-height:74px;padding:11px 72px 11px 6px;margin:0;
+  border:0;border-bottom:1px solid var(--library-line);border-radius:0;box-shadow:none;background:transparent;
+  &:hover {border-color:var(--library-line);background:var(--library-shelf);box-shadow:none}
+  .card-header, &:has(.kb-favorite-star) .card-header {margin:0;padding:0;gap:12px;min-height:30px}
+  :deep(.kb-type-avatar) {width:31px;height:35px;color:var(--library-on-active)}
+  :deep(.kb-type-icon) {width:23px;height:23px}
+  .card-title {font-size:15px;font-weight:580}
+  .card-content {min-height:0;margin:0}
+  .card-description {line-height:1.45;-webkit-line-clamp:1;color:var(--library-muted)}
+  .card-description.is-empty {visibility:hidden}
+  .card-bottom {margin:0;padding:0;border:0;gap:5px;justify-content:flex-start}
+  .kb-favorite-star, .more-wrap, .shared-detail-trigger {top:50%;transform:translateY(-50%)}
+  .kb-favorite-star:focus-visible,.more-wrap:focus-visible,.shared-detail-trigger:focus-visible {opacity:1}
+}
+@container library-index (max-width:900px) {
+  .kb-card-wrap .kb-card {grid-template-columns:minmax(145px,1.7fr) minmax(65px,1fr);min-height:70px;column-gap:10px}
+  .kb-card .card-content {display:none}
+}
+@container library-index (max-width:550px) {
+  .kb-list-content {padding:16px 16px 0}.header .title-row{gap:6px}.header .header-actions{gap:6px}
+  .header .header-actions .header-action-btn {min-height:44px}
+  .kb-card-wrap .kb-card {grid-template-columns:minmax(0,1fr);gap:3px;min-height:78px;padding-right:74px}
+  .kb-card .card-bottom {padding-left:42px}
+  .kb-card .bottom-right {display:none}
+  .kb-card .kb-favorite-star,.kb-card .more-wrap,.kb-card .shared-detail-trigger{opacity:1;pointer-events:auto;min-width:32px;height:44px}
+}
 </style>
 
 <style lang="less">

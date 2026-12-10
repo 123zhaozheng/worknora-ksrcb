@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { parse } from '@vue/compiler-sfc'
 import test, { type TestContext } from 'node:test'
 import * as vue from 'vue'
 import * as stall from '../../utils/knowledgeProcessingStall.ts'
@@ -58,21 +60,17 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
   }
 }
 
-test('batch assistant actions include only explicitly selected IDs and disable single-document comparison', async t => {
-  const f = await setup(t, (key, params) => JSON.stringify({ key, params }))
-  f.hook.cardList.value = ['selected-a', 'selected-b', 'unselected'].map(id => ({ id, parse_status: 'completed' }))
+test('document batch selection stays local and does not offer contextual AI chat', async t => {
+  const f = await setup(t)
+  f.hook.cardList.value = ['selected-a', 'selected-b'].map(id => ({ id, parse_status: 'completed' }))
   await flush()
-  f.vm.selectedIds = new Set(['selected-a', 'selected-b'])
-  const actions = f.vm.selectedDocumentAssistantActions
-  for (const action of actions) {
-    const params = JSON.parse(action.query).params
-    assert.equal(params.kb, 'kb')
-    assert.deepEqual(JSON.parse(params.ids), ['selected-a', 'selected-b'])
-  }
-  assert.equal(actions.find((action: any) => action.key === 'compare').disabled, false)
-  f.vm.selectedIds = new Set(['selected-a'])
-  assert.equal(f.vm.selectedDocumentAssistantActions.find((action: any) => action.key === 'compare').disabled, true)
-  assert.deepEqual(JSON.parse(JSON.parse(actions[0].query).params.ids), ['selected-a', 'selected-b'])
+  f.vm.toggleSelectAll(true)
+  assert.deepEqual([...f.vm.selectedIds], ['selected-a', 'selected-b'])
+  f.vm.handleBatchCancel()
+  assert.equal(f.vm.selectedIds.size, 0)
+  const {descriptor} = parse(readFileSync(new URL('./KnowledgeBase.vue', import.meta.url), 'utf8'))
+  assert.match(descriptor.template!.content, /<DocumentBatchBar/)
+  assert.doesNotMatch(descriptor.template!.content, /AssistantActionsButton|#assistant/)
 })
 
 test('refreshes files and folders for the open KB and ignores unrelated areas and KBs', async t => {

@@ -309,7 +309,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
       <div class="doc-list-header" :class="{ 'is-stuck': headerStuck }" role="row">
       <div class="cell cell-check" role="columnheader" @click.stop>
         <t-checkbox v-if="canEdit || canDownload" class="doc-list-check" size="small" :checked="allSelected" :indeterminate="someSelected"
-          :disabled="!items.length" :title="t('knowledgeBase.selectAll')" @change="onHeaderCheckboxChange" />
+          :disabled="!items.length" :label="t('knowledgeBase.selectAll')" :title="t('knowledgeBase.selectAll')" @change="onHeaderCheckboxChange" />
       </div>
       <div class="cell cell-name" role="columnheader">{{ t('knowledgeBase.columnName') }}</div>
       <div class="cell cell-tags" role="columnheader">{{ t('knowledgeBase.columnTag') }}</div>
@@ -322,7 +322,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
         :class="{ selected: selectedIds.has(item.id), 'menu-open': moreOpen === item.id }" :data-select-id="item.id"
         role="row" @click="emit('open', item)">
         <div class="cell cell-check" role="cell" @click.stop>
-          <t-checkbox v-if="canEdit || canDownload" class="doc-list-check" size="small" :checked="selectedIds.has(item.id)" :title="item.file_name"
+          <t-checkbox v-if="canEdit || canDownload" class="doc-list-check" size="small" :checked="selectedIds.has(item.id)" :label="item.file_name" :title="item.file_name"
             @change="(c: boolean, ctx?: { e?: Event }) => onRowCheckboxChange(item, c, ctx)" />
         </div>
 
@@ -699,7 +699,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   justify-content: flex-end;
 }
 
-/* TDesign 勾选框：去掉空白 label、与表格行对齐 */
+/* Visually hide the native label without removing its accessible name. */
 .doc-list-check {
   margin: 0;
 
@@ -708,11 +708,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   }
 
   :deep(.t-checkbox__label) {
-    display: none !important;
-    width: 0 !important;
-    min-width: 0 !important;
-    margin: 0 !important;
-    padding: 0 !important;
+    position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%);
+    white-space:nowrap; margin:0; padding:0;
   }
 
   :deep(.t-checkbox__input) {
@@ -933,6 +930,29 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   .cell-status { grid-column: 3; grid-row: 1; }
   .cell-actions { grid-column: 4; grid-row: 1; }
   .row-file-meta { flex-wrap: wrap; gap: 2px 6px; }
+}
+
+/* Rows read as files rather than independent cards. Keep the tag editor and
+   parse state reachable on small screens, below the name instead of beside it. */
+.doc-list-row {min-height:75px;border-radius:0;border-bottom:1px solid var(--library-line);box-shadow:none}
+.doc-list-header {color:var(--library-muted);border-bottom:1px solid var(--library-line);border-radius:0;background:var(--library-paper)}
+.row-file-name {font-weight:550;color:var(--library-ink)}
+.row-file-meta,.row-muted,.row-tag-add {color:var(--library-muted)}
+.doc-list-view {animation:none}
+@container doc-card-area (max-width:550px) {
+  .doc-list-header,.doc-list-row {grid-template-columns:22px minmax(0,1fr) 42px;gap:3px 7px;padding-inline:1px}
+  .doc-list-header .cell-status,.doc-list-header .cell-tags {display:none}
+  .doc-list-row .cell-check {grid-column:1;grid-row:1}
+  .doc-list-row .cell-name {grid-column:2;grid-row:1}
+  .doc-list-row .cell-actions {grid-column:3;grid-row:1;align-self:start}
+  .doc-list-row .cell-status {grid-column:2;grid-row:2;padding-left:0}
+  .doc-list-row .cell-tags {grid-column:2 / -1;grid-row:3;padding-left:0}
+  .doc-list-row .cell-name {align-items:flex-start;gap:8px}
+  .row-file-name {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+  .row-file-meta {white-space:normal;line-height:1.4}.row-file-meta .row-source{display:none}.row-source+.meta-sep{display:none}
+  .row-file-meta,.row-title-line{max-width:100%}
+  .row-more-btn {width:42px;height:44px;opacity:1}
+  .row-tags,.row-tag-add{padding-top:0;margin-top:0}
 }
 @media (hover: none) {
   .row-more-btn { opacity: 1; }

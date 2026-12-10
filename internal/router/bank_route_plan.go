@@ -33,7 +33,14 @@ type bankRouteKey struct {
 
 // These are Gin route templates after routing, never client-supplied URL
 // prefixes, request bodies, or storage paths.
+const departmentLibrariesPath = "/api/v1/bank/access/department/libraries"
+
 var bankInteractiveRoutes = map[bankRouteKey]struct{}{
+	{http.MethodGet, departmentLibrariesPath}:                                             {},
+	{http.MethodPost, departmentLibrariesPath}:                                            {},
+	{http.MethodPatch, departmentLibrariesPath + "/:id"}:                                  {},
+	{http.MethodGet, departmentLibrariesPath + "/:id/readers"}:                            {},
+	{http.MethodPut, departmentLibrariesPath + "/:id/readers"}:                            {},
 	{http.MethodPost, bankOrdinaryScopedSearchPath}:                                       {},
 	{http.MethodGet, "/api/v1/bank/access/whoami"}:                                        {},
 	{http.MethodGet, "/api/v1/bank/access/workspaces"}:                                    {},

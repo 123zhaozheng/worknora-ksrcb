@@ -26,12 +26,13 @@ func departmentView(st policyState, id string) *DepartmentView {
 }
 
 type Capabilities struct {
-	TenantID             uint64          `json:"tenant_id"`
-	PolicyRevision       int64           `json:"policy_revision"`
-	Employee             bool            `json:"employee"`
-	Administrator        bool            `json:"administrator"`
-	Department           *DepartmentView `json:"department,omitempty"`
-	OrdinaryScopedSearch bool            `json:"ordinary_scoped_search,omitempty"`
+	TenantID                uint64          `json:"tenant_id"`
+	PolicyRevision          int64           `json:"policy_revision"`
+	Employee                bool            `json:"employee"`
+	Administrator           bool            `json:"administrator"`
+	Department              *DepartmentView `json:"department,omitempty"`
+	DepartmentAdministrator bool            `json:"department_administrator"`
+	OrdinaryScopedSearch    bool            `json:"ordinary_scoped_search,omitempty"`
 }
 
 type Workspace struct {
@@ -116,6 +117,7 @@ func (s *Service) WhoAmI(ctx context.Context) (Capabilities, error) {
 	if exists && m.Active {
 		out.Employee, out.PolicyRevision = true, st.revision
 		out.Administrator = permittedAdmin(a, m)
+		out.DepartmentAdministrator = permittedDepartmentAdmin(a, m)
 		out.Department = departmentView(st, m.Department)
 	}
 	return out, nil
@@ -253,7 +255,7 @@ func (s *Service) UpdatePolicy(ctx context.Context, input EditablePolicy) (int64
 	}
 	// Identity, active membership, clearance and provisioned owning
 	// department are not editable by a Web policy administrator.
-	payload := Policy{Members: st.value.Members, Space: input.Space, Libraries: input.Libraries, DepartmentLabels: st.value.DepartmentLabels}
+	payload := Policy{Members: st.value.Members, Space: input.Space, Libraries: input.Libraries, DepartmentLabels: st.value.DepartmentLabels, DepartmentReaders: st.value.DepartmentReaders}
 	if !validPolicy(payload) {
 		return 0, ErrInvalid
 	}
@@ -309,7 +311,7 @@ func (s *Service) QueryAudit(ctx context.Context, in AuditQuery) ([]Event, error
 	}
 	if in.Limit <= 0 || in.Limit > auditMaxRows ||
 		(in.KBID != "" && !validIdentifier(in.KBID)) ||
-		(in.Action != "" && in.Action != "policy_update" && !validAction(Action(in.Action))) ||
+		(in.Action != "" && in.Action != "policy_update" && !departmentEvent(in.Action) && !validAction(Action(in.Action))) ||
 		(in.Outcome != "" && in.Outcome != "allowed" && in.Outcome != "denied") {
 		return nil, ErrInvalid
 	}

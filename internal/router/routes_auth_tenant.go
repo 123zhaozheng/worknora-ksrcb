@@ -1,6 +1,7 @@
 package router
 
 import (
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
@@ -271,7 +272,9 @@ func RegisterSystemRoutes(
 ) {
 	// JWT-only: this pops a native dialog on the Lite machine. API keys must
 	// not trigger it. Undeclared for the API-key gate, so keys are denied.
-	r.POST("/system/host-project-dir", g.Viewer(), handler.PickHostProjectDir)
+	if !deployment.KnowledgeOnly() {
+		r.POST("/system/host-project-dir", g.Viewer(), handler.PickHostProjectDir)
+	}
 
 	systemRoutes := g.apiKeyGroup(r.Group("/system"), apiKeyManageVectorStores(apiKeyFullAccess()))
 	{
@@ -282,7 +285,10 @@ func RegisterSystemRoutes(
 		systemRoutes.POST("/docreader/reconnect", g.Admin(), handler.ReconnectDocReader)
 		systemRoutes.GET("/storage-engine-status", g.Viewer(), handler.GetStorageEngineStatus)
 		systemRoutes.POST("/storage-engine-check", g.Admin(), handler.CheckStorageEngine)
-		systemRoutes.POST("/sandbox-check", g.Admin(), handler.CheckSandboxConfig)
+		if !deployment.KnowledgeOnly() {
+			systemRoutes.POST("/sandbox-check", g.Admin(), handler.CheckSandboxConfig)
+		}
+
 	}
 }
 

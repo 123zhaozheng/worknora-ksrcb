@@ -3,6 +3,7 @@ package mcp
 import (
 	"context"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"strings"
 	"sync"
 	"time"
@@ -138,8 +139,12 @@ func NewMCPManager(oauthRepo interfaces.MCPOAuthRepository) *MCPManager {
 		cancel:     cancel,
 	}
 
-	// Start cleanup goroutine
-	go manager.cleanupIdleConnections()
+	// Knowledge deployments serve MCP requests; they do not open MCP client connections.
+	if deployment.KnowledgeOnly() {
+		cancel()
+	} else {
+		go manager.cleanupIdleConnections()
+	}
 
 	return manager
 }

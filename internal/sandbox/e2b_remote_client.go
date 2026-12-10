@@ -557,12 +557,12 @@ func (c *E2BRemoteClient) buildStandardTemplate(ctx context.Context) (*RemoteTem
 //
 // The SDK helper generates `while ! ss -tln | grep -q ':6080 '; ...`
 // (template_builder.go:183-186), and ss comes from iproute2, which
-// python slim does not ship and Dockerfile.sandbox does not install.
+// python slim does not ship and the upstream sandbox image does not install.
 // ss then exits 127 — non-zero — so the loop never terminates and the ready
 // probe hangs instead of failing.
 //
 // This is deliberately the same probe as port_open() in
-// docker/scripts/start-desktop.sh: one implementation, so the script and the
+// the external sandbox image’s start-desktop.sh: one implementation, so the script and the
 // template can never disagree about what "ready" means. Do not "improve" it
 // back to the SDK helper.
 const desktopReadyCmd = `while ! python3 -c "import socket,sys;s=socket.socket();` +

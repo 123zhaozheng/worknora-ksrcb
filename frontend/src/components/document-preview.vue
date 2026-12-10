@@ -65,6 +65,8 @@ const props = defineProps<{
   fileName: string;
   active: boolean;
   fillHeight?: boolean;
+  readerMode?: boolean;
+  allowNativePdfFallback?: boolean;
   /** Place preview actions beside the host header's download button. */
   toolbarTarget?: HTMLElement | null;
   /**
@@ -80,6 +82,7 @@ export type SourceLocateResult = { found: boolean; precise: boolean; granularity
 
 const emit = defineEmits<{
   located: [result: SourceLocateResult];
+  parsedFallback: [];
 }>();
 
 const loading = ref(false);
@@ -87,6 +90,7 @@ const error = ref('');
 // Async renderer setup/mount failures do not emit the renderer's `error` event.
 // Surface them in the preview instead of leaving an empty document area.
 onErrorCaptured((err) => {
+  if (props.readerMode && pdfData.value) { onReaderPdfError(); return false; }
   error.value = t('preview.loadFailed');
   loading.value = false;
   console.error('Document renderer failed:', err);
@@ -103,6 +107,18 @@ let loadedMermaidBlob: Blob | undefined;
 const htmlViewMode = ref<'render' | 'source'>('render');
 const pptxData = shallowRef<ArrayBuffer | null>(null);
 const pdfData = shallowRef<ArrayBuffer | null>(null);
+function onReaderPdfError() {
+  if (!props.readerMode || !pdfData.value) return;
+  if (props.allowNativePdfFallback && navigator.pdfViewerEnabled) {
+    // Reuse the authorized bytes. The OS PDF viewer can expose Save, so it
+    // is only a fallback when the ordinary library already permits download.
+    blobUrl.value = URL.createObjectURL(new Blob([pdfData.value], {type:'application/pdf'}));
+    pdfData.value = null;
+  } else {
+    emit('parsedFallback');
+  }
+}
+
 const epubHtml = ref('');
 let epubObjectUrls: string[] = [];
 let excelSheetNames: string[] = [];
@@ -544,7 +560,7 @@ async function loadPreview() {
     previewExt = ft;
     switch (kind) {
       case 'pdf': {
-        if (props.sourceMode) {
+        if (props.sourceMode || props.readerMode) {
           pdfData.value = await blob.arrayBuffer();
         } else {
           blobUrl.value = URL.createObjectURL(blob);
@@ -1017,7 +1033,8 @@ onUnmounted(() => {
 
     <!-- PDF -->
     <div v-else-if="previewType === 'pdf' && pdfData" class="preview-pdf preview-pdf--source">
-      <PdfSourceViewer :data="pdfData" :file-name="fileName" :locate="locate" @located="(r) => emit('located', r)" />
+      <PdfSourceViewer :data="pdfData" :file-name="fileName" :locate="locate" :reading="readerMode"
+        :toolbar-target="readerMode && !isFullscreen ? toolbarTarget : null" @error="onReaderPdfError" @located="(r) => emit('located', r)" />
     </div>
     <div v-else-if="previewType === 'pdf' && blobUrl" class="preview-pdf">
       <iframe ref="previewContent" tabindex="0" :title="fileName" :src="blobUrl" class="pdf-iframe" @load="onPreviewFrameLoad" />

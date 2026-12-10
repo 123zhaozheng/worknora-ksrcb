@@ -136,6 +136,9 @@ jobs:
       - name: Download modules
         run: go mod download
 
+      - name: Verify knowledge-only release inputs
+        run: python3 -B -m unittest discover -s tests/bank_rebuild -p test_knowledge_distribution.py
+
       - name: Test Docker entrypoint permissions
         run: bash scripts/docker-entrypoint_test.sh
       - name: Verify third-party notices and source bundle

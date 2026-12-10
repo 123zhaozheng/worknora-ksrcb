@@ -1,9 +1,10 @@
 <template>
-  <AssistantButton v-if="assistant.pageAccess" :label="label" :icon-only="iconOnly" :disabled="disabled"
+  <AssistantButton v-if="!libraryWorkspace && assistant.pageAccess" :label="label" :icon-only="iconOnly" :disabled="disabled"
     @click.stop="openAssistant" />
 </template>
 
 <script setup lang="ts">
+import { inject, type Ref } from 'vue'
 import { nextTick } from 'vue'
 import { useAssistantStore, type AssistantContextAction, type AssistantPageSelection } from '@/stores/assistant'
 import AssistantButton from './AssistantButton.vue'
@@ -16,6 +17,7 @@ const props = defineProps<{
   actions: AssistantContextAction[]
 }>()
 const emit = defineEmits<{ beforeOpen: [] }>()
+const libraryWorkspace = inject<Readonly<Ref<boolean>> | null>('library:workspace', null)
 const assistant = useAssistantStore()
 
 async function openAssistant() {

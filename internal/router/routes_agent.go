@@ -1,6 +1,7 @@
 package router
 
 import (
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"net/http"
 	"net/url"
 	"strings"
@@ -171,7 +172,10 @@ func RegisterOrganizationRoutes(r *gin.RouterGroup, orgHandler *handler.Organiza
 		// List knowledge bases shared to this organization — Viewer+
 		orgs.GET("/:id/shares", g.Viewer(), orgHandler.ListOrgShares)
 		// List agents shared to this organization — Viewer+
-		orgs.GET("/:id/agent-shares", g.Viewer(), orgHandler.ListOrgAgentShares)
+		if !deployment.KnowledgeOnly() {
+			orgs.GET("/:id/agent-shares", g.Viewer(), orgHandler.ListOrgAgentShares)
+		}
+
 		// List all knowledge bases in this organization (including mine) for list-page space view — Viewer+.
 		// Discovery is read-only, so a scoped key with `retrieve` may use it;
 		// the handler narrows rows to the key's KB allow-list.
@@ -179,7 +183,10 @@ func RegisterOrganizationRoutes(r *gin.RouterGroup, orgHandler *handler.Organiza
 			"/:id/shared-knowledge-bases", g.Viewer(), orgHandler.ListOrganizationSharedKnowledgeBases,
 		)
 		// List all agents in this organization (including mine) for list-page space view — Viewer+
-		orgs.GET("/:id/shared-agents", g.Viewer(), orgHandler.ListOrganizationSharedAgents)
+		if !deployment.KnowledgeOnly() {
+			orgs.GET("/:id/shared-agents", g.Viewer(), orgHandler.ListOrganizationSharedAgents)
+		}
+
 	}
 
 	// Knowledge base sharing routes (add to existing kb routes).
@@ -209,11 +216,13 @@ func RegisterOrganizationRoutes(r *gin.RouterGroup, orgHandler *handler.Organiza
 	// 枚举他人 agent 的分享。
 	// 同 KB 分享：分享管理不通过 capability 授予；仅 full-access key
 	// （空间级全权）可管理 agent 分享，scoped key 保持 default-deny。
-	agentShares := g.apiKeyGroup(r.Group("/agents/:id/shares"), apiKeyFullAccess())
-	{
-		agentShares.POST("", g.OwnedAgentOrAdmin(), orgHandler.ShareAgent)
-		agentShares.GET("", g.OwnedAgentOrAdmin(), orgHandler.ListAgentShares)
-		agentShares.DELETE("/:share_id", g.OwnedAgentOrAdmin(), orgHandler.RemoveAgentShare)
+	if !deployment.KnowledgeOnly() {
+		agentShares := g.apiKeyGroup(r.Group("/agents/:id/shares"), apiKeyFullAccess())
+		{
+			agentShares.POST("", g.OwnedAgentOrAdmin(), orgHandler.ShareAgent)
+			agentShares.GET("", g.OwnedAgentOrAdmin(), orgHandler.ListAgentShares)
+			agentShares.DELETE("/:share_id", g.OwnedAgentOrAdmin(), orgHandler.RemoveAgentShare)
+		}
 	}
 
 	// Shared knowledge bases route — Viewer+.
@@ -223,11 +232,14 @@ func RegisterOrganizationRoutes(r *gin.RouterGroup, orgHandler *handler.Organiza
 	g.apiKeyRoute(r, http.MethodGet, "/shared-knowledge-bases",
 		apiKeyRetrieve(apiKeyManageSpaces(apiKeyFullAccess())), g.Viewer(), orgHandler.ListSharedKnowledgeBases)
 	// Shared agents route — Viewer+
-	g.apiKeyRoute(r, http.MethodGet, "/shared-agents", apiKeyManageSpaces(apiKeyFullAccess()), g.Viewer(), orgHandler.ListSharedAgents)
-	// "Disable by me" 是空间级偏好（写到 tenant_disabled_shared_agents），
-	// 影响整个空间在会话下拉里看到的 agent 列表。任何 Viewer 改这个表就
-	// 等于替整个空间做决定 — 必须 Admin+ 才允许调整。
-	g.apiKeyRoute(r, http.MethodPost, "/shared-agents/disabled", apiKeyManageSpaces(apiKeyFullAccess()), g.Admin(), orgHandler.SetSharedAgentDisabledByMe)
+	if !deployment.KnowledgeOnly() {
+		g.apiKeyRoute(r, http.MethodGet, "/shared-agents", apiKeyManageSpaces(apiKeyFullAccess()), g.Viewer(), orgHandler.ListSharedAgents)
+		// "Disable by me" 是空间级偏好（写到 tenant_disabled_shared_agents），
+		// 影响整个空间在会话下拉里看到的 agent 列表。任何 Viewer 改这个表就
+		// 等于替整个空间做决定 — 必须 Admin+ 才允许调整。
+		g.apiKeyRoute(r, http.MethodPost, "/shared-agents/disabled", apiKeyManageSpaces(apiKeyFullAccess()), g.Admin(), orgHandler.SetSharedAgentDisabledByMe)
+	}
+
 }
 
 // RegisterEmbedPublicRoutes registers anonymous embed endpoints secured by publish tokens.

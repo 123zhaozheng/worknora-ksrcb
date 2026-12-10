@@ -5,11 +5,19 @@ import (
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
 func addDocumentTool() mcp.Tool {
+	if deployment.KnowledgeOnly() {
+		return mcp.NewTool(types.MCPEndpointToolAddDocument,
+			mcp.WithDescription("Create a Markdown draft in an explicitly authorized ordinary knowledge base. A human publishes it in the workspace."),
+			mcp.WithString("knowledge_base_id", mcp.Required(), mcp.Description("Knowledge base ID or exact name")),
+			mcp.WithString("title", mcp.Required()), mcp.WithString("content", mcp.Required()),
+			mcp.WithReadOnlyHintAnnotation(false), mcp.WithDestructiveHintAnnotation(true))
+	}
 	return mcp.NewTool(types.MCPEndpointToolAddDocument,
 		mcp.WithDescription("Add a document to a knowledge base from Markdown text or from a URL. Text documents "+
 			"are stored as editable Markdown pages; URLs are fetched and parsed asynchronously. Returns the new "+
@@ -26,6 +34,12 @@ func addDocumentTool() mcp.Tool {
 }
 
 func updateDocumentTool() mcp.Tool {
+	if deployment.KnowledgeOnly() {
+		return mcp.NewTool(types.MCPEndpointToolUpdateDocument,
+			mcp.WithDescription("Edit an unpublished Markdown draft in an explicitly authorized ordinary knowledge base. Does not publish or replace a published document."),
+			mcp.WithString("knowledge_id", mcp.Required()), mcp.WithString("title"), mcp.WithString("content", mcp.Required()),
+			mcp.WithReadOnlyHintAnnotation(false), mcp.WithDestructiveHintAnnotation(true))
+	}
 	return mcp.NewTool(types.MCPEndpointToolUpdateDocument,
 		mcp.WithDescription("Replace the content (and optionally the title) of a Markdown document created from "+
 			"text. The document is re-indexed asynchronously."),
@@ -58,7 +72,7 @@ func (s *Server) handleAddDocument(ctx context.Context, req mcp.CallToolRequest)
 		return mcp.NewToolResultError("unauthorized"), nil
 	}
 	selector, err := req.RequireString("knowledge_base_id")
-	if err != nil {
+	if err != nil || strings.TrimSpace(selector) == "" {
 		return mcp.NewToolResultError("knowledge_base_id is required"), nil
 	}
 	title := strings.TrimSpace(req.GetString("title", ""))
@@ -67,6 +81,9 @@ func (s *Server) handleAddDocument(ctx context.Context, req mcp.CallToolRequest)
 	}
 	content := req.GetString("content", "")
 	url := strings.TrimSpace(req.GetString("url", ""))
+	if deployment.KnowledgeOnly() && (url != "" || req.GetBool("publish", false)) {
+		return mcp.NewToolResultError("this endpoint accepts Markdown drafts only"), nil
+	}
 	if strings.TrimSpace(content) == "" && url == "" {
 		return mcp.NewToolResultError("either content or url is required"), nil
 	}
@@ -92,12 +109,15 @@ func (s *Server) handleAddDocument(ctx context.Context, req mcp.CallToolRequest)
 		created, err = s.knowledgeService.CreateKnowledgeFromManual(ctx, kb.ID, &types.ManualKnowledgePayload{
 			Title:   title,
 			Content: content,
-			Status:  manualStatus(req.GetBool("publish", true)),
+			Status:  manualStatus(!deployment.KnowledgeOnly() && req.GetBool("publish", true)),
 			Channel: askChannel,
 		}, askChannel)
 	}
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("failed to add document", err), nil
+	}
+	if deployment.KnowledgeOnly() {
+		return jsonResult(map[string]any{"knowledge_base_id": kb.ID, "document": summarizeKnowledge(created), "status": "draft"})
 	}
 	return jsonResult(map[string]any{
 		"knowledge_base_id": kb.ID,
@@ -128,18 +148,28 @@ func (s *Server) handleUpdateDocument(ctx context.Context, req mcp.CallToolReque
 	if err != nil {
 		return mcp.NewToolResultError(err.Error()), nil
 	}
+	if deployment.KnowledgeOnly() {
+		meta, err := existing.ManualMetadata()
+		if !existing.IsManual() || err != nil || meta == nil || meta.Status != types.ManualKnowledgeStatusDraft || req.GetBool("publish", false) {
+			return mcp.NewToolResultError("only an unpublished Markdown draft may be edited"), nil
+		}
+	}
 	title := strings.TrimSpace(req.GetString("title", ""))
 	if title == "" {
 		title = existing.Title
 	}
 	updated, err := s.knowledgeService.UpdateManualKnowledge(ctx, existing.ID, &types.ManualKnowledgePayload{
-		Title:   title,
-		Content: content,
-		Status:  manualStatus(req.GetBool("publish", true)),
-		Channel: askChannel,
+		OnlyIfDraft: deployment.KnowledgeOnly(),
+		Title:       title,
+		Content:     content,
+		Status:      manualStatus(!deployment.KnowledgeOnly() && req.GetBool("publish", true)),
+		Channel:     askChannel,
 	})
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("failed to update document", err), nil
+	}
+	if deployment.KnowledgeOnly() {
+		return jsonResult(map[string]any{"document": summarizeKnowledge(updated), "status": "draft"})
 	}
 	return jsonResult(map[string]any{
 		"document": summarizeKnowledge(updated),

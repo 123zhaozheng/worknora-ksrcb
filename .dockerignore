@@ -23,7 +23,7 @@
 
 # Node / 前端
 # 注意:build-ui 用的 context 是 ./frontend,根 .dockerignore 对它无效,
-# 其它镜像(app/docreader/sandbox)的 Dockerfile 都不引用 frontend/,
+# 其它镜像(app/docreader)的 Dockerfile 都不引用 frontend/,
 # 所以这里可以直接排除整个 frontend/ 目录。
 **/node_modules/
 frontend/
@@ -55,7 +55,9 @@ test/data/mswag.txt
 
 # 敏感文件
 .env
-.env.lite
+.env.*
+**/.env
+**/.env.*
 *.pem
 *.key
 *.crt

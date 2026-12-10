@@ -1,4 +1,5 @@
 export default {
+  libraryFrame: {"nav": "主导航", "home": "知识空间", "all": "全部知识库", "connectors": "连接器", "find": "查找知识库"},
   notifications: {
     pending: '待处理',
     history: '通知记录',
@@ -120,6 +121,7 @@ export default {
     }
   },
   preview: {
+    parsedCopy: '已解析正文',
     tab: '预览',
     loading: '正在加载文档预览...',
     loadFailed: '加载文档预览失败',
@@ -330,7 +332,6 @@ export default {
     all: '全部',
     clear: '清空',
     website: '官方网站',
-    clawhubSkill: 'Claw Skill',
     github: 'GitHub',
     githubStarTip: '在 GitHub 打开仓库，若觉得有用欢迎点个 Star',
     on: '开启',

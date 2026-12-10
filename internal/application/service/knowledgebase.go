@@ -137,6 +137,32 @@ func (s *knowledgeBaseService) GetRepository() interfaces.KnowledgeBaseRepositor
 func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	kb *types.KnowledgeBase,
 ) (*types.KnowledgeBase, error) {
+	if err := s.PrepareKnowledgeBase(ctx, kb); err != nil {
+		return nil, err
+	}
+
+	logger.Infof(ctx, "Creating knowledge base, ID: %s, tenant ID: %d, name: %s", kb.ID, kb.TenantID, kb.Name)
+
+	if err := s.repo.CreateKnowledgeBase(ctx, kb); err != nil {
+		logger.ErrorWithFields(ctx, err, map[string]interface{}{
+			"knowledge_base_id": kb.ID,
+			"tenant_id":         kb.TenantID,
+		})
+		return nil, err
+	}
+	recordKBActivity(ctx, s.audit, kb.TenantID, kb.ID, types.AuditActionKBCreated,
+		"knowledge_base", kb.ID, types.AuditOutcomeSuccess, map[string]any{
+			"name": kb.Name, "type": kb.Type,
+		})
+
+	logger.Infof(ctx, "Knowledge base created successfully, ID: %s, name: %s", kb.ID, kb.Name)
+	return kb, nil
+}
+
+// PrepareKnowledgeBase applies the native defaults and validates storage/model
+// bindings without making the KB visible. Controlled provisioning inserts the
+// prepared native row and its permanent protection in one database transaction.
+func (s *knowledgeBaseService) PrepareKnowledgeBase(ctx context.Context, kb *types.KnowledgeBase) error {
 	// Generate UUID and set creation timestamps
 	if kb.ID == "" {
 		kb.ID = uuid.New().String()
@@ -158,7 +184,7 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	kb.EnsureDefaults()
 	applyTenantDefaultStorageProvider(ctx, kb)
 	if err := s.applyAndValidateStorageBackend(ctx, kb); err != nil {
-		return nil, err
+		return err
 	}
 
 	// Fold empty-string vector_store_id into nil so this path and the
@@ -173,7 +199,7 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 
 	if kb.HasVectorStore() {
 		if err := s.validateVectorStoreBinding(ctx, kb.TenantID, *kb.VectorStoreID); err != nil {
-			return nil, err
+			return err
 		}
 	}
 
@@ -181,33 +207,17 @@ func (s *knowledgeBaseService) CreateKnowledgeBase(ctx context.Context,
 	// makes: a pipeline whose every action switch is off would process images
 	// by ignoring them.
 	if err := s.validateImagePipelineConfig(ctx, kb); err != nil {
-		return nil, err
+		return err
 	}
 
 	if kb.QuestionGenerationConfig != nil {
 		id, err := ValidateQuestionGenerationModel(ctx, s.modelService, kb.QuestionGenerationConfig.ModelID)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		kb.QuestionGenerationConfig.ModelID = id
 	}
-
-	logger.Infof(ctx, "Creating knowledge base, ID: %s, tenant ID: %d, name: %s", kb.ID, kb.TenantID, kb.Name)
-
-	if err := s.repo.CreateKnowledgeBase(ctx, kb); err != nil {
-		logger.ErrorWithFields(ctx, err, map[string]interface{}{
-			"knowledge_base_id": kb.ID,
-			"tenant_id":         kb.TenantID,
-		})
-		return nil, err
-	}
-	recordKBActivity(ctx, s.audit, kb.TenantID, kb.ID, types.AuditActionKBCreated,
-		"knowledge_base", kb.ID, types.AuditOutcomeSuccess, map[string]any{
-			"name": kb.Name, "type": kb.Type,
-		})
-
-	logger.Infof(ctx, "Knowledge base created successfully, ID: %s, name: %s", kb.ID, kb.Name)
-	return kb, nil
+	return nil
 }
 
 func (s *knowledgeBaseService) applyAndValidateStorageBackend(ctx context.Context, kb *types.KnowledgeBase) error {

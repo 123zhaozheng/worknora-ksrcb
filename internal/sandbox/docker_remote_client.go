@@ -279,7 +279,7 @@ func (c *DockerRemoteClient) Create(
 			User: dockerSandboxPID1User,
 			// Entrypoint rather than Cmd, with Cmd explicitly emptied: the
 			// daemon prepends the image's own ENTRYPOINT to Cmd, so an image
-			// that declares one (the cube target of docker/Dockerfile.sandbox
+			// that declares one (the upstream Cube sandbox image
 			// does, and so do most custom images) would take over PID 1. The
 			// activity marker would then never exist and every exec would run
 			// against whatever that entrypoint started instead.
@@ -656,7 +656,7 @@ func (c *DockerRemoteClient) removeQuietly(ctx context.Context, id string) {
 //
 // The command is wrapped so that the container, not the client, enforces the
 // timeout: cancelling the HTTP request leaves the process running (verified in
-// docs/poc/docker-sandbox), which would let a runaway script keep burning the
+// the upstream Docker sandbox PoC), which would let a runaway script keep burning the
 // host's CPU long after WeKnora reported a timeout to the user.
 func (c *DockerRemoteClient) Exec(
 	ctx context.Context,

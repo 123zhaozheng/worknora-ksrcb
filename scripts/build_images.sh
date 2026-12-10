@@ -17,7 +17,9 @@ export DOCKER_BUILDKIT=1
 
 # 版本信息
 VERSION="1.0.0"
-SCRIPT_NAME=$(basename "$0")
+APP_IMAGE="worknora-ksrcb-app:knowledge-${WEKNORA_VERSION:-local}"
+FRONTEND_IMAGE="worknora-ksrcb-ui:${WEKNORA_VERSION:-local}"
+DOCREADER_IMAGE="wechatopenai/weknora-docreader:${WEKNORA_VERSION:-latest}"
 
 # 显示帮助信息
 show_help() {
@@ -29,10 +31,9 @@ show_help() {
     echo "  -p, --app      仅构建应用镜像"
     echo "  -d, --docreader 仅构建文档读取器镜像"
     echo "  -f, --frontend 仅构建前端镜像"
-    echo "  -s, --sandbox  仅构建沙箱镜像"
-    echo "  -c, --clean    清理所有本地镜像"
+    echo "  -c, --clean    清理本项目的本地镜像"
     echo "  -v, --version  显示版本信息"
-    exit 0
+    exit "${1:-0}"
 }
 
 # 显示版本信息
@@ -139,7 +140,7 @@ build_app_image() {
         --build-arg BUILD_TIME_ARG="$BUILD_TIME" \
         --build-arg WITH_ANYDOC=${WITH_ANYDOC:-1} \
         -f docker/Dockerfile.app \
-        -t wechatopenai/weknora-app:latest \
+        -t "$APP_IMAGE" \
         .
     
     if [ $? -eq 0 ]; then
@@ -170,7 +171,7 @@ build_docreader_image() {
         --build-arg VERSION_ARG="$VERSION" \
         --build-arg COMMIT_ID_ARG="$COMMIT_ID" \
         -f docker/Dockerfile.docreader \
-        -t wechatopenai/weknora-docreader:latest \
+        -t "$DOCREADER_IMAGE" \
         .
     
     if [ $? -eq 0 ]; then
@@ -197,7 +198,7 @@ build_frontend_image() {
         ${NPM_REGISTRY:+--build-arg NPM_REGISTRY="$NPM_REGISTRY"} \
         ${NODE_MAX_OLD_SPACE_SIZE:+--build-arg NODE_MAX_OLD_SPACE_SIZE="$NODE_MAX_OLD_SPACE_SIZE"} \
         -f frontend/Dockerfile \
-        -t wechatopenai/weknora-ui:latest \
+        -t "$FRONTEND_IMAGE" \
         frontend/
     
     if [ $? -eq 0 ]; then
@@ -209,84 +210,6 @@ build_frontend_image() {
     fi
 }
 
-# 构建沙箱镜像
-build_sandbox_image() {
-    log_info "构建沙箱镜像 (weknora-sandbox)..."
-
-    cd "$PROJECT_ROOT"
-
-    # 同时打上 main：默认镜像跟的是 main（见 sandbox.go 的 DefaultDockerImage），
-    # 而 Docker 后端只在本地缺失时才去拉，本地不打这个标签就等于白构建。
-    docker build \
-        --platform $PLATFORM \
-        --build-arg TARGETPLATFORM=$PLATFORM \
-        -f docker/Dockerfile.sandbox \
-        --target sandbox \
-        -t wechatopenai/weknora-sandbox:latest \
-        -t wechatopenai/weknora-sandbox:main \
-        .
-
-    if [ $? -ne 0 ]; then
-        log_error "沙箱镜像构建失败"
-        return 1
-    fi
-
-    # Cube 从镜像直接构建模板，并以 :49983/health 探活，缺 envd 必然失败，
-    # 因此 Cube 用的是注入了 envd 的变体镜像。详见 website-docs/06-development/04-sandbox-deployment.md。
-    log_info "构建沙箱镜像 Cube 变体 (weknora-sandbox:main-cube)..."
-
-    docker build \
-        --platform $PLATFORM \
-        --build-arg TARGETPLATFORM=$PLATFORM \
-        -f docker/Dockerfile.sandbox \
-        --target cube \
-        -t wechatopenai/weknora-sandbox:latest-cube \
-        -t wechatopenai/weknora-sandbox:main-cube \
-        .
-
-    if [ $? -ne 0 ]; then
-        log_error "沙箱镜像 Cube 变体构建失败"
-        return 1
-    fi
-
-    # Desktop variant: XFCE + x11vnc + websockify. Tagged for E2B template
-    # builds; the Docker backend does not consume this image yet.
-    log_info "构建沙箱镜像桌面变体 (weknora-sandbox:main-desktop)..."
-
-    docker build \
-        --platform $PLATFORM \
-        --build-arg TARGETPLATFORM=$PLATFORM \
-        -f docker/Dockerfile.sandbox \
-        --target desktop \
-        -t wechatopenai/weknora-sandbox:latest-desktop \
-        -t wechatopenai/weknora-sandbox:main-desktop \
-        .
-
-    if [ $? -ne 0 ]; then
-        log_error "沙箱镜像桌面变体构建失败"
-        return 1
-    fi
-
-    log_info "构建沙箱镜像桌面 Cube 变体 (weknora-sandbox:main-desktop-cube)..."
-
-    docker build \
-        --platform $PLATFORM \
-        --build-arg TARGETPLATFORM=$PLATFORM \
-        -f docker/Dockerfile.sandbox \
-        --target desktop-cube \
-        -t wechatopenai/weknora-sandbox:latest-desktop-cube \
-        -t wechatopenai/weknora-sandbox:main-desktop-cube \
-        .
-
-    if [ $? -eq 0 ]; then
-        log_success "沙箱镜像构建成功"
-        return 0
-    else
-        log_error "沙箱镜像桌面 Cube 变体构建失败"
-        return 1
-    fi
-}
-
 # 构建所有镜像
 build_all_images() {
     log_info "开始构建所有镜像..."
@@ -294,7 +217,6 @@ build_all_images() {
     local app_result=0
     local docreader_result=0
     local frontend_result=0
-    local sandbox_result=0
 
     # 构建应用镜像
     build_app_image
@@ -307,10 +229,6 @@ build_all_images() {
     # 构建前端镜像
     build_frontend_image
     frontend_result=$?
-
-    # 构建沙箱镜像
-    build_sandbox_image
-    sandbox_result=$?
 
     # 显示构建结果
     echo ""
@@ -333,13 +251,7 @@ build_all_images() {
         log_error "✗ 前端镜像构建失败"
     fi
 
-    if [ $sandbox_result -eq 0 ]; then
-        log_success "✓ 沙箱镜像构建成功"
-    else
-        log_error "✗ 沙箱镜像构建失败"
-    fi
-
-    if [ $app_result -eq 0 ] && [ $docreader_result -eq 0 ] && [ $frontend_result -eq 0 ] && [ $sandbox_result -eq 0 ]; then
+    if [ $app_result -eq 0 ] && [ $docreader_result -eq 0 ] && [ $frontend_result -eq 0 ]; then
         log_success "所有镜像构建完成！"
         return 0
     else
@@ -354,31 +266,21 @@ clean_images() {
     
     # 停止相关容器
     log_info "停止相关容器..."
-    docker stop $(docker ps -q --filter "ancestor=wechatopenai/weknora-app:latest" 2>/dev/null) 2>/dev/null || true
-    docker stop $(docker ps -q --filter "ancestor=wechatopenai/weknora-docreader:latest" 2>/dev/null) 2>/dev/null || true
-    docker stop $(docker ps -q --filter "ancestor=wechatopenai/weknora-ui:latest" 2>/dev/null) 2>/dev/null || true
+    docker stop $(docker ps -q --filter "ancestor=$APP_IMAGE" 2>/dev/null) 2>/dev/null || true
+    docker stop $(docker ps -q --filter "ancestor=$DOCREADER_IMAGE" 2>/dev/null) 2>/dev/null || true
+    docker stop $(docker ps -q --filter "ancestor=$FRONTEND_IMAGE" 2>/dev/null) 2>/dev/null || true
     
     # 删除相关容器
     log_info "删除相关容器..."
-    docker rm $(docker ps -aq --filter "ancestor=wechatopenai/weknora-app:latest" 2>/dev/null) 2>/dev/null || true
-    docker rm $(docker ps -aq --filter "ancestor=wechatopenai/weknora-docreader:latest" 2>/dev/null) 2>/dev/null || true
-    docker rm $(docker ps -aq --filter "ancestor=wechatopenai/weknora-ui:latest" 2>/dev/null) 2>/dev/null || true
+    docker rm $(docker ps -aq --filter "ancestor=$APP_IMAGE" 2>/dev/null) 2>/dev/null || true
+    docker rm $(docker ps -aq --filter "ancestor=$DOCREADER_IMAGE" 2>/dev/null) 2>/dev/null || true
+    docker rm $(docker ps -aq --filter "ancestor=$FRONTEND_IMAGE" 2>/dev/null) 2>/dev/null || true
     
     # 删除镜像
     log_info "删除本地镜像..."
-    docker rmi wechatopenai/weknora-app:latest 2>/dev/null || true
-    docker rmi wechatopenai/weknora-docreader:latest 2>/dev/null || true
-    docker rmi wechatopenai/weknora-ui:latest 2>/dev/null || true
-    docker rmi wechatopenai/weknora-sandbox:latest 2>/dev/null || true
-    docker rmi wechatopenai/weknora-sandbox:latest-cube 2>/dev/null || true
-    docker rmi wechatopenai/weknora-sandbox:latest-desktop 2>/dev/null || true
-    docker rmi wechatopenai/weknora-sandbox:latest-desktop-cube 2>/dev/null || true
-    docker rmi wechatopenai/weknora-sandbox:main 2>/dev/null || true
-    docker rmi wechatopenai/weknora-sandbox:main-cube 2>/dev/null || true
-    docker rmi wechatopenai/weknora-sandbox:main-desktop 2>/dev/null || true
-    docker rmi wechatopenai/weknora-sandbox:main-desktop-cube 2>/dev/null || true
-    
-    docker image prune -f
+    docker rmi "$APP_IMAGE" 2>/dev/null || true
+    docker rmi "$DOCREADER_IMAGE" 2>/dev/null || true
+    docker rmi "$FRONTEND_IMAGE" 2>/dev/null || true
     
     log_success "镜像清理完成"
     return 0
@@ -389,7 +291,6 @@ BUILD_ALL=false
 BUILD_APP=false
 BUILD_DOCREADER=false
 BUILD_FRONTEND=false
-BUILD_SANDBOX=false
 CLEAN_IMAGES=false
 
 # 没有参数时默认构建所有镜像
@@ -409,14 +310,12 @@ while [ "$1" != "" ]; do
                             ;;
         -f | --frontend )   BUILD_FRONTEND=true
                             ;;
-        -s | --sandbox )    BUILD_SANDBOX=true
-                            ;;
         -c | --clean )      CLEAN_IMAGES=true
                             ;;
         -v | --version )    show_version
                             ;;
         * )                 log_error "未知选项: $1"
-                            show_help
+                            show_help 2
                             ;;
     esac
     shift
@@ -458,9 +357,5 @@ if [ "$BUILD_FRONTEND" = true ]; then
     exit $?
 fi
 
-if [ "$BUILD_SANDBOX" = true ]; then
-    build_sandbox_image
-    exit $?
-fi
 
 exit 0

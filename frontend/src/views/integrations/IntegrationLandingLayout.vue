@@ -1,5 +1,5 @@
 <template>
-  <div class="integration-landing" :class="`integration-landing--${variant}`">
+  <div class="integration-landing">
     <header class="landing-hero">
       <div class="landing-hero__top">
         <h2 class="landing-hero__title">{{ title }}</h2>
@@ -29,14 +29,10 @@
 </template>
 
 <script setup lang="ts">
-withDefaults(
-  defineProps<{
-    title: string
-    subtitle?: string
-    variant?: 'chrome' | 'claw' | 'cli'
-  }>(),
-  { variant: 'chrome' },
-)
+defineProps<{
+  title: string
+  subtitle?: string
+}>()
 </script>
 
 <style lang="less">

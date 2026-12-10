@@ -4,6 +4,7 @@ package container
 
 import (
 	"context"
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"os"
 	"path/filepath"
 	"strings"
@@ -122,6 +123,9 @@ func provideHostSandboxManager(
 	projects localsandbox.ProjectLookup,
 	modes localsandbox.ModeLookup,
 ) service.HostSandboxManager {
+	if deployment.KnowledgeOnly() {
+		return service.HostSandboxManager{}
+	}
 	out := service.HostSandboxManager{Desktop: true}
 	home, err := os.UserHomeDir()
 	if err != nil {

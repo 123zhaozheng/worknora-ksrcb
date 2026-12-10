@@ -2,6 +2,7 @@
   <div class="kb-upload-source-dropdown">
     <input
       ref="fileInputRef"
+      :aria-label="t('upload.uploadDocument')"
       type="file"
       class="hidden-file-input"
       multiple
@@ -10,6 +11,7 @@
     />
     <input
       ref="folderInputRef"
+      :aria-label="t('upload.uploadFolder')"
       type="file"
       class="hidden-file-input"
       webkitdirectory

@@ -156,6 +156,7 @@
     <button
       type="button"
       class="kb-info-button"
+      :aria-label="t('knowledgeBase.infoCard.tooltip')"
       :class="{ 'has-warning': kbInfo?.vector_store_status === 'unavailable' }"
     >
       <t-icon name="info-circle" size="16px" />

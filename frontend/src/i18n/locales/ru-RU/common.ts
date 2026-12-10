@@ -1,4 +1,5 @@
 export default {
+  libraryFrame: {"nav": "Основная навигация", "home": "Библиотека", "all": "Все базы знаний", "connectors": "Коннекторы", "find": "Найти базу знаний"},
   notifications: {
     pending: 'Требуют внимания',
     history: 'История уведомлений',
@@ -120,6 +121,7 @@ export default {
     }
   },
   preview: {
+    parsedCopy: 'Извлечённый текст',
     tab: 'Предпросмотр',
     loading: 'Загрузка предпросмотра документа...',
     loadFailed: 'Не удалось загрузить предпросмотр документа',
@@ -330,7 +332,6 @@ export default {
     all: 'Все',
     clear: 'Очистить',
     website: 'Официальный сайт',
-    clawhubSkill: 'Claw Skill',
     github: 'GitHub',
     githubStarTip: 'Открыть репозиторий на GitHub — поставьте Star, если проект полезен',
     on: 'Вкл',

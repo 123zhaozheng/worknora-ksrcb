@@ -69,12 +69,15 @@ main() {
         fi
     done
 
-    grant_docker_sock_to_appuser /var/run/docker.sock
-    case "${DOCKER_HOST:-}" in
-        unix://*)
-            grant_docker_sock_to_appuser "${DOCKER_HOST#unix://}"
-            ;;
-    esac
+    # The knowledge distribution never grants the app access to a host daemon.
+    if [[ "${WEKNORA_DEPLOYMENT_PROFILE:-full}" == full ]]; then
+        grant_docker_sock_to_appuser /var/run/docker.sock
+        case "${DOCKER_HOST:-}" in
+            unix://*)
+                grant_docker_sock_to_appuser "${DOCKER_HOST#unix://}"
+                ;;
+        esac
+    fi
 
     # ─── Drop privileges and exec the main process ───
     exec gosu appuser "$@"

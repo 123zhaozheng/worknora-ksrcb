@@ -122,6 +122,12 @@ const router = createRouter({
           meta: { requiresInit: true, requiresAuth: true }
         },
         {
+          path: "department",
+          name: "departmentWorkspace",
+          component: () => import("../views/department/DepartmentWorkspace.vue"),
+          meta: { requiresInit: true, requiresAuth: true }
+        },
+        {
           path: "controlled-libraries/:kbId",
           name: "controlledKnowledgeWorkspace",
           component: () => import("../views/knowledge/controlled/ControlledWorkspace.vue"),
@@ -148,19 +154,26 @@ const router = createRouter({
           path: "toolbox/:section?",
           name: "toolbox",
           component: () => import("../views/toolbox/Toolbox.vue"),
-          meta: { requiresInit: true, requiresAuth: true }
+          meta: { requiresInit: true, requiresAuth: true, requiredCapability: 'agents' }
         },
         {
           path: "automations/:automationId?",
           name: "automationList",
           component: () => import("../views/automation/AutomationList.vue"),
-          meta: { requiresInit: true, requiresAuth: true }
+          meta: { requiresInit: true, requiresAuth: true, requiredCapability: 'agents' }
         },
         {
           path: "agents",
           name: "agentList",
           component: () => import("../views/agent/AgentList.vue"),
           meta: { requiresInit: true, requiresAuth: true, requiredCapability: 'agents' }
+        },
+        {
+          path: "connectors",
+          alias: "/platform/agent-access",
+          name: "connectors",
+          component: () => import("../views/connectors/Connectors.vue"),
+          meta: { requiresInit: true, requiresAuth: true, requiredCapability: 'integrations.mcpserver' }
         },
         {
           path: "integrations",
@@ -183,19 +196,19 @@ const router = createRouter({
           path: "creatChat",
           name: "globalCreatChat",
           component: () => import("../views/creatChat/creatChat.vue"),
-          meta: { requiresInit: true, requiresAuth: true }
+          meta: { requiresInit: true, requiresAuth: true, requiredCapability: 'agents' }
         },
         {
           path: "knowledge-bases/:kbId/creatChat",
           name: "kbCreatChat",
           component: () => import("../views/creatChat/creatChat.vue"),
-          meta: { requiresInit: true, requiresAuth: true }
+          meta: { requiresInit: true, requiresAuth: true, requiredCapability: 'agents' }
         },
         {
           path: "chat/:chatid",
           name: "chat",
           component: () => import("../views/chat/index.vue"),
-          meta: { requiresInit: true, requiresAuth: true }
+          meta: { requiresInit: true, requiresAuth: true, requiredCapability: 'agents' }
         },
         {
           path: "organizations",
@@ -393,6 +406,12 @@ router.beforeEach(async (to, from, next) => {
   // 探测失败时 Store 会 fail-open，真正的权限和可用性仍由后端接口校验。
   const deploymentCapabilities = useDeploymentCapabilitiesStore()
   await deploymentCapabilities.ensureLoaded()
+  // This distribution no longer bundles a third-party Claw installer.
+  if (to.path === '/platform/settings' && typeof to.query.section === 'string'
+    && normalizeSettingsSection(to.query.section, typeof to.query.tab === 'string' ? to.query.tab : null) === 'integration-claw') {
+    next({ name: 'connectors', replace: true })
+    return
+  }
   const requiredCapability = to.meta.requiredCapability as DeploymentCapabilityKey | undefined
   if (requiredCapability && !deploymentCapabilities.isSupported(requiredCapability)) {
     MessagePlugin.warning(i18n.global.t('settings.capabilityUnavailable'))

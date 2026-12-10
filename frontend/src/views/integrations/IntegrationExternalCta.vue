@@ -2,7 +2,6 @@
   <button
     type="button"
     class="ext-cta"
-    :class="`ext-cta--${variant}`"
     :title="hint"
     @click="emit('click')"
   >
@@ -17,14 +16,10 @@
 </template>
 
 <script setup lang="ts">
-withDefaults(
-  defineProps<{
-    label: string
-    hint?: string
-    variant?: 'chrome' | 'claw'
-  }>(),
-  { variant: 'chrome' },
-)
+defineProps<{
+  label: string
+  hint?: string
+}>()
 
 const emit = defineEmits<{
   click: []

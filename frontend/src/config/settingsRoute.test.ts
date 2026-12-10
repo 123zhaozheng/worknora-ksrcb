@@ -39,11 +39,11 @@ test('settings nav writes section, and keeps a system-settings panel only there'
     { section: 'system-global' },
   )
   assert.deepEqual(
-    buildSettingsRouteQuery(integrationSectionKey('claw'), {
+    buildSettingsRouteQuery(integrationSectionKey('cli'), {
       section: 'integrations',
       tab: 'im',
     }),
-    { section: 'integration-claw' },
+    { section: 'integration-cli' },
   )
   assert.deepEqual(
     buildSettingsRouteQuery(integrationSectionKey('api'), {
@@ -58,6 +58,8 @@ test('settings nav writes section, and keeps a system-settings panel only there'
 test('legacy api / integrations / bare-tab query strings normalize to nav keys', () => {
   assert.equal(normalizeSettingsSection('api'), 'integration-api')
   assert.equal(normalizeSettingsSection('claw'), 'integration-claw')
+  assert.equal(normalizeSettingsSection('integrations', 'claw'), 'integration-claw')
+  assert.equal(isIntegrationSection('integration-claw'), false)
   assert.equal(normalizeSettingsSection('cli'), 'integration-cli')
   assert.equal(normalizeSettingsSection('mcpserver'), 'integration-mcpserver')
   // 'mcp' is the MCP-client settings page, not the MCP server integration tab.

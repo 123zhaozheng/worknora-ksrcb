@@ -4,11 +4,14 @@ import { useRoute } from 'vue-router'
 import { getMatchedControlledScope, type ControlledWorkspace, type ControlledIdentity } from '@/api/bankControlled'
 import { useAuthStore } from '@/stores/auth'
 import { useControlledLabels } from './labels'
+import { useDepartmentLabels } from '../../department/labels'
 import ControlledReader from './ControlledReader.vue'
 import ControlledScopeDetails from './ControlledScopeDetails.vue'
 import ControlledPublication from './ControlledPublication.vue'
 
 const auth=useAuthStore(), route=useRoute(), labels=useControlledLabels()
+const deptLabels=useDepartmentLabels()
+const fromDepartment=computed(() => route.query.from==='department')
 const kbId=computed(() => typeof route.params.kbId==='string' ? route.params.kbId : '')
 const workspace=shallowRef<ControlledWorkspace|null>(null)
 const identity=shallowRef<ControlledIdentity|null>(null)
@@ -81,7 +84,7 @@ onBeforeUnmount(() => loadCall?.abort())
 <template>
   <main class="controlled-workspace" :aria-busy="loading">
     <header class="controlled-workspace__row">
-      <router-link :to="{name:'knowledgeBaseList'}"><t-icon name="chevron-left" size="18px" />{{ labels.back }}</router-link>
+      <router-link :to="fromDepartment ? {name:'departmentWorkspace',query:{view:'access'}} : {name:'knowledgeBaseList'}"><t-icon name="chevron-left" size="18px" />{{ fromDepartment ? deptLabels.workspace : labels.back }}</router-link>
       <h1>{{ workspace?.name||labels.libraries }}</h1>
     </header>
     <ControlledScopeDetails v-if="workspace" :workspace="workspace" explain-catalog

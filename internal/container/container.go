@@ -8,6 +8,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"io"
 	"net"
 	"net/url"
@@ -129,6 +130,7 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	if err := modelruntime.Initialize(config.ConfigDir()); err != nil {
 		logger.Warnf(context.Background(), "Load models catalog overlay failed: %v", err)
 	}
+	full := !deployment.KnowledgeOnly()
 	ctx := context.Background()
 	logger.Debugf(ctx, "[Container] Starting container initialization...")
 
@@ -417,6 +419,9 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		return credential.NewSubmitter(g, v, h)
 	}))
 	must(container.Provide(func(cleaner interfaces.ResourceCleaner, db *gorm.DB) (*browserskill.Manager, error) {
+		if !full {
+			return nil, nil
+		}
 		manager := browserskill.NewManager(browserskill.NewStore(db))
 		if err := manager.ValidateConfiguration(); err != nil {
 			return nil, err
@@ -667,7 +672,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		}
 		cfgSvc.WithUserMachineReleaser(cleaner)
 	}))
-	must(container.Invoke(startTenantSkillReaper))
+	if full {
+		must(container.Invoke(startTenantSkillReaper))
+	}
+
 	logger.Debugf(ctx, "[Container] Tenant skill reaper registered")
 	must(
 		container.Invoke(
@@ -690,7 +698,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 			sessions, service.NewResolverForkSnapshotDeleter(resolver, mgr),
 		)
 	}))
-	must(container.Invoke(startForkSnapshotReaper))
+	if full {
+		must(container.Invoke(startForkSnapshotReaper))
+	}
+
 	logger.Debugf(ctx, "[Container] Fork snapshot reaper registered")
 	must(container.Provide(func(
 		svc *sandboxalloc.Service, cleaner *sandboxalloc.WorkspaceCleaner,
@@ -702,7 +713,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		}
 		return sandboxalloc.NewUserMachineGC(svc, cleaner, configs, client)
 	}))
-	must(container.Invoke(startUserMachineGC))
+	if full {
+		must(container.Invoke(startUserMachineGC))
+	}
+
 	logger.Debugf(ctx, "[Container] User machine GC registered")
 
 	// HTTP handlers layer
@@ -792,11 +806,17 @@ func BuildContainer(container *dig.Container) *dig.Container {
 		}
 		mcp.SetRunResumer(sessions)
 		mcp.SetScheduledPromptRouter(automations.HandlesPrompt)
-		collaboration.Runtime.Start(context.Background())
-		automations.Start(context.Background())
+		if full {
+			collaboration.Runtime.Start(context.Background())
+			automations.Start(context.Background())
+		}
+
 	}))
 	// Start only after the delegation close hook is installed.
-	must(container.Invoke(startAgentPromptReaper))
+	if full {
+		must(container.Invoke(startAgentPromptReaper))
+	}
+
 	must(container.Provide(handler.NewMCPCredentialsHandler))
 	must(container.Provide(handler.NewMCPOAuthHandler))
 	must(container.Provide(handler.NewModelCredentialsHandler))
@@ -824,7 +844,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	// IM integration
 	logger.Debugf(ctx, "[Container] Registering IM integration...")
 	must(container.Provide(imPkg.NewService))
-	must(container.Invoke(registerIMService))
+	if full {
+		must(container.Invoke(registerIMService))
+	}
+
 	must(container.Provide(handler.NewIMHandler))
 	must(container.Provide(handler.NewEmbedChannelHandler))
 	must(container.Provide(handler.NewMCPEndpointHandler))
@@ -857,7 +880,10 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Invoke(func(cleaner interfaces.ResourceCleaner, _ *browserskill.Manager) {
 		cleaner.Promote("BrowserSkill")
 	}))
-	must(container.Invoke(startShellJobSweeper))
+	if full {
+		must(container.Invoke(startShellJobSweeper))
+	}
+
 	// Background shell jobs shut down before the database and streams: their
 	// watchers write terminal state locally and must not race the cleanup that
 	// follows. Cleanup runs in reverse, so promote runs them first. A missing

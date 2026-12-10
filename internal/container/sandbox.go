@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"os"
 	"strings"
 
@@ -156,6 +157,10 @@ func newTenantSandboxResolver(
 	reg admission.Registry,
 ) sandbox.TenantSandboxResolver {
 	ctx := context.Background()
+
+	if deployment.KnowledgeOnly() {
+		return nil
+	}
 
 	// Tenants may configure any supported backend regardless of process startup
 	// mode. Remote configs use this binding store for session persistence.

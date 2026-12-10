@@ -1,0 +1,173 @@
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { useAuthStore } from '@/stores/auth'
+import { getMcpEndpointToolCatalog, listMcpEndpoints, type McpEndpointToolCatalog } from '@/api/mcp-endpoint'
+import { groupKnowledgeTools, summarizeEndpoints, type ConfiguredScope } from './catalog'
+import { messages } from './messages'
+
+const auth = useAuthStore()
+const { locale, t, te } = useI18n()
+const copy = computed(() => messages[locale.value] ?? messages['en-US'])
+const catalog = shallowRef<McpEndpointToolCatalog | null>(null)
+const scopes = shallowRef<Map<string, ConfiguredScope> | null>(null)
+const catalogFailed = ref(false)
+const configFailed = ref(false)
+const configuredOnly = ref(false)
+const sections = computed(() => catalog.value ? groupKnowledgeTools(catalog.value, scopes.value, configuredOnly.value) : [])
+const accessSettings = { path: '/platform/settings', query: { section: 'integration-mcpserver' } }
+
+function toolText(name: string, description = false, scoped = false) {
+  const key = 'integrations.mcpserver.tools.' + name + (description ? (scoped ? 'ScopedDesc' : 'Desc') : '')
+  return te(key) ? t(key) : description ? '' : name
+}
+
+let generation = 0
+function reload() {
+  const current = ++generation
+  catalog.value = null
+  scopes.value = null
+  configuredOnly.value = false
+  catalogFailed.value = false
+  configFailed.value = false
+  if (!auth.currentUserId || !auth.effectiveTenantId) {
+    catalogFailed.value = true
+    return
+  }
+  // Either read may fail independently; lack of configuration data is never a zero.
+  void getMcpEndpointToolCatalog().then(response => {
+    if (current !== generation) return
+    if (response.success && response.data) catalog.value = response.data
+    else catalogFailed.value = true
+  }).catch(() => { if (current === generation) catalogFailed.value = true })
+  void listMcpEndpoints().then(response => {
+    if (current !== generation) return
+    if (response.success && Array.isArray(response.data)) scopes.value = summarizeEndpoints(response.data)
+    else configFailed.value = true
+  }).catch(() => { if (current === generation) configFailed.value = true })
+}
+watch([() => auth.currentUserId, () => auth.effectiveTenantId, () => auth.currentTenantRole], reload,
+  { immediate: true, flush: 'sync' })
+onBeforeUnmount(() => { generation++ })
+</script>
+
+<template>
+  <main class="connectors" aria-labelledby="connectors-title">
+    <div class="connectors__body">
+      <header class="connectors__head">
+        <div>
+          <h1 id="connectors-title">{{ copy.title }}</h1>
+          <p>{{ copy.intro }}</p>
+        </div>
+        <RouterLink v-if="auth.hasRole('admin')" class="connectors__manage" :to="accessSettings">
+          <t-icon name="setting" size="16px" aria-hidden="true" />{{ copy.manage }}
+        </RouterLink>
+      </header>
+
+      <div v-if="catalogFailed" class="connectors__message" role="status">
+        {{ copy.unavailable }} <button type="button" @click="reload">{{ copy.retry }}</button>
+      </div>
+      <p v-else-if="!catalog" class="connectors__message" role="status">{{ copy.loading }}</p>
+      <template v-else>
+        <div class="connectors__modes" role="group" :aria-label="copy.filter">
+          <button type="button" :aria-pressed="!configuredOnly" @click="configuredOnly = false">{{ copy.all }}</button>
+          <button type="button" :aria-pressed="configuredOnly" :disabled="!scopes" @click="configuredOnly = true">{{ copy.configured }}</button>
+        </div>
+        <p v-if="configFailed" class="connectors__message" role="status">
+          {{ copy.unknown }} <button type="button" @click="reload">{{ copy.retry }}</button>
+        </p>
+
+        <section v-for="section in sections" :key="section.group" class="connectors__section" :aria-labelledby="'group-' + section.group">
+          <h2 :id="'group-' + section.group">
+            <t-icon :name="section.group === 'ingest' ? 'edit' : section.group === 'wiki' ? 'book-open' : 'search'" size="17px" aria-hidden="true" />
+            {{ t('integrations.mcpserver.groups.' + section.group) }}
+            <span class="connectors__count">{{ section.tools.length }}</span>
+          </h2>
+          <ul>
+            <li v-for="tool in section.tools" :key="tool.name">
+              <details>
+                <summary>
+                  <span class="connectors__name">{{ toolText(tool.name) }}</span>
+                  <span v-if="scopes" class="connectors__state" :class="{ 'is-configured': scopes.has(tool.name) }">
+                    {{ scopes.has(tool.name) ? copy.configured : copy.notConfigured }}
+                  </span>
+                  <t-icon class="connectors__arrow" name="chevron-right" size="15px" aria-hidden="true" />
+                </summary>
+                <div class="connectors__detail">
+                  <p v-if="toolText(tool.name, true, tool.requires_selected_kb)">{{ toolText(tool.name, true, tool.requires_selected_kb) }}</p>
+                  <code>{{ tool.name }}</code>
+                  <p v-if="scopes?.has(tool.name)" class="connectors__scope">{{ copy.scope }} ·
+                    {{ scopes.get(tool.name) === 'workspace' ? copy.workspace : copy.selected }}
+                  </p>
+                </div>
+              </details>
+            </li>
+          </ul>
+        </section>
+        <p v-if="!sections.length" class="connectors__message" role="status">{{ configuredOnly ? copy.noConfigured : copy.noTools }}</p>
+        <details class="connectors__rules">
+          <summary><t-icon name="info-circle" size="15px" aria-hidden="true" />{{ copy.policy }}
+            <t-icon class="connectors__arrow" name="chevron-right" size="15px" aria-hidden="true" />
+          </summary>
+          <p>{{ copy.rules }}</p>
+        </details>
+      </template>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.connectors {
+  flex: 1; min-height: 0; min-width: 0; overflow: auto;
+  background: var(--library-paper, var(--td-bg-color-container));
+  color: var(--library-ink, var(--td-text-color-primary));
+  --ink-muted: var(--library-muted, var(--td-text-color-secondary));
+  --line: var(--library-line, var(--td-component-stroke));
+  --shelf: var(--library-shelf, var(--td-bg-color-secondarycontainer));
+  --on-active: var(--library-on-active, var(--td-success-color-8));
+}
+.connectors__body { max-width: 60rem; margin-inline: auto; padding: clamp(1.25rem, 4vw, 3.5rem) clamp(1rem, 4vw, 3.5rem); }
+.connectors__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--app-space-4); }
+.connectors h1 { margin: 0; font-weight: 650; font-size: clamp(1.6rem, 2.5vw, 2.1rem); letter-spacing: -.035em; line-height: 1.25; }
+.connectors__head p { color: var(--ink-muted); margin: var(--app-space-2) 0 0; font-size: var(--app-text-base); }
+.connectors__manage { display: inline-flex; align-items: center; gap: var(--app-space-2); min-height: 40px; white-space: nowrap;
+  padding: 0 var(--app-space-3); border: 1px solid var(--line); border-radius: var(--app-radius-md); color: inherit; text-decoration: none; }
+.connectors__manage:hover, .connectors summary:hover { background: var(--shelf); }
+.connectors__modes { display: flex; gap: var(--app-space-1); align-items: center; margin: var(--app-space-8) 0 var(--app-space-6); border-bottom: 1px solid var(--line); }
+.connectors button { font: inherit; cursor: pointer; }
+.connectors__modes button { color: var(--ink-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; padding: var(--app-space-2) var(--app-space-3); min-height: 44px; }
+.connectors__modes button[aria-pressed="true"] { color: var(--on-active); border-bottom-color: currentColor; font-weight: 600; }
+.connectors__modes button:disabled { cursor: default; opacity: .65; }
+.connectors__section { margin-bottom: var(--app-space-6); }
+.connectors h2 { margin: 0; display: flex; align-items: center; gap: var(--app-space-2); font-size: var(--app-text-base); font-weight: 600;
+  border-radius: var(--app-radius-sm); background: var(--shelf); padding: var(--app-space-2) var(--app-space-3); }
+.connectors__count { margin-inline-start: auto; font-size: var(--app-text-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.connectors ul { list-style: none; padding: 0; margin: 0; }
+.connectors li { border-bottom: 1px solid var(--line); }
+.connectors summary { list-style: none; display: flex; align-items: center; gap: var(--app-space-3); cursor: pointer; min-height: 48px; padding: 0 var(--app-space-3); }
+.connectors summary::-webkit-details-marker { display: none; }
+.connectors__name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--app-text-lg); }
+.connectors__state { color: var(--ink-muted); font-size: var(--app-text-sm); }
+.connectors__state.is-configured { color: var(--on-active); }
+.connectors__state.is-configured::before { content: ''; display: inline-block; width: .4rem; height: .4rem; border-radius: 50%;
+  margin-inline-end: .35rem; background: currentColor; vertical-align: .1em; }
+.connectors__arrow { flex: none; color: var(--ink-muted); transition: transform var(--app-motion-fast) ease-out; }
+details[open] > summary .connectors__arrow { transform: rotate(90deg); }
+.connectors__detail { padding: 0 var(--app-space-3) var(--app-space-4); }
+.connectors__detail p, .connectors__rules p { margin: 0 0 var(--app-space-2); line-height: 1.6; color: var(--ink-muted); }
+.connectors__detail code { font: var(--app-text-sm)/1.8 var(--app-font-family-mono); border-radius: var(--app-radius-xs); background: var(--shelf); padding: 2px var(--app-space-2); overflow-wrap: anywhere; }
+.connectors__detail .connectors__scope { font-size: var(--app-text-sm); margin: var(--app-space-2) 0 0; }
+.connectors__rules { color: var(--ink-muted); font-size: var(--app-text-md); }
+.connectors__rules summary { width: fit-content; gap: var(--app-space-2); padding: 0 var(--app-space-2); }
+.connectors__rules p { max-width: 70ch; padding-inline: var(--app-space-2); }
+.connectors__message { margin: var(--app-space-6) 0; color: var(--ink-muted); }
+.connectors__message button { border: 1px solid var(--line); background: transparent; padding: var(--app-space-1) var(--app-space-3); border-radius: var(--app-radius-sm); color: inherit; min-height: 40px; }
+.connectors :is(a,button,summary):focus-visible { outline: 2px solid var(--on-active); outline-offset: 2px; }
+@media (max-width: 520px) {
+  .connectors__body { padding: var(--app-space-4); }
+  .connectors__head { align-items: flex-start; }
+  .connectors__manage { min-height: 44px; }
+  .connectors__modes { margin-block: var(--app-space-4); }
+}
+@media (prefers-reduced-motion: reduce) { .connectors__arrow { transition: none; } }
+</style>

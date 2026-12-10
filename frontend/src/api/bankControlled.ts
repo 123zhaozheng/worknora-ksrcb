@@ -9,6 +9,7 @@ export type ControlledWorkspace = {
 }
 export type ControlledIdentity = {
   tenant_id: number; policy_revision: number; employee: boolean; administrator: boolean
+  department_administrator?: boolean
   department?: ControlledDepartment; ordinary_scoped_search: boolean
 }
 export type SourcePin = {
@@ -113,6 +114,7 @@ export async function getControlledIdentity(signal?: AbortSignal): Promise<Contr
   return {
     tenant_id: integer(x.tenant_id), policy_revision: integer(x.policy_revision, 0),
     employee: x.employee === true, administrator: x.administrator === true,
+    department_administrator: x.employee === true && x.department_administrator === true,
     department: x.employee === true ? optionalDepartment(x.department) : undefined,
     ordinary_scoped_search: x.ordinary_scoped_search === true,
   }

@@ -1,4 +1,5 @@
 export default {
+  libraryFrame: {"nav": "主導覽", "home": "知識空間", "all": "全部知識庫", "connectors": "連接器", "find": "尋找知識庫"},
   notifications: {
     pending: '待處理',
     history: '通知記錄',
@@ -120,6 +121,7 @@ export default {
     }
   },
   preview: {
+    parsedCopy: '已解析內文',
     tab: '預覽',
     loading: '正在載入文件預覽...',
     loadFailed: '載入文件預覽失敗',
@@ -330,7 +332,6 @@ export default {
     all: '全部',
     clear: '清空',
     website: '官方網站',
-    clawhubSkill: 'Claw Skill',
     github: 'GitHub',
     githubStarTip: '在 GitHub 打開倉庫，若覺得有用歡迎點個 Star',
     on: '開啟',

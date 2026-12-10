@@ -12,6 +12,6 @@
 - `docs.go`、`swagger.json`、`swagger.yaml` 与契约/同步测试：参与后端编译和测试，`swagger.json` 与 `swagger.yaml` 由 `make docs` 生成，`docs.go` 通过 `//go:embed swagger.json` 加载。
 - `LITE.md`：Lite 发布包复制为离线 README。
 - `images/`、`assets/`：README、Helm 等仍使用的图片资源。
-- `poc/docker-sandbox/`：独立 Go 实验模块，保留源码和运行说明，不作为当前产品指南。
+- [昆小知知识版部署与裁剪边界](bank/knowledge-profile.md)
 
-这些资源尚有编译、发布或历史实验用途，不能直接整目录删除。新的产品说明不要再放入此处。
+这些资源尚有编译、发布或部署用途，不能直接整目录删除。新的产品说明不要再放入此处。

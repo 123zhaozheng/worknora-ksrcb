@@ -23,8 +23,7 @@ import { openMermaidFullscreen } from '@/utils/mermaidViewer';
 import { diffWikiLines, type WikiDiffLine } from '@/utils/wikiLineDiff';
 import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/stores/auth';
-import { useAssistantStore } from '@/stores/assistant';
-import AssistantActionsButton from '@/components/assistant/AssistantActionsButton.vue';
+import ReadingDialog from '@/components/ReadingDialog.vue';
 import DocumentPreview from '@/components/document-preview.vue';
 import DocumentFileIcon from '@/views/knowledge/components/DocumentFileIcon.vue';
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
@@ -244,16 +243,19 @@ mermaid.initialize({
 });
 const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canDownloadKB", "parse_status", "kbId"]);
 const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange"]);
-const assistant = useAssistantStore();
-const readingAssistantActions = computed(() => {
-  const source = JSON.stringify({ knowledge_base_id: props.kbId, knowledge_id: props.details?.id });
-  return [
-    { key: 'summary', label: t('assistant.actions.readSummary'), query: t('assistant.prompts.readSummary', { source }) },
-    { key: 'steps', label: t('assistant.actions.readSteps'), query: t('assistant.prompts.readSteps', { source }) },
-    { key: 'faq', label: t('assistant.actions.extractFaq'), query: t('assistant.prompts.extractFaq', { source }) },
-  ];
-});
-
+const inspector = ref(false);
+const readerToolbar = ref<HTMLElement | null>(null);
+const readerMarkdown = ref<HTMLElement | null>(null);
+const readerScroll = ref<HTMLElement | null>(null);
+const readerZoom = ref(100);
+const useParsedFallback = ref(false);
+watch(() => props.visible, () => { inspector.value = false; readerZoom.value = 100 });
+watch(() => props.details?.id, () => { readerZoom.value = 100; useParsedFallback.value = false });
+function readChunkPage(page: number) {
+  if (props.details.chunkLoading || page < 1 || page > Math.ceil(props.details.total / CHUNK_PAGE_SIZE)) return;
+  chunkPage.value = page;
+  handleChunkPageChange({current: page});
+}
 const applySummaryState = (summaryStatus?: string, description?: string) => {
   if (typeof summaryStatus === 'string' && summaryStatus) {
     props.details.summary_status = summaryStatus;
@@ -550,7 +552,7 @@ let mdContentWrap = ref()
 const docMarkdownRoot = ref<HTMLElement | null>(null)
 
 const getMarkdownRenderRoot = (): ParentNode | null =>
-  docMarkdownRoot.value ?? (mdContentWrap.value as ParentNode | null) ?? null
+  readerMarkdown.value ?? docMarkdownRoot.value ?? (mdContentWrap.value as ParentNode | null) ?? null
 let url = ref('')
 // 视图模式：chunks / merged / preview
 // file 类型默认「预览」，URL / 手动创建 默认「全文」
@@ -656,6 +658,7 @@ watch(() => props.details?.chunkLoading, (val) => {
       MessagePlugin.warning(props.details.chunkLoadError);
     } else {
       loadedChunkPage.value = pendingChunkPage;
+      if (readerScroll.value) readerScroll.value.scrollTop=0;
     }
     pendingChunkPage = null;
   }
@@ -1588,13 +1591,48 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
 </script>
 <template>
   <div class="doc_content" ref="mdContentWrap">
+    <ReadingDialog v-if="visible && !inspector" :title="details.title || $t('preview.tab')" :close-label="$t('common.close')" @close="handleClose">
+      <template #icon><DocumentFileIcon :source-type="details.type" :file-name="headerIconFileName" /></template>
+      <template #tools>
+        <span ref="readerToolbar" class="reading-controls"></span>
+        <div v-if="details.id && (!canPreview() || useParsedFallback)" class="reading-controls">
+          <small v-if="useParsedFallback" class="reading-mode-label">{{ $t('preview.parsedCopy') }}</small>
+          <template v-if="details.total > CHUNK_PAGE_SIZE">
+            <button class="reading-control" type="button" :aria-label="$t('chat.referenceSourcePrevious')" :disabled="props.details.chunkLoading || loadedChunkPage <= 1" @click="readChunkPage(loadedChunkPage - 1)"><t-icon name="chevron-left" /></button>
+            <span>{{ loadedChunkPage }} / {{ Math.ceil(details.total / CHUNK_PAGE_SIZE) }}</span>
+            <button class="reading-control" type="button" :aria-label="$t('chat.referenceSourceNext')" :disabled="props.details.chunkLoading || loadedChunkPage * CHUNK_PAGE_SIZE >= details.total" @click="readChunkPage(loadedChunkPage + 1)"><t-icon name="chevron-right" /></button>
+          </template>
+          <button class="reading-control" type="button" :disabled="readerZoom <= 80" :aria-label="$t('preview.zoomOut')" :title="$t('preview.zoomOut')" @click="readerZoom -= 20"><t-icon name="remove" /></button>
+          <span>{{ readerZoom }}%</span>
+          <button class="reading-control" type="button" :disabled="readerZoom >= 180" :aria-label="$t('preview.zoomIn')" :title="$t('preview.zoomIn')" @click="readerZoom += 20"><t-icon name="add" /></button>
+        </div>
+        <div class="reading-controls reading-tools-end">
+          <button v-if="details.id && canDownloadKB && (details.type === 'file' || details.type === 'manual')" type="button" class="reading-control" :aria-label="$t('common.download')" :title="$t('common.download')" @click="downloadFile"><t-icon name="download" /></button>
+          <button v-if="details.id" type="button" class="reading-control" :aria-label="$t('knowledgeBase.detailSectionMeta')" :title="$t('knowledgeBase.detailSectionMeta')" @click="inspector=true"><t-icon name="info-circle" /></button>
+        </div>
+      </template>
+      <p v-if="details.detailLoadError || (!details.detailLoading && !details.id)" class="reading-status" role="alert">{{ $t('preview.loadFailed') }}</p>
+      <p v-else-if="!details.id" class="reading-status" role="status">{{ $t('preview.loading') }}</p>
+      <DocumentPreview v-else-if="canPreview() && !useParsedFallback" @parsed-fallback="useParsedFallback=true" :key="details.id" :knowledge-id="details.id" :file-type="details.file_type" :file-name="details.title"
+        active fill-height reader-mode :toolbar-target="readerToolbar" :allow-native-pdf-fallback="Boolean(canDownloadKB)" />
+      <div v-else ref="readerScroll" class="reading-scroll" tabindex="0" :aria-label="details.title">
+        <p v-if="details.chunkLoading" class="reading-status" role="status">{{ $t('common.loading') }}</p>
+        <p v-else-if="details.chunkLoadError" class="reading-status" role="alert">{{ $t('knowledgeBase.chunkLoadFailed') }}</p>
+        <article v-else class="reading-paper">
+          <h3>{{ getDisplayTitle() }}</h3>
+          <audio v-if="audioBlobUrl && isAudioFile(details.file_type)" controls :src="audioBlobUrl" />
+          <div v-if="mergedContent" ref="readerMarkdown" class="md-content" :style="{fontSize:readerZoom+'%'}" v-html="processMarkdown(mergedContent)" />
+          <p v-else>{{ $t('common.noData') }}</p>
+        </article>
+      </div>
+    </ReadingDialog>
     <teleport to="body">
-      <div v-if="visible" class="doc-drawer-resize-handle" :style="{ right: `${mainDrawerWidth}px` }" role="separator"
+      <div v-if="visible && inspector" class="doc-drawer-resize-handle" :style="{ right: `${mainDrawerWidth}px` }" role="separator"
         aria-orientation="vertical" @mousedown.prevent="onMainDrawerResizeStart">
         <div class="doc-drawer-resize-line" />
       </div>
     </teleport>
-    <t-drawer :visible="visible" :zIndex="2000" :size="`${mainDrawerWidth}px`" attach="body" :closeBtn="true"
+    <t-drawer :visible="visible && inspector" :zIndex="2000" :size="`${mainDrawerWidth}px`" attach="body" :closeBtn="true"
       :footer="false" :class="['doc-main-drawer', { 'doc-main-drawer--resizing': mainDrawerResizing }]"
       @close="handleClose">
       <template #header>
@@ -1619,9 +1657,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                 <t-icon name="chart-line" size="16px" />
               </template>
             </t-button>
-            <AssistantActionsButton v-if="details.id" icon-only
-              :label="$t('assistant.askAboutDocument', { name: assistant.displayName || $t('assistant.title') })"
-              :actions="readingAssistantActions" />
+
           </div>
         </div>
       </template>
@@ -2151,7 +2187,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
               @change="handleChunkPageChange" />
           </div>
 
-          <div v-else-if="viewMode === 'preview'">
+          <div v-else-if="visible && inspector && viewMode === 'preview'">
             <DocumentPreview :knowledgeId="details.id" :fileType="details.file_type" :fileName="details.title"
               :active="viewMode === 'preview'" />
           </div>

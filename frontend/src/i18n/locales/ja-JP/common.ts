@@ -1,4 +1,5 @@
 export default {
+  libraryFrame: {"nav": "メインナビゲーション", "home": "ライブラリ", "all": "すべてのライブラリ", "connectors": "コネクタ", "find": "ライブラリを検索"},
   notifications: {
     pending: '対応が必要',
     history: '通知履歴',
@@ -395,7 +396,6 @@ export default {
     all: 'すべて',
     clear: 'クリア',
     website: '公式サイト',
-    clawhubSkill: 'Claw Skill',
     github: 'GitHub',
     githubStarTip: 'GitHubでリポジトリを開きます。役に立ったらStarをお願いします',
     on: 'オン',
@@ -574,6 +574,7 @@ export default {
     withWebSearch: 'Web検索'
   },
   preview: {
+    parsedCopy: '解析済みの本文',
     tab: 'プレビュー',
     loading: 'ドキュメントのプレビューを読み込み中...',
     loadFailed: 'ドキュメントのプレビューの読み込みに失敗しました',

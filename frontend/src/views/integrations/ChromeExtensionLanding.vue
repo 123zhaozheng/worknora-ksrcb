@@ -2,7 +2,6 @@
   <IntegrationLandingLayout
     :title="$t('integrations.chrome.title')"
     :subtitle="$t('integrations.chrome.subtitle')"
-    variant="chrome"
   >
     <template #tags>
       <span v-for="key in scenarioKeys" :key="key" class="scenario-tag">
@@ -12,7 +11,6 @@
 
     <template #actions>
       <IntegrationExternalCta
-        variant="chrome"
         :label="$t('integrations.chrome.installCta')"
         :hint="$t('integrations.chrome.installCtaHint')"
         @click="openChromeStore"

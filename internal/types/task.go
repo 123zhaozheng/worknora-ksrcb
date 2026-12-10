@@ -1,5 +1,7 @@
 package types
 
+import "github.com/Tencent/WeKnora/internal/deployment"
+
 // Worker-pool names are part of the runtime observability API. Each pool is
 // backed by an independent asynq.Server, so concurrency is hard-isolated
 // between pools instead of being only a weighted dequeue preference.
@@ -116,6 +118,9 @@ func QueueForTaskType(taskType string) (string, bool) {
 func QueueWeightsForPool(pool string) map[string]int {
 	weights := make(map[string]int)
 	for _, definition := range queueDefinitions {
+		if definition.Name == QueueMemory && deployment.KnowledgeOnly() {
+			continue
+		}
 		if definition.Pool == pool {
 			weights[definition.Name] = definition.Weight
 		}
@@ -130,6 +135,9 @@ func QueueWeightsForPool(pool string) map[string]int {
 func QueueWeightsForSharedPool() map[string]int {
 	weights := make(map[string]int)
 	for _, definition := range queueDefinitions {
+		if definition.Name == QueueMemory && deployment.KnowledgeOnly() {
+			continue
+		}
 		if definition.SharedWeight > 0 {
 			weights[definition.Name] = definition.SharedWeight
 		}

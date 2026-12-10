@@ -16,10 +16,13 @@ func broadensEditor(old, next Policy, editor Member, now time.Time) bool {
 				return scopeAt(scope, editor, cross, required, action, now)
 			}
 			space, library := options(next.Space, false), options(lib.Scope, true)
+			next.applyDepartmentReading(&library, id, editor, action)
 			if !space.allows() || !library.allows() {
 				continue
 			}
-			if expands(options(old.Space, false), space) || expands(options(prior.Scope, true), library) {
+			priorLibrary := options(prior.Scope, true)
+			old.applyDepartmentReading(&priorLibrary, id, editor, action)
+			if expands(options(old.Space, false), space) || expands(priorLibrary, library) {
 				return true
 			}
 			changed := func(from, to Scope) bool { return expands(options(from, false), options(to, false)) }

@@ -1130,7 +1130,11 @@ func (s *knowledgeService) UpdateManualKnowledge(ctx context.Context,
 		existing.Description = ""
 		existing.ProcessedAt = nil
 
-		if err := s.repo.UpdateKnowledge(ctx, existing); err != nil {
+		update := s.repo.UpdateKnowledge
+		if payload.OnlyIfDraft {
+			update = s.repo.UpdateUnpublishedManualDraft
+		}
+		if err := update(ctx, existing); err != nil {
 			logger.Errorf(ctx, "Failed to persist manual draft: %v", err)
 			return nil, err
 		}

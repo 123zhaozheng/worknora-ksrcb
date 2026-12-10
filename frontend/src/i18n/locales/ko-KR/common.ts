@@ -1,4 +1,5 @@
 export default {
+  libraryFrame: {"nav": "기본 탐색", "home": "라이브러리", "all": "전체 라이브러리", "connectors": "커넥터", "find": "라이브러리 찾기"},
   notifications: {
     pending: '처리 필요',
     history: '알림 기록',
@@ -120,6 +121,7 @@ export default {
     }
   },
   preview: {
+    parsedCopy: '추출한 본문',
     tab: '미리보기',
     loading: '문서 미리보기 로딩 중...',
     loadFailed: '문서 미리보기 로드 실패',
@@ -330,7 +332,6 @@ export default {
     all: '전체',
     clear: '지우기',
     website: '공식 웹사이트',
-    clawhubSkill: 'Claw Skill',
     github: 'GitHub',
     githubStarTip: 'GitHub에서 저장소로 이동합니다. 유용하다면 Star를 부탁드립니다',
     on: '켜기',

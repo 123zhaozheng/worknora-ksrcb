@@ -1,0 +1,129 @@
+# Separate from docker-compose.yml on purpose: no inherited container_name, host
+# ports, registry UI, broad .env, shared database, Docker socket or full profile.
+name: kxz-selftest
+services:
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        VITE_FRONTEND_COMMIT: ${KXZ_SOURCE_REV:-local}
+    ports:
+      - "127.0.0.1:${KXZ_PORT:-17860}:80"
+    environment:
+      DEFAULT_LOCALE: zh-CN
+      APP_HOST: app
+      APP_PORT: "8080"
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.app
+      target: knowledge
+      args:
+        # The independent DocReader handles document parsing here.
+        WITH_ANYDOC: "0"
+        COMMIT_ID_ARG: ${KXZ_SOURCE_REV:-local}
+    environment:
+      WEKNORA_DEPLOYMENT_PROFILE: knowledge
+      WEKNORA_BANK_ENABLED: "true"
+      WEKNORA_SANDBOX_DOCKER_ENABLED: "false"
+      WEKNORA_SANDBOX_MODE: disabled
+      WEKNORA_TENANT_ENABLE_RBAC: "true"
+      GIN_MODE: release
+      LOG_LEVEL: info
+      DISABLE_REGISTRATION: "false"
+      WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL: ${KXZ_ADMIN_EMAIL:-}
+      AUTO_MIGRATE: "true"
+      AUTO_RECOVER_DIRTY: "false"
+      DB_DRIVER: postgres
+      DB_HOST: postgres
+      DB_PORT: "5432"
+      DB_NAME: kunxiaozhi
+      DB_USER: kunxiaozhi
+      DB_PASSWORD: ${KXZ_DB_PASSWORD:?use windows-selftest.ps1}
+      RETRIEVE_DRIVER: postgres
+      STREAM_MANAGER_TYPE: redis
+      REDIS_ADDR: redis:6379
+      REDIS_PASSWORD: ${KXZ_REDIS_PASSWORD:?use windows-selftest.ps1}
+      STORAGE_TYPE: local
+      LOCAL_STORAGE_BASE_DIR: /data/files
+      DOCREADER_ADDR: docreader:50051
+      DOCREADER_TRANSPORT: grpc
+      OLLAMA_OPTIONAL: "true"
+      SYSTEM_AES_KEY: ${KXZ_AES_KEY:?use windows-selftest.ps1}
+      SYSTEM_SIGNING_KEY: ${KXZ_SIGNING_KEY:?use windows-selftest.ps1}
+      JWT_SECRET: ${KXZ_JWT_SECRET:?use windows-selftest.ps1}
+    volumes:
+      - files:/data/files
+      - reader-tmp:/tmp/docreader:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      docreader:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 5s
+      timeout: 5s
+      start_period: 120s
+      retries: 24
+
+  docreader:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.docreader
+      args:
+        COMMIT_ID_ARG: ${KXZ_SOURCE_REV:-local}
+    environment:
+      DOCREADER_IMAGE_OUTPUT_DIR: /tmp/docreader
+    volumes:
+      - reader-tmp:/tmp/docreader
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=localhost:50051"]
+      interval: 10s
+      timeout: 5s
+      start_period: 90s
+      retries: 12
+
+  postgres:
+    image: paradedb/paradedb:v0.25.11-pg17
+    environment:
+      POSTGRES_USER: kunxiaozhi
+      POSTGRES_DB: kunxiaozhi
+      POSTGRES_PASSWORD: ${KXZ_DB_PASSWORD:?use windows-selftest.ps1}
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "kunxiaozhi", "-d", "kunxiaozhi"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+
+  redis:
+    image: redis:7.0-alpine
+    environment:
+      REDISCLI_AUTH: ${KXZ_REDIS_PASSWORD:?use windows-selftest.ps1}
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${KXZ_REDIS_PASSWORD:?use windows-selftest.ps1}"]
+    volumes:
+      - queue:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+volumes:
+  db:
+  queue:
+  files:
+  reader-tmp:

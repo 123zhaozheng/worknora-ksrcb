@@ -48,7 +48,6 @@ import FAQEntryManager from './components/FAQEntryManager.vue';
 import DocumentListView from './components/DocumentListView.vue';
 import DocumentCardView from './components/DocumentCardView.vue';
 import DocumentBatchBar from './components/DocumentBatchBar.vue';
-import AssistantActionsButton from '@/components/assistant/AssistantActionsButton.vue';
 import KbUploadSourceDropdown from './components/KbUploadSourceDropdown.vue';
 import KbFolderTree from './components/KbFolderTree.vue';
 import BatchTagDialog from './components/BatchTagDialog.vue';
@@ -493,17 +492,6 @@ watch(viewMode, (v) => {
 // Multi-select state — shared between grid and list views.
 // Vue 3.5 tracks Set#add/delete natively, so direct mutation is reactive.
 const selectedIds = ref<Set<string>>(new Set());
-const selectedDocumentAssistantActions = computed(() => {
-  const scope = { kb: kbId.value, ids: JSON.stringify([...selectedIds.value]) };
-  return [
-    { key: 'summarize', label: t('assistant.actions.summarizeSelected'), query: t('assistant.prompts.summarizeDocuments', scope) },
-    { key: 'compare', label: t('assistant.actions.compareDocuments'), query: t('assistant.prompts.compareDocuments', scope), disabled: selectedIds.value.size < 2 },
-    ...(canMutateKnowledge.value ? [
-      { key: 'tags', label: t('assistant.actions.suggestTags'), query: t('assistant.prompts.tagDocuments', scope) },
-      { key: 'folders', label: t('assistant.actions.organizeDocuments'), query: t('assistant.prompts.organizeDocuments', scope) },
-    ] : []),
-  ];
-});
 let lastSelectedIndex = -1;
 const batchDeleting = ref(false);
 const batchReparsing = ref(false);
@@ -810,7 +798,7 @@ const activeDocumentSortLabel = computed(() => {
 });
 
 // ── Folder tree (documents uploaded as a folder keep their relative path) ──
-// The directory sidebar is now the sole folder navigation and starts expanded.
+// The file shelf is optional. Keep the user’s preference; on first open, use the inline folder rows.
 const FOLDER_TREE_COLLAPSED_KEY = 'weknora.kbDirectorySidebarCollapsed';
 const readStoredFlag = (key: string, fallback = false) => {
   try {
@@ -833,7 +821,7 @@ const folderTreeLoading = ref(false);
 // level, a real node of the tree rather than a separate mode.
 const selectedFolderPath = ref<string>(ROOT_FOLDER_PATH);
 watch([kbId, selectedFolderPath], resetStatusPolling, { flush: 'sync' });
-const folderTreeCollapsed = ref(readStoredFlag(FOLDER_TREE_COLLAPSED_KEY));
+const folderTreeCollapsed = ref(readStoredFlag(FOLDER_TREE_COLLAPSED_KEY, true));
 const hasFolders = computed(() => (folderTree.value?.folders?.length ?? 0) > 0);
 // The folder column only earns its space once the knowledge base actually has
 // folders, so knowledge bases filled with single-file uploads look unchanged.
@@ -2469,11 +2457,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
       <div class="document-header">
         <div class="document-header-title">
           <div class="document-title-row">
-            <h2 class="document-breadcrumb">
-              <button type="button" class="breadcrumb-link" @click="handleNavigateToKbList">
-                {{ $t('menu.knowledgeBase') }}
-              </button>
-              <t-icon name="chevron-right" class="breadcrumb-separator" />
+            <div class="library-document-heading">
+              <button type="button" class="library-parent-link" @click="handleNavigateToKbList"><t-icon name="chevron-left" size="15px" />{{ $t('menu.knowledgeBase') }}</button>
+              <h1 class="document-breadcrumb">
               <KBSwitcherDropdown v-if="knowledgeList.length" :kb-list="knowledgeList" :current-kb-id="kbId"
                 @select="(id) => handleKnowledgeDropdownSelect({ value: id })">
                 <button type="button" class="breadcrumb-link dropdown" :disabled="!kbId">
@@ -2494,19 +2480,8 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   {{ kbInfo.name }}
                 </template>
               </button>
-              <t-icon name="chevron-right" class="breadcrumb-separator" />
-              <div class="kb-view-tabs" role="tablist" :aria-label="$t('knowledgeEditor.wikiBrowser.viewTabs')">
-                <t-tooltip v-for="tab in kbViewTabs" :key="tab.key" :content="tab.tip" placement="bottom">
-                  <button type="button" role="tab" class="kb-view-tab"
-                    :class="{ active: shownKbTab === tab.key, indexing: tab.indexing }"
-                    :aria-selected="shownKbTab === tab.key" @click="activeKbTab = tab.key">
-                    <t-loading v-if="tab.indexing" size="small" class="kb-view-tab__indicator" />
-                    <t-icon v-else :name="tab.icon" size="16px" />
-                    <span>{{ tab.label }}</span>
-                  </button>
-                </t-tooltip>
-              </div>
-            </h2>
+              </h1>
+            </div>
             <!-- 标题行右侧的动作锚点：聚拢"信息"和"设置"两个圆形按钮。 -->
             <div class="kb-title-actions">
               <KBInfoPopover v-if="kbInfo && !authStore.isLiteMode" :kb-info="kbInfo"
@@ -2518,6 +2493,17 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
               </t-tooltip>
             </div>
           </div>
+          <div class="kb-view-tabs" role="tablist" :aria-label="$t('knowledgeEditor.wikiBrowser.viewTabs')">
+                <t-tooltip v-for="tab in kbViewTabs" :key="tab.key" :content="tab.tip" placement="bottom">
+                  <button type="button" role="tab" class="kb-view-tab"
+                    :class="{ active: shownKbTab === tab.key, indexing: tab.indexing }"
+                    :aria-selected="shownKbTab === tab.key" @click="activeKbTab = tab.key">
+                    <t-loading v-if="tab.indexing" size="small" class="kb-view-tab__indicator" />
+                    <t-icon v-else :name="tab.icon" size="16px" />
+                    <span>{{ tab.label }}</span>
+                  </button>
+                </t-tooltip>
+              </div>
           <p v-if="kbInfo?.description" class="document-subtitle">{{ kbInfo.description }}</p>
           <p v-if="canEdit && unsupportedFileTypes.length" class="parser-hint" @click="goToParserSettings">
             <t-icon name="info-circle" class="parser-hint-icon" />
@@ -2566,7 +2552,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   <button v-if="folderBreadcrumbs.length" type="button" class="doc-folder-path__crumb" :title="kbInfo?.name" @click="handleFolderSelect('')">
                     {{ kbInfo?.name }}
                   </button>
-                  <span v-else class="doc-folder-path__crumb is-current" :title="kbInfo?.name" aria-current="page">{{ kbInfo?.name }}</span>
+                  <span v-else class="doc-folder-path__crumb is-current" aria-current="page">{{ $t('knowledgeBase.folderTree.documentSection') }}</span>
                   <template v-for="(crumb, index) in folderBreadcrumbs" :key="crumb.path">
                     <t-icon name="chevron-right" class="doc-folder-path__sep" />
                     <span v-if="index === folderBreadcrumbs.length - 1" class="doc-folder-path__crumb is-current" :title="crumb.name" aria-current="page">{{ crumb.name }}</span>
@@ -2582,13 +2568,11 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   </t-tooltip>
                 </nav>
                 <div class="doc-filter-bar__trailing">
-                  <t-input v-model.trim="docSearchKeyword" :placeholder="$t('knowledgeBase.docSearchPlaceholder')"
-                    :aria-label="$t('knowledgeBase.docSearchPlaceholder')" clearable class="doc-search-input" @clear="loadKnowledgeFiles(kbId)"
-                    @enter="loadKnowledgeFiles(kbId)">
-                    <template #prefix-icon>
-                      <t-icon name="search" size="16px" />
-                    </template>
-                  </t-input>
+                  <label class="doc-search-input library-doc-search">
+                    <t-icon name="search" size="16px" aria-hidden="true" />
+                    <input v-model.trim="docSearchKeyword" type="search" :aria-label="$t('knowledgeBase.docSearchPlaceholder')"
+                      :placeholder="$t('knowledgeBase.docSearchPlaceholder')" @keydown.enter.prevent="loadKnowledgeFiles(kbId)" />
+                  </label>
                   <t-popup v-model:visible="filtersExpanded" trigger="click" placement="bottom-right"
                     overlay-class-name="document-filter-popup" :overlay-inner-style="{ padding: 0 }">
                     <button type="button" class="doc-filter-toggle" :class="{ active: filtersExpanded || activeFilterCount > 0 }"
@@ -2817,11 +2801,6 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   @cancel="handleBatchCancel" @delete="confirmBatchDelete" @reparse="confirmBatchReparse"
                   @batch-tag="handleBatchTag" @download="handleBatchDownload" @select-loaded="toggleSelectAll(true)"
                   @move-to-folder="(path: string) => moveKnowledgeIntoFolder(Array.from(selectedIds), path)">
-                  <template #assistant>
-                    <AssistantActionsButton v-if="selectedIds.size" :label="$t('assistant.actions.processSelected')"
-                      :actions="selectedDocumentAssistantActions"
-                      :disabled="batchDeleting || batchReparsing || batchTagging || batchDownloading" />
-                  </template>
                 </DocumentBatchBar>
               </div>
             </div>
@@ -2864,6 +2843,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   border-radius: var(--app-radius-xl);
   box-shadow: 0 8px 32px rgb(0 0 0 / 10%);
 }
+
 
 </style>
 <style scoped lang="less">
@@ -3664,4 +3644,34 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   background: var(--td-bg-color-container-hover);
 }
 
+.knowledge-layout {margin:0;padding:clamp(20px,2.6vw,42px) clamp(20px,3.1vw,54px) 0;background:var(--library-paper);gap:12px}
+.document-header .document-header-title {width:100%;min-width:0;gap:10px}
+.document-header .document-title-row {justify-content:space-between;flex-wrap:nowrap}
+.library-document-heading {min-width:0;flex:1}
+.library-parent-link {display:inline-flex;align-items:center;gap:2px;padding:2px 0;margin:0 0 8px;background:transparent;border:0;color:var(--library-muted);font:inherit;font-size:12px;cursor:pointer}
+.document-header .document-breadcrumb {width:100%;min-width:0;margin:0;font-size:clamp(22px,2.2vw,34px);line-height:1.35;letter-spacing:-.035em}
+.document-header .document-breadcrumb .breadcrumb-link {padding:0;margin:0;max-width:100%;color:var(--library-ink);font:inherit;font-weight:620}
+.document-header .breadcrumb-link span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.kb-view-tabs {align-self:flex-start;max-width:100%;overflow-x:auto;margin:0;padding:0;gap:4px;border-radius:0;background:none}
+.kb-view-tabs .kb-view-tab {border-radius:5px;color:var(--library-muted)}
+.kb-view-tabs .kb-view-tab.active {background:var(--library-active);color:var(--library-on-active);box-shadow:none}
+.document-header .document-subtitle {color:var(--library-muted);margin:0;max-width:70ch}
+.library-doc-search {display:inline-flex;box-sizing:border-box;align-items:center;gap:7px;padding:0 10px;border:1px solid var(--library-line);background:var(--library-paper);border-radius:6px;color:var(--library-muted)}
+.library-doc-search input {font:inherit;min-width:0;width:100%;height:32px;background:transparent;color:var(--library-ink);border:0;outline:0}
+.library-doc-search input::placeholder{color:var(--library-muted)}
+.library-doc-search:focus-within {outline:2px solid var(--library-on-active);outline-offset:1px}
+.knowledge-layout :is(button,a):focus-visible {outline:2px solid var(--library-on-active);outline-offset:-2px}
+@media(max-width:720px) {
+ .knowledge-layout{padding:10px 14px 0;gap:8px}.library-parent-link{min-height:36px;margin:0}
+ .kb-view-tabs .kb-view-tab,:deep(.kb-info-button),.kb-settings-button,.doc-view-toggle-btn,.doc-folder-path__tree-toggle {min-width:44px;min-height:44px}
+ .document-header .document-header-title{gap:6px}.library-doc-search input{height:42px}
+}
+.doc-folder-path .doc-folder-path__count {color:var(--library-muted)}
+.doc-filter-bar .doc-filter-actions :deep(.content-bar-icon-btn) {
+  background:var(--library-on-active);color:var(--library-paper);
+  &:hover {background:var(--library-on-active);filter:brightness(.94)}
+}
+@media(max-width:720px) {
+  .doc-filter-bar .doc-filter-actions :deep(.content-bar-icon-btn),.doc-sort-trigger {min-height:44px}
+}
 </style>

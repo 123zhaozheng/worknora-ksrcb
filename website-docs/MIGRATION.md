@@ -47,14 +47,13 @@
 - `ROADMAP.md`：旧计划包含已实现能力，不能当成当前承诺；入口改为现有产品介绍，计划应重新确认后再编写。
 - `code-slimming-audit.md`：一次性代码精简审计，删除正文，仅通过 Git 历史保留。
 - `plans/2026-09-10-faq-enabled-filter-design.md`：历史设计过程，删除正文；最终接口由 FAQ/API 章节承接，设计过程可查 Git 历史。
-- `poc/docker-sandbox/`：独立 Go 模块和旧 Docker 可行性验证，不是用户文档；后续可移至开发实验目录，不混入站点。
 
 ## docs 目录保留的工程资源
 
 1. **Swagger 生成包**：`internal/router/router.go` 导入 `github.com/Tencent/WeKnora/docs`；`Makefile` 的 `docs` 目标将 `swagger.json` 与 `swagger.yaml` 生成到该目录，`docs/docs.go` 通过 `//go:embed swagger.json` 复用同一份规范（不再重复生成巨型内联 Go 字符串），并由 `docs/swagger_sync_test.go` 与 `docs/swagger_contract_test.go` 在 `go test ./docs/...` 中校验生成物同步与契约。
 2. **Lite 发布 README**：`scripts/package-lite.sh` 和 `.github/workflows/release-lite.yml` 复制 `docs/LITE.md` 到离线发布包；迁出时需保留适合离线阅读的 README，不能直接换成含站内相对链接的长篇页面。
 3. **图片**：多语言 README、Helm 等仍引用 `docs/images/`、`docs/assets/`，本次保留。新站自身图片位于 `public/`，不依赖旧目录。
-4. **历史实验**：保留 `poc/docker-sandbox/` 独立 Go 模块及运行说明；它不属于维护中的产品文档。旧手写正文（包括 API、Wiki 副本、路线图、审计和设计记录）已删除。
+4. **历史实验**：昆小知已删除历史 Docker 沙箱可行性实验；它不属于知识库产品。旧手写正文（包括 API、Wiki 副本、路线图、审计和设计记录）已删除。
 
 环境变量示例、前端帮助与分块示例、Helm 安装提示、示例项目、代码注释和 CHANGELOG 中的可点击文档链接均改指向新站。CHANGELOG 中描述旧版本曾新增哪些文件的历史文字保留原貌，不作为当前文档入口。`scripts/cloud-image/README.md` 收敛为新站入口，避免继续维护重复教程。
 

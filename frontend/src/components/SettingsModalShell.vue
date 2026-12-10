@@ -287,10 +287,6 @@ function showBadge(item: SettingsModalNavItem): boolean {
       height: 16px;
     }
 
-    &.nav-icon-emoji {
-      font-size: var(--app-text-base);
-      line-height: 1;
-    }
   }
 
   .nav-label {

@@ -1,7 +1,7 @@
 <template>
   <div class="resource-toolbar" :class="{ 'resource-toolbar-compact': hideScopes }">
     <div v-if="!hideScopes" class="scope-filters">
-      <div class="category-tabs" role="group" :aria-label="$t('listSpaceSidebar.all')">
+      <div v-if="!sidebarScopes" class="category-tabs" role="group" :aria-label="$t('listSpaceSidebar.all')">
         <button v-for="item in scopes" :key="item.value" type="button"
           :aria-pressed="modelValue === item.value" @click="$emit('update:modelValue', item.value)">
           {{ item.label }}
@@ -34,6 +34,7 @@ const props = withDefaults(defineProps<{
   modelValue: string
   query: string
   mode?: 'resource' | 'organization'
+  sidebarScopes?: boolean
   hideScopes?: boolean
   countAll?: number
   countMine?: number

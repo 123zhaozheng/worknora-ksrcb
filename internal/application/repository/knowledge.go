@@ -366,6 +366,22 @@ func (r *knowledgeRepository) UpdateKnowledge(ctx context.Context, knowledge *ty
 	return err
 }
 
+// UpdateUnpublishedManualDraft is an UPDATE, never an upsert. A human
+// publication, deletion or move that wins the race makes the predicate false.
+func (r *knowledgeRepository) UpdateUnpublishedManualDraft(ctx context.Context, k *types.Knowledge) error {
+	res := r.db.WithContext(ctx).Model(&types.Knowledge{}).
+		Where("tenant_id = ? AND knowledge_base_id = ? AND id = ? AND type = ? AND parse_status = ?",
+			k.TenantID, k.KnowledgeBaseID, k.ID, types.KnowledgeTypeManual, types.ManualKnowledgeStatusDraft).
+		Updates(map[string]any{"title": k.Title, "file_name": k.FileName, "metadata": k.Metadata, "updated_at": k.UpdatedAt})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected != 1 {
+		return errors.New("document is no longer an editable draft")
+	}
+	return nil
+}
+
 // UpdateKnowledgeBatch updates knowledge items in batch
 func (r *knowledgeRepository) UpdateKnowledgeBatch(ctx context.Context, knowledgeList []*types.Knowledge) error {
 	if len(knowledgeList) == 0 {

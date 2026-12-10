@@ -61,7 +61,7 @@ const (
 	DefaultDockerImage = "wechatopenai/weknora-sandbox:main"
 
 	// DefaultCubeTemplateImage is the same environment with Cube's envd daemon
-	// baked in (target "cube" of docker/Dockerfile.sandbox).
+	// baked in (upstream "cube" target).
 	//
 	// Cube turns an OCI image into a template directly and gates the build on
 	// GET :49983/health, which only envd answers. Building a Cube template from
@@ -71,7 +71,7 @@ const (
 	DefaultCubeTemplateImage = "wechatopenai/weknora-sandbox:main-cube"
 
 	// DefaultDesktopDockerImage is the XFCE/x11vnc/websockify variant of
-	// DefaultDockerImage (target "desktop" of docker/Dockerfile.sandbox).
+	// DefaultDockerImage (upstream "desktop" target).
 	// E2B desktop templates are built from it. The Docker backend does not
 	// consume this tag yet.
 	DefaultDesktopDockerImage = "wechatopenai/weknora-sandbox:main-desktop"

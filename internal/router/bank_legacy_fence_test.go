@@ -38,6 +38,9 @@ func TestBankLegacyFenceKeepsOrdinaryAndDoesNotGuessScope(t *testing.T) {
 		tenant                  uint64
 		global                  int
 	}{
+		{"MCP allowed without controlled library", http.MethodPost, "/mcp/:endpoint_id", "/mcp/ordinary", true, false, false, 204, 0, 1},
+		{"MCP denied for all endpoints once governed", http.MethodPost, "/mcp/:endpoint_id", "/mcp/ordinary", true, true, false, 404, 0, 1},
+		{"MCP fails closed on marker outage", http.MethodPost, "/mcp/:endpoint_id", "/mcp/ordinary", true, false, true, 503, 0, 1},
 		{"unmarked legacy native", http.MethodPost, "/api/v1/wiki-search", "/api/v1/wiki-search", false, false, false, 204, 31, 0},
 		{"marked legacy native", http.MethodPost, "/api/v1/wiki-search", "/api/v1/wiki-search", false, true, false, 404, 31, 0},
 		{"known ordinary profile", http.MethodGet, "/api/v1/knowledge/search", "/api/v1/knowledge/search", false, true, false, 204, 0, 0},

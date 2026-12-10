@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"os"
 	"strings"
 	"time"
@@ -107,6 +108,7 @@ type RouterParams struct {
 
 // NewRouter 创建新的路由
 func NewRouter(params RouterParams) *gin.Engine {
+	full := !deployment.KnowledgeOnly()
 	r := gin.New()
 	r.ContextWithFallback = true
 	// 清理 FormFile/MultipartForm 解析产生的 multipart 临时文件，避免容器 /tmp 持续增长。
@@ -177,7 +179,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 	// allowed origins. This is the page-level counterpart to the API Origin
 	// allowlist enforced in EmbedAuth. Registered before the static handler so
 	// it runs for the embed HTML response.
-	if params.EmbedChannelService != nil {
+	if full && params.EmbedChannelService != nil {
 		r.Use(embedFrameAncestorsMiddleware(params.EmbedChannelService))
 	}
 
@@ -187,19 +189,21 @@ func NewRouter(params RouterParams) *gin.Engine {
 	}
 
 	// IM 回调路由（在认证中间件之前注册，使用各平台自身的签名验证）
-	RegisterIMRoutes(r, params.IMHandler)
+	if full {
+		RegisterIMRoutes(r, params.IMHandler)
 
-	// Web embed 公开路由（使用 publish token 鉴权，不走全局 Auth）
-	RegisterEmbedPublicRoutes(
-		r,
-		params.EmbedChannelHandler,
-		params.EmbedChannelService,
-		params.TenantService,
-		params.RedisClient,
-		params.FileService,
-		params.StorageBackendResolver,
-		params.ResourceCatalog,
-	)
+		// Web embed 公开路由（使用 publish token 鉴权，不走全局 Auth）
+		RegisterEmbedPublicRoutes(
+			r,
+			params.EmbedChannelHandler,
+			params.EmbedChannelService,
+			params.TenantService,
+			params.RedisClient,
+			params.FileService,
+			params.StorageBackendResolver,
+			params.ResourceCatalog,
+		)
+	}
 
 	// Workspace MCP server surface (/mcp/:endpoint_id): bearer-token auth per
 	// endpoint, so it must precede the global Auth middleware.
@@ -213,11 +217,13 @@ func NewRouter(params RouterParams) *gin.Engine {
 	// query ticket — see RegisterSandboxTerminalRoutes; browsers cannot set
 	// auth headers on the WS handshake, so this must precede the global Auth
 	// middleware). The ticket is minted by an authenticated POST.
-	RegisterSandboxTerminalRoutes(r, params.SessionHandler)
-	RegisterSandboxDesktopRoutes(r, params.SessionHandler)
-	r.GET("/api/v1/local-browser/extension", params.SessionHandler.BrowserSkillExtension)
-	r.POST("/api/v1/local-browser/extension/authorize", params.SessionHandler.BrowserSkillAuthorize)
-	r.POST("/api/v1/local-browser/internal", params.SessionHandler.BrowserSkillInternal)
+	if full {
+		RegisterSandboxTerminalRoutes(r, params.SessionHandler)
+		RegisterSandboxDesktopRoutes(r, params.SessionHandler)
+		r.GET("/api/v1/local-browser/extension", params.SessionHandler.BrowserSkillExtension)
+		r.POST("/api/v1/local-browser/extension/authorize", params.SessionHandler.BrowserSkillAuthorize)
+		r.POST("/api/v1/local-browser/internal", params.SessionHandler.BrowserSkillInternal)
+	}
 
 	// 认证中间件
 	r.Use(middleware.Auth(params.TenantService, params.UserService, params.TenantMemberService, params.TenantAPIKeyService, params.Config))
@@ -301,56 +307,68 @@ func NewRouter(params RouterParams) *gin.Engine {
 		// never from a client-provided workspace ID. Replies produced by the
 		// caller's own agent over an org-shared KB fall back to the KB share
 		// relation instead (#3022).
-		serveMessageScopedFiles(
-			v1,
-			rbacGuards,
-			params.MessageService,
-			params.AgentShareService,
-			params.TenantService,
-			params.FileService,
-			params.StorageBackendResolver,
-			params.ResourceCatalog,
-			params.KBShareService,
-			params.KBService,
-			params.KnowledgeService,
-		)
+		if full {
+			serveMessageScopedFiles(
+				v1,
+				rbacGuards,
+				params.MessageService,
+				params.AgentShareService,
+				params.TenantService,
+				params.FileService,
+				params.StorageBackendResolver,
+				params.ResourceCatalog,
+				params.KBShareService,
+				params.KBService,
+				params.KnowledgeService,
+			)
+		}
+
 		RegisterKnowledgeTagRoutes(v1, params.TagHandler, rbacGuards)
 		RegisterKnowledgeRoutes(v1, params.KnowledgeHandler, rbacGuards)
 		RegisterGraphSearchRoutes(v1, params.GraphSearchHandler, rbacGuards)
 		RegisterFAQRoutes(v1, params.FAQHandler, rbacGuards)
 		RegisterChunkRoutes(v1, params.ChunkHandler, rbacGuards)
-		RegisterSessionRoutes(v1, params.SessionHandler, params.MessageSuggestionHandler, rbacGuards)
-		RegisterChatRoutes(v1, params.SessionHandler, rbacGuards)
-		RegisterMessageRoutes(v1, params.MessageHandler, rbacGuards)
+		if full {
+			RegisterSessionRoutes(v1, params.SessionHandler, params.MessageSuggestionHandler, rbacGuards)
+			RegisterChatRoutes(v1, params.SessionHandler, rbacGuards)
+			RegisterMessageRoutes(v1, params.MessageHandler, rbacGuards)
+		} else {
+			registerKnowledgeSearch(v1, params.SessionHandler, rbacGuards)
+		}
 		RegisterModelRoutes(v1, params.ModelHandler, params.ModelCredentialsHandler, rbacGuards)
-		RegisterSandboxConfigRoutes(v1, params.SandboxConfigHandler, params.SandboxSkillHandler, rbacGuards)
-		RegisterMyEnvVarRoutes(v1, params.MeEnvVarHandler)
-		RegisterMyCredentialVaultRoutes(v1, params.CredentialVaultHandler)
-		v1.GET("/me/browser", params.SessionHandler.BrowserSkillAccount)
-		v1.GET("/me/browser/extension", params.SessionHandler.BrowserSkillDownload)
-		v1.POST("/me/browser", params.SessionHandler.BrowserSkillAccount)
 		RegisterEvaluationRoutes(v1, params.EvaluationHandler, rbacGuards)
 		RegisterInitializationRoutes(v1, params.InitializationHandler, rbacGuards)
 		params.SystemHandler.BindDeploymentCapabilities(deploymentCapabilitiesFromRouter(params))
 		RegisterSystemRoutes(v1, params.SystemHandler, rbacGuards)
 		RegisterSystemAdminRoutes(v1, params.SystemHandler, params.AuditLogHandler, rbacGuards)
-		RegisterMCPServiceRoutes(v1, params.MCPServiceHandler, params.MCPCredentialsHandler, params.MCPOAuthHandler, rbacGuards)
-		RegisterWebSearchRoutes(v1, params.WebSearchHandler, rbacGuards)
-		RegisterWebSearchProviderRoutes(v1, params.WebSearchProviderHandler, params.WebSearchCredentialsHandler, rbacGuards)
 		RegisterVectorStoreRoutes(v1, params.VectorStoreHandler, rbacGuards)
 		RegisterStorageBackendRoutes(v1, params.StorageBackendHandler, rbacGuards)
-		RegisterCustomAgentRoutes(v1, params.CustomAgentHandler, rbacGuards)
 		RegisterUserFavoriteRoutes(v1, params.UserFavoriteHandler, rbacGuards)
-		RegisterSkillRoutes(v1, params.SkillHandler, rbacGuards)
 		RegisterOrganizationRoutes(v1, params.OrganizationHandler, rbacGuards)
-		RegisterIMChannelRoutes(v1, params.IMHandler, rbacGuards)
-		RegisterEmbedChannelRoutes(v1, params.EmbedChannelHandler, rbacGuards)
 		RegisterMCPEndpointRoutes(v1, params.MCPEndpointHandler, rbacGuards)
 		RegisterDataSourceRoutes(v1, params.DataSourceHandler, params.DataSourceCredentialsHandler, rbacGuards)
 		RegisterWeKnoraCloudRoutes(v1, params.WeKnoraCloudHandler, rbacGuards)
 		RegisterWikiPageRoutes(v1, params.WikiPageHandler, rbacGuards)
-		RegisterMemoryRoutes(v1, params.MemoryHandler, rbacGuards)
-		RegisterAutomationRoutes(v1, params.AutomationHandler, rbacGuards)
+
+		if full {
+			// Optional standalone Agent surfaces. The outward knowledge MCP
+			// server above is not the MCP client configured by these routes.
+			RegisterSandboxConfigRoutes(v1, params.SandboxConfigHandler, params.SandboxSkillHandler, rbacGuards)
+			RegisterMyEnvVarRoutes(v1, params.MeEnvVarHandler)
+			RegisterMyCredentialVaultRoutes(v1, params.CredentialVaultHandler)
+			v1.GET("/me/browser", params.SessionHandler.BrowserSkillAccount)
+			v1.GET("/me/browser/extension", params.SessionHandler.BrowserSkillDownload)
+			v1.POST("/me/browser", params.SessionHandler.BrowserSkillAccount)
+			RegisterMCPServiceRoutes(v1, params.MCPServiceHandler, params.MCPCredentialsHandler, params.MCPOAuthHandler, rbacGuards)
+			RegisterWebSearchRoutes(v1, params.WebSearchHandler, rbacGuards)
+			RegisterWebSearchProviderRoutes(v1, params.WebSearchProviderHandler, params.WebSearchCredentialsHandler, rbacGuards)
+			RegisterCustomAgentRoutes(v1, params.CustomAgentHandler, rbacGuards)
+			RegisterSkillRoutes(v1, params.SkillHandler, rbacGuards)
+			RegisterIMChannelRoutes(v1, params.IMHandler, rbacGuards)
+			RegisterEmbedChannelRoutes(v1, params.EmbedChannelHandler, rbacGuards)
+			RegisterMemoryRoutes(v1, params.MemoryHandler, rbacGuards)
+			RegisterAutomationRoutes(v1, params.AutomationHandler, rbacGuards)
+		}
 		RegisterChunkerDebugRoutes(v1, rbacGuards)
 
 		// Fail fast if any declared API-key policy points at a route
@@ -360,7 +378,8 @@ func NewRouter(params RouterParams) *gin.Engine {
 		rbacGuards.assertAPIKeyPoliciesMatchRoutes(r)
 	}
 
-	if params.OperationDispatcher != nil {
+	// The dispatcher is the built-in agent’s tool bridge, not the outward KB MCP server.
+	if full && params.OperationDispatcher != nil {
 		assertOperationRoutesExist(r, operations.Builtin())
 		params.OperationDispatcher.Bind(r)
 	}

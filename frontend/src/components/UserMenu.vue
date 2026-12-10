@@ -63,7 +63,7 @@
           <div class="dropdown-user-meta">
             <div class="dropdown-user-name-row">
               <span class="dropdown-user-name">{{ userName }}</span>
-              <t-tooltip :content="$t('newUserGuide.reopen')" placement="top">
+              <t-tooltip v-if="guideAvailable" :content="$t('newUserGuide.reopen')" placement="top">
                 <button type="button" class="dropdown-guide-btn" :aria-label="$t('newUserGuide.reopen')"
                   @click.stop="reopenGuide">
                   <t-icon name="help-circle" size="14px" />
@@ -218,6 +218,7 @@
 </template>
 
 <script setup lang="ts">
+withDefaults(defineProps<{ guideAvailable?: boolean }>(), {guideAvailable:true})
 import { ref, computed, nextTick, onMounted, onUnmounted, useId, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUIStore } from '@/stores/ui'

@@ -379,3 +379,27 @@ func TestMCPEndpointScopedKeyCannotExceedItsOwnScope(t *testing.T) {
 	_, _, err = svc.RotateToken(keyCtx(nil, types.APIKeyCapabilityRetrieve), 7, adminEP.ID)
 	requireForbidden(t, err)
 }
+
+func TestMCPEndpointKnowledgeWritesNeedScopedOptIn(t *testing.T) {
+	t.Setenv("WEKNORA_DEPLOYMENT_PROFILE", "knowledge")
+	repo := newStubMCPEndpointRepo()
+	svc := newMCPEndpointServiceForTest(repo, nil)
+	ctx := context.Background()
+	for _, name := range []string{"add_document", "update_document", "delete_document"} {
+		if _, _, err := svc.Create(ctx, 1, &types.MCPEndpoint{Name: "unscoped", Enabled: true, Tools: types.StringArray{name}}); !isMCPEndpointBadRequest(err) {
+			t.Fatalf("workspace-wide %s should be refused: %v", name, err)
+		}
+	}
+	old := &types.MCPEndpoint{ID: "legacy", TenantID: 1, Enabled: true, Tools: types.StringArray{"delete_document"}}
+	if err := repo.Create(ctx, old); err != nil {
+		t.Fatal(err)
+	}
+	off := false
+	if _, err := svc.Update(ctx, 1, old.ID, interfaces.MCPEndpointUpdate{Enabled: &off}); err != nil {
+		t.Fatalf("must be able to disable legacy endpoint: %v", err)
+	}
+	on := true
+	if _, err := svc.Update(ctx, 1, old.ID, interfaces.MCPEndpointUpdate{Enabled: &on}); !isMCPEndpointBadRequest(err) {
+		t.Fatalf("cannot enable whole-workspace writes: %v", err)
+	}
+}

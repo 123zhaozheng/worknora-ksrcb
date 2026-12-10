@@ -37,6 +37,9 @@ function isBareIntegrationTab(section: string): section is IntegrationTab {
  * `api`, and bare tab names remain aliases.
  */
 export function normalizeSettingsSection(section: string, tab?: string | null): string {
+  if (section === 'claw' || section === 'integration-claw' || (section === 'integrations' && tab === 'claw')) {
+    return 'integration-claw' // retired bookmark; router redirects to the connector catalogue
+  }
   if (section === 'integrations') {
     return integrationSectionKey(integrationTabFromSection(tab || 'im'))
   }
@@ -48,7 +51,7 @@ export function normalizeSettingsSection(section: string, tab?: string | null): 
 
 /**
  * Settings left-nav → URL. Every page, including integrations, is
- * `?section=<navKey>` (e.g. `integration-claw`). `tab` is dropped.
+ * `?section=<navKey>` (e.g. `integration-cli`). `tab` is dropped.
  * `panel` is the tab inside system settings and stays only on that page.
  */
 export function buildSettingsRouteQuery(

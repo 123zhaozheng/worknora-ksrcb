@@ -82,12 +82,40 @@ func (e *MCPEndpoint) HasTool(name string) bool {
 		return false
 	}
 	name = strings.TrimSpace(name)
+	if def, ok := LookupMCPEndpointTool(name); !ok || !def.available() || (def.needsSelectedKB() && !e.RestrictsKnowledgeBases()) {
+		return false
+	}
 	for _, t := range e.Tools {
 		if t == name {
 			return true
 		}
 	}
 	return false
+}
+
+// NeedsSelectedKB prevents legacy whole-workspace endpoints from silently gaining writes.
+func (e *MCPEndpoint) NeedsSelectedKB() bool {
+	if e.RestrictsKnowledgeBases() {
+		return false
+	}
+	for _, name := range e.Tools {
+		if def, ok := LookupMCPEndpointTool(name); ok && def.needsSelectedKB() {
+			return true
+		}
+	}
+	return false
+}
+
+// EffectiveTools excludes grants not valid for this profile/scope. Keep raw Tools
+// separately so a restricted management key cannot rotate/edit a broader credential.
+func (e *MCPEndpoint) EffectiveTools() []string {
+	out := []string{}
+	for _, name := range NormalizeMCPEndpointTools(e.Tools) {
+		if e.HasTool(name) {
+			out = append(out, name)
+		}
+	}
+	return out
 }
 
 // RestrictsKnowledgeBases reports whether the endpoint pins an explicit

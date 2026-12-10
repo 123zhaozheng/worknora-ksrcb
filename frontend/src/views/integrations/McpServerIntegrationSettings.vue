@@ -168,7 +168,7 @@
                       <code class="tool-item__code">{{ tool.name }}</code>
                     </span>
                   </t-checkbox>
-                  <p class="form-desc">{{ $t(`integrations.mcpserver.tools.${tool.name}Desc`) }}</p>
+                  <p class="form-desc">{{ $t(`integrations.mcpserver.tools.${tool.name}${tool.requires_selected_kb ? 'ScopedDesc' : 'Desc'}`) }}</p>
                 </div>
               </div>
             </div>
@@ -401,13 +401,14 @@ async function load() {
 
 async function loadOptions() {
   kbLoading.value = true
-  agentsLoading.value = true
+  const offersAsk = catalog.value.tools.some(tool => tool.name === 'ask')
+  agentsLoading.value = offersAsk
   try {
     // 刷新失败时给空列表，而不是把上一次的共享快照当成本次结果展示。
     const [kbResult, sharedKbResult, agentResult] = await Promise.allSettled([
       chatResources.ensureKnowledgeBases(),
       orgStore.fetchSharedKnowledgeBases(),
-      chatResources.ensureAgents(),
+      offersAsk ? chatResources.ensureAgents() : undefined,
     ])
     const kbRows = kbResult.status === 'fulfilled'
       ? (chatResources.rawKnowledgeBases as Array<{ id: string | number; name?: string }>)
@@ -421,7 +422,7 @@ async function loadOptions() {
       : []
     const myKbIds = new Set(myKbs.map((kb) => kb.id))
     knowledgeBases.value = [...myKbs, ...sharedKbs.filter((kb) => !myKbIds.has(kb.id))]
-    agents.value = agentResult.status === 'fulfilled' ? (chatResources.agents as CustomAgent[]) : []
+    agents.value = offersAsk && agentResult.status === 'fulfilled' ? (chatResources.agents as CustomAgent[]) : []
   } finally {
     kbLoading.value = false
     agentsLoading.value = false
@@ -486,6 +487,10 @@ async function saveForm() {
   }
   if (selectedToolCount.value === 0) {
     MessagePlugin.warning(t('integrations.mcpserver.toolsRequired'))
+    return
+  }
+  if (!form.knowledge_base_ids.length && catalog.value.tools.some(tl => toolSelections[tl.name] && tl.requires_selected_kb)) {
+    MessagePlugin.warning(t('integrations.mcpserver.writeScopeRequired'))
     return
   }
   saving.value = true
