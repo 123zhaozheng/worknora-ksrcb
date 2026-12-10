@@ -319,3 +319,51 @@ func TestDirectoryTraceFailsClosedRecordsTargetAndDoesNotDiscloseNames(t *testin
 		t.Fatal("failed non-atomic update", e)
 	}
 }
+
+func TestBootstrapIsOfflineExplicitAndPreservesExistingGrants(t *testing.T) {
+	s, p, admin, _ := directoryFixture(t)
+	m := p.Members["admin"]
+	m.DirectoryAdmin = false
+	p.Members["admin"] = m
+	putTrainingPolicy(t, s.db, 2, p)
+	for _, name := range []string{"林运营", "无此人"} {
+		if _, e := s.BootstrapDirectory(context.Background(), 42, name, true, 2); !errors.Is(e, ErrDenied) {
+			t.Fatal(name, e)
+		}
+	}
+	v, e := s.BootstrapDirectory(context.Background(), 42, "组织专员", false, -1)
+	if e != nil || v.Applied || v.Revision != 2 {
+		t.Fatal(v, e)
+	}
+	if _, e = s.BootstrapDirectory(context.Background(), 42, "组织专员", true, 1); !errors.Is(e, ErrConflict) {
+		t.Fatal("stale", e)
+	}
+	v, e = s.BootstrapDirectory(context.Background(), 42, "组织专员", true, 2)
+	if e != nil || !v.Applied || v.Revision != 3 {
+		t.Fatal(v, e)
+	}
+	st, e := s.state(admin, 42)
+	if e != nil || !st.value.Members["admin"].DirectoryAdmin || !st.value.Members["admin"].PolicyAdmin || len(st.value.Libraries) != len(p.Libraries) || len(st.value.Libraries["controlled"].Rules) != len(p.Libraries["controlled"].Rules) {
+		t.Fatal("policy not preserved")
+	}
+	if _, e = s.BootstrapDirectory(context.Background(), 42, "组织专员", true, 3); !errors.Is(e, ErrConflict) {
+		t.Fatal("not first bootstrap", e)
+	}
+	if e = s.db.Exec("DELETE FROM bank_access_policies WHERE tenant_id=42").Error; e != nil {
+		t.Fatal(e)
+	}
+	if _, e = s.BootstrapDirectory(context.Background(), 42, "组织专员", true, 0); !errors.Is(e, ErrConflict) {
+		t.Fatal("accepted orphaned marked KBs", e)
+	}
+	if e = s.db.Exec("DELETE FROM bank_access_libraries WHERE tenant_id=42").Error; e != nil {
+		t.Fatal(e)
+	}
+	v, e = s.BootstrapDirectory(context.Background(), 42, "组织专员", true, 0)
+	if e != nil || !v.Applied || v.Revision != 1 {
+		t.Fatal("fresh bootstrap", v, e)
+	}
+	who, e := s.WhoAmI(admin)
+	if e != nil || !who.DirectoryAdministrator || who.Administrator || who.Department != nil || who.AssignmentStatus != "unassigned" || who.CanCreateLibrary {
+		t.Fatal(who, e)
+	}
+}

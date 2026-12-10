@@ -13,7 +13,7 @@ type directoryTrace struct {
 func (directoryTrace) TableName() string { return "bank_directory_change_targets" }
 func directoryAuditAction(a string) bool {
 	switch a {
-	case "organization_save", "organization_archive", "department_save", "department_archive", "directory_member_update":
+	case "directory_bootstrap", "organization_save", "organization_archive", "department_save", "department_archive", "directory_member_update":
 		return true
 	}
 	return false
