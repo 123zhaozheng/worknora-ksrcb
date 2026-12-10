@@ -31,6 +31,8 @@ type BankPublicationOptions struct {
 	Actor      func(context.Context) (tenant uint64, user string, ok bool)
 	Grants     func(context.Context, bankpublication.Scope) (author bool, review bool, controlled bool, err error)
 	Authorize  bankpublication.AuthorizeMutation
+	// Reviewers lists colleagues allowed to review the library; optional.
+	Reviewers func(context.Context, bankpublication.Scope) (any, error)
 }
 
 type publicationNative interface {
@@ -202,6 +204,24 @@ func RegisterBankPublicationRoutes(r *gin.RouterGroup, opts BankPublicationOptio
 		}
 		writeRow(c, sc, v, author, review, code)
 	})
+	if opts.Reviewers != nil {
+		r.GET(base+"/reviewers", opts.WriteGuard, func(c *gin.Context) {
+			sc, author, _, ok := scopeFor(c, types.OrgRoleEditor)
+			if !ok {
+				return
+			}
+			if !author {
+				publicationError(c, bankpublication.ErrDenied)
+				return
+			}
+			list, err := opts.Reviewers(c.Request.Context(), sc)
+			if err != nil {
+				publicationError(c, err)
+				return
+			}
+			c.JSON(http.StatusOK, gin.H{"success": true, "data": list})
+		})
+	}
 	for _, action := range []bankpublication.Action{bankpublication.Submit, bankpublication.Approve, bankpublication.Return, bankpublication.Withdraw, bankpublication.Reconcile} {
 		r.POST(base+"/:record/versions/:version/"+string(action), opts.WriteGuard, func(c *gin.Context) {
 			sc, author, review, ok := scopeFor(c, types.OrgRoleEditor)

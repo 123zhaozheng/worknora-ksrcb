@@ -18,7 +18,7 @@ func TestKnowledgeProfileRouteTable(t *testing.T) {
 	p := RouterParams{Config: &config.Config{Tenant: &config.TenantConfig{}}, SystemHandler: &handler.SystemHandler{},
 		MCPEndpointHandler: handler.NewMCPEndpointHandler(nil), MCPServer: &mcpserver.Server{},
 		MCPEndpointService: &stubMCPEndpointServiceForRoutes{},
-		AuthHandler: &handler.AuthHandler{}, TenantHandler: &handler.TenantHandler{},
+		AuthHandler:        &handler.AuthHandler{}, TenantHandler: &handler.TenantHandler{},
 	}
 	r := NewRouter(p)
 	served := map[string]bool{}

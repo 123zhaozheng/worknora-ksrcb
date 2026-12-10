@@ -64,6 +64,7 @@ var bankInteractiveRoutes = map[bankRouteKey]struct{}{
 	{http.MethodGet, bankReadingPrefix + "/:id/sources/:document_id/citations/:chunk_id"}: {},
 	{http.MethodPost, bankReadingPrefix + "/:id/search"}:                                  {},
 	{http.MethodGet, bankPublicationPath}:                                                 {},
+	{http.MethodGet, bankPublicationPath + "/reviewers"}:                                  {},
 	{http.MethodPost, bankPublicationPath}:                                                {},
 	{http.MethodPost, bankPublicationVersionPath + "/submit"}:                             {},
 	{http.MethodPost, bankPublicationVersionPath + "/approve"}:                            {},

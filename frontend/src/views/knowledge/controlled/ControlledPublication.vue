@@ -1,8 +1,8 @@
 <script setup lang="ts">
 const actionIcon: Record<string, string> = { submit: 'send', approve: 'check-circle', return: 'rollback', withdraw: 'close-circle', reconcile: 'refresh' }
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
-import { controlledHttpStatus, createControlledDraft, getControlledQueue, performPublicationAction, uploadControlledDraft,
-  type ControlledDraft, type ControlledQueue, type PublicationAction } from '@/api/bankControlled'
+import { controlledHttpStatus, createControlledDraft, getControlledQueue, getControlledReviewers, performPublicationAction, uploadControlledDraft,
+  type ControlledDraft, type ControlledQueue, type ControlledReviewer, type PublicationAction } from '@/api/bankControlled'
 import { restoreDialogFocus } from '@/composables/useCompactViewport'
 import { useControlledLabels } from './labels'
 
@@ -13,6 +13,28 @@ type Problem='oldDraft'|'forbidden'|'unavailable'|'failed'|'fileFormat'|'fileLim
 const queue=shallowRef<ControlledQueue|null>(null)
 const selected=shallowRef<{row:ControlledDraft; action:PublicationAction}|null>(null)
 const title=ref(''), body=ref(''), reviewer=ref(''), record=ref(''), reason=ref('')
+const reviewers=shallowRef<ControlledReviewer[]|null>(null), reviewersFailed=ref(false)
+let reviewerCall: AbortController|undefined
+// A revised version keeps its earlier reviewer even if the list no longer names them;
+// the server decides whether that reviewer may still act.
+const reviewerOptions=computed(() => {
+  const list=(reviewers.value??[]).map(r => ({value:r.user_id,label:r.name ? (r.employee_id ? r.name+' · '+r.employee_id : r.name) : (r.employee_id||r.user_id)}))
+  if (reviewer.value && !list.some(o => o.value===reviewer.value)) list.unshift({value:reviewer.value,label:reviewer.value})
+  return list
+})
+async function loadReviewers() {
+  reviewerCall?.abort()
+  const call=reviewerCall=new AbortController()
+  reviewersFailed.value=false
+  try {
+    const list=await getControlledReviewers(props.kbId,call.signal)
+    if (call.signal.aborted) return
+    reviewers.value=list
+    if (!reviewer.value && list.length===1) reviewer.value=list[0].user_id
+  } catch {
+    if (!call.signal.aborted) { reviewers.value=null; reviewersFailed.value=true }
+  }
+}
 const inputMode=ref<'text'|'file'>('text'), file=shallowRef<File|null>(null)
 const fileInput=ref<HTMLInputElement|null>(null)
 const loading=ref(false), saving=ref(false), receipt=ref(false)
@@ -91,6 +113,7 @@ async function load(reset=false) {
     const reply=await getControlledQueue(props.kbId,call.signal)
     if (!call.signal.aborted) {
       queue.value=reply
+      if (reply.can_author) void loadReviewers()
       if (!reply.can_author) clear()
       else if (!reply.can_upload_text && inputMode.value==='file') {
         inputMode.value='text';clearFile();draftAttempt=undefined
@@ -174,9 +197,9 @@ async function confirm() {
     }
   }
 }
-watch(() => props.kbId,() => { writeCall?.abort();saving.value=false;queue.value=null;cancel(false);clear();void load(true) },
+watch(() => props.kbId,() => { writeCall?.abort();reviewerCall?.abort();reviewers.value=null;saving.value=false;queue.value=null;cancel(false);clear();void load(true) },
   {immediate:true,flush:'sync'})
-onBeforeUnmount(() => { readCall?.abort();writeCall?.abort() })
+onBeforeUnmount(() => { reviewerCall?.abort();readCall?.abort();writeCall?.abort() })
 </script>
 
 <template>
@@ -207,7 +230,13 @@ onBeforeUnmount(() => { readCall?.abort();writeCall?.abort() })
         <p v-if="fileProblem" role="alert">{{ labels[fileProblem] }}</p>
       </template>
       <label><span>{{ labels.reviewerId }}</span><small>{{ labels.reviewerHelp }}</small>
-        <input v-model="reviewer" required maxlength="36" :disabled="saving" /></label>
+        <select v-model="reviewer" required data-testid="publication-reviewer" :disabled="saving||!reviewerOptions.length">
+          <option disabled value="">{{ labels.reviewerPick }}</option>
+          <option v-for="option in reviewerOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+        </select></label>
+      <p v-if="reviewersFailed" role="alert" class="controlled-queue__status"><t-icon name="error-circle" size="16px" aria-hidden="true" />{{ labels.reviewersUnavailable }}
+        <t-button type="button" variant="text" shape="square" :aria-label="labels.retry" :title="labels.retry" @click="loadReviewers"><template #icon><t-icon name="refresh" /></template></t-button></p>
+      <p v-else-if="reviewers&&!reviewerOptions.length" role="status" class="controlled-queue__status"><t-icon name="user-blocked" size="16px" aria-hidden="true" />{{ labels.noReviewers }}</p>
       <p v-if="big" role="alert">{{ labels.textLimit }}</p>
       <div class="controlled-queue__row controlled-form__actions">
         <t-button type="submit" :loading="saving&&!selected" :disabled="!canSave"><template #icon><t-icon name="save" /></template>{{ labels.save }}</t-button>
@@ -259,9 +288,9 @@ onBeforeUnmount(() => { readCall?.abort();writeCall?.abort() })
 .controlled-form { display:grid; gap:var(--app-space-2); margin:var(--app-space-2) 0; }
 .controlled-form label { min-width:0; display:grid; gap:var(--app-space-1); }
 .controlled-form p,.controlled-form h4 { margin:0; }
-.controlled-form input,.controlled-form textarea { box-sizing:border-box; width:100%; padding:var(--app-space-2); font:inherit;
+.controlled-form input,.controlled-form textarea,.controlled-form select { box-sizing:border-box; width:100%; padding:var(--app-space-2); font:inherit;
   color:var(--td-text-color-primary); background:var(--td-bg-color-container); border:1px solid var(--td-component-stroke); border-radius:var(--app-radius-sm); }
-.controlled-form input:focus-visible,.controlled-form textarea:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:2px; }
+.controlled-form input:focus-visible,.controlled-form textarea:focus-visible,.controlled-form select:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:2px; }
 .controlled-form__actions { justify-content:flex-start; }
 .controlled-form--confirm { border-top:1px solid var(--td-component-stroke); padding-top:var(--app-space-2); }
 .controlled-queue pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; max-height:18rem; overflow:auto; }

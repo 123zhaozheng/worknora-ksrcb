@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
@@ -79,6 +80,13 @@ func composeBankRoutes(v1 *gin.RouterGroup, params RouterParams, svc *bankaccess
 			a, b := d[bankaccess.Author], d[bankaccess.Review]
 			controlled := a.Controlled && b.Controlled && a.Revision == b.Revision
 			return controlled && a.Allowed, controlled && b.Allowed, controlled, nil
+		},
+		Reviewers: func(ctx context.Context, scope bankpublication.Scope) (any, error) {
+			list, err := svc.EligibleReviewers(ctx, bankaccess.Resource{TenantID: scope.TenantID, KBID: scope.KBID, NativeAllowed: true})
+			if errors.Is(err, bankaccess.ErrDenied) {
+				return nil, bankpublication.ErrDenied
+			}
+			return list, err
 		},
 		Authorize: func(ctx context.Context, tx *gorm.DB, scope bankpublication.Scope, permission bankpublication.Permission) error {
 			if !access.HasKBGrant(ctx, scope.KBID, scope.TenantID, types.OrgRoleEditor) {

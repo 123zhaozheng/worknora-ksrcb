@@ -182,6 +182,18 @@ export async function getControlledQueue(kb: string, signal?: AbortSignal): Prom
   const x = object(data(await get(scopedDrafts(kb), { signal })))
   return { can_author: x.can_author === true, can_upload_text: x.can_author === true && x.can_upload_text === true, rows: array(x.rows).map(draft) }
 }
+export interface ControlledReviewer { user_id: string; name: string; employee_id: string }
+/** Colleagues the current policy lets review this library; a picker hint, re-checked on every action. */
+export async function getControlledReviewers(kb: string, signal?: AbortSignal): Promise<ControlledReviewer[]> {
+  return array(data(await get(scopedDrafts(kb) + '/reviewers', { signal }))).map((value) => {
+    const x = object(value)
+    return {
+      user_id: requireIdentifier(String(x.user_id ?? '')),
+      name: typeof x.name === 'string' ? x.name : '',
+      employee_id: typeof x.employee_id === 'string' ? x.employee_id : '',
+    }
+  })
+}
 export async function createControlledDraft(kb: string, payload: {
   title: string; content: string; reviewer_id: string; record_id?: string
 }, idempotencyKey: string, signal?: AbortSignal) {
