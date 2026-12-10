@@ -124,11 +124,6 @@ func IsImageFormat(fileType string) bool {
 	return imageFormats[strings.ToLower(strings.TrimPrefix(fileType, "."))]
 }
 
-// IsAudioFormat returns true if the file type is a recognized audio format.
-func IsAudioFormat(fileType string) bool {
-	return audioFormats[strings.ToLower(strings.TrimPrefix(fileType, "."))]
-}
-
 // audioToResult wraps a standalone audio file. The actual transcription is
 // handled by the ASR model in the knowledge service pipeline. Here we just
 // return a placeholder markdown with the raw bytes preserved for upstream

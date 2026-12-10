@@ -122,22 +122,6 @@ func SummarizeSearchResults(results []*types.SearchResult, limit int) map[string
 	return out
 }
 
-// SummarizeRankScores builds rerank model score rows for Langfuse output.
-func SummarizeRankScores(
-	results []map[string]interface{},
-	limit int,
-) []map[string]interface{} {
-	if limit <= 0 {
-		limit = defaultHitPreviewLimit
-	}
-	if len(results) <= limit {
-		return results
-	}
-	out := make([]map[string]interface{}, limit)
-	copy(out, results[:limit])
-	return out
-}
-
 func summarizeIndexHits(hits []*types.IndexWithScore, limit int) []map[string]interface{} {
 	if len(hits) == 0 {
 		return nil
@@ -264,40 +248,6 @@ func summarizeRetrieveHits(
 		})
 	}
 	return topHits, byRetriever
-}
-
-// SummarizePassagePreviews builds rerank passage previews aligned with candidates.
-func SummarizePassagePreviews(
-	candidates []*types.SearchResult,
-	passages []string,
-	limit int,
-) []map[string]interface{} {
-	if limit <= 0 {
-		limit = defaultHitPreviewLimit
-	}
-	n := len(candidates)
-	if len(passages) < n {
-		n = len(passages)
-	}
-	if limit < n {
-		n = limit
-	}
-	out := make([]map[string]interface{}, 0, n)
-	for i := 0; i < n; i++ {
-		sr := candidates[i]
-		out = append(out, map[string]interface{}{
-			"index":           i,
-			"chunk_id":        sr.ID,
-			"knowledge_id":    sr.KnowledgeID,
-			"knowledge_title": sr.KnowledgeTitle,
-			"retrieval_score": fmt.Sprintf("%.4f", sr.Score),
-			"match_type":      sr.MatchType,
-			"chunk_type":      sr.ChunkType,
-			"vector_score":    fmt.Sprintf("%.4f", sr.VectorScore),
-			"preview":         TruncateRunes(passages[i], 160),
-		})
-	}
-	return out
 }
 
 func minInt(a, b int) int {

@@ -25,17 +25,3 @@ func MaskCommandAssignments(command string) string {
 		return match[:eq+1] + "***"
 	})
 }
-
-// ExtractShellAssignments returns NAME=value pairs from a model-built command.
-func ExtractShellAssignments(command string) map[string]string {
-	out := map[string]string{}
-	for _, match := range shellAssignmentPattern.FindAllStringSubmatch(command, -1) {
-		name := match[1]
-		value := match[2] + match[3] + match[4]
-		if name == "" || value == "" {
-			continue
-		}
-		out[name] = value
-	}
-	return out
-}

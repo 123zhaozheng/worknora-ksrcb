@@ -149,9 +149,3 @@ func (w *Rewriter) resolve(ctx context.Context, ref string) string {
 	logger.Debugf(ctx, "[%s] storage URL rewrite dst=%s", w.logPrefix, httpURL)
 	return httpURL
 }
-
-// Rewrite is the one-shot form of Rewriter.String for callers that translate a
-// single self-contained message.
-func Rewrite(ctx context.Context, content string, r Resolver, logPrefix string) string {
-	return NewRewriter(r, logPrefix).String(ctx, content)
-}

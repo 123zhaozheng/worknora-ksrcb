@@ -67,16 +67,6 @@ func faqFieldsEmpty(meta *types.FAQChunkMetadata) bool {
 	return meta.StandardQuestion == "" && len(meta.SimilarQuestions) == 0 && len(meta.Answers) == 0
 }
 
-// writeFAQMetadataXML emits a nested <faq> block (used inside search_knowledge <chunk>).
-func writeFAQMetadataXML(b *strings.Builder, meta *types.FAQChunkMetadata) {
-	if faqFieldsEmpty(meta) {
-		return
-	}
-	b.WriteString("<faq>\n")
-	writeFAQFieldsXML(b, meta)
-	b.WriteString("</faq>\n")
-}
-
 // writeFAQEntryXML emits a top-level FAQ entry for read_document (not wrapped in <chunk>).
 func writeFAQEntryXML(b *strings.Builder, c *types.Chunk) {
 	if c == nil || c.ChunkType != types.ChunkTypeFAQ {

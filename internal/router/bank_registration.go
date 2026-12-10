@@ -3,8 +3,6 @@ package router
 import (
 	"context"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/bankaccess"
@@ -16,10 +14,6 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
-
-func bankFeatureEnabled() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv("WEKNORA_BANK_ENABLED")), "true")
-}
 
 func bankRequestMarker(index *bankaccess.Service) gin.HandlerFunc {
 	return func(c *gin.Context) {

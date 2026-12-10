@@ -25,23 +25,6 @@ func ToInterfaceSlice[T any](slice []T) []interface{} {
 	return interfaceSlice
 }
 
-// []string -> string, " join, space separated
-func StringSliceJoin(slice []string) string {
-	result := make([]string, len(slice))
-	for i, v := range slice {
-		result[i] = `"` + v + `"`
-	}
-	return strings.Join(result, " ")
-}
-
-func GetAttrs[A, B any](extract func(A) B, attrs ...A) []B {
-	result := make([]B, len(attrs))
-	for i, attr := range attrs {
-		result[i] = extract(attr)
-	}
-	return result
-}
-
 // Deduplicate removes duplicates from a slice based on a key function
 // T: the type of elements in the slice
 // K: the type of key used for deduplication
@@ -59,35 +42,6 @@ func Deduplicate[T any, K comparable](keyFunc func(T) K, items ...T) []T {
 // ScoreComparable is an interface for types that have a Score method returning float64
 type ScoreComparable interface {
 	GetScore() float64
-}
-
-// DeduplicateWithScore removes duplicates from a slice based on a key function,
-// keeping the item with the highest score for each key, then sorts by score descending
-// T: the type of elements in the slice (must implement ScoreComparable)
-// K: the type of key used for deduplication
-func DeduplicateWithScore[T ScoreComparable, K comparable](keyFunc func(T) K, items ...T) []T {
-	seen := make(map[K]T)
-	for _, item := range items {
-		key := keyFunc(item)
-		if existing, exists := seen[key]; !exists {
-			seen[key] = item
-		} else if item.GetScore() > existing.GetScore() {
-			seen[key] = item
-		}
-	}
-	result := slices.Collect(maps.Values(seen))
-	// Sort by score descending
-	slices.SortFunc(result, func(a, b T) int {
-		scoreA := a.GetScore()
-		scoreB := b.GetScore()
-		if scoreA > scoreB {
-			return -1
-		} else if scoreA < scoreB {
-			return 1
-		}
-		return 0
-	})
-	return result
 }
 
 // ParseLLMJsonResponse parses a JSON response from LLM, handling cases where JSON is wrapped in code blocks.
@@ -250,19 +204,9 @@ func PipelineLog(stage, action string, fields map[string]interface{}) string {
 	return builder.String()
 }
 
-// PipelineInfo logs pipeline info level entries.
-func PipelineInfo(ctx context.Context, stage, action string, fields map[string]interface{}) {
-	logger.GetLogger(ctx).Info(PipelineLog(stage, action, fields))
-}
-
 // PipelineWarn logs pipeline warning level entries.
 func PipelineWarn(ctx context.Context, stage, action string, fields map[string]interface{}) {
 	logger.GetLogger(ctx).Warn(PipelineLog(stage, action, fields))
-}
-
-// PipelineError logs pipeline error level entries.
-func PipelineError(ctx context.Context, stage, action string, fields map[string]interface{}) {
-	logger.GetLogger(ctx).Error(PipelineLog(stage, action, fields))
 }
 
 func formatPipelineLogValue(value interface{}) string {
@@ -286,10 +230,6 @@ func truncatePipelineValue(content string) string {
 		return content
 	}
 	return string(runes[:pipelineLogValueMaxRune]) + pipelineTruncateEll
-}
-
-func TruncateForLog(content string) string {
-	return truncatePipelineValue(content)
 }
 
 // TruncateUTF8Bytes shortens s to at most maxBytes bytes without splitting a

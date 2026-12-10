@@ -120,17 +120,6 @@ func GalleryAttrSources(kbID string) []GalleryAttrSource {
 	return out
 }
 
-// GalleryAttrSourceIDs lists the registered source ids in priority order.
-func GalleryAttrSourceIDs() []string {
-	galleryAttrSourcesMu.RLock()
-	defer galleryAttrSourcesMu.RUnlock()
-	out := make([]string, 0, len(galleryAttrSources))
-	for _, e := range galleryAttrSources {
-		out = append(out, e.id)
-	}
-	return out
-}
-
 // GalleryAttrID joins a source id and a source-local attribute name into the
 // namespaced id used across the gallery contract and every config tier.
 func GalleryAttrID(sourceID, name string) string {

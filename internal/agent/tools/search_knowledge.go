@@ -124,16 +124,6 @@ type SearchKnowledgeTool struct {
 	contextImages bool
 }
 
-// WithContextImages attaches to the result the images of the results that
-// rest on an image matched by its own vector, at most
-// searchutil.MaxContextImages. Enable it only for a vision model: the agent
-// describes tool images to a model that cannot see them, and these already
-// carry captions.
-func (t *SearchKnowledgeTool) WithContextImages(enabled bool) *SearchKnowledgeTool {
-	t.contextImages = enabled
-	return t
-}
-
 // WithPatternFilter restricts results to chunks whose text matches re. The
 // candidate pool is widened to the maximum limit before filtering.
 func (t *SearchKnowledgeTool) WithPatternFilter(re *regexp.Regexp) *SearchKnowledgeTool {

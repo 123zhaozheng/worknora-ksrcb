@@ -41,26 +41,6 @@ func GenerateTaskID(taskType string, tenantID uint64, businessID ...string) stri
 	return strings.Join(components, "_")
 }
 
-// GenerateTaskIDWithPrefix generates a task ID with a custom prefix.
-// This is useful when you want more control over the task ID format.
-func GenerateTaskIDWithPrefix(prefix string, tenantID uint64, businessID ...string) string {
-	timestamp := time.Now().UnixMilli()
-	shortUUID := strings.ReplaceAll(uuid.New().String()[:8], "-", "")
-
-	components := []string{
-		sanitizeTaskType(prefix),
-		strconv.FormatUint(tenantID, 10),
-		strconv.FormatInt(timestamp, 10),
-		shortUUID,
-	}
-
-	if len(businessID) > 0 && businessID[0] != "" {
-		components = append(components, sanitizeBusinessID(businessID[0]))
-	}
-
-	return strings.Join(components, "_")
-}
-
 const maxTaskIDLen = 128
 
 // ValidateTaskID reports whether taskID is safe to embed in file names and

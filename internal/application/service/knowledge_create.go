@@ -543,17 +543,6 @@ func extractFileNameFromContentDisposition(header string) string {
 	return ""
 }
 
-// createKnowledgeFromFileURL is the internal implementation for file URL knowledge creation.
-// The replacement-aware variant shares the pipeline for datasource updates.
-func (s *knowledgeService) createKnowledgeFromFileURL(
-	ctx context.Context, kbID, fileURL, fileName, fileType string,
-	enableMultimodel *bool, title string, tagIDs []string, channel string,
-	processOverrides *types.KnowledgeProcessOverrides,
-) (*types.Knowledge, error) {
-	return s.createKnowledgeFromFileURLWithReplacement(ctx, kbID, fileURL, fileName, fileType,
-		enableMultimodel, title, tagIDs, channel, processOverrides, nil)
-}
-
 func (s *knowledgeService) createKnowledgeFromFileURLWithReplacement(
 	ctx context.Context, kbID, fileURL, fileName, fileType string,
 	enableMultimodel *bool, title string, tagIDs []string, channel string,

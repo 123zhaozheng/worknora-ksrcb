@@ -194,33 +194,6 @@ func NewValidationError(message string) *AppError {
 	}
 }
 
-// Tenant related errors
-func NewTenantNotFoundError() *AppError {
-	return &AppError{
-		Code:     ErrTenantNotFound,
-		Message:  "空间不存在",
-		HTTPCode: http.StatusNotFound,
-	}
-}
-
-// NewTenantAlreadyExistsError creates a tenant already exists error
-func NewTenantAlreadyExistsError() *AppError {
-	return &AppError{
-		Code:     ErrTenantAlreadyExists,
-		Message:  "空间已存在",
-		HTTPCode: http.StatusConflict,
-	}
-}
-
-// NewTenantInactiveError creates a tenant inactive error
-func NewTenantInactiveError() *AppError {
-	return &AppError{
-		Code:     ErrTenantInactive,
-		Message:  "空间已停用",
-		HTTPCode: http.StatusForbidden,
-	}
-}
-
 // NewTenantCreationDisabledError reports a deployment-policy denial for
 // ordinary self-service tenant creation.
 func NewTenantCreationDisabledError() *AppError {
@@ -228,39 +201,6 @@ func NewTenantCreationDisabledError() *AppError {
 		Code:     ErrTenantCreationDisabled,
 		Message:  "self-service workspace creation is disabled; join a workspace by invitation",
 		HTTPCode: http.StatusForbidden,
-	}
-}
-
-// Agent related errors
-func NewAgentMissingThinkingModelError() *AppError {
-	return &AppError{
-		Code:     ErrAgentMissingThinkingModel,
-		Message:  "启用Agent模式前，请先选择思考模型",
-		HTTPCode: http.StatusBadRequest,
-	}
-}
-
-func NewAgentMissingAllowedToolsError() *AppError {
-	return &AppError{
-		Code:     ErrAgentMissingAllowedTools,
-		Message:  "至少需要选择一个允许的工具",
-		HTTPCode: http.StatusBadRequest,
-	}
-}
-
-func NewAgentInvalidMaxIterationsError() *AppError {
-	return &AppError{
-		Code:     ErrAgentInvalidMaxIterations,
-		Message:  "最大迭代次数须为正整数，或 -1 表示不限制",
-		HTTPCode: http.StatusBadRequest,
-	}
-}
-
-func NewAgentInvalidTemperatureError() *AppError {
-	return &AppError{
-		Code:     ErrAgentInvalidTemperature,
-		Message:  "温度参数必须在0-2之间",
-		HTTPCode: http.StatusBadRequest,
 	}
 }
 

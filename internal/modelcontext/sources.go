@@ -175,24 +175,6 @@ func canonicalWebURL(raw string) string {
 	return parsed.String()
 }
 
-func (r *sourceRegistry) RegisterSearchResults(results []*types.SearchResult) {
-	for _, result := range results {
-		if result == nil {
-			continue
-		}
-		r.RegisterDocument(result.KnowledgeID)
-		r.RegisterKnowledgeBase(result.KnowledgeBaseID)
-		r.RegisterChunk(ChunkReference{
-			ChunkID:         result.ID,
-			KnowledgeID:     result.KnowledgeID,
-			KnowledgeBaseID: result.KnowledgeBaseID,
-			DocumentTitle:   firstNonEmpty(result.KnowledgeTitle, result.KnowledgeFilename),
-			ChunkIndex:      result.ChunkIndex,
-			ChunkType:       result.ChunkType,
-		})
-	}
-}
-
 func firstNonEmpty(values ...string) string {
 	for _, value := range values {
 		if strings.TrimSpace(value) != "" {

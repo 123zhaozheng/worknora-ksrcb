@@ -12,11 +12,6 @@ type EventBusAdapter struct {
 	bus *EventBus
 }
 
-// NewEventBusAdapter creates a new adapter for EventBus
-func NewEventBusAdapter(bus *EventBus) types.EventBusInterface {
-	return &EventBusAdapter{bus: bus}
-}
-
 // On registers an event handler for a specific event type
 func (a *EventBusAdapter) On(eventType types.EventType, handler types.EventHandler) {
 	// Convert types.EventType to event.EventType
@@ -51,9 +46,4 @@ func (a *EventBusAdapter) Emit(ctx context.Context, evt types.Event) error {
 		RequestID: evt.RequestID,
 	}
 	return a.bus.Emit(ctx, eventEvt)
-}
-
-// AsEventBusInterface converts *EventBus to types.EventBusInterface
-func (eb *EventBus) AsEventBusInterface() types.EventBusInterface {
-	return NewEventBusAdapter(eb)
 }

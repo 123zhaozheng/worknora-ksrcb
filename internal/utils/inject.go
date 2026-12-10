@@ -479,17 +479,6 @@ func WithSingleStatement() SQLValidationOption {
 	}
 }
 
-// WithAllowedFunctions creates a validation option that checks if functions are in the allowed list
-func WithAllowedFunctions(functions ...string) SQLValidationOption {
-	return func(v *sqlValidator) {
-		v.checkFunctionNames = true
-		v.allowedFunctions = make(map[string]bool)
-		for _, fn := range functions {
-			v.allowedFunctions[strings.ToLower(fn)] = true
-		}
-	}
-}
-
 // WithDefaultSafeFunctions enables a default set of safe SQL functions
 func WithDefaultSafeFunctions() SQLValidationOption {
 	return func(v *sqlValidator) {
@@ -619,15 +608,6 @@ func WithSoftDeleteFilter(tables ...string) SQLValidationOption {
 				v.tablesWithDeletedAt[strings.ToLower(table)] = true
 			}
 		}
-	}
-}
-
-// WithHiddenKBFilter excludes internal/temporary knowledge bases (is_temporary = true)
-// from query results. These are system-managed KBs like __chat_history__ that should
-// not be visible to end users.
-func WithHiddenKBFilter() SQLValidationOption {
-	return func(v *sqlValidator) {
-		v.enableHiddenKBFilter = true
 	}
 }
 

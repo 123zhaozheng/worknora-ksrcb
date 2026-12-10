@@ -152,14 +152,6 @@ func (eb *EventBus) On(eventType EventType, handler EventHandler) {
 	eb.handlers[eventType] = append(eb.handlers[eventType], handler)
 }
 
-// Off removes all handlers for a specific event type
-func (eb *EventBus) Off(eventType EventType) {
-	eb.mu.Lock()
-	defer eb.mu.Unlock()
-
-	delete(eb.handlers, eventType)
-}
-
 // Emit publishes an event to all registered handlers
 // Returns error if any handler fails (in sync mode)
 // Automatically generates an ID for the event if not provided (from source)
@@ -258,32 +250,4 @@ func (eb *EventBus) EmitAndWait(ctx context.Context, event Event) error {
 	}
 
 	return nil
-}
-
-// HasHandlers checks if there are any handlers registered for an event type
-func (eb *EventBus) HasHandlers(eventType EventType) bool {
-	eb.mu.RLock()
-	defer eb.mu.RUnlock()
-
-	handlers, exists := eb.handlers[eventType]
-	return exists && len(handlers) > 0
-}
-
-// GetHandlerCount returns the number of handlers for a specific event type
-func (eb *EventBus) GetHandlerCount(eventType EventType) int {
-	eb.mu.RLock()
-	defer eb.mu.RUnlock()
-
-	if handlers, exists := eb.handlers[eventType]; exists {
-		return len(handlers)
-	}
-	return 0
-}
-
-// Clear removes all event handlers
-func (eb *EventBus) Clear() {
-	eb.mu.Lock()
-	defer eb.mu.Unlock()
-
-	eb.handlers = make(map[EventType][]EventHandler)
 }

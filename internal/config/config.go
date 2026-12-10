@@ -446,35 +446,6 @@ type PromptTemplatesConfig struct {
 	IntentPrompts []PromptTemplate `yaml:"intent_prompts" json:"intent_prompts,omitempty"`
 }
 
-// DefaultTemplate returns the first template marked as default in the list,
-// or the first template if none is marked, or nil if the list is empty.
-func DefaultTemplate(templates []PromptTemplate) *PromptTemplate {
-	for i := range templates {
-		if templates[i].Default {
-			return &templates[i]
-		}
-	}
-	if len(templates) > 0 {
-		return &templates[0]
-	}
-	return nil
-}
-
-// DefaultTemplateByMode returns the default template filtered by mode.
-func DefaultTemplateByMode(templates []PromptTemplate, mode string) *PromptTemplate {
-	for i := range templates {
-		if templates[i].Mode == mode && templates[i].Default {
-			return &templates[i]
-		}
-	}
-	for i := range templates {
-		if templates[i].Mode == mode {
-			return &templates[i]
-		}
-	}
-	return DefaultTemplate(templates)
-}
-
 // LocalizeTemplates returns a deep copy of the template list with Name and
 // Description replaced according to the given locale.  Fallback chain:
 //

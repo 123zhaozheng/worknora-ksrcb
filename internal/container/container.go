@@ -6,7 +6,6 @@ package container
 import (
 	"context"
 	"database/sql"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -52,28 +51,13 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/application/service/file"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
-	"github.com/Tencent/WeKnora/internal/application/service/sandboxalloc"
 	"github.com/Tencent/WeKnora/internal/bankaccess"
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/database"
-	"github.com/Tencent/WeKnora/internal/datasource"
-	confluenceConnector "github.com/Tencent/WeKnora/internal/datasource/connector/confluence"
-	dingtalkConnector "github.com/Tencent/WeKnora/internal/datasource/connector/dingtalk"
-	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/core"
-	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/drive"
-	"github.com/Tencent/WeKnora/internal/datasource/connector/feishu/wiki"
-	gitlabConnector "github.com/Tencent/WeKnora/internal/datasource/connector/gitlab"
-	imaConnector "github.com/Tencent/WeKnora/internal/datasource/connector/ima"
-	nextcloudConnector "github.com/Tencent/WeKnora/internal/datasource/connector/nextcloud"
-	notionConnector "github.com/Tencent/WeKnora/internal/datasource/connector/notion"
-	rssConnector "github.com/Tencent/WeKnora/internal/datasource/connector/rss"
-	seafileConnector "github.com/Tencent/WeKnora/internal/datasource/connector/seafile"
-	yuqueConnector "github.com/Tencent/WeKnora/internal/datasource/connector/yuque"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
-	"github.com/Tencent/WeKnora/internal/mcp"
 	"github.com/Tencent/WeKnora/internal/mcpserver"
 	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
@@ -1438,15 +1422,6 @@ func registerLangfuseCleanup(mgr *langfuse.Manager, cleaner interfaces.ResourceC
 	})
 }
 
-// registerMCPCleanup closes MCP connections on shutdown, so remote servers see
-// their sessions end instead of waiting for them to time out.
-func registerMCPCleanup(mgr *mcp.MCPManager, cleaner interfaces.ResourceCleaner) {
-	cleaner.RegisterWithName("MCPManager", func() error {
-		mgr.Shutdown()
-		return nil
-	})
-}
-
 // initDocReaderClient initializes the DocumentReader client (lightweight API).
 func initDocReaderClient(cfg *config.Config) (interfaces.DocumentReader, error) {
 	addr := strings.TrimSpace(os.Getenv("DOCREADER_ADDR"))
@@ -1556,75 +1531,6 @@ func NewDuckDB() (*sql.DB, error) {
 	return sqlDB, nil
 }
 
-func initConnectorRegistry() (*datasource.ConnectorRegistry, error) {
-	registry := datasource.NewConnectorRegistry()
-
-	var errs error
-	if err := registry.Register(wiki.NewConnector(core.RegionFeishu)); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register feishu connector: %w", err))
-	}
-	// Lark is Feishu's international cloud: same connector, different host/tenant.
-	if err := registry.Register(wiki.NewConnector(core.RegionLark)); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register lark connector: %w", err))
-	}
-	// Feishu/Lark Drive (云盘) mode: different connector type so the registry
-	// dispatches to the Drive connector. Shares core.Client/Region/export logic
-	// with the wiki connector. See 飞书云盘数据源设计.md / ADR-0001.
-	if err := registry.Register(drive.NewDriveConnector(core.RegionFeishuDrive)); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register feishu_drive connector: %w", err))
-	}
-	if err := registry.Register(drive.NewDriveConnector(core.RegionLarkDrive)); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register lark_drive connector: %w", err))
-	}
-	if err := registry.Register(notionConnector.NewConnector()); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register notion connector: %w", err))
-	}
-	if err := registry.Register(confluenceConnector.NewConnector()); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register confluence connector: %w", err))
-	}
-	if err := registry.Register(yuqueConnector.NewConnector()); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register yuque connector: %w", err))
-	}
-	if err := registry.Register(dingtalkConnector.NewConnector()); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register dingtalk connector: %w", err))
-	}
-	if err := registry.Register(imaConnector.NewConnector()); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register ima connector: %w", err))
-	}
-	if err := registry.Register(rssConnector.NewConnector()); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register rss connector: %w", err))
-	}
-	if err := registry.Register(gitlabConnector.NewConnector()); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register gitlab connector: %w", err))
-	}
-	if err := registry.Register(seafileConnector.NewConnector()); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register seafile connector: %w", err))
-	}
-	if err := registry.Register(nextcloudConnector.NewConnector()); err != nil {
-		errs = errors.Join(errs, fmt.Errorf("register nextcloud connector: %w", err))
-	}
-
-	// Future connectors will be registered here:
-	// if err := registry.Register(githubConnector.NewConnector()); err != nil { ... }
-
-	if errs != nil {
-		return nil, errs
-	}
-	return registry, nil
-}
-
-// startDataSourceScheduler starts the data source cron scheduler and registers cleanup.
-func startDataSourceScheduler(scheduler *datasource.Scheduler, cleaner interfaces.ResourceCleaner) {
-	if err := scheduler.Start(context.Background()); err != nil {
-		logger.Warnf(context.Background(), "[Container] data source scheduler start failed: %v", err)
-	}
-
-	cleaner.RegisterWithName("DataSourceScheduler", func() error {
-		scheduler.StopWithin(cleanupStepTimeout)
-		return nil
-	})
-}
-
 // startHousekeepingService starts the knowledge housekeeping cron and registers
 // cleanup. This is the safety net that recovers any knowledge stuck in
 // "processing" past a configurable threshold (see HousekeepingService for
@@ -1639,108 +1545,6 @@ func startHousekeepingService(svc *service.HousekeepingService, cleaner interfac
 	}
 	cleaner.RegisterWithName("KnowledgeHousekeeping", func() error {
 		svc.StopWithin(cleanupStepTimeout)
-		return nil
-	})
-}
-
-// startTenantSkillReaper starts the stuck-install / orphan-snapshot cron and
-// registers cleanup. Best-effort: a startup error is logged but does NOT abort
-// the container — the rest of the system stays usable.
-func startTenantSkillReaper(svc *service.TenantSkillService, cleaner interfaces.ResourceCleaner) {
-	if svc == nil {
-		return
-	}
-	if err := svc.Start(context.Background()); err != nil {
-		logger.Warnf(context.Background(), "[Container] tenant skill reaper start failed: %v", err)
-	}
-	cleaner.RegisterWithName("TenantSkillReaper", func() error {
-		svc.StopWithin(cleanupStepTimeout)
-		return nil
-	})
-}
-
-// startForkSnapshotReaper collects snapshots of forks that were never opened.
-// Best-effort: a wiring gap is logged but does NOT abort the container.
-func startForkSnapshotReaper(reaper *service.ForkSnapshotReaper, cleaner interfaces.ResourceCleaner) {
-	if reaper == nil {
-		logger.Warnf(context.Background(), "[Container] fork snapshot reaper unavailable")
-		return
-	}
-	if cleaner == nil {
-		logger.Warnf(context.Background(), "[Container] fork snapshot reaper start failed: resource cleaner missing")
-		return
-	}
-	stop := make(chan struct{})
-	go func() {
-		ticker := time.NewTicker(6 * time.Hour)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				if _, err := reaper.ReapOnce(context.Background()); err != nil {
-					logger.Warnf(context.Background(), "[ForkSnapshotReaper] reap failed: %v", err)
-				}
-			case <-stop:
-				return
-			}
-		}
-	}()
-	cleaner.RegisterWithName("ForkSnapshotReaper", func() error {
-		close(stop)
-		return nil
-	})
-}
-
-// startAgentPromptReaper takes over prompts whose owner stopped renewing its
-// lease and suspended prompts past their expiry, so a crash never leaves a
-// prompt or its run open forever.
-func startAgentPromptReaper(runs *service.SuspendedRunService, cleaner interfaces.ResourceCleaner) {
-	stop := make(chan struct{})
-	go func() {
-		ticker := time.NewTicker(time.Minute)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ticker.C:
-				if _, err := runs.Reap(context.Background(), time.Now()); err != nil {
-					logger.Warnf(context.Background(), "[AgentPromptReaper] reap failed: %v", err)
-				}
-			case <-stop:
-				return
-			}
-		}
-	}()
-	cleaner.RegisterWithName("AgentPromptReaper", func() error {
-		close(stop)
-		return nil
-	})
-}
-
-// startUserMachineGC reclaims empty user machines hourly. Every replica runs
-// the ticker; the Redis lock inside RunOnce lets one of them scan.
-func startUserMachineGC(gc *sandboxalloc.UserMachineGC, cleaner interfaces.ResourceCleaner) {
-	if gc == nil || cleaner == nil {
-		logger.Warnf(context.Background(), "[Container] user machine GC unavailable")
-		return
-	}
-	stop := make(chan struct{})
-	go func() {
-		timer := time.NewTimer(2 * time.Minute)
-		defer timer.Stop()
-		for {
-			select {
-			case <-timer.C:
-				if _, err := gc.RunOnce(context.Background()); err != nil {
-					logger.Warnf(context.Background(), "[UserMachineGC] run failed: %v", err)
-				}
-				timer.Reset(sandboxalloc.UserMachineGCInterval)
-			case <-stop:
-				return
-			}
-		}
-	}()
-	cleaner.RegisterWithName("UserMachineGC", func() error {
-		close(stop)
 		return nil
 	})
 }

@@ -323,12 +323,6 @@ func (s *OllamaService) DeleteModel(ctx context.Context, modelName string) error
 	return nil
 }
 
-// IsValidModelName checks if model name is valid
-func IsValidModelName(name string) bool {
-	// Simple check for model name format
-	return name != "" && !strings.Contains(name, " ")
-}
-
 // Chat uses Ollama chat
 func (s *OllamaService) Chat(ctx context.Context, req *api.ChatRequest, fn api.ChatResponseFunc) error {
 	// First check if service is available

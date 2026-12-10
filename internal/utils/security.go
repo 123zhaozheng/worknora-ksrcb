@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"html"
 	"log"
 	"net"
 	"net/http"
@@ -47,37 +46,6 @@ var (
 		regexp.MustCompile(`(?i)onblur\s*=`),
 	}
 )
-
-// SanitizeHTML 清理 HTML 内容，防止 XSS 攻击
-func SanitizeHTML(input string) string {
-	if input == "" {
-		return ""
-	}
-
-	// 检查输入长度
-	if len(input) > 10000 {
-		input = input[:10000]
-	}
-
-	// 检查是否包含潜在的 XSS 攻击
-	for _, pattern := range xssPatterns {
-		if pattern.MatchString(input) {
-			// 如果包含恶意内容，进行 HTML 转义
-			return html.EscapeString(input)
-		}
-	}
-
-	// 如果内容相对安全，返回原内容
-	return input
-}
-
-// EscapeHTML 转义 HTML 特殊字符
-func EscapeHTML(input string) string {
-	if input == "" {
-		return ""
-	}
-	return html.EscapeString(input)
-}
 
 // ValidateInputSyntax checks the input properties shared by all user-query
 // entry points. It deliberately does not apply the XSS pattern list because
@@ -421,28 +389,6 @@ func isSSRFSafeURL(rawURL string) (bool, string) {
 	return true, ""
 }
 
-// IsValidImageURL 验证图片 URL 是否安全
-func IsValidImageURL(url string) bool {
-	if !IsValidURL(url) {
-		return false
-	}
-	if strings.HasPrefix(strings.ToLower(url), "resource://") {
-		return true
-	}
-
-	// 检查是否为图片文件
-	imageExtensions := []string{".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp", ".ico"}
-	lowerURL := strings.ToLower(url)
-
-	for _, ext := range imageExtensions {
-		if strings.Contains(lowerURL, ext) {
-			return true
-		}
-	}
-
-	return false
-}
-
 // CleanMarkdown 清理 Markdown 内容
 func CleanMarkdown(input string) string {
 	if input == "" {
@@ -456,21 +402,6 @@ func CleanMarkdown(input string) string {
 	}
 
 	return cleaned
-}
-
-// SanitizeForDisplay 为显示清理内容
-func SanitizeForDisplay(input string) string {
-	if input == "" {
-		return ""
-	}
-
-	// 首先清理 Markdown
-	cleaned := CleanMarkdown(input)
-
-	// 然后进行 HTML 转义
-	escaped := html.EscapeString(cleaned)
-
-	return escaped
 }
 
 // SanitizeForLog 清理日志输入,防止日志注入攻击
@@ -556,124 +487,6 @@ var DangerousEnvVarPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)^BASH_ENV$`),        // Bash environment file
 	regexp.MustCompile(`(?i)^ENV$`),             // Shell environment file
 	regexp.MustCompile(`(?i)^SHELL$`),           // Shell override
-}
-
-// ValidateStdioCommand validates the command for MCP stdio transport
-// Returns an error if the command is not in the whitelist or contains dangerous patterns
-func ValidateStdioCommand(command string) error {
-	if command == "" {
-		return fmt.Errorf("command cannot be empty")
-	}
-
-	// Normalize command (extract base name if it's a path)
-	baseCommand := command
-	if strings.Contains(command, "/") {
-		parts := strings.Split(command, "/")
-		baseCommand = parts[len(parts)-1]
-	}
-
-	// Check against whitelist
-	if !AllowedStdioCommands[baseCommand] {
-		return fmt.Errorf("command '%s' is not in the allowed list. Allowed commands: uvx, npx, node, python, python3, deno, bun", baseCommand)
-	}
-
-	// Additional check: command should not contain path traversal
-	if strings.Contains(command, "..") {
-		return fmt.Errorf("command path contains invalid characters")
-	}
-
-	return nil
-}
-
-// ValidateStdioArgs validates the arguments for MCP stdio transport
-// Returns an error if any argument contains dangerous patterns
-func ValidateStdioArgs(args []string) error {
-	if len(args) == 0 {
-		return nil
-	}
-
-	for i, arg := range args {
-		// Check length
-		if len(arg) > 1024 {
-			return fmt.Errorf("argument %d exceeds maximum length (1024 characters)", i)
-		}
-
-		// Check against dangerous patterns
-		for _, pattern := range DangerousArgPatterns {
-			if pattern.MatchString(arg) {
-				return fmt.Errorf("argument %d contains potentially dangerous pattern: %s", i, SanitizeForLog(arg))
-			}
-		}
-
-		// Check for null bytes
-		if strings.Contains(arg, "\x00") {
-			return fmt.Errorf("argument %d contains null bytes", i)
-		}
-	}
-
-	return nil
-}
-
-// ValidateStdioEnvVars validates environment variables for MCP stdio transport
-// Returns an error if any env var name or value is dangerous
-func ValidateStdioEnvVars(envVars map[string]string) error {
-	if len(envVars) == 0 {
-		return nil
-	}
-
-	for key, value := range envVars {
-		// Check key against dangerous patterns
-		for _, pattern := range DangerousEnvVarPatterns {
-			if pattern.MatchString(key) {
-				return fmt.Errorf("environment variable '%s' is not allowed for security reasons", key)
-			}
-		}
-
-		// Check key length
-		if len(key) > 256 {
-			return fmt.Errorf("environment variable name '%s' exceeds maximum length", SanitizeForLog(key[:50]))
-		}
-
-		// Check value length
-		if len(value) > 4096 {
-			return fmt.Errorf("environment variable '%s' value exceeds maximum length", key)
-		}
-
-		// Check for null bytes in value
-		if strings.Contains(value, "\x00") {
-			return fmt.Errorf("environment variable '%s' value contains null bytes", key)
-		}
-
-		// Check value for shell injection patterns
-		for _, pattern := range DangerousArgPatterns {
-			if pattern.MatchString(value) {
-				return fmt.Errorf("environment variable '%s' value contains potentially dangerous pattern", key)
-			}
-		}
-	}
-
-	return nil
-}
-
-// ValidateStdioConfig performs comprehensive validation of stdio configuration
-// This should be called before creating or executing any stdio-based MCP client
-func ValidateStdioConfig(command string, args []string, envVars map[string]string) error {
-	// Validate command
-	if err := ValidateStdioCommand(command); err != nil {
-		return fmt.Errorf("invalid command: %w", err)
-	}
-
-	// Validate arguments
-	if err := ValidateStdioArgs(args); err != nil {
-		return fmt.Errorf("invalid arguments: %w", err)
-	}
-
-	// Validate environment variables
-	if err := ValidateStdioEnvVars(envVars); err != nil {
-		return fmt.Errorf("invalid environment variables: %w", err)
-	}
-
-	return nil
 }
 
 // SSRFSafeHTTPClientConfig contains configuration for the SSRF-safe HTTP client

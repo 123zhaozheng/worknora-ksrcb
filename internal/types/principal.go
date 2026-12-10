@@ -32,14 +32,6 @@ const SessionOwnerAPITenantKeyPrefix = "api_tenant_key:"
 // remainder is "<tenantID>:<externalUserID>".
 const SessionOwnerAPIExternalUserPrefix = PrincipalAPIExternalUser + ":"
 
-// IsAPISessionOwnerID reports whether a stored session owner was produced by
-// a tenant API-key request, with or without an external-user identity.
-func IsAPISessionOwnerID(ownerID string) bool {
-	ownerID = strings.TrimSpace(ownerID)
-	return strings.HasPrefix(ownerID, SessionOwnerAPITenantKeyPrefix) ||
-		strings.HasPrefix(ownerID, SessionOwnerAPIExternalUserPrefix)
-}
-
 // Principal represents the terminal caller for per-subject isolation features.
 // It is intentionally separate from UserID: many principals, such as IM users
 // or embed visitors, are not WeKnora accounts and must not imply RBAC rights.
@@ -136,23 +128,6 @@ func EmbedVisitorPrincipal(tenantID uint64, channelID, visitorID string) Princip
 		Type: PrincipalEmbedVisitor,
 		ID:   fmt.Sprintf("%d:%s:%s", tenantID, strings.TrimSpace(channelID), strings.TrimSpace(visitorID)),
 	}
-}
-
-// ValidateEmbedVisitorID checks the client-supplied anonymous visitor id.
-func ValidateEmbedVisitorID(id string) error {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return fmt.Errorf("empty embed visitor id")
-	}
-	if len(id) > 128 {
-		return fmt.Errorf("embed visitor id too long (max 128)")
-	}
-	for _, r := range id {
-		if r < 0x20 || r == 0x7f {
-			return fmt.Errorf("embed visitor id contains invalid characters")
-		}
-	}
-	return nil
 }
 
 // MCPOAuthPrincipalFromContext resolves the OAuth token principal for ctx.
@@ -283,4 +258,10 @@ func AuthSourceForBoundOwnerID(ownerID string) string {
 	default:
 		return AuthSourceInternal
 	}
+}
+
+func IsAPISessionOwnerID(ownerID string) bool {
+	ownerID = strings.TrimSpace(ownerID)
+	return strings.HasPrefix(ownerID, SessionOwnerAPITenantKeyPrefix) ||
+		strings.HasPrefix(ownerID, SessionOwnerAPIExternalUserPrefix)
 }

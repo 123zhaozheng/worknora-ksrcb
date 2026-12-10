@@ -53,13 +53,6 @@ func (t *HandleTable) Empty() bool {
 	return t == nil || t.table.size() == 0
 }
 
-func (t *HandleTable) Len() int {
-	if t == nil {
-		return 0
-	}
-	return t.table.size()
-}
-
 // EncodeKnownText replaces already-registered durable values with their model
 // handles. Longer values are processed first to avoid substring shadowing.
 func (t *HandleTable) EncodeKnownText(value string) string {

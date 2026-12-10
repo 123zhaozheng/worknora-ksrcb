@@ -31,11 +31,6 @@ func (m RunMode) Normalize() RunMode {
 // Attended reports whether a client can answer prompts now.
 func (m RunMode) Attended() bool { return m.Normalize() == RunModeAttended }
 
-// WithRunMode attaches the run's mode to ctx.
-func WithRunMode(ctx context.Context, m RunMode) context.Context {
-	return context.WithValue(ctx, RunModeContextKey, m.Normalize())
-}
-
 // RunModeFromContext returns the mode attached to ctx, unattended when none.
 func RunModeFromContext(ctx context.Context) RunMode {
 	if ctx == nil {
@@ -43,19 +38,4 @@ func RunModeFromContext(ctx context.Context) RunMode {
 	}
 	m, _ := ctx.Value(RunModeContextKey).(RunMode)
 	return m.Normalize()
-}
-
-// WithAccessLevel records the run's effective access level.
-func WithAccessLevel(ctx context.Context, level AssistantAccessLevel) context.Context {
-	return context.WithValue(ctx, AccessLevelContextKey, level)
-}
-
-// AccessLevelFromContext is the run's access level. A context that never
-// set one gets AssistantAccessAutoWrite, the level of an agent with no
-// configured ceiling.
-func AccessLevelFromContext(ctx context.Context) AssistantAccessLevel {
-	if level, ok := ctx.Value(AccessLevelContextKey).(AssistantAccessLevel); ok && level.Valid() {
-		return level
-	}
-	return AssistantAccessAutoWrite
 }

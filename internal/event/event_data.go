@@ -82,27 +82,6 @@ func NewEvent(eventType EventType, data interface{}) Event {
 	}
 }
 
-// WithSessionID sets the session ID for the event
-func (e Event) WithSessionID(sessionID string) Event {
-	e.SessionID = sessionID
-	return e
-}
-
-// WithRequestID sets the request ID for the event
-func (e Event) WithRequestID(requestID string) Event {
-	e.RequestID = requestID
-	return e
-}
-
-// WithMetadata adds metadata to the event
-func (e Event) WithMetadata(key string, value interface{}) Event {
-	if e.Metadata == nil {
-		e.Metadata = make(map[string]interface{})
-	}
-	e.Metadata[key] = value
-	return e
-}
-
 // AgentPlanData represents agent planning event data
 type AgentPlanData struct {
 	Query    string   `json:"query"`

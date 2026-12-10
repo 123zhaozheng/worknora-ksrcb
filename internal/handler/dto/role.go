@@ -16,24 +16,3 @@ func RoleFromContext(ctx context.Context) types.TenantRole {
 func CanViewIntegrationSecrets(ctx context.Context) bool {
 	return types.BankConfigurationAdmin(ctx)
 }
-
-func apiKeyCanManageIntegrationSecrets(ctx context.Context) bool {
-	scope, ok := types.TenantAPIKeyScopeFromContext(ctx)
-	if !ok {
-		return false
-	}
-	if scope.FullAccess {
-		return true
-	}
-	return scope.HasCapability(types.APIKeyCapabilityManageTenantSettings)
-}
-
-// RoleCanViewTenantAPIKey is true for Owner+ only.
-func RoleCanViewTenantAPIKey(role types.TenantRole) bool {
-	return role.HasPermission(types.TenantRoleOwner)
-}
-
-// CanViewTenantAPIKey is true for Owner+ only.
-func CanViewTenantAPIKey(ctx context.Context) bool {
-	return false
-}

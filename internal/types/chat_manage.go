@@ -1,10 +1,8 @@
 package types
 
 import (
-	"context"
 	"maps"
 	"slices"
-	"strings"
 )
 
 // PipelineRequest holds immutable configuration set once at the request entry point.
@@ -99,20 +97,6 @@ type PipelineRequest struct {
 	Language            string `json:"-"`
 }
 
-// ChatModelContext scopes initialization of the selected chat model only.
-// Dedicated query-understanding and vision models retain their own request scope.
-func (c *PipelineRequest) ChatModelContext(ctx context.Context) context.Context {
-	if c.ChatModelTenantID == 0 {
-		return ctx
-	}
-	return WithExecutionTenant(ctx, c.ChatModelTenantID)
-}
-
-// CitationsEnabled returns the effective citation setting for this request.
-func (c *PipelineRequest) CitationsEnabled() bool {
-	return c == nil || c.CitationEnabled == nil || *c.CitationEnabled
-}
-
 // QueryIntent represents the classified intent of a user query.
 type QueryIntent string
 
@@ -127,19 +111,6 @@ const (
 	IntentSummarize     QueryIntent = "summarize"
 	IntentClarification QueryIntent = "clarification"
 )
-
-// NeedsKBRetrieval returns true when the intent requires knowledge base search.
-// The zero value (empty string) is treated as needing retrieval for safety.
-// Note: IntentWebSearch is NOT included — use ChatManage.NeedsRetrieval()
-// which also considers the WebSearchEnabled flag.
-func (i QueryIntent) NeedsKBRetrieval() bool {
-	switch i {
-	case IntentKBSearch, IntentClarification, "":
-		return true
-	default:
-		return false
-	}
-}
 
 // Retrieval stage names recorded on RetrievalTruncation.Stage, in pipeline
 // order.
@@ -177,22 +148,6 @@ type DataAnalysisFailure struct {
 type RetrievalTruncation struct {
 	Stage      string `json:"stage"`
 	Candidates int    `json:"candidates"`
-}
-
-// RecordRetrievalCut notes that a ranked-list stage dropped candidate passages
-// before the model context was built. candidates is the population that stage
-// received, read before the cut; it must never be a knowledge-base match count,
-// which retrieval does not compute at this depth.
-//
-// The first cut wins. Later stages only see an equal or narrower population
-// (FILTER_TOP_K cuts merge output, merge's fallback cuts the search output), so
-// letting them overwrite the record would restate the candidate pool as
-// something smaller than what retrieval produced and hide how much was dropped.
-func (c *ChatManage) RecordRetrievalCut(stage string, candidates int) {
-	if c == nil || c.Truncation != nil || candidates <= 0 {
-		return
-	}
-	c.Truncation = &RetrievalTruncation{Stage: stage, Candidates: candidates}
 }
 
 // PipelineState holds mutable intermediate data that plugins read and write
@@ -255,36 +210,6 @@ type ChatManage struct {
 	PipelineRequest
 	PipelineState
 	PipelineContext
-}
-
-// NeedsRetrieval returns true when the current pipeline execution should
-// run the retrieval stages (search, rerank, merge, etc.).
-// For IntentWebSearch, retrieval is only needed if web search is enabled;
-// otherwise the intent prompt (intent_prompts.yaml "web_search") tells the
-// user web search is unavailable. All other intents delegate to
-// QueryIntent.NeedsKBRetrieval().
-func (c *ChatManage) NeedsRetrieval() bool {
-	if c.Intent == IntentWebSearch {
-		return c.WebSearchEnabled
-	}
-	return c.Intent.NeedsKBRetrieval()
-}
-
-// NormalizeQueryIntent maps a model-produced intent label onto a known
-// intent. Case and separators are forgiven ("KB-Search" → kb_search); an
-// unknown label becomes the empty intent, which retrieves. Taking the label
-// verbatim turned any unexpected value into "no retrieval", so the answer
-// was generated without the knowledge base and without an error.
-func NormalizeQueryIntent(raw string) QueryIntent {
-	label := strings.ToLower(strings.TrimSpace(raw))
-	label = strings.NewReplacer("-", "_", " ", "_").Replace(label)
-	switch intent := QueryIntent(label); intent {
-	case IntentKBSearch, IntentWebSearch, IntentGreeting, IntentChitchat, IntentFollowUp,
-		IntentImageOnly, IntentDocOnly, IntentSummarize, IntentClarification:
-		return intent
-	default:
-		return ""
-	}
 }
 
 // Clone creates a deep copy of the ChatManage object.
@@ -413,32 +338,6 @@ const (
 // PipelineBuilder dynamically assembles a pipeline as an ordered list of EventTypes.
 type PipelineBuilder struct {
 	stages []EventType
-}
-
-// NewPipelineBuilder returns an empty builder.
-func NewPipelineBuilder() *PipelineBuilder {
-	return &PipelineBuilder{}
-}
-
-// Add appends one or more stages unconditionally.
-func (b *PipelineBuilder) Add(stages ...EventType) *PipelineBuilder {
-	b.stages = append(b.stages, stages...)
-	return b
-}
-
-// AddIf appends stages only when the condition is true.
-func (b *PipelineBuilder) AddIf(cond bool, stages ...EventType) *PipelineBuilder {
-	if cond {
-		b.stages = append(b.stages, stages...)
-	}
-	return b
-}
-
-// Build returns the final event list.  The builder must not be reused.
-func (b *PipelineBuilder) Build() []EventType {
-	out := make([]EventType, len(b.stages))
-	copy(out, b.stages)
-	return out
 }
 
 // Pipeline defines the sequence of events for different chat modes.

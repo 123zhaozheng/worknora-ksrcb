@@ -126,64 +126,6 @@ func NewWikiScopesFromKBIDs(kbIDs []string) []WikiScope {
 	return scopes
 }
 
-// NewWikiScopesFromSearchTargets merges all targets for a Wiki KB into one
-// scope. SearchTargets are alternatives selected by the user, so document and
-// tag constraints are combined as a union; an unrestricted whole-KB target
-// supersedes narrower targets for that KB.
-func NewWikiScopesFromSearchTargets(searchTargets types.SearchTargets, wikiKBIDs []string) []WikiScope {
-	allowed := make(map[string]struct{}, len(wikiKBIDs))
-	for _, kbID := range dedupNonEmptyStrings(wikiKBIDs) {
-		allowed[kbID] = struct{}{}
-	}
-	type accumulatedScope struct {
-		WikiScope
-		unrestricted bool
-	}
-	byKB := make(map[string]*accumulatedScope, len(allowed))
-	for _, target := range searchTargets {
-		if target == nil {
-			continue
-		}
-		if _, ok := allowed[target.KnowledgeBaseID]; !ok {
-			continue
-		}
-		targetKnowledgeIDs, targetTagIDs := searchTargetScope(target)
-		wholeKB := searchTargetIsWholeKB(target)
-		if !wholeKB && len(targetKnowledgeIDs) == 0 && len(targetTagIDs) == 0 {
-			// A malformed empty document target must not silently become
-			// whole-KB authorization.
-			continue
-		}
-		scope := byKB[target.KnowledgeBaseID]
-		if scope == nil {
-			scope = &accumulatedScope{WikiScope: WikiScope{KnowledgeBaseID: target.KnowledgeBaseID}}
-			byKB[target.KnowledgeBaseID] = scope
-		}
-		if wholeKB {
-			scope.unrestricted = true
-			continue
-		}
-		scope.KnowledgeIDs = append(scope.KnowledgeIDs, targetKnowledgeIDs...)
-		scope.TagIDs = append(scope.TagIDs, targetTagIDs...)
-	}
-
-	scopes := make([]WikiScope, 0, len(allowed))
-	for _, kbID := range dedupNonEmptyStrings(wikiKBIDs) {
-		scope := byKB[kbID]
-		if scope == nil {
-			continue
-		}
-		if scope.unrestricted {
-			scopes = append(scopes, WikiScope{KnowledgeBaseID: kbID})
-			continue
-		}
-		scope.KnowledgeIDs = dedupNonEmptyStrings(scope.KnowledgeIDs)
-		scope.TagIDs = dedupNonEmptyStrings(scope.TagIDs)
-		scopes = append(scopes, scope.WikiScope)
-	}
-	return scopes
-}
-
 // scopeKnowledgeFilter returns the server-enforced knowledge-ID whitelist for
 // a KB, derived purely from the agent scope (never from tool arguments).
 // The model does not see this filter; it is applied silently by Execute.
@@ -267,21 +209,6 @@ const (
 	wikiScopedSearchOverfetch = 5
 	wikiScopedSearchMaxFetch  = 100
 )
-
-// WikiPageInScope applies the same source-document and tag restrictions used
-// by Wiki reads to page metadata surfaced outside the tool execution path.
-func WikiPageInScope(
-	ctx context.Context, page *types.WikiPage, scope WikiScope, knowledgeService interfaces.KnowledgeService,
-) (bool, error) {
-	if page == nil || (page.KnowledgeBaseID != "" && page.KnowledgeBaseID != scope.KnowledgeBaseID) {
-		return false, nil
-	}
-	var fetchTags knowledgeTagsFetcher
-	if knowledgeService != nil {
-		fetchTags = knowledgeService.GetKnowledgeTags
-	}
-	return pagePassesWikiScope(ctx, page, scope, fetchTags)
-}
 
 func pagePassesWikiScope(
 	ctx context.Context,
@@ -1034,21 +961,6 @@ func wikiSearchPattern(query string, regex *bool) (string, bool, error) {
 		return regexp.QuoteMeta(query), true, nil
 	}
 	return query, false, nil
-}
-
-// --- Helper ---
-
-func truncateForSummary(content string, maxLen int) string {
-	// Take first paragraph or first maxLen chars
-	lines := strings.SplitN(content, "\n\n", 2)
-	summary := strings.TrimSpace(lines[0])
-	summary = strings.TrimPrefix(summary, "# ")
-	summary = strings.TrimPrefix(summary, "## ")
-	runes := []rune(summary)
-	if len(runes) > maxLen {
-		return string(runes[:maxLen]) + "..."
-	}
-	return summary
 }
 
 func parseStringOrArray(val any) []string {

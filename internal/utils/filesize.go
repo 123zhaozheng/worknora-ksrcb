@@ -39,16 +39,6 @@ func GetMaxFileSizeMB() int64 {
 	return envSizeMB("MAX_FILE_SIZE_MB", defaultMaxFileSizeMB)
 }
 
-// GetMaxSkillBundleSize is the compressed zip / source-download cap for
-// skills. Knowledge uploads stay on GetMaxFileSize: packages such as
-// ppt-master exceed 50MB, but raising the document limit would also
-// inflate docreader gRPC messages. A GitHub zipball is the whole
-// repository archive, not the SKILL.md subtree, so a huge monorepo can
-// still be refused here even when the skill itself is small.
-func GetMaxSkillBundleSize() int64 {
-	return GetMaxSkillBundleSizeMB() * 1024 * 1024
-}
-
 // GetMaxSkillBundleSizeMB returns the skill zip cap in MB.
 // MAX_SKILL_BUNDLE_SIZE_MB defaults to 256, is never below MAX_FILE_SIZE_MB,
 // and is capped at 512.

@@ -1356,52 +1356,6 @@ func (h *TenantHandler) UpdateTenantKV(c *gin.Context) {
 	}
 }
 
-// updateTenantWebSearchConfigInternal updates tenant's web search config
-func (h *TenantHandler) updateTenantWebSearchConfigInternal(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	// Bind directly into the strong typed struct
-	var cfg types.WebSearchConfig
-	if err := c.ShouldBindJSON(&cfg); err != nil {
-		logger.Error(ctx, "Failed to parse request parameters", err)
-		c.Error(errors.NewValidationError("Invalid request data").WithDetails(err.Error()))
-		return
-	}
-
-	tenant, _ := types.TenantInfoFromContext(ctx)
-	if tenant == nil {
-		logger.Error(ctx, "Workspace is empty")
-		c.Error(errors.NewBadRequestError("Workspace is empty"))
-		return
-	}
-
-	cfg = *types.MergeWebSearchConfigForUpdate(&cfg, tenant.WebSearchConfig)
-
-	// Validate configuration
-	if cfg.MaxResults < 1 || cfg.MaxResults > 50 {
-		c.Error(errors.NewBadRequestError("max_results must be between 1 and 50"))
-		return
-	}
-
-	tenant.WebSearchConfig = &cfg
-	updatedTenant, err := h.service.UpdateTenant(ctx, tenant)
-	if err != nil {
-		if appErr, ok := errors.IsAppError(err); ok {
-			logger.Error(ctx, "Failed to update workspace: application error", appErr)
-			c.Error(appErr)
-		} else {
-			logger.ErrorWithFields(ctx, err, nil)
-			c.Error(errors.NewInternalServerError("Failed to update workspace web search config").WithDetails(err.Error()))
-		}
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    types.WebSearchConfigForResponse(updatedTenant.WebSearchConfig, true),
-		"message": "Web search configuration updated successfully",
-	})
-}
-
 // GetTenantWebSearchConfig godoc
 // @Summary      获取空间网络搜索配置
 // @Description  获取空间的网络搜索配置
@@ -1694,80 +1648,6 @@ func (h *TenantHandler) GetTenantMemoryConfig(c *gin.Context) {
 	})
 }
 
-// updateTenantMemoryConfigInternal updates the workspace memory configuration.
-func (h *TenantHandler) updateTenantMemoryConfigInternal(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	var cfg types.MemoryConfig
-	if err := c.ShouldBindJSON(&cfg); err != nil {
-		logger.Error(ctx, "Failed to parse request parameters", err)
-		c.Error(errors.NewValidationError("Invalid request data").WithDetails(err.Error()))
-		return
-	}
-	if cfg.WriteMode != "" &&
-		cfg.WriteMode != types.MemoryWriteExplicitOnly &&
-		cfg.WriteMode != types.MemoryWriteAuto {
-		c.Error(errors.NewBadRequestError("write_mode must be explicit_only or auto"))
-		return
-	}
-	if cfg.MaxItems < 0 || cfg.MaxItems > 2000 {
-		c.Error(errors.NewBadRequestError("max_items must be between 0 and 2000"))
-		return
-	}
-	if cfg.ExtractDelaySeconds < 0 || cfg.ExtractDelaySeconds > types.MaxMemoryExtractDelaySeconds {
-		c.Error(errors.NewBadRequestError(fmt.Sprintf(
-			"extract_delay_seconds must be between 0 and %d", types.MaxMemoryExtractDelaySeconds)))
-		return
-	}
-	if cfg.ExtractMinIntervalSeconds < 0 ||
-		cfg.ExtractMinIntervalSeconds > types.MaxMemoryExtractMinIntervalSeconds {
-		c.Error(errors.NewBadRequestError(fmt.Sprintf(
-			"extract_min_interval_seconds must be between 0 and %d",
-			types.MaxMemoryExtractMinIntervalSeconds)))
-		return
-	}
-	if len(cfg.EmbeddingModelID) > 64 {
-		c.Error(errors.NewBadRequestError("embedding_model_id is too long"))
-		return
-	}
-	if cfg.InterestThreshold < 0 || cfg.InterestThreshold > types.MaxMemoryInterestThreshold {
-		c.Error(errors.NewBadRequestError(fmt.Sprintf(
-			"interest_threshold must be between 1 and %d", types.MaxMemoryInterestThreshold)))
-		return
-	}
-	if len([]rune(cfg.ExtractInstructions)) > types.MaxMemoryExtractInstructionsRunes {
-		c.Error(errors.NewBadRequestError(fmt.Sprintf(
-			"extract_instructions must be at most %d characters",
-			types.MaxMemoryExtractInstructionsRunes)))
-		return
-	}
-	cfg.Normalize()
-
-	tenant, _ := types.TenantInfoFromContext(ctx)
-	if tenant == nil {
-		logger.Error(ctx, "Workspace is empty")
-		c.Error(errors.NewBadRequestError("Workspace is empty"))
-		return
-	}
-
-	tenant.MemoryConfig = &cfg
-	updatedTenant, err := h.service.UpdateTenant(ctx, tenant)
-	if err != nil {
-		if appErr, ok := errors.IsAppError(err); ok {
-			c.Error(appErr)
-		} else {
-			logger.ErrorWithFields(ctx, err, nil)
-			c.Error(errors.NewInternalServerError("Failed to update memory config").WithDetails(err.Error()))
-		}
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    updatedTenant.MemoryConfig,
-		"message": "Memory configuration updated successfully",
-	})
-}
-
 // GetTenantAssistantConfig returns the workspace assistant name and access
 // ceiling. Members read it to label the assistant and bound their own level.
 func (h *TenantHandler) GetTenantAssistantConfig(c *gin.Context) {
@@ -1786,52 +1666,6 @@ func (h *TenantHandler) GetTenantAssistantConfig(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data":    data,
-	})
-}
-
-// updateTenantAssistantConfigInternal updates the workspace assistant config.
-func (h *TenantHandler) updateTenantAssistantConfigInternal(c *gin.Context) {
-	ctx := c.Request.Context()
-
-	var cfg types.AssistantConfig
-	if err := c.ShouldBindJSON(&cfg); err != nil {
-		logger.Error(ctx, "Failed to parse request parameters", err)
-		_ = c.Error(errors.NewValidationError("Invalid request data").WithDetails(err.Error()))
-		return
-	}
-	if cfg.MaxAccessLevel != "" && !cfg.MaxAccessLevel.Valid() {
-		_ = c.Error(errors.NewBadRequestError("max_access_level must be read_only, confirm or auto_write"))
-		return
-	}
-	cfg.Normalize()
-	if len([]rune(cfg.DisplayName)) > types.MaxAssistantDisplayNameRunes {
-		_ = c.Error(errors.NewBadRequestError(fmt.Sprintf(
-			"display_name must be at most %d characters", types.MaxAssistantDisplayNameRunes)))
-		return
-	}
-
-	tenant, _ := types.TenantInfoFromContext(ctx)
-	if tenant == nil {
-		logger.Error(ctx, "Workspace is empty")
-		_ = c.Error(errors.NewBadRequestError("Workspace is empty"))
-		return
-	}
-
-	tenant.AssistantConfig = &cfg
-	updatedTenant, err := h.service.UpdateTenant(ctx, tenant)
-	if err != nil {
-		if appErr, ok := errors.IsAppError(err); ok {
-			_ = c.Error(appErr)
-		} else {
-			logger.ErrorWithFields(ctx, err, nil)
-			_ = c.Error(errors.NewInternalServerError("Failed to update assistant config").WithDetails(err.Error()))
-		}
-		return
-	}
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    updatedTenant.AssistantConfig,
-		"message": "Assistant configuration updated successfully",
 	})
 }
 

@@ -867,17 +867,6 @@ const (
 	SandboxAllocationUser = "user"
 )
 
-// RebuildsExistingOnSkillChange reports whether an install or removal should
-// mark already-bound sandboxes stale. Shared user machines always keep their
-// current image. Unknown rollout values retain the per-session rebuild default.
-func (c *TenantSandboxConfig) RebuildsExistingOnSkillChange() bool {
-	if c == nil {
-		return true
-	}
-	return strings.TrimSpace(c.AllocationMode) != SandboxAllocationUser &&
-		strings.TrimSpace(c.SkillRollout) != SkillRolloutNewSession
-}
-
 // SkillImageConfig is the pointer to the snapshot that carries the skills
 // installed on this sandbox config. Snapshot IDs double as template IDs, so
 // nothing else is needed to boot sessions from it.

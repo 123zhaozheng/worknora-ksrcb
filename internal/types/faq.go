@@ -8,7 +8,6 @@ import (
 	"sort"
 	"strings"
 	"time"
-	"unicode"
 
 	"github.com/Tencent/WeKnora/internal/textconv"
 )
@@ -498,18 +497,6 @@ type FAQImportResult struct {
 	ProcessingTime int64 `json:"processing_time"` // 处理耗时（毫秒）
 }
 
-// ToJSON converts the metadata to JSON type.
-func (m *FAQImportMetadata) ToJSON() (JSON, error) {
-	if m == nil {
-		return nil, nil
-	}
-	bytes, err := json.Marshal(m)
-	if err != nil {
-		return nil, err
-	}
-	return JSON(bytes), nil
-}
-
 // ToJSON converts the import result to JSON type.
 func (r *FAQImportResult) ToJSON() (JSON, error) {
 	if r == nil {
@@ -520,18 +507,6 @@ func (r *FAQImportResult) ToJSON() (JSON, error) {
 		return nil, err
 	}
 	return JSON(bytes), nil
-}
-
-// ParseFAQImportMetadata parses FAQ import metadata from Knowledge.
-func ParseFAQImportMetadata(k *Knowledge) (*FAQImportMetadata, error) {
-	if k == nil || len(k.Metadata) == 0 {
-		return nil, nil
-	}
-	var metadata FAQImportMetadata
-	if err := json.Unmarshal(k.Metadata, &metadata); err != nil {
-		return nil, err
-	}
-	return &metadata, nil
 }
 
 // normalizeQuestionStrings 对问题列表进行归一化处理
@@ -769,15 +744,4 @@ func toHalfWidth(s string) string {
 	}
 
 	return builder.String()
-}
-
-// NormalizeQueryText 对搜索查询文本进行归一化处理
-// 与 NormalizeQuestion 相同的处理逻辑，用于搜索时对查询文本进行归一化
-func NormalizeQueryText(q string) string {
-	return NormalizeQuestion(q)
-}
-
-// IsChineseChar 判断是否为中文字符
-func IsChineseChar(r rune) bool {
-	return unicode.Is(unicode.Han, r)
 }

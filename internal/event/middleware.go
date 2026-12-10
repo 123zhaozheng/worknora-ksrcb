@@ -11,26 +11,6 @@ import (
 // Middleware is a function that wraps an EventHandler
 type Middleware func(EventHandler) EventHandler
 
-// WithLogging creates a middleware that logs event handling
-func WithLogging() Middleware {
-	return func(next EventHandler) EventHandler {
-		return func(ctx context.Context, event Event) error {
-			logger.Infof(ctx, "Event triggered: type=%s, session=%s, request=%s",
-				event.Type, event.SessionID, event.RequestID)
-
-			err := next(ctx, event)
-
-			if err != nil {
-				logger.Errorf(ctx, "Event handler error: type=%s, error=%v", event.Type, err)
-			} else {
-				logger.Debugf(ctx, "Event handled successfully: type=%s", event.Type)
-			}
-
-			return err
-		}
-	}
-}
-
 // WithTiming creates a middleware that tracks event handling duration
 func WithTiming() Middleware {
 	return func(next EventHandler) EventHandler {

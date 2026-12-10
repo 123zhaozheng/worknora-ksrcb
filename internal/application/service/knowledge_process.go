@@ -18,7 +18,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/tools"
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
-	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/bankpublication"
 	"github.com/Tencent/WeKnora/internal/common"
@@ -1299,7 +1298,7 @@ func validateStructuredSummaryDocument(response *types.ChatResponse) (string, er
 		return "", err
 	}
 	structured := summaryReplyIsJSONShaped(content)
-	if structured && chatpipeline.IsLengthFinishReason(response.FinishReason) {
+	if structured && isLengthFinishReason(response.FinishReason) {
 		return "", errSummaryOutputTruncated
 	}
 	return content, nil
@@ -5225,4 +5224,14 @@ func cutLogPreview(s string, limit int) string {
 		cut--
 	}
 	return s[:cut] + "..."
+}
+
+// isLengthFinishReason reports whether a model stopped because it hit its output budget.
+func isLengthFinishReason(reason string) bool {
+	switch strings.ToLower(strings.TrimSpace(reason)) {
+	case "length", "max_tokens", "max_output_tokens":
+		return true
+	default:
+		return false
+	}
 }

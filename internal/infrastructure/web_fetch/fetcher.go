@@ -99,13 +99,6 @@ func (e *FetchError) Error() string {
 	return e.Err.Error()
 }
 
-func (e *FetchError) Unwrap() error {
-	if e == nil {
-		return nil
-	}
-	return e.Err
-}
-
 // ErrorDetails returns stable fields suitable for tool responses and logs.
 func ErrorDetails(err error) (ErrorCode, bool, string) {
 	if err == nil {

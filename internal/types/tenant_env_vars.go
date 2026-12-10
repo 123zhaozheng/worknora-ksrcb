@@ -48,16 +48,6 @@ type skillEnvVarRow struct {
 // than GORM hooks because the encrypted field lives inside a JSON document.
 type SkillEnvVars []SkillEnvVar
 
-// Get returns the declaration for name, if the skill declares it.
-func (v SkillEnvVars) Get(name string) (SkillEnvVar, bool) {
-	for _, e := range v {
-		if e.Name == name {
-			return e, true
-		}
-	}
-	return SkillEnvVar{}, false
-}
-
 // Value implements driver.Valuer. The receiver is never mutated: the caller
 // holds plaintext, so encryption happens on a copy of the slice.
 func (v SkillEnvVars) Value() (driver.Value, error) {
@@ -161,10 +151,6 @@ func (e *TenantUserEnvVar) BeforeCreate(tx *gorm.DB) error {
 	return e.encryptValue()
 }
 
-func (e *TenantUserEnvVar) BeforeSave(tx *gorm.DB) error {
-	return e.encryptValue()
-}
-
 // encryptValue is idempotent: EncryptAESGCM returns an already-prefixed string
 // unchanged, so the BeforeSave/BeforeCreate pair GORM runs on a create does not
 // encrypt twice.
@@ -174,11 +160,6 @@ func (e *TenantUserEnvVar) encryptValue() error {
 		return fmt.Errorf("encrypt tenant_user_env_vars.%s: %w", e.Name, err)
 	}
 	e.Value = encrypted
-	return nil
-}
-
-func (e *TenantUserEnvVar) AfterFind(tx *gorm.DB) error {
-	e.Value = decryptEnvValue("tenant_user_env_vars", e.Name, e.Value)
 	return nil
 }
 

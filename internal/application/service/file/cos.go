@@ -59,11 +59,6 @@ func newCosClient(bucketName, region, secretID, secretKey string) (*cosFileServi
 	return &cosFileService{client: client, bucketURL: bucketURL, bucketName: bucketName, region: region}, nil
 }
 
-// NewCosFileService creates a new COS file service instance
-func NewCosFileService(bucketName, region, secretId, secretKey, cosPathPrefix string) (interfaces.FileService, error) {
-	return NewCosFileServiceWithTempBucket(bucketName, region, secretId, secretKey, cosPathPrefix, "", "")
-}
-
 // NewCosFileServiceWithTempBucket creates a new COS file service instance with optional temp bucket
 func NewCosFileServiceWithTempBucket(bucketName, region, secretId, secretKey, cosPathPrefix, tempBucketName, tempRegion string) (interfaces.FileService, error) {
 	svc, err := newCosClient(bucketName, region, secretId, secretKey)

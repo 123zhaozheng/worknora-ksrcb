@@ -286,38 +286,6 @@ func GetLogger(c context.Context) *logrus.Entry {
 	return logrus.NewEntry(appLogger)
 }
 
-// SetOutput overrides the internal logger's output destination.
-// Intended for use in tests that need to capture and assert on log content
-// (e.g. verifying secrets are not written out). Restore the original writer
-// (usually os.Stdout) in a defer after the test.
-func SetOutput(w io.Writer) {
-	loggerMu.Lock()
-	defer loggerMu.Unlock()
-	appLogger.SetOutput(w)
-}
-
-// SetLogLevel 设置日志级别
-func SetLogLevel(level LogLevel) {
-	var logLevel logrus.Level
-
-	switch level {
-	case LevelDebug:
-		logLevel = logrus.DebugLevel
-	case LevelInfo:
-		logLevel = logrus.InfoLevel
-	case LevelWarn:
-		logLevel = logrus.WarnLevel
-	case LevelError:
-		logLevel = logrus.ErrorLevel
-	case LevelFatal:
-		logLevel = logrus.FatalLevel
-	default:
-		logLevel = logrus.InfoLevel
-	}
-
-	appLogger.SetLevel(logLevel)
-}
-
 // getLogLevelFromEnv 从环境变量读取日志级别配置
 func getLogLevelFromEnv() logrus.Level {
 	// 从环境变量读取LOG_LEVEL配置
@@ -436,17 +404,6 @@ func WithRequestID(c context.Context, requestID string) context.Context {
 func WithField(c context.Context, key string, value interface{}) context.Context {
 	logger := GetLogger(c).WithField(key, value)
 	return context.WithValue(c, types.LoggerContextKey, logger)
-}
-
-// WithFields 向日志中添加多个字段
-func WithFields(c context.Context, fields logrus.Fields) context.Context {
-	logger := GetLogger(c).WithFields(fields)
-	return context.WithValue(c, types.LoggerContextKey, logger)
-}
-
-// Debug 输出调试级别的日志
-func Debug(c context.Context, args ...interface{}) {
-	addCaller(GetLogger(c), 2).Debug(args...)
 }
 
 // Debugf 使用格式化字符串输出调试级别的日志

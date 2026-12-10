@@ -11,11 +11,6 @@ import (
 
 // KnowledgeService defines the interface for knowledge services.
 type KnowledgeService interface {
-	// ReplaceKnowledgeFromDataSource atomically retires the previous row and inserts
-	// its replacement before enqueueing parsing or deleting the previous resources.
-	ReplaceKnowledgeFromDataSource(ctx context.Context, knowledgeID string, item *types.FetchedItem,
-		metadata map[string]string, tagIDs []string, channel string) (*types.Knowledge, error)
-
 	// CreateKnowledgeFromFile creates knowledge from a file.
 	// channel identifies the ingestion channel (e.g. "web", "api", "wechat"); empty defaults to "web".
 	CreateKnowledgeFromFile(

@@ -110,11 +110,3 @@ func Hit[T comparable](li []T, set map[T]struct{}) int {
 	}
 	return count
 }
-
-func Fold[T any, Y any](slice []T, initial Y, f func(Y, T) Y) Y {
-	accumulator := initial
-	for _, item := range slice {
-		accumulator = f(accumulator, item)
-	}
-	return accumulator
-}

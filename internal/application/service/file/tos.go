@@ -29,11 +29,6 @@ type tosFileService struct {
 
 const tosScheme = "tos://"
 
-// NewTosFileService creates a TOS file service.
-func NewTosFileService(endpoint, region, accessKey, secretKey, bucketName, pathPrefix string) (interfaces.FileService, error) {
-	return NewTosFileServiceWithTempBucket(endpoint, region, accessKey, secretKey, bucketName, pathPrefix, "", "")
-}
-
 // NewTosFileServiceWithTempBucket creates a TOS file service with optional temp bucket.
 func NewTosFileServiceWithTempBucket(endpoint, region, accessKey, secretKey, bucketName, pathPrefix, tempBucketName, tempRegion string) (interfaces.FileService, error) {
 	if err := utils.ValidateURLForSSRF(endpoint); err != nil {

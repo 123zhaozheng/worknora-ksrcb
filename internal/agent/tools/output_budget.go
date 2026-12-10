@@ -4,18 +4,6 @@ import "context"
 
 type outputBudgetKey struct{}
 
-// WithOutputBudget publishes the registry's output ceiling to the tool being
-// executed. Tools that render several independent records in one result use it
-// to shape their own output: the registry's fallback truncation keeps the head
-// and tail of the whole blob, which for a batched result deletes the records in
-// the middle and leaves the surviving ones cut mid-tag.
-func WithOutputBudget(ctx context.Context, maxChars int) context.Context {
-	if ctx == nil || maxChars <= 0 {
-		return ctx
-	}
-	return context.WithValue(ctx, outputBudgetKey{}, maxChars)
-}
-
 // OutputBudget returns the ceiling published by the registry, in runes, falling
 // back to DefaultMaxToolOutput for callers that execute a tool directly.
 func OutputBudget(ctx context.Context) int {

@@ -207,15 +207,6 @@ func (r *Registry) StreamDecoder() *StreamDecoder {
 	}
 }
 
-// OrphanResourceHandles reports model-generated resource handles with no
-// backing durable reference.
-func (r *Registry) OrphanResourceHandles(decoded string) []string {
-	if r == nil {
-		return nil
-	}
-	return r.resources.OrphanHandles(decoded)
-}
-
 func (r *Registry) RegisterChunk(ref ChunkReference) string {
 	if r == nil || r.sources == nil {
 		return ""
@@ -246,36 +237,11 @@ func (r *Registry) RegisterKnowledgeBase(id string) string {
 	return r.sources.RegisterKnowledgeBase(id)
 }
 
-// RegisterIssue allocates the iN handle the Wiki issue tools accept for id.
-func (r *Registry) RegisterIssue(id string) string {
-	if r == nil || r.issues == nil || strings.TrimSpace(id) == "" {
-		return ""
-	}
-	return r.issues.Register(id)
-}
-
-// EncodeKnownIssues replaces registered Wiki issue IDs with their handles.
-// CompactKnownText leaves them alone because tools opt into issue encoding
-// per policy; runtime context the engine renders opts in explicitly.
-func (r *Registry) EncodeKnownIssues(text string) string {
-	if r == nil || r.issues == nil {
-		return text
-	}
-	return r.issues.EncodeKnownText(text)
-}
-
 func (r *Registry) RegisterWeb(rawURL, title string) string {
 	if r == nil || r.sources == nil {
 		return ""
 	}
 	return r.sources.RegisterWeb(rawURL, title)
-}
-
-func (r *Registry) RegisterSearchResults(results []*types.SearchResult) {
-	if r == nil || r.sources == nil {
-		return
-	}
-	r.sources.RegisterSearchResults(results)
 }
 
 func (r *Registry) ChunkHandle(id string) string {

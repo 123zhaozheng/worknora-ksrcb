@@ -201,10 +201,6 @@ func (g *rbacGuards) AdminOrSystemAdmin() gin.HandlerFunc {
 	return middleware.RequireRoleOrSystemAdmin(types.TenantRoleAdmin, g.cfg)
 }
 
-func (g *rbacGuards) Owner() gin.HandlerFunc {
-	return middleware.RequireRole(types.TenantRoleOwner, g.cfg)
-}
-
 // API-key authorization — a SEPARATE authority from the JWT role/ownership
 // guards above. Instead of stacking a per-route guard that also had to know
 // the caller's ownership, every API-key-accessible route declares one
@@ -237,20 +233,6 @@ func apiKeyRetrieve(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePol
 	return base.WithCapability(types.APIKeyCapabilityRetrieve)
 }
 
-// apiKeyChat layers the "chat" capability on top of a base policy: keys that
-// carry the chat capability can use the conversation flow (sessions, agent
-// listing) without full tenant access.
-func apiKeyChat(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityChat)
-}
-
-// apiKeyReadAgents layers the "read_agents" capability on top of a base
-// policy so scoped integrations can inspect available agents without chat or
-// authoring permissions.
-func apiKeyReadAgents(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityReadAgents)
-}
-
 // apiKeyIngest layers the "ingest" capability on top of a base policy so a
 // scoped key can write content into its allowed knowledge bases (documents,
 // chunks, FAQ, tags, wiki).
@@ -266,28 +248,8 @@ func apiKeyManageKnowledgeBases(base middleware.APIKeyRoutePolicy) middleware.AP
 	return base.WithCapability(types.APIKeyCapabilityManageKnowledgeBases)
 }
 
-// apiKeyManageAgents layers the "manage_agents" capability on top of a base policy.
-func apiKeyManageAgents(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageAgents)
-}
-
-// apiKeyMessageHistory layers the "message_history" capability on top of a
-// base policy so an explicitly granted key can search or inspect tenant chat
-// history without being promoted to full Owner.
-func apiKeyMessageHistory(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityMessageHistory)
-}
-
 func apiKeyManageModels(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
 	return base.WithCapability(types.APIKeyCapabilityManageModels)
-}
-
-func apiKeyManageMCPServices(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageMCPServices)
-}
-
-func apiKeyManageDataSources(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageDataSources)
 }
 
 func apiKeyManageChannels(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
@@ -303,26 +265,6 @@ func apiKeyManageVectorStores(base middleware.APIKeyRoutePolicy) middleware.APIK
 // backend instances without carrying vector-store or full tenant access.
 func apiKeyManageStorageBackends(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
 	return base.WithCapability(types.APIKeyCapabilityManageStorageBackends)
-}
-
-func apiKeyManageWebSearch(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageWebSearch)
-}
-
-func apiKeyRunEvaluations(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityRunEvaluations)
-}
-
-func apiKeyManageMembers(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageMembers)
-}
-
-func apiKeyManageSpaces(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageSpaces)
-}
-
-func apiKeyManageTenantSettings(base middleware.APIKeyRoutePolicy) middleware.APIKeyRoutePolicy {
-	return base.WithCapability(types.APIKeyCapabilityManageTenantSettings)
 }
 
 // apiKeyRouteGroup wraps a *gin.RouterGroup so route registration also records
@@ -485,32 +427,6 @@ func (g *rbacGuards) OwnedChunkKBOrAdminFromChunkID() gin.HandlerFunc {
 // service — no knowledge chain. Same matrix as OwnedKBOrAdmin.
 func (g *rbacGuards) OwnedWikiKBOrAdmin() gin.HandlerFunc {
 	return middleware.RequireOwnershipOrRole(types.TenantRoleAdmin, g.wikiKBCreator, g.cfg)
-}
-
-// Tenant-access guards. Distinct from the role guards above: these
-// answer the orthogonal question "may this caller touch this tenant
-// at all", before role membership inside the tenant is even
-// considered. Both delegate to middleware/access.go which centralises
-// the cross-tenant rules so the router stays declarative.
-
-// CrossTenant gates a route on the caller being an org-level
-// superuser (CanAccessAllTenants AND EnableCrossTenantAccess). Used by
-// /tenants/all, /tenants/search, POST /tenants, GET /tenants — the
-// endpoints that operate across tenants. Replaces the if-blocks that
-// used to live inside ListAllTenants/SearchTenants/CreateTenant.
-func (g *rbacGuards) CrossTenant() gin.HandlerFunc {
-	return middleware.RequireCrossTenantAccess(g.cfg)
-}
-
-// PathTenantMatch enforces that the URL :id matches the caller's
-// active tenant context (cross-tenant superusers bypass). Routes apply
-// it at the /tenants/:id group level so every per-tenant endpoint —
-// GetTenant / UpdateTenant / DeleteTenant / member
-// management / leave — shares the same check. Replaces the
-// authorizeTenantAccess helper that used to live inside the tenant
-// handler.
-func (g *rbacGuards) PathTenantMatch() gin.HandlerFunc {
-	return middleware.RequirePathTenantMatch(g.cfg)
 }
 
 // KB-access guards — orthogonal to the role-and-ownership matrix

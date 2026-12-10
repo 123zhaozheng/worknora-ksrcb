@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"log"
-	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/utils"
@@ -47,15 +46,6 @@ type MCPService struct {
 	CreatedAt      time.Time          `json:"created_at"`
 	UpdatedAt      time.Time          `json:"updated_at"`
 	DeletedAt      gorm.DeletedAt     `json:"deleted_at"             gorm:"index"`
-}
-
-// EffectiveUsageInstructions preserves documentation on legacy services until
-// they are edited through the single usage-instructions field.
-func (s *MCPService) EffectiveUsageInstructions() string {
-	if text := strings.TrimSpace(s.UsageInstructions); text != "" {
-		return text
-	}
-	return strings.TrimSpace(s.Description)
 }
 
 // MCPHeaders represents HTTP headers as a map
@@ -120,11 +110,6 @@ type MCPAuthConfig struct {
 	ClientSecret string `json:"client_secret,omitempty"`
 }
 
-// IsOAuth reports whether this service uses the OAuth strategy.
-func (c *MCPAuthConfig) IsOAuth() bool {
-	return c != nil && c.AuthType == MCPAuthOAuth
-}
-
 // MCPAdvancedConfig represents advanced configuration for MCP service
 type MCPAdvancedConfig struct {
 	Timeout    int `json:"timeout"`     // Timeout in seconds, default: 30
@@ -157,11 +142,6 @@ type MCPTool struct {
 type MCPToolAnnotations struct {
 	ReadOnlyHint    *bool `json:"readOnlyHint,omitempty"`
 	DestructiveHint *bool `json:"destructiveHint,omitempty"`
-}
-
-// DeclaresReadOnly reports whether the service declared the tool read-only.
-func (t *MCPTool) DeclaresReadOnly() bool {
-	return t != nil && t.Annotations != nil && t.Annotations.ReadOnlyHint != nil && *t.Annotations.ReadOnlyHint
 }
 
 // MCPToolApproval persists per-tool policies for an MCP service, including
@@ -395,19 +375,3 @@ func (e *MCPEnvVars) Scan(value interface{}) error {
 	}
 	return json.Unmarshal(b, e)
 }
-
-// GetDefaultAdvancedConfig returns default advanced configuration
-func GetDefaultAdvancedConfig() *MCPAdvancedConfig {
-	return &MCPAdvancedConfig{
-		Timeout:    30,
-		RetryCount: 3,
-		RetryDelay: 1,
-	}
-}
-
-// Redaction / sensitive-field stripping for MCPService now happens at the
-// response DTO layer (internal/handler/dto.NewMCPServiceResponse), not via a
-// method on the entity. This keeps the "no secret in responses" guarantee a
-// compile-time invariant of the DTO instead of a runtime call that handlers
-// must remember to make. Builtin-service field stripping is also implemented
-// there.
