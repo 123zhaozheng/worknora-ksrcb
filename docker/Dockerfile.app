@@ -113,7 +113,6 @@ COPY --from=builder /app/yanyiwu/ /go/pkg/mod/github.com/yanyiwu/
 # Copy the binary from the builder stage
 COPY --from=builder /app/config ./config
 COPY --from=builder /app/migrations ./migrations
-COPY --from=builder /app/dataset/samples ./dataset/samples
 COPY --from=builder /root/.duckdb /home/appuser/.duckdb
 COPY --from=builder /app/WeKnora .
 COPY --from=builder /license-bundle/ ./
