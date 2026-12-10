@@ -59,6 +59,7 @@ func composeBankRoutes(v1 *gin.RouterGroup, params RouterParams, svc *bankaccess
 	// Expose the optional hint only for a route mounted on this authenticated group.
 	ordinarySearchMounted := bankcompat.Register(v1, params.BankDB, g.Viewer())
 	nativeKB, _ := params.KBService.(bankaccess.NativeKBPreparer)
+	nativeKB = withLibraryEmbedding(nativeKB, params.ModelService)
 	bankaccess.Register(v1, svc, bankaccess.RouteCapabilities{OrdinaryScopedSearch: ordinarySearchMounted, NativeKB: nativeKB})
 	bankread.RegisterEnrolled(v1, params.BankDB, g.Viewer(), g.KBAccessRead("id"), bankReaderNativeGrant, params.KBService.ListKnowledgeBases)
 	RegisterBankPublicationRoutes(v1, BankPublicationOptions{

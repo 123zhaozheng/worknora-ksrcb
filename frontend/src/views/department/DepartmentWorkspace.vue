@@ -3,7 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { approvedDepartment } from './bankAffiliation'
-import { controlledHttpStatus, getControlledIdentity, getControlledWorkspaces, getBankReadingCatalog,
+import { controlledHttpStatus, getControlledIdentity, getControlledWorkspaces, getControlledWorkspacesAcross, getBankReadingCatalog,
   type ControlledIdentity, type ControlledWorkspace } from '@/api/bankControlled'
 import { getDepartmentLibraries, type DepartmentLibraries } from '@/api/bankDepartment'
 import { useDepartmentLabels } from './labels'
@@ -32,6 +32,12 @@ const groups = computed(() => {
 })
 let lastUser = '', lastTenant = ''
 let call: AbortController | undefined
+// Department libraries a colleague administers live in that colleague's
+// workspace; list them from every other workspace this user belongs to.
+async function otherWorkspaceLibraries(tenant: number | string, signal: AbortSignal) {
+  const others = (auth.memberships ?? []).map(m => m.tenant_id).filter(id => String(id) !== String(tenant))
+  return others.length ? getControlledWorkspacesAcross(others, signal) : []
+}
 async function refresh(message = '') {
   call?.abort()
   const request = call = new AbortController()
@@ -51,9 +57,9 @@ async function refresh(message = '') {
       const approved=await approvedDepartment(user,tenant)
       if(request.signal.aborted)return
       if(!approved){state.value='denied';return}
-      const rows=await getBankReadingCatalog(request.signal)
+      const [rows,shared]=await Promise.all([getBankReadingCatalog(request.signal),otherWorkspaceLibraries(tenant,request.signal)])
       if(request.signal.aborted)return
-      affiliation.value=approved;published.value=rows;state.value='ready';return
+      affiliation.value=approved;published.value=rows;workspaces.value=shared;state.value='ready';return
     }
     identity.value = receipt
     if (tab.value === 'admin') {
@@ -62,9 +68,9 @@ async function refresh(message = '') {
       if (listing.department.id !== receipt.department.id) { state.value='denied'; identity.value=undefined; return }
       managed.value = listing
     } else {
-      const rows = await getControlledWorkspaces(request.signal)
+      const [rows, shared] = await Promise.all([getControlledWorkspaces(request.signal), otherWorkspaceLibraries(tenant, request.signal)])
       if (request.signal.aborted) return
-      workspaces.value = rows
+      workspaces.value = [...rows, ...shared.filter(s => !rows.some(r => r.kb_id === s.kb_id))]
     }
     state.value = 'ready'
   } catch (err) {

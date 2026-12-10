@@ -6,6 +6,8 @@ export type ControlledWorkspace = {
   kb_id: string; name: string; can_read: boolean; can_author: boolean; can_review: boolean
   department?: ControlledDepartment; cross_department: boolean
   catalog_expires_at?: string; author_expires_at?: string; review_expires_at?: string
+  /** Workspace that owns the library; set when it differs from the caller's active one. */
+  tenant_id?: number
 }
 export type ControlledIdentity = {
   tenant_id: number; policy_revision: number; employee: boolean; administrator: boolean
@@ -109,8 +111,48 @@ export function controlledHttpStatus(error: unknown): number | undefined {
   return typeof n === 'number' ? n : undefined
 }
 
-export async function getControlledIdentity(signal?: AbortSignal): Promise<ControlledIdentity> {
-  const x = object(data(await get(access + '/whoami', { signal })))
+// A department library lives in the workspace of the administrator who created it.
+// Colleagues who are members of that workspace reach it by naming it in
+// X-Tenant-ID; the server re-checks membership and policy on every request.
+const libraryWorkspace = new Map<string, string>()
+const libraryHeader = (kb: string): Record<string, string> => {
+  const tenant = libraryWorkspace.get(kb)
+  return tenant ? { 'X-Tenant-ID': tenant } : {}
+}
+const inWorkspace = (tenant?: number | string) => (tenant ? { headers: { 'X-Tenant-ID': String(tenant) } } : {})
+const forLibrary = (kb: string) => {
+  const headers = libraryHeader(kb)
+  return Object.keys(headers).length ? { headers } : {}
+}
+/** Workspace that owns a library, if it was learned from a cross-workspace listing. */
+export function libraryWorkspaceOf(kb: string): string | undefined { return libraryWorkspace.get(kb) }
+export function forgetLibraryWorkspaces() { libraryWorkspace.clear() }
+
+/**
+ * Controlled libraries the caller may use in any workspace they belong to. A
+ * workspace that cannot be read is skipped rather than failing the whole list;
+ * libraries are attributed to the first workspace that grants them.
+ */
+export async function getControlledWorkspacesAcross(tenants: Array<number | string>, signal?: AbortSignal): Promise<ControlledWorkspace[]> {
+  const unique = [...new Set(tenants.map(String).filter(Boolean))]
+  const lists = await Promise.all(unique.map(async tenant => {
+    try { return { tenant, rows: await getControlledWorkspaces(signal, tenant) } }
+    catch (err) { if (signal?.aborted) throw err; return { tenant, rows: [] as ControlledWorkspace[] } }
+  }))
+  const seen = new Set<string>(), out: ControlledWorkspace[] = []
+  for (const { tenant, rows } of lists) {
+    for (const row of rows) {
+      if (seen.has(row.kb_id)) continue
+      seen.add(row.kb_id)
+      libraryWorkspace.set(row.kb_id, tenant)
+      out.push({ ...row, tenant_id: Number(tenant) })
+    }
+  }
+  return out
+}
+
+export async function getControlledIdentity(signal?: AbortSignal, tenant?: number | string): Promise<ControlledIdentity> {
+  const x = object(data(await get(access + '/whoami', { signal, ...inWorkspace(tenant) })))
   return {
     tenant_id: integer(x.tenant_id), policy_revision: integer(x.policy_revision, 0),
     employee: x.employee === true, administrator: x.administrator === true,
@@ -119,8 +161,8 @@ export async function getControlledIdentity(signal?: AbortSignal): Promise<Contr
     ordinary_scoped_search: x.ordinary_scoped_search === true,
   }
 }
-export async function getControlledWorkspaces(signal?: AbortSignal): Promise<ControlledWorkspace[]> {
-  return array(data(await get(access + '/workspaces', { signal }))).map(value => {
+export async function getControlledWorkspaces(signal?: AbortSignal, tenant?: number | string): Promise<ControlledWorkspace[]> {
+  return array(data(await get(access + '/workspaces', { signal, ...inWorkspace(tenant) }))).map(value => {
     const x = object(value)
     return {
       kb_id: requireIdentifier(x.kb_id), name: requireText(x.name), can_read: x.can_read === true,
@@ -134,7 +176,7 @@ export async function getControlledWorkspaces(signal?: AbortSignal): Promise<Con
 }
 
 export async function getMatchedControlledScope(tenantId: number | string, signal?: AbortSignal) {
-  const [identity, workspaces] = await Promise.all([getControlledIdentity(signal), getControlledWorkspaces(signal)])
+  const [identity, workspaces] = await Promise.all([getControlledIdentity(signal, tenantId), getControlledWorkspaces(signal, tenantId)])
   if (signal?.aborted || String(identity.tenant_id) !== String(tenantId)) {
     // Do not display scoped metadata if the server's identity receipt does
     // not match the workspace selected when the request started.
@@ -152,10 +194,10 @@ export async function getBankReadingCatalog(signal?: AbortSignal): Promise<{kb_i
 
 const scopedReading = (kb: string) => reading + '/' + id(requireIdentifier(kb))
 export async function getControlledSources(kb: string, signal?: AbortSignal): Promise<SourcePin[]> {
-  return array(data(await get(scopedReading(kb) + '/sources', { signal }))).map(source)
+  return array(data(await get(scopedReading(kb) + '/sources', { signal, ...forLibrary(kb) }))).map(source)
 }
 export async function searchControlledSources(kb: string, query: string, signal?: AbortSignal): Promise<SourcePin[]> {
-  return array(data(await post(scopedReading(kb) + '/search', { query }, { signal }))).map(source)
+  return array(data(await post(scopedReading(kb) + '/search', { query }, { signal, ...forLibrary(kb) }))).map(source)
 }
 export async function getControlledText(kb: string, pin: SourcePin, page: number, signal?: AbortSignal): Promise<ControlledText> {
   const base = scopedReading(kb) + '/sources/' + id(requireIdentifier(pin.document_id))
@@ -165,7 +207,7 @@ export async function getControlledText(kb: string, pin: SourcePin, page: number
     version: integer(pin.publication_version), policy: integer(pin.policy_version),
     ...(chunk ? { chunk_version: integer(pin.chunk_version, 0) } : { page: integer(page) }),
   }
-  const x = object(data(await get(route, { signal, params })))
+  const x = object(data(await get(route, { signal, params, ...forLibrary(kb) })))
   const returned = source(x)
   if (x.representation !== 'derived_text' || returned.document_id !== pin.document_id ||
       returned.publication_version !== pin.publication_version || returned.policy_version !== pin.policy_version ||
@@ -179,13 +221,13 @@ export async function getControlledText(kb: string, pin: SourcePin, page: number
 }
 
 export async function getControlledQueue(kb: string, signal?: AbortSignal): Promise<ControlledQueue> {
-  const x = object(data(await get(scopedDrafts(kb), { signal })))
+  const x = object(data(await get(scopedDrafts(kb), { signal, ...forLibrary(kb) })))
   return { can_author: x.can_author === true, can_upload_text: x.can_author === true && x.can_upload_text === true, rows: array(x.rows).map(draft) }
 }
 export interface ControlledReviewer { user_id: string; name: string; employee_id: string }
 /** Colleagues the current policy lets review this library; a picker hint, re-checked on every action. */
 export async function getControlledReviewers(kb: string, signal?: AbortSignal): Promise<ControlledReviewer[]> {
-  return array(data(await get(scopedDrafts(kb) + '/reviewers', { signal }))).map((value) => {
+  return array(data(await get(scopedDrafts(kb) + '/reviewers', { signal, ...forLibrary(kb) }))).map((value) => {
     const x = object(value)
     return {
       user_id: requireIdentifier(String(x.user_id ?? '')),
@@ -200,7 +242,7 @@ export async function createControlledDraft(kb: string, payload: {
   await unpackMutation(scopedDrafts(kb), {
     title: payload.title, content: payload.content, reviewer_id: requireIdentifier(payload.reviewer_id),
     ...(payload.record_id ? { record_id: requireIdentifier(payload.record_id) } : {}),
-  }, { headers: { 'Idempotency-Key': idempotencyKey }, signal })
+  }, { headers: { 'Idempotency-Key': idempotencyKey, ...libraryHeader(kb) }, signal })
 }
 export async function uploadControlledDraft(kb: string, payload: {
   title: string; reviewer_id: string; record_id?: string
@@ -212,13 +254,13 @@ export async function uploadControlledDraft(kb: string, payload: {
   }))
   form.append('file', file)
   data(await postUpload(scopedDrafts(kb), form, undefined, {
-    headers: { 'Idempotency-Key': idempotencyKey }, signal,
+    headers: { 'Idempotency-Key': idempotencyKey, ...libraryHeader(kb) }, signal,
   }))
 }
 export async function performPublicationAction(kb: string, row: ControlledDraft, action: PublicationAction,
   reason: string, signal?: AbortSignal) {
   const endpoint = scopedDrafts(kb) + '/' + id(requireIdentifier(row.record_id)) + '/versions/' + integer(row.version) + '/' + action
-  await unpackMutation(endpoint, { expected_revision: integer(row.revision), ...(reason ? { reason } : {}) }, { signal })
+  await unpackMutation(endpoint, { expected_revision: integer(row.revision), ...(reason ? { reason } : {}) }, { signal, ...forLibrary(kb) })
 }
 async function unpackMutation(path: string, contents: Record<string, unknown>, options: object) {
   data(await post(path, contents, options))

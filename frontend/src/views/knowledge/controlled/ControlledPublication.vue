@@ -9,7 +9,7 @@ import { useControlledLabels } from './labels'
 const props=defineProps<{kbId:string}>()
 const emit=defineEmits<{invalidateScope:[]}>()
 const labels=useControlledLabels()
-type Problem='oldDraft'|'forbidden'|'unavailable'|'failed'|'fileFormat'|'fileLimit'|'fileInvalid'
+type Problem='oldDraft'|'notReady'|'forbidden'|'unavailable'|'failed'|'fileFormat'|'fileLimit'|'fileInvalid'
 const queue=shallowRef<ControlledQueue|null>(null)
 const selected=shallowRef<{row:ControlledDraft; action:PublicationAction}|null>(null)
 const title=ref(''), body=ref(''), reviewer=ref(''), record=ref(''), reason=ref('')
@@ -67,6 +67,8 @@ function state(row:ControlledDraft) {
 }
 function classify(err:unknown):Problem {
   const status=controlledHttpStatus(err)
+  // Reconcile before native indexing finishes is not a stale draft.
+  if (status===409 && (err as {code?:unknown}|null)?.code==='publication_not_ready') return 'notReady'
   return status===409 ? 'oldDraft' : status===403||status===404 ? 'forbidden' : 'failed'
 }
 function denyPublicationScope() {

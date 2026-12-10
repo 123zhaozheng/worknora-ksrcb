@@ -37,6 +37,7 @@ type RouterParams struct {
 	FileService             interfaces.FileService
 	UserService             interfaces.UserService
 	KBService               interfaces.KnowledgeBaseService
+	ModelService            interfaces.ModelService `optional:"true"`
 	KnowledgeService        interfaces.KnowledgeService
 	ChunkService            interfaces.ChunkService
 	KBShareService          interfaces.KBShareService

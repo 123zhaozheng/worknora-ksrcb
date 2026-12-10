@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
-import { getMatchedControlledScope, type ControlledWorkspace, type ControlledIdentity } from '@/api/bankControlled'
+import { getControlledWorkspacesAcross, getMatchedControlledScope, libraryWorkspaceOf, type ControlledWorkspace, type ControlledIdentity } from '@/api/bankControlled'
 import { useAuthStore } from '@/stores/auth'
 import { useControlledLabels } from './labels'
 import { useDepartmentLabels } from '../../department/labels'
@@ -24,6 +24,20 @@ const publicationNotice=ref<HTMLElement|null>(null)
 const canPublish=computed(() => Boolean(workspace.value?.can_author||workspace.value?.can_review))
 let loadCall:AbortController|undefined
 
+// A department library may belong to another workspace the user is a member of.
+// Use the one learned from the listing that linked here, or look it up once.
+async function libraryWorkspace(kb:string, signal:AbortSignal) {
+  const known=libraryWorkspaceOf(kb)
+  if (known) return known
+  const home=String(auth.effectiveTenantId)
+  const others=(auth.memberships??[]).map(m => m.tenant_id).filter(id => String(id)!==home)
+  if (others.length) {
+    const found=(await getControlledWorkspacesAcross(others,signal)).find(row => row.kb_id===kb)
+    if (found?.tenant_id) return String(found.tenant_id)
+  }
+  return home
+}
+
 async function load(afterPublicationDenial=false) {
   loadCall?.abort()
   const call=loadCall=new AbortController()
@@ -31,9 +45,9 @@ async function load(afterPublicationDenial=false) {
   publicationBlocked.value=afterPublicationDenial
   if (!auth.currentUserId||!auth.effectiveTenantId||!kbId.value) return
   const requested=kbId.value
-  const tenant=auth.effectiveTenantId
   loading.value=true
   try {
+    const tenant=await libraryWorkspace(requested,call.signal)
     const { identity: receipt, workspaces: scopes }=await getMatchedControlledScope(tenant,call.signal)
     if (call.signal.aborted) return
     const eligible=scopes.find(scope => scope.kb_id===requested)
@@ -62,11 +76,12 @@ function showPublication() {
   pane.value='publication'
 }
 async function verifyReadScope(signal:AbortSignal) {
-  const tenant=auth.effectiveTenantId,user=auth.currentUserId,requested=kbId.value
-  if (!tenant||!user||!requested) throw new Error('No current controlled workspace')
+  const home=auth.effectiveTenantId,user=auth.currentUserId,requested=kbId.value
+  if (!home||!user||!requested) throw new Error('No current controlled workspace')
+  const tenant=await libraryWorkspace(requested,signal)
   const {identity,workspaces}=await getMatchedControlledScope(tenant,signal)
   const eligible=workspaces.find(scope => scope.kb_id===requested&&scope.can_read)
-  if (signal.aborted||tenant!==auth.effectiveTenantId||user!==auth.currentUserId||requested!==kbId.value||
+  if (signal.aborted||home!==auth.effectiveTenantId||user!==auth.currentUserId||requested!==kbId.value||
       !eligible||identity.policy_revision<=0) {
     throw new Error('Current controlled reading scope could not be confirmed')
   }
@@ -76,7 +91,13 @@ function confirmReaderScope(authorized:ControlledWorkspace, receipt:ControlledId
   workspace.value=authorized;identity.value=receipt
   readerScopeUnverified.value=false
 }
-function showReader() { hasOpenedReader.value=true;pane.value='reading' }
+// Coming back from drafts remounts the reader: a version approved there may
+// now be published, and the earlier list would hide it.
+const readerKey=ref(0)
+function showReader() {
+  if (pane.value==='publication') readerKey.value++
+  hasOpenedReader.value=true;pane.value='reading'
+}
 watch([kbId,() => auth.currentUserId,() => auth.effectiveTenantId],() => load(),{immediate:true,flush:'sync'})
 onBeforeUnmount(() => loadCall?.abort())
 </script>
@@ -102,7 +123,7 @@ onBeforeUnmount(() => loadCall?.abort())
         <button type="button" :aria-pressed="pane==='reading'" @click="showReader"><t-icon name="book-open" size="16px" aria-hidden="true" />{{ labels.read }}</button>
         <button type="button" :aria-pressed="pane==='publication'" @click="showPublication"><t-icon name="file-edit" size="16px" aria-hidden="true" />{{ labels.publications }}</button>
       </div>
-      <ControlledReader v-if="hasOpenedReader&&(workspace?.can_read||readerScopeUnverified)" v-show="pane==='reading'"
+      <ControlledReader v-if="hasOpenedReader&&(workspace?.can_read||readerScopeUnverified)" v-show="pane==='reading'" :key="readerKey"
         :kb-id="kbId" :verify-read-scope="verifyReadScope" @invalidate-scope="invalidateReaderScope" @confirm-scope="confirmReaderScope" />
       <t-button v-if="publicationBlocked&&canPublish&&pane==='publication'" type="button" variant="outline" @click="showPublication">
         {{ labels.reopenPublication }}

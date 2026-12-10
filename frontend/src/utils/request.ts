@@ -97,7 +97,9 @@ instance.interceptors.request.use(
     // 所以无脑附不会引入新风险。
     if (!isEmbedAuth && !isEmbedPath) {
       const selectedTenantId = localStorage.getItem('weknora_selected_tenant_id');
-      if (selectedTenantId) {
+      // A call that names its own workspace (a department library owned by
+      // another workspace the user belongs to) keeps it.
+      if (selectedTenantId && !config.headers["X-Tenant-ID"]) {
         config.headers["X-Tenant-ID"] = selectedTenantId;
       }
     }
