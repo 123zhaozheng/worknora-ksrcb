@@ -13,87 +13,34 @@ import (
 // BuiltinAgentID constants for built-in agents
 const (
 	// BuiltinQuickAnswerID is the ID for the built-in quick answer (RAG) agent
-	BuiltinQuickAnswerID = "builtin-quick-answer"
+
 	// BuiltinSmartReasoningID is the ID for the built-in smart reasoning (ReAct) agent
-	BuiltinSmartReasoningID = "builtin-smart-reasoning"
+
 	// BuiltinDeepResearcherID is the ID for the built-in deep researcher agent
-	BuiltinDeepResearcherID = "builtin-deep-researcher"
+
 	// BuiltinDataAnalystID is the ID for the built-in data analyst agent
-	BuiltinDataAnalystID = "builtin-data-analyst"
+
 	// BuiltinKnowledgeGraphExpertID is the ID for the built-in knowledge graph expert agent
-	BuiltinKnowledgeGraphExpertID = "builtin-knowledge-graph-expert"
+
 	// BuiltinDocumentAssistantID is the ID for the built-in document assistant agent
-	BuiltinDocumentAssistantID = "builtin-document-assistant"
+
 	// BuiltinWikiResearcherID is the ID for the built-in wiki researcher agent
-	BuiltinWikiResearcherID = "builtin-wiki-researcher"
+
 	// BuiltinWikiFixerID is the ID for the built-in wiki fixer agent
-	BuiltinWikiFixerID = "builtin-wiki-fixer"
+
 	// BuiltinSkillInstallerID is the ID for the built-in skill installer agent
-	BuiltinSkillInstallerID = "builtin-skill-installer"
+
 	// BuiltinWeKnoraAssistantID is the built-in assistant that manages
 	// WeKnora itself (documents, parsing, Wiki health) for the signed-in user.
 	BuiltinWeKnoraAssistantID = "builtin-weknora-assistant"
 )
 
-// GrantsOperationCatalog reports whether agent may run WeKnora management
-// operations. Only the built-in assistant does; the ID alone is not enough,
-// since it must come from the built-in registry rather than a stored record.
-func GrantsOperationCatalog(agent *CustomAgent) bool {
-	return agent != nil && agent.IsBuiltin && agent.ID == BuiltinWeKnoraAssistantID
-}
-
-// GrantsProductDocs reports whether agent may read the WeKnora documentation
-// bundled with the server. The docs are public, so unlike operations this
-// needs no signed-in user; it is still limited to the built-in assistant.
-func GrantsProductDocs(agent *CustomAgent) bool {
-	return agent != nil && agent.IsBuiltin && agent.ID == BuiltinWeKnoraAssistantID
-}
-
-// UsesWorkspaceModelFallback reports whether a built-in agent runs without
-// its own model_id and rerank_model_id. These agents are hidden from agent
-// management, so a user cannot configure them; the run resolves the chat
-// model from its knowledge base or the system KnowledgeQA default, and the
-// rerank model from the workspace.
-func UsesWorkspaceModelFallback(agent *CustomAgent) bool {
-	return agent != nil && agent.IsBuiltin &&
-		(agent.ID == BuiltinWikiFixerID || agent.ID == BuiltinWeKnoraAssistantID)
-}
-
-// RunsInSharedKBWorkspace reports whether a built-in agent opened on one
-// shared knowledge base runs in that KB's source workspace when the caller
-// may edit it, so KB-scoped models and Wiki tools resolve there.
-func RunsInSharedKBWorkspace(agent *CustomAgent) bool {
-	return agent != nil && agent.IsBuiltin &&
-		(agent.ID == BuiltinWikiFixerID || agent.ID == BuiltinWeKnoraAssistantID)
-}
-
 // AgentMode constants for agent running mode
 const (
 	// AgentModeQuickAnswer is the RAG mode for quick Q&A
-	AgentModeQuickAnswer = "quick-answer"
+
 	// AgentModeSmartReasoning is the ReAct mode for multi-step reasoning
 	AgentModeSmartReasoning = "smart-reasoning"
-)
-
-// AgentType constants for Smart-Reasoning agent presets.
-// These presets bundle a recommended system prompt template,
-// tool allowlist, KB compatibility hint, and other defaults so users
-// don't have to configure everything from scratch.
-// AgentTypeCustom means the user wants full control and we won't
-// auto-fill anything based on the preset.
-const (
-	// AgentTypeRAGQA prefers vector/keyword chunk retrieval on document KBs.
-	AgentTypeRAGQA = "rag-qa"
-	// AgentTypeWikiQA prefers wiki-page navigation on wiki-enabled KBs.
-	AgentTypeWikiQA = "wiki-qa"
-	// AgentTypeHybridRAGWiki orchestrates Wiki + RAG on KBs where both are enabled.
-	AgentTypeHybridRAGWiki = "hybrid-rag-wiki"
-	// AgentTypeDataAnalysis runs SQL / statistics over tabular files (CSV, Excel)
-	// uploaded into the KB. Retrieval semantics (vector/wiki/…) are largely
-	// irrelevant — this type is about data_schema + data_analysis tools.
-	AgentTypeDataAnalysis = "data-analysis"
-	// AgentTypeCustom is the "no preset" option; user-configured end to end.
-	AgentTypeCustom = "custom"
 )
 
 // CustomAgent represents a configurable AI agent (similar to GPTs)
@@ -695,42 +642,3 @@ type SuggestedQuestion struct {
 // It is initialised empty and populated by LoadBuiltinAgentsConfig from
 // config/builtin_agents.yaml at startup via rebuildRegistryFromConfig.
 var BuiltinAgentRegistry = map[string]func(uint64) *CustomAgent{}
-
-// builtinAgentIDsOrdered defines the fixed display order of built-in agents
-// that are exposed in the user-facing agent list (ListAgents).
-//
-// NOTE: BuiltinWikiFixerID, BuiltinSkillInstallerID and
-// BuiltinWeKnoraAssistantID are intentionally excluded here. They are internal
-// agents opened from a specific surface — the wiki fixer from the Wiki editor,
-// the skill installer from the sandbox-config skill upload flow, the assistant
-// from its global drawer — and should not clutter the tenant's agent picker. They remain
-// fully usable via GetAgentByID because the YAML entries still register them in
-// BuiltinAgentRegistry.
-var builtinAgentIDsOrdered = []string{
-	BuiltinQuickAnswerID,
-	BuiltinSmartReasoningID,
-	BuiltinWikiResearcherID,
-	BuiltinDeepResearcherID,
-	BuiltinDataAnalystID,
-	BuiltinKnowledgeGraphExpertID,
-	BuiltinDocumentAssistantID,
-}
-
-// GetBuiltinAgentIDs returns all built-in agent IDs in fixed order
-func GetBuiltinAgentIDs() []string {
-	return builtinAgentIDsOrdered
-}
-
-// IsBuiltinAgentID checks if the given ID is a built-in agent ID
-func IsBuiltinAgentID(id string) bool {
-	_, exists := BuiltinAgentRegistry[id]
-	return exists
-}
-
-// GetBuiltinAgent returns a built-in agent by ID, or nil if not found
-func GetBuiltinAgent(id string, tenantID uint64) *CustomAgent {
-	if factory, exists := BuiltinAgentRegistry[id]; exists {
-		return factory(tenantID)
-	}
-	return nil
-}

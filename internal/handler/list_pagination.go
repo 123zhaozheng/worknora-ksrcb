@@ -11,10 +11,8 @@ import (
 )
 
 const (
-	defaultListPageSize = 20
-	maxListPageSize     = 100
-	defaultSearchLimit  = 20
-	maxSearchLimit      = 100
+	defaultSearchLimit = 20
+	maxSearchLimit     = 100
 )
 
 // parseOffsetPagination parses ?offset and ?limit for offset-based search

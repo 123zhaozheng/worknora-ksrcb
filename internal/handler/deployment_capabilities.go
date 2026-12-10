@@ -6,15 +6,6 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// DeploymentCapabilityKeys is the canonical capability key list shared with
-// frontend/src/config/deploymentCapabilities.ts — keep both in sync.
-var DeploymentCapabilityKeys = []string{
-	"integrations.api",
-	"integrations.mcpserver",
-	"settings.vectorstore",
-	"settings.storage",
-}
-
 // DeploymentCapability describes whether a deployment exposes a feature route.
 type DeploymentCapability struct {
 	Supported bool   `json:"supported"`

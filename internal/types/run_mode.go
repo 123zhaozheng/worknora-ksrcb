@@ -1,7 +1,5 @@
 package types
 
-import "context"
-
 // RunMode says whether anyone can answer the prompts an agent run raises.
 type RunMode string
 
@@ -30,12 +28,3 @@ func (m RunMode) Normalize() RunMode {
 
 // Attended reports whether a client can answer prompts now.
 func (m RunMode) Attended() bool { return m.Normalize() == RunModeAttended }
-
-// RunModeFromContext returns the mode attached to ctx, unattended when none.
-func RunModeFromContext(ctx context.Context) RunMode {
-	if ctx == nil {
-		return RunModeUnattended
-	}
-	m, _ := ctx.Value(RunModeContextKey).(RunMode)
-	return m.Normalize()
-}

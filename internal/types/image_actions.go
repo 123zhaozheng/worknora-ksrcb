@@ -184,7 +184,7 @@ type ImageFieldGroup string
 const (
 	// ImageFieldGroupSwitch is a switch the panel always shows. It is the zero
 	// value, so a standing switch does not have to mention its group.
-	ImageFieldGroupSwitch ImageFieldGroup = "switch"
+
 	// ImageFieldGroupAdvanced is a switch that only matters to someone tuning
 	// the pipeline; the panel folds it away by default.
 	ImageFieldGroupAdvanced ImageFieldGroup = "advanced"

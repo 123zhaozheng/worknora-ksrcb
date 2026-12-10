@@ -61,10 +61,3 @@ type DorisVectorEmbedding struct {
 	IsEnabled       bool
 	Embedding       []float32
 }
-
-// DorisVectorEmbeddingWithScore 是检索结果的领域模型，
-// Score 在向量检索时按当前 compat mode 计算，在关键词检索时统一赋 1.0。
-type DorisVectorEmbeddingWithScore struct {
-	DorisVectorEmbedding
-	Score float64
-}

@@ -13,14 +13,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
 
-// ListTenantsParams defines parameters for listing tenants with filtering and pagination
-type ListTenantsParams struct {
-	Page     int    // Page number for pagination
-	PageSize int    // Number of items per page
-	Status   string // Filter by tenant status
-	Name     string // Filter by tenant name
-}
-
 // tenantService implements the TenantService interface
 type tenantService struct {
 	repo        interfaces.TenantRepository // Repository for tenant data operations

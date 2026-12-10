@@ -39,18 +39,6 @@ func (s *ansiStripWriter) Write(p []byte) (int, error) {
 	return len(p), err
 }
 
-// LogLevel 日志级别类型
-type LogLevel string
-
-// 日志级别常量
-const (
-	LevelDebug LogLevel = "debug"
-	LevelInfo  LogLevel = "info"
-	LevelWarn  LogLevel = "warn"
-	LevelError LogLevel = "error"
-	LevelFatal LogLevel = "fatal"
-)
-
 // ANSI颜色代码
 const (
 	colorRed    = "\033[31m"
@@ -61,8 +49,8 @@ const (
 	colorCyan   = "\033[36m"
 	colorWhite  = "\033[37m"
 	colorGray   = "\033[90m"
-	colorBold   = "\033[1m"
-	colorReset  = "\033[0m"
+
+	colorReset = "\033[0m"
 )
 
 type CustomFormatter struct {
@@ -466,11 +454,6 @@ func ErrorWithFields(c context.Context, err error, fields logrus.Fields) {
 		fields["error"] = err.Error()
 	}
 	addCaller(GetLogger(c), 2).WithFields(fields).Error("发生错误")
-}
-
-// Fatal 输出致命级别的日志并退出程序
-func Fatal(c context.Context, args ...interface{}) {
-	addCaller(GetLogger(c), 2).Fatal(args...)
 }
 
 // Fatalf 使用格式化字符串输出致命级别的日志并退出程序

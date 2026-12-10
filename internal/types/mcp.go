@@ -16,14 +16,10 @@ import (
 type MCPTransportType string
 
 const (
-	MCPTransportSSE            MCPTransportType = "sse"             // Server-Sent Events
-	MCPTransportHTTPStreamable MCPTransportType = "http-streamable" // HTTP Streamable
-	MCPTransportStdio          MCPTransportType = "stdio"           // Stdio (Standard Input/Output)
-)
+	MCPTransportSSE MCPTransportType = "sse" // Server-Sent Events
+	// HTTP Streamable
 
-// MCPUpdateDropSecrets is an update field-map flag that clears the service's
-// API key, token and custom headers along with the update.
-const MCPUpdateDropSecrets = "drop_secrets"
+)
 
 // MCPService represents an MCP (Model Context Protocol) service configuration
 type MCPService struct {
@@ -56,11 +52,11 @@ type MCPAuthType string
 
 const (
 	// MCPAuthNone means no authentication (or only static custom headers).
-	MCPAuthNone MCPAuthType = ""
+
 	// MCPAuthAPIKey injects a static API key header (X-API-Key).
-	MCPAuthAPIKey MCPAuthType = "api_key"
+
 	// MCPAuthBearer injects a static Authorization: Bearer <token> header.
-	MCPAuthBearer MCPAuthType = "bearer"
+
 	// MCPAuthOAuth performs the MCP OAuth2 authorization-code flow
 	// (discovery + dynamic client registration + PKCE) per user. Tokens are
 	// stored per (tenant, user, service) in mcp_oauth_tokens.
@@ -126,93 +122,8 @@ type MCPStdioConfig struct {
 // MCPEnvVars represents environment variables as a map
 type MCPEnvVars map[string]string
 
-// MCPTool represents a tool exposed by an MCP service
-type MCPTool struct {
-	Name        string          `json:"name" extensions:"x-agent"`
-	Description string          `json:"description" extensions:"x-agent,x-agent-max-runes=500"`
-	InputSchema json.RawMessage `json:"inputSchema"` // JSON Schema for tool parameters
-	// RequireApproval when true: agent execution pauses until the user approves in UI (issue #1173).
-	RequireApproval bool `json:"require_approval,omitempty" extensions:"x-agent"`
-	// Annotations are the hints the service declares in tools/list. They come
-	// from outside and only seed the tool's risk.
-	Annotations *MCPToolAnnotations `json:"annotations,omitempty"`
-}
-
-// MCPToolAnnotations are the MCP tool annotations WeKnora reads.
-type MCPToolAnnotations struct {
-	ReadOnlyHint    *bool `json:"readOnlyHint,omitempty"`
-	DestructiveHint *bool `json:"destructiveHint,omitempty"`
-}
-
-// MCPToolApproval persists per-tool policies for an MCP service, including
-// whether the tool is enabled and whether calls require human approval.
-// The tool list itself comes from MCP ListTools; this table stores overrides.
-type MCPToolApproval struct {
-	ID              string `json:"id"               gorm:"type:varchar(36);primaryKey"`
-	TenantID        uint64 `json:"tenant_id"        gorm:"not null;uniqueIndex:idx_mcp_tool_approvals_tenant_svc_tool"`
-	ServiceID       string `json:"service_id"       gorm:"type:varchar(36);not null;uniqueIndex:idx_mcp_tool_approvals_tenant_svc_tool;index"`
-	ToolName        string `json:"tool_name"        gorm:"type:varchar(512);not null;uniqueIndex:idx_mcp_tool_approvals_tenant_svc_tool"`
-	RequireApproval bool   `json:"require_approval" gorm:"not null;default:false"`
-	// Enabled controls whether this tool is exposed to the Agent. Missing rows
-	// are treated as enabled for backwards compatibility. The DB/GORM default is
-	// true; inserts persist false via a map Create so GORM does not omit the
-	// Go zero value.
-	Enabled bool `json:"enabled" gorm:"not null;default:true"`
-	// Risk is the workspace's explicit risk for the tool (read, probe, write
-	// or destructive); empty defers to ObservedRisk.
-	Risk string `json:"risk" gorm:"type:varchar(16);not null;default:''"`
-	// ObservedRisk is the highest risk the service has declared for the tool.
-	// It only rises on its own: a service cannot lower its tool's risk
-	// without the workspace setting Risk.
-	ObservedRisk string    `json:"observed_risk" gorm:"type:varchar(16);not null;default:''"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
-}
-
 // ErrInvalidMCPToolPolicy rejects a policy value the caller supplied.
 var ErrInvalidMCPToolPolicy = errors.New("invalid MCP tool policy")
-
-// MCPToolPolicyPatch is a partial per-tool policy update. Nil fields are left
-// unchanged on existing rows. A newly inserted row uses RequireApproval=false
-// and Enabled=true for any omitted field.
-type MCPToolPolicyPatch struct {
-	RequireApproval *bool
-	Enabled         *bool
-	// Risk sets the explicit risk; an empty string clears it.
-	Risk *string
-	// ObservedRisk records a risk the service declared.
-	ObservedRisk *string
-}
-
-// BeforeCreate sets ID for MCPToolApproval.
-func (m *MCPToolApproval) BeforeCreate(tx *gorm.DB) error {
-	if m.ID == "" {
-		m.ID = uuid.New().String()
-	}
-	return nil
-}
-
-// MCPResource represents a resource exposed by an MCP service
-type MCPResource struct {
-	URI         string `json:"uri"`
-	Name        string `json:"name"`
-	Description string `json:"description,omitempty"`
-	MimeType    string `json:"mimeType,omitempty"`
-}
-
-// MCPTestResult represents the result of testing an MCP service connection
-type MCPTestResult struct {
-	Success     bool   `json:"success" extensions:"x-agent"`
-	Message     string `json:"message,omitempty" extensions:"x-agent,x-agent-max-runes=500"`
-	Description string `json:"description,omitempty"`
-	// OAuthRequired is true when the connection failed because the server
-	// requires OAuth authorization (RFC 9728), even though the service was not
-	// configured for OAuth. The UI uses it to guide the user to switch the auth
-	// strategy to OAuth.
-	OAuthRequired bool           `json:"oauth_required,omitempty" extensions:"x-agent"`
-	Tools         []*MCPTool     `json:"tools,omitempty"`
-	Resources     []*MCPResource `json:"resources,omitempty"`
-}
 
 // BeforeCreate is a GORM hook that runs before creating a new MCP service
 func (m *MCPService) BeforeCreate(tx *gorm.DB) error {

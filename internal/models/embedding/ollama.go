@@ -21,18 +21,6 @@ type OllamaEmbedder struct {
 	EmbedderPooler
 }
 
-// OllamaEmbedRequest represents an Ollama embedding request
-type OllamaEmbedRequest struct {
-	Model                string `json:"model"`
-	Prompt               string `json:"prompt"`
-	TruncatePromptTokens int    `json:"truncate_prompt_tokens"`
-}
-
-// OllamaEmbedResponse represents an Ollama embedding response
-type OllamaEmbedResponse struct {
-	Embedding []float32 `json:"embedding"`
-}
-
 // NewOllamaEmbedder creates a new Ollama embedder
 func NewOllamaEmbedder(baseURL,
 	modelName string,

@@ -97,12 +97,6 @@ const AzureOpenaiID = "azure_openai"
 // {resource} with their own resource name.
 const AzureOpenaiBaseURL = "https://{resource}.openai.azure.com"
 
-// AzureOpenaiLegacyAPIVersion is the newest GA api-version of the dated data-plane
-// inference spec. It is only used when the operator explicitly asks for the
-// legacy deployments path; it predates reasoning_effort, so reasoning
-// deployments need a preview version such as 2025-04-01-preview instead.
-const AzureOpenaiLegacyAPIVersion = "2024-10-21"
-
 func newAzureOpenaiProvider() *Definition {
 	return &Definition{
 		ID:           AzureOpenaiID,

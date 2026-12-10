@@ -35,7 +35,6 @@ const (
 	fieldTagID            = "tag_id"
 	fieldEmbedding        = "embedding"
 	fieldIsEnabled        = "is_enabled"
-	fieldID               = "id"
 
 	// defaultCopyQueryLimit is the row limit CopyIndices reads source vectors
 	// with. Weaviate caps a single query at QUERY_MAXIMUM_RESULTS, 10000 by

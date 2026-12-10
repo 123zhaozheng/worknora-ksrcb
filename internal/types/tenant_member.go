@@ -70,11 +70,11 @@ const (
 	// TenantMemberStatusInvited represents a pending invitation that has
 	// not yet been accepted. The auth middleware treats this as "not a
 	// member" until the status flips to active.
-	TenantMemberStatusInvited TenantMemberStatus = "invited"
+
 	// TenantMemberStatusSuspended is an admin-revoked membership. The
 	// row is preserved for audit trail but the user cannot authenticate
 	// into the tenant.
-	TenantMemberStatusSuspended TenantMemberStatus = "suspended"
+
 )
 
 // TenantMember represents the (user, tenant) membership record that
@@ -118,20 +118,4 @@ type Membership struct {
 	TenantID   uint64     `json:"tenant_id"`
 	TenantName string     `json:"tenant_name"`
 	Role       TenantRole `json:"role"`
-}
-
-// TenantMemberResponse is the API projection of a TenantMember row joined
-// with the human-facing user fields the management UI needs (email,
-// username, avatar). It is intentionally NOT the GORM model: returning
-// the model directly would leak DeletedAt/UpdatedAt and lock the DB
-// schema into the public API. Use this for `/tenants/:id/members` only.
-type TenantMemberResponse struct {
-	UserID    string             `json:"user_id" extensions:"x-agent"`
-	Email     string             `json:"email" extensions:"x-agent"`
-	Username  string             `json:"username" extensions:"x-agent"`
-	Avatar    string             `json:"avatar,omitempty"`
-	Role      TenantRole         `json:"role" extensions:"x-agent"`
-	Status    TenantMemberStatus `json:"status" extensions:"x-agent"`
-	InvitedBy *string            `json:"invited_by,omitempty"`
-	JoinedAt  time.Time          `json:"joined_at" extensions:"x-agent"`
 }

@@ -1,7 +1,6 @@
 package types
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -125,47 +124,6 @@ func LoadAgentTypePresetsConfig(configDir string) error {
 	return loadErr
 }
 
-// ---------------------------------------------------------------------------
-// Public API
-// ---------------------------------------------------------------------------
-
-// ListAgentTypePresetsWithContext returns all registered agent-type presets in
-// their YAML-declared order, with i18n resolved against the request locale.
-//
-// The returned slice is a fresh copy safe to mutate by the caller (e.g. to
-// tweak the i18n label before encoding).
-func ListAgentTypePresetsWithContext(ctx context.Context) []AgentTypePresetEntry {
-	locale := localeFromCtx(ctx)
-
-	agentTypePresetsMu.RLock()
-	defer agentTypePresetsMu.RUnlock()
-
-	out := make([]AgentTypePresetEntry, 0, len(agentTypePresetIDs))
-	for _, id := range agentTypePresetIDs {
-		entry := agentTypePresets[id]
-		if entry == nil {
-			continue
-		}
-		// Shallow copy and narrow i18n down to the caller's locale so the
-		// API response is compact. We keep both "default" and the resolved
-		// locale entry in case the frontend wants to fall back.
-		cp := *entry
-		if len(entry.I18n) > 0 {
-			cp.I18n = resolveAgentTypeI18n(entry.I18n, locale)
-		}
-		out = append(out, cp)
-	}
-	return out
-}
-
-// GetAgentTypePreset returns the raw entry for the given preset ID, or nil.
-// Used by prompt-resolution at startup.
-func GetAgentTypePreset(id string) *AgentTypePresetEntry {
-	agentTypePresetsMu.RLock()
-	defer agentTypePresetsMu.RUnlock()
-	return agentTypePresets[id]
-}
-
 // ResolveAgentTypePresetPromptRefs iterates over all presets and resolves
 // system_prompt_id references into the actual prompt template content via the
 // provided resolver. This lets downstream services treat the `system_prompt_id`
@@ -188,26 +146,4 @@ func ResolveAgentTypePresetPromptRefs(resolver func(id string) string) {
 			)
 		}
 	}
-}
-
-// resolveAgentTypeI18n picks a reasonable subset of i18n entries for the given
-// locale: the exact-match entry (if any) plus the "default" fallback. Callers
-// that want full i18n can pass an empty locale to get everything.
-func resolveAgentTypeI18n(m map[string]AgentTypePresetI18n, locale string) map[string]AgentTypePresetI18n {
-	out := make(map[string]AgentTypePresetI18n, 2)
-	if v, ok := m["default"]; ok {
-		out["default"] = v
-	}
-	if locale != "" {
-		if v, ok := m[locale]; ok {
-			out[locale] = v
-		}
-	}
-	// If neither matched, surface the whole map so the frontend can decide.
-	if len(out) == 0 {
-		for k, v := range m {
-			out[k] = v
-		}
-	}
-	return out
 }

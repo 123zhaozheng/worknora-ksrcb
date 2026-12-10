@@ -1,7 +1,6 @@
 package types
 
 import (
-	"context"
 	"database/sql/driver"
 	"encoding/json"
 	"errors"
@@ -49,13 +48,4 @@ func (c *ContextCheckpoint) Scan(value any) error {
 		return nil
 	}
 	return json.Unmarshal(b, c)
-}
-
-// ContextCheckpointSink persists compaction checkpoints for the agent engine.
-// Declared in types for the same reason as SteerSink: the engine and the
-// service both need the shape and neither may import the other.
-type ContextCheckpointSink interface {
-	// SaveContextCheckpoint stores checkpoint on the assistant message
-	// turnMessageID, replacing any earlier checkpoint there.
-	SaveContextCheckpoint(ctx context.Context, turnMessageID string, checkpoint *ContextCheckpoint) error
 }

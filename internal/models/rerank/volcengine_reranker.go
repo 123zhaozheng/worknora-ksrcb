@@ -10,8 +10,6 @@ import (
 )
 
 const (
-	volcengineRerankDefaultModel       = volcengineknowledge.DefaultModel
-	volcengineRerankDefaultRegion      = volcengineknowledge.DefaultRegion
 	volcengineRerankDefaultInstruction = volcengineknowledge.DefaultInstruction
 )
 

@@ -10,8 +10,8 @@ import (
 
 // Tencent action defaults retained for existing callers.
 const (
-	LKEAPRerankEndpoint     = tencentlkeap.LKEAPRerankEndpoint
-	LKEAPDefaultRegion      = tencentlkeap.LKEAPDefaultRegion
+	LKEAPRerankEndpoint = tencentlkeap.LKEAPRerankEndpoint
+
 	LKEAPDefaultRerankModel = tencentlkeap.LKEAPDefaultRerankModel
 )
 

@@ -216,12 +216,3 @@ type AgentShareRepository interface {
 	// GetShareByAgentIDForTenant returns one share for the given agentID that the tenant can access (tenant in org), excluding source_tenant_id == excludeTenantID.
 	GetShareByAgentIDForTenant(ctx context.Context, tenantID uint64, agentID string, excludeTenantID uint64) (*types.AgentShare, error)
 }
-
-// TenantDisabledSharedAgentRepository stores per-tenant "disabled" agents (hidden from conversation dropdown; own and shared)
-type TenantDisabledSharedAgentRepository interface {
-	ListByTenantID(ctx context.Context, tenantID uint64) ([]*types.TenantDisabledSharedAgent, error)
-	// ListDisabledOwnAgentIDs returns agent IDs that this tenant has disabled for their own agents (source_tenant_id = tenant_id)
-	ListDisabledOwnAgentIDs(ctx context.Context, tenantID uint64) ([]string, error)
-	Add(ctx context.Context, tenantID uint64, agentID string, sourceTenantID uint64) error
-	Remove(ctx context.Context, tenantID uint64, agentID string, sourceTenantID uint64) error
-}

@@ -29,13 +29,13 @@ const (
 	// ChunkTypeSummary 表示摘要类型的 Chunk
 	ChunkTypeSummary = "summary"
 	// ChunkTypeEntity 表示实体类型的 Chunk
-	ChunkTypeEntity ChunkType = "entity"
+
 	// ChunkTypeRelationship 表示关系类型的 Chunk
-	ChunkTypeRelationship ChunkType = "relationship"
+
 	// ChunkTypeFAQ 表示 FAQ 条目 Chunk
 	ChunkTypeFAQ ChunkType = "faq"
 	// ChunkTypeWebSearch 表示 Web 搜索结果的 Chunk
-	ChunkTypeWebSearch ChunkType = "web_search"
+
 	// ChunkTypeTableSummary 表示数据表摘要的 Chunk
 	ChunkTypeTableSummary ChunkType = "table_summary"
 	// ChunkTypeTableColumn 表示数据表列描述的 Chunk
@@ -115,12 +115,6 @@ type ImageInfo struct {
 	// 该字段以 JSON 存储在 chunks.image_info 中，无需迁移；属性观察能力上线前写入的
 	// 行会缺省为空，读取方必须容忍空值。
 	Attrs ImageAttrs `json:"attrs,omitempty"`
-}
-
-// VideoInfo 表示与 Chunk 关联的视频信息
-type VideoInfo struct {
-	// 视频URL
-	URL string `json:"url"          gorm:"type:text"`
 }
 
 // Chunk represents a document chunk

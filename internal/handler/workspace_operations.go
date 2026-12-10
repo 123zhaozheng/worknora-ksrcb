@@ -4,16 +4,9 @@ import (
 	"net/http"
 	"strconv"
 
-	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
 )
-
-// WorkspaceResponse wraps the authenticated workspace profile.
-type WorkspaceResponse struct {
-	Success bool                `json:"success"`
-	Data    *dto.TenantResponse `json:"data"`
-}
 
 // bindCurrentWorkspace pins the existing handlers to the authenticated caller,
 // even for system administrators. No model-supplied workspace ID is accepted.
@@ -57,12 +50,4 @@ func (h *TenantHandler) UpdateCurrentWorkspace(c *gin.Context) {
 	if bindCurrentWorkspace(c) {
 		h.UpdateTenant(c)
 	}
-}
-
-// WorkspaceMembersResponse describes the existing paginated member response.
-type WorkspaceMembersResponse struct {
-	Members  []types.TenantMemberResponse `json:"members"`
-	Total    int64                        `json:"total"     extensions:"x-agent"`
-	Page     int                          `json:"page"      extensions:"x-agent"`
-	PageSize int                          `json:"page_size" extensions:"x-agent"`
 }

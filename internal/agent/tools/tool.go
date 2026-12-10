@@ -2,8 +2,6 @@ package tools
 
 import (
 	"encoding/json"
-
-	"github.com/Tencent/WeKnora/internal/types"
 )
 
 // BaseTool provides common functionality for tools
@@ -35,12 +33,4 @@ func (t *BaseTool) Description() string {
 // Parameters returns the tool parameters schema
 func (t *BaseTool) Parameters() json.RawMessage {
 	return t.schema
-}
-
-// ToolExecutor is a helper interface for executing tools
-type ToolExecutor interface {
-	types.Tool
-
-	// GetContext returns any context-specific data needed for tool execution
-	GetContext() map[string]interface{}
 }

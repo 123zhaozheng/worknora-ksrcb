@@ -3,7 +3,6 @@ package types
 import (
 	"database/sql/driver"
 	"encoding/json"
-	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -12,11 +11,6 @@ import (
 
 // FallbackStrategy represents the fallback strategy type
 type FallbackStrategy string
-
-const (
-	FallbackStrategyFixed FallbackStrategy = "fixed" // Fixed response
-	FallbackStrategyModel FallbackStrategy = "model" // Model fallback response
-)
 
 // SummaryConfig represents the summary configuration for a session
 type SummaryConfig struct {
@@ -53,13 +47,6 @@ type SummaryConfig struct {
 // ContextCompressionStrategy represents the strategy for context compression
 type ContextCompressionStrategy string
 
-const (
-	// ContextCompressionSlidingWindow keeps the most recent N messages
-	ContextCompressionSlidingWindow ContextCompressionStrategy = "sliding_window"
-	// ContextCompressionSmart uses LLM to summarize old messages
-	ContextCompressionSmart ContextCompressionStrategy = "smart"
-)
-
 // ContextConfig configures LLM context management
 // This is separate from message storage and manages token limits
 type ContextConfig struct {
@@ -72,17 +59,6 @@ type ContextConfig struct {
 	RecentMessageCount int `json:"recent_message_count"`
 	// Summarize threshold: number of messages before summarization
 	SummarizeThreshold int `json:"summarize_threshold"`
-}
-
-// SessionKindAssistant keeps assistant conversations out of ordinary chat listings.
-const SessionKindAssistant = "assistant"
-
-// SessionKindAgentDelegated retains a child transcript outside ordinary listings.
-const SessionKindAgentDelegated = "agent_delegated"
-
-// IsValidSessionKind restricts API kinds to ordinary chats (empty) and assistant history.
-func IsValidSessionKind(kind string) bool {
-	return kind == "" || kind == SessionKindAssistant
 }
 
 // Session represents the session
@@ -216,98 +192,6 @@ func (s *Session) SandboxConfigOwner() uint64 {
 		return s.SandboxConfigTenantID
 	}
 	return s.TenantID
-}
-
-// SessionSourceAPI is the source filter that lists every session created via a
-// tenant API key across the whole tenant. It is an admin-only view: the service
-// layer requires Admin+ and drops the per-user owner scope so a tenant
-// Owner/admin can observe API-key traffic that is otherwise isolated per key.
-const SessionSourceAPI = "api"
-
-// SessionSourceWeb is the source filter for a user's own Web-console chats.
-const SessionSourceWeb = "web"
-
-// SessionListSourceRequiresAdmin reports whether a session-list source filter
-// exposes tenant-wide channel traffic (API / IM / embed) in the Web console.
-func SessionListSourceRequiresAdmin(source string) bool {
-	src := strings.TrimSpace(source)
-	if src == "" || strings.EqualFold(src, SessionSourceWeb) {
-		return false
-	}
-	return true
-}
-
-// SessionRequiresAdminConsoleRead reports whether a session row is channel-
-// managed traffic that non-admin web users must not open from the console.
-func SessionRequiresAdminConsoleRead(s *Session, imPlatform string) bool {
-	if s == nil {
-		return false
-	}
-	if IsAPISessionOwnerID(s.UserID) {
-		return true
-	}
-	if strings.HasPrefix(s.Description, EmbedSessionMarkerPrefix) ||
-		strings.HasPrefix(s.UserID, PrincipalEmbedSession+":") {
-		return true
-	}
-	// Defence in depth for skill maintenance transcripts: the listing hides
-	// them, and this keeps a leaked session id from being opened by a
-	// non-admin who happens to own the row.
-	if IsSkillMaintenanceDescription(s.Description) {
-		return true
-	}
-	return strings.TrimSpace(imPlatform) != ""
-}
-
-// IsSkillMaintenanceDescription reports whether description is the reserved
-// prefix that hides skill-install sessions from the console list.
-func IsSkillMaintenanceDescription(description string) bool {
-	return strings.HasPrefix(description, SkillMaintenanceSessionMarker)
-}
-
-// SanitizeClientSessionDescription keeps the skill-maintenance marker off
-// client-writable descriptions. A row that is already a maintenance session
-// keeps its stored description so a PUT cannot un-hide it; any other row
-// drops a planted marker rather than accepting it.
-func SanitizeClientSessionDescription(incoming, existing string) string {
-	if IsSkillMaintenanceDescription(existing) {
-		return existing
-	}
-	if IsSkillMaintenanceDescription(incoming) {
-		return ""
-	}
-	return incoming
-}
-
-// SessionListQuery bundles the parameters for listing sessions.
-// UserID empty means "tenant-wide" (used by API-key callers / legacy rows).
-// Keyword matches title ILIKE '%keyword%'.
-// Source values: "web" (user chats, no IM/embed), "embed" / "embed:{channelID}",
-// "api" (all API-key sessions, Admin+ only), or an IM platform name
-// (e.g. "feishu", "wechat"). IM and embed sources are also Admin+ only.
-// AgentID currently only filters sessions that have an IM channel mapping.
-type SessionListQuery struct {
-	Kind     string
-	TenantID uint64
-	UserID   string
-	Keyword  string
-	Source   string
-	AgentID  string
-	Page     int
-	PageSize int
-}
-
-// SessionListItem is a session row enriched with its IM origin (when any).
-// IM-related fields are populated from the im_channel_sessions table via LEFT JOIN
-// and are empty for Web-created sessions.
-type SessionListItem struct {
-	Session
-	IMPlatform  string `json:"im_platform,omitempty"   gorm:"column:im_platform"`
-	IMChatID    string `json:"im_chat_id,omitempty"    gorm:"column:im_chat_id"`
-	IMThreadID  string `json:"im_thread_id,omitempty"  gorm:"column:im_thread_id"`
-	IMUserID    string `json:"im_user_id,omitempty"    gorm:"column:im_user_id"`
-	IMAgentID   string `json:"im_agent_id,omitempty"   gorm:"column:im_agent_id"`
-	IMChannelID string `json:"im_channel_id,omitempty" gorm:"column:im_channel_id"`
 }
 
 // StringArray represents a list of strings

@@ -11,31 +11,23 @@ type ErrorCode int
 // System error codes
 const (
 	// Common error codes (1000-1999)
-	ErrBadRequest         ErrorCode = 1000
-	ErrUnauthorized       ErrorCode = 1001
-	ErrForbidden          ErrorCode = 1002
-	ErrNotFound           ErrorCode = 1003
-	ErrMethodNotAllowed   ErrorCode = 1004
+	ErrBadRequest   ErrorCode = 1000
+	ErrUnauthorized ErrorCode = 1001
+	ErrForbidden    ErrorCode = 1002
+	ErrNotFound     ErrorCode = 1003
+
 	ErrConflict           ErrorCode = 1005
 	ErrTooManyRequests    ErrorCode = 1006
 	ErrInternalServer     ErrorCode = 1007
 	ErrServiceUnavailable ErrorCode = 1008
-	ErrTimeout            ErrorCode = 1009
-	ErrValidation         ErrorCode = 1010
+
+	ErrValidation ErrorCode = 1010
 
 	// Tenant related error codes (2000-2099)
-	ErrTenantNotFound         ErrorCode = 2000
-	ErrTenantAlreadyExists    ErrorCode = 2001
-	ErrTenantInactive         ErrorCode = 2002
-	ErrTenantNameRequired     ErrorCode = 2003
-	ErrTenantInvalidStatus    ErrorCode = 2004
+
 	ErrTenantCreationDisabled ErrorCode = 2005
 
 	// Agent related error codes (2100-2199)
-	ErrAgentMissingThinkingModel ErrorCode = 2100
-	ErrAgentMissingAllowedTools  ErrorCode = 2101
-	ErrAgentInvalidMaxIterations ErrorCode = 2102
-	ErrAgentInvalidTemperature   ErrorCode = 2103
 
 	// VectorStore binding related error codes (2200-2299).
 	// Both map to HTTP 400 with a generic message; the typed code lets

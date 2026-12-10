@@ -1931,11 +1931,6 @@ func (h *InitializationHandler) fillSecretsFromStoredModel(ctx context.Context, 
 	)
 }
 
-// RemoteModelCheckRequest 兼容旧 swagger 定义。
-//
-// Deprecated: 保留是为了不破坏已生成的 API 文档，新代码请直接使用 ModelTestRequest。
-type RemoteModelCheckRequest = ModelTestRequest
-
 // decryptModelAppSecret 解密模型 Parameters 中的 AppSecret（与 modelService 行为一致）。
 func decryptModelAppSecret(encrypted string) string {
 	if encrypted == "" {
@@ -2847,9 +2842,6 @@ func (h *InitializationHandler) fabriText(ctx context.Context, tags []string, ch
 	}
 	return result.Content, nil
 }
-
-// FabriTagRequest is a request for generating tags
-type FabriTagRequest struct{}
 
 // FabriTagResponse is a response for generating tags
 type FabriTagResponse struct {

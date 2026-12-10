@@ -39,11 +39,6 @@ func Deduplicate[T any, K comparable](keyFunc func(T) K, items ...T) []T {
 	return slices.Collect(maps.Values(seen))
 }
 
-// ScoreComparable is an interface for types that have a Score method returning float64
-type ScoreComparable interface {
-	GetScore() float64
-}
-
 // ParseLLMJsonResponse parses a JSON response from LLM, handling cases where JSON is wrapped in code blocks.
 // This is useful when LLMs return responses like:
 // ```json

@@ -40,7 +40,7 @@ type BLEUWeight []float64
 var (
 	BLEU1Gram BLEUWeight = []float64{1.0, 0.0, 0.0, 0.0}
 	BLEU2Gram BLEUWeight = []float64{0.5, 0.5, 0.0, 0.0}
-	BLEU3Gram BLEUWeight = []float64{0.33, 0.33, 0.33, 0.0}
+
 	BLEU4Gram BLEUWeight = []float64{0.25, 0.25, 0.25, 0.25}
 )
 

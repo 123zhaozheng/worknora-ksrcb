@@ -46,11 +46,8 @@ const (
 	ModelUsageBindingASRModel             ModelUsageBinding = "asr_model"
 	ModelUsageBindingWikiSynthesisModel   ModelUsageBinding = "wiki_synthesis_model"
 	ModelUsageBindingAutoTagModel         ModelUsageBinding = "auto_tag_model"
-	ModelUsageBindingChatModel            ModelUsageBinding = "chat_model"
-	ModelUsageBindingRerankModel          ModelUsageBinding = "rerank_model"
-	ModelUsageBindingQueryUnderstandModel ModelUsageBinding = "query_understand_model"
-	ModelUsageBindingFollowUpModel        ModelUsageBinding = "follow_up_model"
-	ModelUsageBindingExtractModel         ModelUsageBinding = "extract_model"
+
+	ModelUsageBindingExtractModel ModelUsageBinding = "extract_model"
 )
 
 // ModelUsageResource is the minimal, non-sensitive projection returned when a
@@ -94,25 +91,25 @@ func (d ModelUsageDetails) InUse() bool {
 type ModelSource string
 
 const (
-	ModelSourceLocal       ModelSource = "local"        // Local model
-	ModelSourceRemote      ModelSource = "remote"       // Remote model
-	ModelSourceAliyun      ModelSource = "aliyun"       // Aliyun DashScope model
-	ModelSourceZhipu       ModelSource = "zhipu"        // Zhipu model
-	ModelSourceVolcengine  ModelSource = "volcengine"   // Volcengine model
-	ModelSourceDeepseek    ModelSource = "deepseek"     // Deepseek model
-	ModelSourceHunyuan     ModelSource = "hunyuan"      // Hunyuan model
-	ModelSourceMinimax     ModelSource = "minimax"      // Minimax mode
-	ModelSourceOpenAI      ModelSource = "openai"       // OpenAI model
-	ModelSourceGemini      ModelSource = "gemini"       // Gemini model
-	ModelSourceMimo        ModelSource = "mimo"         // Mimo model
-	ModelSourceSiliconFlow ModelSource = "siliconflow"  // SiliconFlow model
-	ModelSourceJina        ModelSource = "jina"         // Jina AI model
-	ModelSourceOpenRouter  ModelSource = "openrouter"   // OpenRouter model
-	ModelSourceLiteLLM     ModelSource = "litellm"      // LiteLLM proxy model
-	ModelSourceRequesty    ModelSource = "requesty"     // Requesty model
-	ModelSourceNvidia      ModelSource = "nvidia"       // NVIDIA model
-	ModelSourceNovita      ModelSource = "novita"       // Novita AI model
-	ModelSourceAzureOpenAI ModelSource = "azure_openai" // Azure OpenAI model
+	ModelSourceLocal  ModelSource = "local"  // Local model
+	ModelSourceRemote ModelSource = "remote" // Remote model
+	// Aliyun DashScope model
+	// Zhipu model
+	// Volcengine model
+	// Deepseek model
+	// Hunyuan model
+	// Minimax mode
+	// OpenAI model
+	// Gemini model
+	// Mimo model
+	// SiliconFlow model
+	// Jina AI model
+	// OpenRouter model
+	// LiteLLM proxy model
+	// Requesty model
+	// NVIDIA model
+	// Novita AI model
+	// Azure OpenAI model
 )
 
 // EmbeddingParameters represents the embedding parameters for a model

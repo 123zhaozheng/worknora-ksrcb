@@ -21,9 +21,6 @@ const (
 	AssistantAccessAutoWrite AssistantAccessLevel = "auto_write"
 )
 
-// MaxAssistantDisplayNameRunes bounds the workspace's assistant name.
-const MaxAssistantDisplayNameRunes = 24
-
 var assistantAccessRank = map[AssistantAccessLevel]int{
 	AssistantAccessReadOnly:  0,
 	AssistantAccessConfirm:   1,

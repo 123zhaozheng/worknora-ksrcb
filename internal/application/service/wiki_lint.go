@@ -19,7 +19,6 @@ const (
 	LintIssueStaleRef        WikiLintIssueType = "stale_ref"
 	LintIssueMissingCrossRef WikiLintIssueType = "missing_cross_ref"
 	LintIssueEmptyContent    WikiLintIssueType = "empty_content"
-	LintIssueDuplicateSlug   WikiLintIssueType = "duplicate_slug"
 )
 
 // WikiLintIssueSeverity defines the severity of a lint issue

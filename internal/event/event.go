@@ -16,86 +16,77 @@ type EventType string
 
 const (
 	// Query processing events
-	EventQueryReceived   EventType = "query.received"   // 用户查询到达
-	EventQueryValidated  EventType = "query.validated"  // 查询验证完成
-	EventQueryPreprocess EventType = "query.preprocess" // 查询预处理
-	EventQueryRewrite    EventType = "query.rewrite"    // 查询改写
-	EventQueryRewritten  EventType = "query.rewritten"  // 查询改写完成
+	EventQueryReceived EventType = "query.received" // 用户查询到达
+	// 查询验证完成
+	// 查询预处理
+	EventQueryRewrite EventType = "query.rewrite" // 查询改写
+	// 查询改写完成
 
 	// Retrieval events
-	EventRetrievalStart    EventType = "retrieval.start"    // 检索开始
-	EventRetrievalVector   EventType = "retrieval.vector"   // 向量检索
-	EventRetrievalKeyword  EventType = "retrieval.keyword"  // 关键词检索
-	EventRetrievalEntity   EventType = "retrieval.entity"   // 实体检索
-	EventRetrievalComplete EventType = "retrieval.complete" // 检索完成
+	EventRetrievalStart EventType = "retrieval.start" // 检索开始
+	// 向量检索
+	// 关键词检索
+	// 实体检索
+	// 检索完成
 
 	// Rerank events
-	EventRerankStart    EventType = "rerank.start"    // 排序开始
-	EventRerankComplete EventType = "rerank.complete" // 排序完成
+	EventRerankStart EventType = "rerank.start" // 排序开始
+	// 排序完成
 
 	// Merge events
-	EventMergeStart    EventType = "merge.start"    // 合并开始
-	EventMergeComplete EventType = "merge.complete" // 合并完成
+	// 合并开始
+	// 合并完成
 
 	// Chat completion events
-	EventChatStart    EventType = "chat.start"    // 聊天生成开始
-	EventChatComplete EventType = "chat.complete" // 聊天生成完成
-	EventChatStream   EventType = "chat.stream"   // 聊天流式输出
+	// 聊天生成开始
+	// 聊天生成完成
+	// 聊天流式输出
 
 	// Agent events
-	EventAgentQuery    EventType = "agent.query"    // Agent 查询开始
-	EventAgentPlan     EventType = "agent.plan"     // Agent 计划生成
-	EventAgentStep     EventType = "agent.step"     // Agent 步骤执行
-	EventAgentTool     EventType = "agent.tool"     // Agent 工具调用
-	EventAgentComplete EventType = "agent.complete" // Agent 完成
+	// Agent 查询开始
+	// Agent 计划生成
+	// Agent 步骤执行
+	// Agent 工具调用
+	// Agent 完成
 
 	// Agent streaming events (for real-time feedback)
-	EventAgentProgress      EventType = "progress"       // User-facing intermediate update
-	EventAgentThought       EventType = "thought"        // Agent 思考过程
-	EventAgentCommandOutput EventType = "command_output" // bounded command output
-	EventAgentToolCall      EventType = "tool_call"      // 工具调用通知
-	EventAgentToolResult    EventType = "tool_result"    // 工具结果
-	EventAgentReflection    EventType = "reflection"     // Agent 反思
-	EventAgentReferences    EventType = "references"     // 知识引用
-	EventAgentFinalAnswer   EventType = "final_answer"   // 最终答案
+	// User-facing intermediate update
+	// Agent 思考过程
+	// bounded command output
+	// 工具调用通知
+	// 工具结果
+	// Agent 反思
+	// 知识引用
+	// 最终答案
 
 	// MCP tool human approval (issue #1173)
-	EventToolApprovalRequired EventType = "tool_approval_required"
-	EventToolApprovalResolved EventType = "tool_approval_resolved"
 
 	// EventAgentPromptRequired requests user input (ask_user). The request and answer travel as the
 	// prompt kind's JSON, so a new kind needs no new event.
-	EventAgentPromptRequired EventType = "agent_prompt_required"
-	EventAgentPromptResolved EventType = "agent_prompt_resolved"
 
 	// MCP OAuth in-conversation authorization prompt: emitted when an
 	// OAuth-enabled MCP service is invoked but the current user has not
 	// authorized it yet. The agent pauses until the user authorizes (or the
 	// wait times out / is canceled).
-	EventMCPOAuthRequired EventType = "mcp_oauth_required"
-	EventMCPOAuthResolved EventType = "mcp_oauth_resolved"
 
 	// Error events
-	EventError EventType = "error" // 错误事件
+	// 错误事件
 
 	// Long-term memory recalled for this turn. Emitted once, before the answer
 	// streams, so the UI can show which memories the answer saw.
-	EventMemoryRecalled EventType = "memory_recalled"
 
 	// EventContextCompacted is emitted when older conversation was summarized
 	// away to fit the context window.
-	EventContextCompacted EventType = "context_compacted"
 
 	// EventUserMessageInjected is emitted when a message the user appended
 	// while the run was in flight was accepted into the running turn (see
 	// agent drainSteerMessages).
-	EventUserMessageInjected EventType = "user_message_injected"
 
 	// Session events
-	EventSessionTitle EventType = "session_title" // 会话标题更新
+	// 会话标题更新
 
 	// Control events
-	EventStop EventType = "stop" // 停止对话生成
+	// 停止对话生成
 )
 
 // Event represents an event in the system

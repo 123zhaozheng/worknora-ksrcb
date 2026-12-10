@@ -305,9 +305,6 @@ func (v *Definition) ValidateConfig(cfg *Config) error {
 	return defaultValidate(v, cfg)
 }
 
-// IconContentType is the media type of vendor icons served inline.
-const IconContentType = "image/svg+xml"
-
 // GenericID is the catch-all OpenAI-compatible provider.
 const GenericID = "generic"
 

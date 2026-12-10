@@ -10,11 +10,6 @@ import (
 	"unicode/utf8"
 )
 
-// AgentPromptKindPageAction asks the user's browser to read or fill the
-// WeKnora page beside the assistant. The browser answers on its own; no card
-// is shown.
-const AgentPromptKindPageAction = "page_action"
-
 // Actions of a page_action prompt.
 const (
 	PageActionRead     = "read"

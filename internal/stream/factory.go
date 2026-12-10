@@ -10,8 +10,7 @@ import (
 
 // 流管理器类型
 const (
-	TypeMemory = "memory"
-	TypeRedis  = "redis"
+	TypeRedis = "redis"
 )
 
 // NewStreamManager 创建流管理器

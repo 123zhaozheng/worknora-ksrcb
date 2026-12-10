@@ -12,25 +12,16 @@ const (
 	PrincipalAPIPlatform     = "api_platform"
 	PrincipalAPIExternalUser = "api_external_user"
 	PrincipalIMUser          = "im_user"
-	PrincipalEmbedChannel    = "embed_channel"
-	PrincipalEmbedSession    = "embed_session"
-	PrincipalEmbedVisitor    = "embed_visitor"
-	PrincipalMCPEndpoint     = "mcp_endpoint"
-)
 
-// EmbedVisitorHeader is sent by the embed widget to identify a browser visitor
-// across chat sessions within the same channel.
-const EmbedVisitorHeader = "X-Embed-Visitor"
+	PrincipalEmbedSession = "embed_session"
+	PrincipalEmbedVisitor = "embed_visitor"
+	PrincipalMCPEndpoint  = "mcp_endpoint"
+)
 
 // SessionOwnerAPITenantKeyPrefix prefixes sessions.user_id for rows created by a
 // tenant API key. The full owner id is "api_tenant_key:<tenantID>:<keyID>", so a
 // LIKE '<prefix>%' selects every API-key session in the tenant.
 const SessionOwnerAPITenantKeyPrefix = "api_tenant_key:"
-
-// SessionOwnerAPIExternalUserPrefix prefixes sessions.user_id for rows created
-// by a tenant API key whose request resolved an external-user identity. The
-// remainder is "<tenantID>:<externalUserID>".
-const SessionOwnerAPIExternalUserPrefix = PrincipalAPIExternalUser + ":"
 
 // Principal represents the terminal caller for per-subject isolation features.
 // It is intentionally separate from UserID: many principals, such as IM users
@@ -199,10 +190,10 @@ const (
 	AuthSourceAPIDirectHeader = "api_direct_header"
 	AuthSourceAPISignedToken  = "api_signed_token"
 	AuthSourceEmbed           = "embed"
-	AuthSourceIM              = "im"
-	AuthSourceMCPEndpoint     = "mcp_endpoint"
-	AuthSourceInternal        = "internal"
-	AuthSourceUnknown         = "unknown"
+
+	AuthSourceMCPEndpoint = "mcp_endpoint"
+	AuthSourceInternal    = "internal"
+	AuthSourceUnknown     = "unknown"
 )
 
 // WithPrincipalAuthSource records how the request's principal was verified.
@@ -258,10 +249,4 @@ func AuthSourceForBoundOwnerID(ownerID string) string {
 	default:
 		return AuthSourceInternal
 	}
-}
-
-func IsAPISessionOwnerID(ownerID string) bool {
-	ownerID = strings.TrimSpace(ownerID)
-	return strings.HasPrefix(ownerID, SessionOwnerAPITenantKeyPrefix) ||
-		strings.HasPrefix(ownerID, SessionOwnerAPIExternalUserPrefix)
 }

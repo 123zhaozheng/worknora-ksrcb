@@ -2,14 +2,6 @@ package tools
 
 import (
 	"encoding/json"
-
-	"github.com/Tencent/WeKnora/internal/types"
-	"github.com/Tencent/WeKnora/internal/types/interfaces"
-)
-
-const (
-	listDocumentsDefaultPageSize = 20
-	listDocumentsMaxPageSize     = 100
 )
 
 var listDocumentsTool = BaseTool{
@@ -44,23 +36,3 @@ var listDocumentsTool = BaseTool{
   "required": ["knowledge_base_id"]
 }`),
 }
-
-// ListDocumentsInput defines the input parameters for list_documents.
-type ListDocumentsInput struct {
-	KnowledgeBaseID string `json:"knowledge_base_id"`
-	Keyword         string `json:"keyword,omitempty"`
-	Page            int    `json:"page,omitempty"`
-	PageSize        int    `json:"page_size,omitempty"`
-}
-
-// ListDocumentsTool pages through the documents of one knowledge base.
-type ListDocumentsTool struct {
-	BaseTool
-	knowledgeService interfaces.KnowledgeService
-	searchTargets    types.SearchTargets
-}
-
-// listDocumentsScopeCap bounds how many tagged documents are loaded when a
-// turn pins both explicit documents and tags on the same knowledge base, the
-// one case where the union has to be paged in memory.
-const listDocumentsScopeCap = 1000

@@ -1,13 +1,5 @@
 package types
 
-// ChunkContext represents chunk content with surrounding context
-type ChunkContext struct {
-	ChunkID     string `json:"chunk_id"`
-	Content     string `json:"content"`
-	PrevContent string `json:"prev_content,omitempty"` // Previous chunk content for context
-	NextContent string `json:"next_content,omitempty"` // Next chunk content for context
-}
-
 // PromptTemplateStructured represents the prompt template structured
 type PromptTemplateStructured struct {
 	Description string      `json:"description"`

@@ -100,31 +100,6 @@ type PipelineRequest struct {
 // QueryIntent represents the classified intent of a user query.
 type QueryIntent string
 
-const (
-	IntentKBSearch      QueryIntent = "kb_search"
-	IntentWebSearch     QueryIntent = "web_search"
-	IntentGreeting      QueryIntent = "greeting"
-	IntentChitchat      QueryIntent = "chitchat"
-	IntentFollowUp      QueryIntent = "follow_up"
-	IntentImageOnly     QueryIntent = "image_only"
-	IntentDocOnly       QueryIntent = "doc_only"
-	IntentSummarize     QueryIntent = "summarize"
-	IntentClarification QueryIntent = "clarification"
-)
-
-// Retrieval stage names recorded on RetrievalTruncation.Stage, in pipeline
-// order.
-const (
-	// RetrievalStageRerank is the CHUNK_RERANK stage, which drops candidates
-	// through threshold rejection, its candidate cap or its MMR top-k.
-	RetrievalStageRerank = "rerank"
-	// RetrievalStageMerge is the CHUNK_MERGE fallback cut to RerankTopK, taken
-	// when rerank produced nothing to merge.
-	RetrievalStageMerge = "merge"
-	// RetrievalStageFilterTopK is the FILTER_TOP_K stage.
-	RetrievalStageFilterTopK = "filter_top_k"
-)
-
 // DataAnalysisFailure records that automated SQL data analysis on a retrieved
 // tabular document was attempted and failed, so the answer prompt can warn the
 // model not to manually calculate exact aggregates from partial text excerpts.
@@ -317,61 +292,3 @@ func (c *ChatManage) Clone() *ChatManage {
 
 // EventType represents different stages in the RAG (Retrieval Augmented Generation) pipeline
 type EventType string
-
-const (
-	LOAD_HISTORY           EventType = "load_history"
-	MEMORY_RECALL          EventType = "memory_recall"
-	QUERY_UNDERSTAND       EventType = "query_understand"
-	CHUNK_SEARCH           EventType = "chunk_search"
-	CHUNK_SEARCH_PARALLEL  EventType = "chunk_search_parallel"
-	ENTITY_SEARCH          EventType = "entity_search"
-	CHUNK_RERANK           EventType = "chunk_rerank"
-	WEB_FETCH              EventType = "web_fetch"
-	CHUNK_MERGE            EventType = "chunk_merge"
-	DATA_ANALYSIS          EventType = "data_analysis"
-	INTO_CHAT_MESSAGE      EventType = "into_chat_message"
-	CHAT_COMPLETION        EventType = "chat_completion"
-	CHAT_COMPLETION_STREAM EventType = "chat_completion_stream"
-	FILTER_TOP_K           EventType = "filter_top_k"
-)
-
-// PipelineBuilder dynamically assembles a pipeline as an ordered list of EventTypes.
-type PipelineBuilder struct {
-	stages []EventType
-}
-
-// Pipeline defines the sequence of events for different chat modes.
-// Kept as a convenience lookup for callers that don't need dynamic composition.
-var Pipeline = map[string][]EventType{
-	"chat": {
-		CHAT_COMPLETION,
-	},
-	"chat_stream": {
-		CHAT_COMPLETION_STREAM,
-	},
-	"chat_history_stream": {
-		LOAD_HISTORY,
-		CHAT_COMPLETION_STREAM,
-	},
-	"rag": {
-		CHUNK_SEARCH,
-		CHUNK_RERANK,
-		CHUNK_MERGE,
-		INTO_CHAT_MESSAGE,
-		CHAT_COMPLETION,
-	},
-	"rag_stream": {
-		LOAD_HISTORY,
-		QUERY_UNDERSTAND,
-		CHUNK_SEARCH_PARALLEL,
-		CHUNK_RERANK,
-		CHUNK_MERGE,
-		FILTER_TOP_K,
-		DATA_ANALYSIS,
-		INTO_CHAT_MESSAGE,
-		CHAT_COMPLETION_STREAM,
-	},
-}
-
-// Pipline is a deprecated alias for Pipeline (kept for backward compatibility).
-var Pipline = Pipeline

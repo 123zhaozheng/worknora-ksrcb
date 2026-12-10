@@ -100,20 +100,3 @@ func (f *ForkBootstrap) Scan(value any) error {
 	}
 	return json.Unmarshal(b, f)
 }
-
-// ForkSnapshotLease is the durable record of a provider snapshot taken before
-// the forked session row exists. CreateForked can fail or the process can
-// crash in that window; the reaper scans these rows so a snapshot without a
-// session is still collectable.
-type ForkSnapshotLease struct {
-	SnapshotID      string    `json:"snapshot_id" gorm:"column:snapshot_id;primaryKey;type:varchar(128)"`
-	TenantID        uint64    `json:"tenant_id" gorm:"column:tenant_id"`
-	SandboxConfigID string    `json:"sandbox_config_id" gorm:"column:sandbox_config_id;type:varchar(36)"`
-	CreatedAt       time.Time `json:"created_at" gorm:"column:created_at"`
-}
-
-// TableName is the lease table. It is separate from sessions: a rolled-back
-// CreateForked must not erase the only copy of the snapshot ID.
-func (ForkSnapshotLease) TableName() string {
-	return "fork_snapshot_leases"
-}

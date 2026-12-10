@@ -29,27 +29,13 @@ type (
 	Message            = api.Message
 	MessageContentPart = api.MessageContentPart
 	ImageURL           = api.ImageURL
-	MessageKind        = api.MessageKind
-	ToolCall           = api.ToolCall
-	FunctionCall       = api.FunctionCall
-	Tool               = api.Tool
-	FunctionDef        = api.FunctionDef
-	ChatOptions        = api.Options
-	CacheRetention     = api.CacheRetention
-	ReasoningEffort    = api.ReasoningEffort
-)
 
-// Re-exported constants of the request model.
-const (
-	MessageKindCompactionSummary = api.MessageKindCompactionSummary
-	CacheRetentionNone           = api.CacheRetentionNone
-	CacheRetentionShort          = api.CacheRetentionShort
-	CacheRetentionLong           = api.CacheRetentionLong
+	ToolCall     = api.ToolCall
+	FunctionCall = api.FunctionCall
+	Tool         = api.Tool
+	FunctionDef  = api.FunctionDef
+	ChatOptions  = api.Options
 )
-
-// SanitizeReasoningEffort is re-exported for the callers that build
-// ChatOptions from stored strings (agent config, session SummaryConfig).
-var SanitizeReasoningEffort = api.SanitizeReasoningEffort
 
 // Prompt-cache helpers re-exported for the application layer.
 var (

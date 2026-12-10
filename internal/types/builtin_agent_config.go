@@ -1,7 +1,6 @@
 package types
 
 import (
-	"context"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -99,8 +98,6 @@ func rebuildRegistryFromConfig() {
 		}
 	}
 }
-
-var builtinAgentEntriesTestMu sync.Mutex
 
 // ---------------------------------------------------------------------------
 // Internal helpers
@@ -204,12 +201,4 @@ func ResolveBuiltinAgentPromptRefs(resolver func(id string) string) {
 			}
 		}
 	}
-}
-
-func localeFromCtx(ctx context.Context) string {
-	if ctx == nil {
-		return ""
-	}
-	lang, _ := LanguageFromContext(ctx)
-	return lang
 }

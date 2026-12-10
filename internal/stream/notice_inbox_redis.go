@@ -56,14 +56,6 @@ type RedisNoticeInbox struct {
 
 var _ interfaces.NoticeInbox = (*RedisNoticeInbox)(nil)
 
-// NewRedisNoticeInbox returns an inbox on m's Redis client. A nil clock means time.Now.
-func NewRedisNoticeInbox(m *RedisStreamManager, clock func() time.Time) *RedisNoticeInbox {
-	if clock == nil {
-		clock = time.Now
-	}
-	return &RedisNoticeInbox{mgr: m, clock: clock}
-}
-
 func (b *RedisNoticeInbox) key(s interfaces.SessionRef) string {
 	return fmt.Sprintf("%s:%s:bg-inbox", b.mgr.prefix, s.SessionID)
 }

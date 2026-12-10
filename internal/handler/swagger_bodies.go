@@ -4,8 +4,6 @@ package handler
 // shapes with gin.H; the structs exist so the documented JSON matches.
 
 import (
-	"time"
-
 	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/types"
 )
@@ -40,13 +38,6 @@ type UpdateChunkResponse struct {
 	Description   string      `json:"description"`
 }
 
-// ListAgentsResponse is the JSON body written by this handler.
-type ListAgentsResponse struct {
-	Data                []types.CustomAgent `json:"data"`
-	DisabledOwnAgentIDs []string            `json:"disabled_own_agent_ids"`
-	Success             bool                `json:"success" example:"true"`
-}
-
 // GetDeploymentCapabilitiesResponse is the JSON body written by this handler.
 type GetDeploymentCapabilitiesResponse struct {
 	Code int                        `json:"code"`
@@ -74,66 +65,6 @@ type KnowledgeSearchKnowledgeResponse struct {
 	HasMore bool              `json:"has_more"`
 }
 
-// ListItemsResponse is the JSON body written by this handler.
-type ListItemsResponse struct {
-	Total   int                `json:"total"`
-	Success bool               `json:"success" example:"true"`
-	Data    []types.MemoryItem `json:"data"`
-}
-
-// ListTopicsResponse is the JSON body written by this handler.
-type ListTopicsResponse struct {
-	Success bool                    `json:"success" example:"true"`
-	Data    []types.MemoryTopicView `json:"data"`
-	Total   int                     `json:"total"`
-}
-
-// ListDocumentsResponse is the JSON body written by this handler.
-type ListDocumentsResponse struct {
-	Total   int                   `json:"total"`
-	Success bool                  `json:"success" example:"true"`
-	Data    []types.MemoryDocView `json:"data"`
-}
-
-// ClearResponse is the JSON body written by this handler.
-type ClearResponse struct {
-	Success bool `json:"success" example:"true"`
-	Removed int  `json:"removed"`
-}
-
-// ExportResponse is the JSON body written by this handler.
-type ExportResponse struct {
-	Data      []types.MemoryItem `json:"data"`
-	Success   bool               `json:"success" example:"true"`
-	Total     int                `json:"total"`
-	Truncated bool               `json:"truncated"`
-}
-
-// SearchOrganizationsResponse is the JSON body written by this handler.
-type SearchOrganizationsResponse struct {
-	Success bool                               `json:"success" example:"true"`
-	Data    []types.SearchableOrganizationItem `json:"data"`
-	Total   int                                `json:"total"`
-}
-
-// ListSharedKnowledgeBasesResponse is the JSON body written by this handler.
-type ListSharedKnowledgeBasesResponse struct {
-	Total   int                      `json:"total" extensions:"x-agent"`
-	Success bool                     `json:"success" example:"true"`
-	Data    []SharedKnowledgeBaseRow `json:"data"`
-}
-
-// SharedKnowledgeBaseRow is the row sharedKBRow builds.
-type SharedKnowledgeBaseRow struct {
-	KnowledgeBase  KnowledgeBaseView   `json:"knowledge_base" extensions:"x-agent"`
-	ShareID        string              `json:"share_id"`
-	OrganizationID string              `json:"organization_id"`
-	OrgName        string              `json:"org_name" extensions:"x-agent"`
-	Permission     types.OrgMemberRole `json:"permission" extensions:"x-agent"`
-	SourceTenantID uint64              `json:"source_tenant_id"`
-	SharedAt       time.Time           `json:"shared_at"`
-}
-
 // FAQEntryPage is the page of entries the FAQ list writes.
 type FAQEntryPage struct {
 	Total    int64            `json:"total"`
@@ -148,27 +79,6 @@ type TagPageResult struct {
 	Page     int                           `json:"page" extensions:"x-agent"`
 	PageSize int                           `json:"page_size" extensions:"x-agent"`
 	Data     []types.KnowledgeTagWithStats `json:"data"`
-}
-
-// ListSharedAgentsResponse is the JSON body written by this handler.
-type ListSharedAgentsResponse struct {
-	Success bool                    `json:"success" example:"true"`
-	Data    []types.SharedAgentInfo `json:"data"`
-	Total   int                     `json:"total"`
-}
-
-// ListOrganizationSharedKnowledgeBasesResponse is the JSON body written by this handler.
-type ListOrganizationSharedKnowledgeBasesResponse struct {
-	Success bool             `json:"success" example:"true"`
-	Data    []map[string]any `json:"data"`
-	Total   int              `json:"total"`
-}
-
-// ListOrganizationSharedAgentsResponse is the JSON body written by this handler.
-type ListOrganizationSharedAgentsResponse struct {
-	Success bool                                `json:"success" example:"true"`
-	Data    []types.OrganizationSharedAgentItem `json:"data"`
-	Total   int                                 `json:"total"`
 }
 
 // ListResponse is the JSON body written by this handler.
@@ -263,36 +173,6 @@ type SubmittedTaskResponse struct {
 // TaskIDData is a task id payload.
 type TaskIDData struct {
 	TaskID string `json:"task_id" extensions:"x-agent"`
-}
-
-// AllowedToolsWarningsDoc mirrors allowedToolsWarnings for Swagger.
-type AllowedToolsWarningsDoc struct {
-	KeptUnknown []string `json:"kept_unknown,omitempty"`
-	Dropped     []string `json:"dropped,omitempty"`
-}
-
-// AgentWriteResponse is the create/update agent body.
-// allowed_tools_warnings is present only when saving rewrote the tool list.
-type AgentWriteResponse struct {
-	Success              bool                     `json:"success" example:"true"`
-	Data                 types.CustomAgent        `json:"data"`
-	AllowedToolsWarnings *AllowedToolsWarningsDoc `json:"allowed_tools_warnings,omitempty"`
-}
-
-// PlaceholderGroups is the data object of GET /agents/placeholders.
-type PlaceholderGroups struct {
-	All                 []types.PromptPlaceholder `json:"all"`
-	SystemPrompt        []types.PromptPlaceholder `json:"system_prompt"`
-	AgentSystemPrompt   []types.PromptPlaceholder `json:"agent_system_prompt"`
-	ContextTemplate     []types.PromptPlaceholder `json:"context_template"`
-	RewriteSystemPrompt []types.PromptPlaceholder `json:"rewrite_system_prompt"`
-	RewritePrompt       []types.PromptPlaceholder `json:"rewrite_prompt"`
-	FallbackPrompt      []types.PromptPlaceholder `json:"fallback_prompt"`
-}
-
-// SuggestedQuestionsData is the data object of suggested questions.
-type SuggestedQuestionsData struct {
-	Questions []types.SuggestedQuestion `json:"questions"`
 }
 
 // PreferenceDefaults is the preference_defaults object on GET /auth/me.

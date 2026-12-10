@@ -96,10 +96,6 @@ const AliyunBaseURL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 // AliyunRerankBaseURL is the DashScope-native text rerank endpoint.
 const AliyunRerankBaseURL = "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank"
 
-// AliyunAnthropicBaseURL is the documented Anthropic Messages facade. It is not the
-// default for this vendor; operators who want it configure it explicitly.
-const AliyunAnthropicBaseURL = "https://dashscope.aliyuncs.com/apps/anthropic"
-
 // AliyunMultimodalEmbeddingPath is the native multimodal embedding method
 // (https://help.aliyun.com/zh/model-studio/multimodal-embedding-api-reference).
 const AliyunMultimodalEmbeddingPath = "/api/v1/services/embeddings/multimodal-embedding/multimodal-embedding"

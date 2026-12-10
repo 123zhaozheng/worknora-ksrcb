@@ -102,10 +102,6 @@ const (
 // VolcengineRerankBaseURL is the Knowledge Base managed rerank endpoint.
 const VolcengineRerankBaseURL = "https://api-knowledgebase.mlp.cn-beijing.volces.com"
 
-// VolcengineAnthropicBaseURL is the documented Anthropic Messages surface. It is not
-// the default for this vendor; operators who want it configure it explicitly.
-const VolcengineAnthropicBaseURL = "https://ark.cn-beijing.volces.com/api/compatible/v1"
-
 func newVolcengineProvider() *Definition {
 	rerankOnly := []types.ModelType{types.ModelTypeRerank}
 	return &Definition{

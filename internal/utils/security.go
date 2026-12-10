@@ -447,13 +447,6 @@ func SanitizeForLogArray(input []string) []string {
 	return sanitized
 }
 
-// AllowedStdioCommands defines the whitelist of allowed commands for MCP stdio transport
-// These are the standard MCP server launchers that are considered safe
-var AllowedStdioCommands = map[string]bool{
-	"uvx": true, // Python package runner (uv)
-	"npx": true, // Node.js package runner
-}
-
 // DangerousArgPatterns contains patterns that indicate potentially dangerous arguments
 var DangerousArgPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)^-c$`),                                   // Shell command execution flag

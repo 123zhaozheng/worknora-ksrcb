@@ -1,17 +1,10 @@
 package service
 
 import (
-	"sync"
-
 	"github.com/Tencent/WeKnora/internal/application/service/metric"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
-
-// MetricList stores and aggregates metric results
-type MetricList struct {
-	results []*types.MetricResult
-}
 
 // metricCalculators defines all metrics to be calculated
 var metricCalculators = []struct {
@@ -45,19 +38,4 @@ var metricCalculators = []struct {
 	{metric.NewRougeMetric(true, "rouge-l", "f"), func(r *types.MetricResult) *float64 {
 		return &r.GenerationMetrics.ROUGEL
 	}},
-}
-
-// HookMetric tracks evaluation metrics for QA pairs
-type HookMetric struct {
-	qaPairMetricList []*qaPairMetric // Per-QA pair metrics
-	metricResults    *MetricList     // Aggregated results
-	mu               *sync.RWMutex   // Thread safety
-}
-
-// qaPairMetric stores metrics for a single QA pair
-type qaPairMetric struct {
-	qaPair       *types.QAPair
-	searchResult []*types.SearchResult
-	rerankResult []*types.SearchResult
-	chatResponse *types.ChatResponse
 }

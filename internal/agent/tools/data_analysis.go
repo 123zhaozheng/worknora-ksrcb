@@ -746,13 +746,6 @@ func (t *DataAnalysisTool) listExcelSheetsFromSpatial(ctx context.Context, filen
 	return names, nil
 }
 
-// buildExcelCreateTableSQL assembles the CREATE TABLE statement used by
-// LoadFromExcel. Exposed at package level (lower-case) to make it trivially
-// testable without a live DuckDB connection.
-func buildExcelCreateTableSQL(tableName, filename string, sheetNames []string) string {
-	return buildExcelCreateTableSQLWithRanges(tableName, filename, sheetNames, nil)
-}
-
 // buildExcelCreateTableSQLWithRanges builds the CREATE TABLE statement for
 // LoadFromExcel, applying an explicit per-sheet cell range (e.g. "A2:D") only
 // to sheets where header detection found leading banner/note rows above the

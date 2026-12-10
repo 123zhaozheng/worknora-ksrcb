@@ -370,15 +370,6 @@ type FAQSuccessEntry struct {
 	StandardQuestion string `json:"standard_question"`  // 标准问题
 }
 
-// FAQDryRunResult 表示 dry_run 模式的验证结果
-type FAQDryRunResult struct {
-	TaskID        string           `json:"task_id,omitempty"` // 异步任务ID（异步模式时返回）
-	Total         int              `json:"total"`             // 总条目数
-	SuccessCount  int              `json:"success_count"`     // 验证通过的条目数
-	FailedCount   int              `json:"failed_count"`      // 验证失败的条目数
-	FailedEntries []FAQFailedEntry `json:"failed_entries"`    // 失败条目详情
-}
-
 // FAQSearchRequest FAQ检索请求参数
 type FAQSearchRequest struct {
 	QueryText            string  `json:"query_text"             binding:"required"`
@@ -460,14 +451,6 @@ type FAQImportProgress struct {
 	ImportedAt     time.Time `json:"imported_at,omitempty"`     // 导入完成时间
 	DisplayStatus  string    `json:"display_status,omitempty"`  // 显示状态：open 或 close
 	ProcessingTime int64     `json:"processing_time,omitempty"` // 处理耗时（毫秒）
-}
-
-// FAQImportMetadata 存储在Knowledge.Metadata中的FAQ导入任务信息
-// Deprecated: Use FAQImportProgress with Redis storage instead
-type FAQImportMetadata struct {
-	ImportProgress  int `json:"import_progress"` // 0-100
-	ImportTotal     int `json:"import_total"`
-	ImportProcessed int `json:"import_processed"`
 }
 
 // FAQImportResult 存储FAQ导入完成后的统计结果

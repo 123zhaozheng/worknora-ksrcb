@@ -50,18 +50,6 @@ type newSlugFromCitation struct {
 	SourceChunks []string `json:"source_chunks"`
 }
 
-// citationPipelineOutcome carries the raw numbers produced by the Pass
-// 0 + classification flow so callers (mapOneDocument) can log a single
-// unified stat line.
-type citationPipelineOutcome struct {
-	CandidateCount int
-	ChunkCount     int
-	BatchCount     int
-	CitedChunks    int
-	UncitedSlugs   int
-	NewSlugCount   int
-}
-
 // extractCandidateSlugs runs Pass 0 of the chunk-cited pipeline: it scans the
 // full (reconstructed) document text and returns a lightweight skeleton of
 // every significant entity/concept. Unlike the legacy single-shot extraction,

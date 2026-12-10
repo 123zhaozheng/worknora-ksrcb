@@ -37,60 +37,6 @@ type MentionedItem struct {
 	SkillName string `json:"skill_name"` // Preloaded agent skill name
 }
 
-// MapString reads a string from a JSON-decoded map.
-func MapString(m map[string]interface{}, key string) string {
-	if v, ok := m[key].(string); ok {
-		return v
-	}
-	return ""
-}
-
-// MentionedItemsFromRaw rebuilds typed mentions from the JSON-safe shape
-// stored on steer events and similar maps.
-func MentionedItemsFromRaw(raw interface{}) MentionedItems {
-	list, ok := raw.([]interface{})
-	if !ok {
-		return nil
-	}
-	out := make(MentionedItems, 0, len(list))
-	for _, item := range list {
-		m, ok := item.(map[string]interface{})
-		if !ok {
-			continue
-		}
-		out = append(out, MentionedItem{
-			ID:        MapString(m, "id"),
-			Name:      MapString(m, "name"),
-			Type:      MapString(m, "type"),
-			KBType:    MapString(m, "kb_type"),
-			KBID:      MapString(m, "kb_id"),
-			KBName:    MapString(m, "kb_name"),
-			ServiceID: MapString(m, "service_id"),
-			SkillName: MapString(m, "skill_name"),
-		})
-	}
-	return out
-}
-
-// MentionedItemsToRaw converts typed mentions into plain values that survive
-// Redis JSON round-trips without a second unmarshal type on the read side.
-func MentionedItemsToRaw(items MentionedItems) []interface{} {
-	out := make([]interface{}, 0, len(items))
-	for _, item := range items {
-		out = append(out, map[string]interface{}{
-			"id":         item.ID,
-			"name":       item.Name,
-			"type":       item.Type,
-			"kb_type":    item.KBType,
-			"kb_id":      item.KBID,
-			"kb_name":    item.KBName,
-			"service_id": item.ServiceID,
-			"skill_name": item.SkillName,
-		})
-	}
-	return out
-}
-
 // MessageImage represents an image attached to a chat message
 type MessageImage struct {
 	URL     string `json:"url"`
@@ -155,8 +101,8 @@ type MessageAttachment struct {
 
 // Attachment content modes distinguish complete inline text from a manifest.
 const (
-	AttachmentContentModeFull     = "full"
-	AttachmentContentModeOnDemand = "on_demand"
+	AttachmentContentModeFull = "full"
+
 	// AgentAttachmentInlineTokens is the largest parsed attachment an agent
 	// prompt carries inline; larger ones are read through read_file.
 	AgentAttachmentInlineTokens = 2000
@@ -673,98 +619,4 @@ func (m *Message) BeforeCreate(tx *gorm.DB) (err error) {
 		m.Artifacts = make(MessageArtifacts, 0)
 	}
 	return nil
-}
-
-// MessageRunStateAwaitingInput marks an assistant message whose run ended
-// suspended on an agent prompt and will resume once the user answers.
-const MessageRunStateAwaitingInput = "awaiting_input"
-
-// MessageSearchMode represents the search mode for message search
-type MessageSearchMode string
-
-const (
-	// MessageSearchModeKeyword searches by keyword only
-	MessageSearchModeKeyword MessageSearchMode = "keyword"
-	// MessageSearchModeVector searches by vector similarity only
-	MessageSearchModeVector MessageSearchMode = "vector"
-	// MessageSearchModeHybrid combines keyword and vector search with RRF fusion
-	MessageSearchModeHybrid MessageSearchMode = "hybrid"
-)
-
-// MessageSearchParams defines the parameters for searching chat history messages
-type MessageSearchParams struct {
-	// Query text for search
-	Query string `json:"query" binding:"required"`
-	// Search mode: "keyword", "vector", "hybrid" (default: "hybrid")
-	Mode MessageSearchMode `json:"mode"`
-	// Maximum number of results to return (default: 20)
-	Limit int `json:"limit"`
-	// Filter by specific session IDs (optional, empty means all sessions)
-	SessionIDs []string `json:"session_ids"`
-	// OwnerID restricts results to sessions belonging to one person. It is set
-	// from the caller's identity rather than from the request body: conversation
-	// search must not be a way to read a colleague's private chats.
-	OwnerID string `json:"-"`
-}
-
-// MessageWithSession extends Message with session title for search results
-type MessageWithSession struct {
-	Message
-	// Title of the session this message belongs to
-	SessionTitle string `json:"session_title"`
-}
-
-// MessageSearchResultItem represents a single search result item (internal, pre-merge)
-type MessageSearchResultItem struct {
-	// The matched message with session info
-	MessageWithSession
-	// Search relevance score (higher is better)
-	Score float64 `json:"score"`
-	// How this result was matched: "keyword", "vector", or "hybrid"
-	MatchType string `json:"match_type"`
-}
-
-// MessageSearchGroupItem represents a merged Q&A pair in search results.
-// Messages sharing the same request_id are grouped together so that the user query
-// and assistant answer are displayed side by side.
-type MessageSearchGroupItem struct {
-	// The request_id that groups Q&A together
-	RequestID string `json:"request_id" extensions:"x-agent"`
-	// Session info
-	SessionID    string `json:"session_id" extensions:"x-agent"`
-	SessionTitle string `json:"session_title" extensions:"x-agent"`
-	// User query content (role=user)
-	QueryContent string `json:"query_content" extensions:"x-agent,x-agent-max-runes=600"`
-	// Assistant answer content (role=assistant), may be empty if only Q matched
-	AnswerContent string `json:"answer_content" extensions:"x-agent,x-agent-max-runes=1000"`
-	// Best score among the matched messages in this group
-	Score float64 `json:"score"`
-	// How this result was matched: "keyword", "vector", or "hybrid"
-	MatchType string `json:"match_type" extensions:"x-agent"`
-	// Timestamp of the earliest message in the group
-	CreatedAt time.Time `json:"created_at" extensions:"x-agent"`
-}
-
-// MessageSearchResult represents the search result for message search
-type MessageSearchResult struct {
-	// List of merged Q&A pairs
-	Items []*MessageSearchGroupItem `json:"items"`
-	// Total number of results
-	Total int `json:"total" extensions:"x-agent"`
-}
-
-// ChatHistoryKBStats represents statistics about the chat history knowledge base
-type ChatHistoryKBStats struct {
-	// Whether the chat history KB is configured and enabled
-	Enabled bool `json:"enabled" extensions:"x-agent"`
-	// ID of the embedding model used
-	EmbeddingModelID string `json:"embedding_model_id,omitempty" extensions:"x-agent"`
-	// ID of the knowledge base used for chat history
-	KnowledgeBaseID string `json:"knowledge_base_id,omitempty"`
-	// Name of the knowledge base
-	KnowledgeBaseName string `json:"knowledge_base_name,omitempty"`
-	// Number of indexed message entries (Knowledge count)
-	IndexedMessageCount int64 `json:"indexed_message_count" extensions:"x-agent"`
-	// Whether there are any indexed messages (used by frontend to lock embedding model)
-	HasIndexedMessages bool `json:"has_indexed_messages"`
 }

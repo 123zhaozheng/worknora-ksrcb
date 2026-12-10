@@ -121,38 +121,3 @@ func (inv *TenantInvitation) IsExpired(at time.Time) bool {
 	}
 	return inv.ExpiresAt.Before(at)
 }
-
-// TenantInvitationResponse is the API projection joined with tenant
-// name and inviter / invitee user fields the UI needs. The model is
-// intentionally NOT serialised directly so we don't leak DeletedAt /
-// UpdatedAt and lock the DB schema into the public API.
-type TenantInvitationResponse struct {
-	ID            uint64                 `json:"id"`
-	TenantID      uint64                 `json:"tenant_id"`
-	TenantName    string                 `json:"tenant_name,omitempty"`
-	InviteeUserID string                 `json:"invitee_user_id"`
-	InviteeEmail  string                 `json:"invitee_email,omitempty"`
-	InviteeName   string                 `json:"invitee_name,omitempty"`
-	InvitedBy     *string                `json:"invited_by,omitempty"`
-	InviterEmail  string                 `json:"inviter_email,omitempty"`
-	InviterName   string                 `json:"inviter_name,omitempty"`
-	Role          TenantRole             `json:"role"`
-	Status        TenantInvitationStatus `json:"status"`
-	Message       string                 `json:"message,omitempty"`
-	ExpiresAt     time.Time              `json:"expires_at"`
-	RespondedAt   *time.Time             `json:"responded_at,omitempty"`
-	CreatedAt     time.Time              `json:"created_at"`
-	// InviteURL is set on share-link rows that are still pending.
-	// Composed by the handler from FrontendBaseURL + the row's plaintext
-	// token, so the management UI can render a "copy link" button per
-	// row without ever exposing the raw token through the JSON wire.
-	InviteURL string `json:"invite_url,omitempty"`
-	// IsShareLink is a convenience flag so the SPA doesn't have to
-	// special-case "invitee_user_id == ''" everywhere when distinguishing
-	// share-link rows from per-user invitations.
-	IsShareLink bool `json:"is_share_link,omitempty"`
-	// AcceptedCount mirrors TenantInvitation.AcceptedCount. Surfaced
-	// for share-link rows so the management UI can show "N 人已通过此
-	// 链接加入"; informational only for per-user invitations.
-	AcceptedCount int `json:"accepted_count,omitempty"`
-}

@@ -1,47 +1,5 @@
 package types
 
-import (
-	"encoding/json"
-	"time"
-)
-
-// EvaluationStatue represents the status of an evaluation task
-type EvaluationStatue int
-
-const (
-	EvaluationStatuePending EvaluationStatue = iota // Task is waiting to start
-	EvaluationStatueRunning                         // Task is in progress
-	EvaluationStatueSuccess                         // Task completed successfully
-	EvaluationStatueFailed                          // Task failed
-)
-
-// EvaluationTask contains information about an evaluation task
-type EvaluationTask struct {
-	ID        string `json:"id"`         // Unique task ID
-	TenantID  uint64 `json:"tenant_id"`  // Tenant/Organization ID
-	DatasetID string `json:"dataset_id"` // Dataset ID for evaluation
-
-	StartTime time.Time        `json:"start_time"`        // Task start time
-	Status    EvaluationStatue `json:"status"`            // Current task status
-	ErrMsg    string           `json:"err_msg,omitempty"` // Error message if failed
-
-	Total    int `json:"total,omitempty"`    // Total items to evaluate
-	Finished int `json:"finished,omitempty"` // Completed items count
-}
-
-// EvaluationDetail contains detailed evaluation information
-type EvaluationDetail struct {
-	Task   *EvaluationTask `json:"task"`             // Evaluation task info
-	Params *ChatManage     `json:"params"`           // Evaluation parameters
-	Metric *MetricResult   `json:"metric,omitempty"` // Evaluation metrics
-}
-
-// String returns JSON representation of EvaluationTask
-func (e *EvaluationTask) String() string {
-	b, _ := json.Marshal(e)
-	return string(b)
-}
-
 // MetricInput contains input data for metric calculation
 type MetricInput struct {
 	RetrievalGT  [][]int // Ground truth for retrieval
@@ -78,17 +36,3 @@ type GenerationMetrics struct {
 	ROUGE2 float64 `json:"rouge2"` // ROUGE-2 score
 	ROUGEL float64 `json:"rougel"` // ROUGE-L score
 }
-
-// EvalState represents different stages of evaluation process
-type EvalState int
-
-const (
-	StateBegin             EvalState = iota // Evaluation started
-	StateAfterQaPairs                       // After loading QA pairs
-	StateAfterDataset                       // After processing dataset
-	StateAfterEmbedding                     // After generating embeddings
-	StateAfterVectorSearch                  // After vector search
-	StateAfterRerank                        // After reranking
-	StateAfterComplete                      // After completion
-	StateEnd                                // Evaluation ended
-)

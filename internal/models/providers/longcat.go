@@ -60,9 +60,6 @@ const LongcatID = "longcat"
 // LongcatBaseURL is the OpenAI-compatible chat endpoint.
 const LongcatBaseURL = "https://api.longcat.chat/openai/v1"
 
-// LongcatAnthropicBaseURL is the Anthropic Messages surface of the same platform.
-const LongcatAnthropicBaseURL = "https://api.longcat.chat/anthropic/v1"
-
 func newLongcatProvider() *Definition {
 	return &Definition{
 		ID:           LongcatID,

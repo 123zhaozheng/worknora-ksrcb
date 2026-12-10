@@ -89,9 +89,6 @@ type EmbedderPooler interface {
 	BatchEmbedWithPool(ctx context.Context, model Embedder, texts []string) ([][]float32, error)
 }
 
-// EmbedderType represents the embedder type
-type EmbedderType string
-
 // Config represents the embedder configuration
 type Config struct {
 	Source                    types.ModelSource `json:"source"`

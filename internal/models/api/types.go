@@ -77,11 +77,6 @@ type ImageURL struct {
 // the next summarization pass and degrades into a summary of a summary.
 type MessageKind string
 
-// MessageKindCompactionSummary marks the message that replaces compacted
-// history. It carries the `user` role because that is where providers expect
-// conversation history, so the role alone cannot identify it.
-const MessageKindCompactionSummary MessageKind = "compaction_summary"
-
 // Message 表示聊天消息
 type Message struct {
 	Role         string               `json:"role"`                    // 角色：system, user, assistant, tool
