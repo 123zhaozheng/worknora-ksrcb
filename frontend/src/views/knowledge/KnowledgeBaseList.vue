@@ -11,7 +11,7 @@
             <div class="header-actions" :class="{ 'header-actions-lite': authStore.isLiteMode }" style="--wails-draggable: no-drag">
               <ResourceListToolbar v-if="authStore.isLiteMode" hide-scopes v-model="spaceSelection" v-model:query="keyword" />
               <ResourceSortControl v-model="selectedResourceSort" />
-              <t-tooltip v-if="authStore.hasRole('contributor')" :content="$t('knowledgeList.create')" placement="bottom">
+              <t-tooltip v-if="nativeCreate" :content="$t('knowledgeList.create')" placement="bottom">
                  <t-button variant="text" theme="default" size="small" class="header-action-btn"
                    data-guide="kb-list-create" style="--wails-draggable: no-drag" @click="handleCreateKnowledgeBase">
                    <template #icon><t-icon name="folder-add" size="16px" /></template>
@@ -27,6 +27,12 @@
       :count-mine="kbs.length" :count-by-org="effectiveSharedCountByOrg" :count-favorites="kbFavoritesCount"
       :count-recents="kbRecentsCount" />
       <div class="kb-list-main">
+        <nav v-if="bankIdentity?.directory_administrator||bankIdentity?.department_manager||bankIdentity?.can_create_library"
+          aria-label="部门工作入口" class="bank-panel bank-actions bank-desk-links">
+          <router-link v-if="bankIdentity.directory_administrator" class="bank-link" :to="{name:'bankDirectory'}"><t-icon name="usergroup"/>组织与人员</router-link>
+          <router-link v-if="bankIdentity.department_manager||bankIdentity.can_create_library" class="bank-link" :to="{name:'bankLibraryDesk'}"><t-icon name="folder"/>部门知识库</router-link>
+        </nav>
+        <p v-else-if="bankIdentityIssue" class="bank-panel bank-notice" role="status">暂时无法确认部门工作权限。 <button class="bank-btn" @click="reloadBankIdentity()">重新加载</button></p>
         <OrdinaryScopedSearch v-if="spaceSelection==='all'||spaceSelection==='mine'" />
         <ControlledCatalog v-if="spaceSelection==='all'||spaceSelection==='mine'" :query="keyword"
           @count="count => controlledResultCount=count" />
@@ -601,7 +607,7 @@
         <EmptyState v-if="!keyword.trim() && spaceSelection === 'all' && filteredKnowledgeBases.length === 0 && !loading" :title="$t('knowledgeList.empty.title')"
           :description="$t('knowledgeList.empty.description')">
           <template #icon><ResourceIcon type="knowledge" :size="32" /></template>
-          <t-button v-if="authStore.hasRole('contributor')" theme="primary" class="kb-create-btn"
+          <t-button v-if="nativeCreate" theme="primary" class="kb-create-btn"
             data-guide="kb-list-create" @click="handleCreateKnowledgeBase">
             <template #icon><t-icon name="folder-add" /></template>
             {{ $t('knowledgeList.create') }}
@@ -621,7 +627,7 @@
         <EmptyState v-if="!keyword.trim() && spaceSelection === 'mine' && kbs.length === 0 && !loading" :title="$t('knowledgeList.empty.title')"
           :description="$t('knowledgeList.empty.description')">
           <template #icon><ResourceIcon type="knowledge" :size="32" /></template>
-          <t-button v-if="authStore.hasRole('contributor')" theme="primary" class="kb-create-btn"
+          <t-button v-if="nativeCreate" theme="primary" class="kb-create-btn"
             data-guide="kb-list-create" @click="handleCreateKnowledgeBase">
             <template #icon><t-icon name="folder-add" /></template>
             {{ $t('knowledgeList.create') }}
@@ -714,6 +720,8 @@
 </template>
 
 <script setup lang="ts">
+import {getControlledIdentity} from '@/api/bankControlled'
+import {useBankScope} from '../bank/useBankScope'
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import { onMounted, onUnmounted, ref, computed, watch, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -757,6 +765,12 @@ const router = useRouter()
 const route = useRoute()
 const uiStore = useUIStore()
 const authStore = useAuthStore()
+const {data:bankIdentity,problem:bankIdentityIssue,reload:reloadBankIdentity}=useBankScope(async s=>{
+  const x=await getControlledIdentity(s)
+  if(String(x.tenant_id)!==String(authStore.effectiveTenantId))throw Error('工作空间已变化')
+  return x
+})
+const nativeCreate=computed(()=>Boolean(bankIdentity.value&&!bankIdentity.value.native_library_creation_blocked&&authStore.hasRole('contributor')))
 const { loaded: modelsReadyLoaded, isReadyForDocumentKb } = useTenantModelReadiness()
 const orgStore = useOrganizationStore()
 const chatResources = useChatResourcesStore()
@@ -1123,7 +1137,7 @@ const filteredKnowledgeBases = computed(() => unsearchedFilteredKnowledgeBases.v
 
 const showKbListEmpty = computed(() => {
   if (loading.value || keyword.value.trim()) return false
-  if (!authStore.hasRole('contributor')) return false
+  if (!nativeCreate.value) return false
   if (spaceSelection.value === 'all' && filteredKnowledgeBases.value.length === 0) return true
   if (spaceSelection.value === 'mine' && kbs.value.length === 0) return true
   return false
@@ -1290,7 +1304,7 @@ function canManageKBCard(kb: KB): boolean {
 }
 
 function canDuplicateKBCard(kb: any): boolean {
-  return authStore.hasRole('contributor') && kb.isMine !== false
+  return nativeCreate.value && kb.isMine !== false
 }
 
 // isMyKb 仅用于卡片右下角徽章在「我创建」与「同空间其他成员创建」之间切换。
@@ -1520,6 +1534,7 @@ const goSettings = (id: string) => {
 
 // 创建知识库
 const handleCreateKnowledgeBase = () => {
+  if (!nativeCreate.value) return
   markContextualGuideDone('kbList')
   // 无模型时仍打开创建向导，并定位到模型配置页；用户可在向导内添加模型，无需先跳转系统设置
   const initialSection =
@@ -1584,6 +1599,8 @@ const controlledResultCount = ref(0)
 watch(keyword, () => { collapsedKbSections.value = new Set() })
 </script>
 
+<style src="../bank/bank-ui.css"></style>
+<style scoped>.bank-desk-links{padding-block:8px 16px}</style>
 <style scoped lang="less">
 @import (reference) '@/components/css/resource-card.less';
 

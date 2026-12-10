@@ -22,6 +22,7 @@
 
     <!-- Content -->
     <div v-else class="settings-group">
+      <BankProfile />
       <!-- 用户 ID -->
       <div class="setting-row">
         <div class="setting-info">
@@ -170,6 +171,7 @@
 </template>
 
 <script setup lang="ts">
+import BankProfile from "../bank/BankProfile.vue"
 import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'

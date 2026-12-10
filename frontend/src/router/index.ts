@@ -122,6 +122,12 @@ const router = createRouter({
           meta: { requiresInit: true, requiresAuth: true }
         },
         {
+          path: 'bank/directory', name:'bankDirectory', component:()=>import('../views/bank/BankDirectory.vue'), meta:{requiresInit:true,requiresAuth:true}
+        },
+        {
+          path: 'bank/libraries', name:'bankLibraryDesk', component:()=>import('../views/bank/BankLibraryDesk.vue'), meta:{requiresInit:true,requiresAuth:true}
+        },
+        {
           path: "controlled-libraries/:kbId",
           name: "controlledKnowledgeWorkspace",
           component: () => import("../views/knowledge/controlled/ControlledWorkspace.vue"),
