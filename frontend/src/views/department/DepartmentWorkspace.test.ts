@@ -15,7 +15,7 @@ const http=(e:any)=>e?.status
 function dependencies(auth:ReturnType<typeof state>, whoami:Function, list:Function, workspaces:Function, query:Record<string,string>={}) {
   return {
     'vue-router':{useRoute:()=>({query}),useRouter:()=>({})},
-    '@/stores/auth':{useAuthStore:()=>auth}, './labels':nav,
+    '@/stores/auth':{useAuthStore:()=>auth}, './labels':nav,'./bankAffiliation':{approvedDepartment:async()=>undefined},
     '@/api/bankControlled':{controlledHttpStatus:http,getControlledIdentity:whoami,getControlledWorkspaces:workspaces},
     '@/api/bankDepartment':{getDepartmentLibraries:list},
   }
@@ -68,4 +68,12 @@ test('stale reader assignments or rejected write never silently retry',async t=>
   await vm.open({kind:'readers',row:catalog.libraries[0]},{currentTarget:null}); assert.equal(vm.problem,'conflict'); assert.equal(vm.assignments,undefined)
   vm.close();await vm.open({kind:'create'},{currentTarget:null});vm.field='New';await vm.save();assert.equal(vm.problem,'conflict')
   await vm.save();assert.equal(writes,1)
+})
+
+test('approved enrollment sees only individually released libraries without native directory role or administration',async t=>{
+  const deps=dependencies(state(),async()=>{throw {status:404}},()=>{throw Error('must not open admin')},()=>{throw Error('must not list native workspaces')}) as any
+  deps['./bankAffiliation']={approvedDepartment:async()=>who.department}
+  deps['@/api/bankControlled'].getBankReadingCatalog=async()=>[{kb_id:'book',title:'规章（测试）',controlled:true}]
+  const {vm}=fixture(t).component(page,deps);await flush()
+  assert.equal(vm.state,'ready');assert.equal(vm.canManage,false);assert.equal(vm.currentDepartment.id,'ops');assert.equal(vm.published[0].kb_id,'book');assert.equal(vm.workspaces.length,0)
 })

@@ -1,14 +1,11 @@
 package sandbox
 
 import (
-	"context"
+	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
-	"time"
-
-	"github.com/stretchr/testify/require"
 )
 
 // countingRoundTripper records how many requests rode the control transport.
@@ -35,58 +32,6 @@ func (c *countingRoundTripper) seen() []string {
 // the configured proxy. Sharing one transport across both planes drops that
 // rewrite, which is exactly the regression this guards: the proxy has to see
 // the request, and it has to see the sandbox authority in the Host header.
-func TestSandboxGatewayTransportPoolRoutesDataPlaneThroughProxy(t *testing.T) {
-	api := newCubeMockServer(t)
-
-	var mu sync.Mutex
-	var proxyHosts []string
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		mu.Lock()
-		proxyHosts = append(proxyHosts, r.Host)
-		mu.Unlock()
-		api.handle(w, r)
-	}))
-	t.Cleanup(proxy.Close)
-
-	cfg := testConfig(t, api)
-	cfg.AllowPrivateEndpoints = true
-	cfg.CubeProxyURL = proxy.URL
-
-	policy := OutboundURLPolicy{AllowPrivate: true}
-	control := &countingRoundTripper{next: NewGuardedTransportWithPolicy(policy)}
-	client, err := NewCubeRemoteClientWithPool(cfg, NewSandboxGatewayTransportPoolWithPolicy(control, policy))
-	require.NoError(t, err)
-
-	ctx := context.Background()
-	handle, err := client.Create(ctx, RemoteCreateRequest{
-		TemplateID: "template-a",
-		Timeout: RemoteTimeoutPolicy{
-			Mode:   RemoteTimeoutExplicit,
-			Value:  time.Minute,
-			Action: RemoteOnTimeoutKill,
-		},
-	})
-	require.NoError(t, err)
-
-	api.SetExecutor(func(string, string, []string) (string, string, int) {
-		return "ok", "", 0
-	})
-	result, err := client.Exec(ctx, handle, RemoteExecRequest{Command: "echo", Args: []string{"ok"}})
-	require.NoError(t, err)
-	require.Equal(t, 0, result.ExitCode)
-
-	mu.Lock()
-	gotProxyHosts := append([]string(nil), proxyHosts...)
-	mu.Unlock()
-	require.NotEmpty(t, gotProxyHosts, "data plane never reached the proxy")
-	require.Contains(t, gotProxyHosts[0], "49983-"+handle.ID()+".cube.app")
-
-	// Control-plane calls ride the shared transport; data-plane calls do not.
-	for _, host := range control.seen() {
-		require.NotContains(t, host, "cube.app")
-	}
-	require.NotEmpty(t, control.seen())
-}
 
 // Configs pointing at the same proxy must share one pool - otherwise building
 // a client per request pools nothing.

@@ -1721,37 +1721,6 @@ export default {
       denied: '자동 검토에서 거부됨: {reason}'
     }
   },
-  assistantSettings: {
-    title: '어시스턴트',
-    description: '{name}의 진입점, 열기 방식, 권한 수준을 설정합니다.',
-    introTitle: '어시스턴트는 내가 할 수 있는 일만 합니다',
-    introDescription: '어시스턴트는 내 계정으로 동작하므로, 볼 수 있고 변경할 수 있는 범위가 워크스페이스 역할과 같습니다. 권한 수준은 이 범위를 더 좁힐 뿐 넓히지 않습니다.',
-    personalGroup: '개인 설정',
-    accessLabel: '권한 수준',
-    accessDescription: '어시스턴트가 무언가를 변경하기 전에 확인을 요청할지 정합니다. 어시스턴트 입력창 아래에서도 언제든 바꿀 수 있습니다.',
-    accessCeilingHint: '워크스페이스 관리자가 최고 수준을 "{level}"(으)로 제한했습니다.',
-    entryLabel: '진입점',
-    entryDescription: '어느 것을 선택해도 명령 팔레트({shortcut})에서 어시스턴트를 열 수 있습니다.',
-    entries: {
-      sidebar: '사이드바',
-      launcher: '화면 오른쪽',
-      palette: '명령 팔레트만'
-    },
-    layoutLabel: '열기 방식',
-    layoutDescription: '오른쪽에 고정하면 페이지가 좁아지고, 플로팅이면 페이지 위에 겹쳐 표시됩니다. 창이 좁으면 항상 플로팅으로 열립니다.',
-    layouts: {
-      docked: '오른쪽에 고정',
-      floating: '플로팅'
-    },
-    workspaceGroup: '워크스페이스',
-    adminOnly: '관리자만 변경할 수 있습니다',
-    nameLabel: '어시스턴트 이름',
-    nameDescription: '워크스페이스의 모든 멤버에게 보이는 이름입니다. 비워 두면 기본 이름을 사용합니다.',
-    ceilingLabel: '최고 권한 수준',
-    ceilingDescription: '멤버가 선택할 수 있는 최고 수준입니다. "읽기 전용"으로 설정하면 이 워크스페이스에서 어시스턴트는 아무것도 변경하지 않습니다.',
-    saved: '저장했습니다',
-    saveFailed: '저장하지 못했습니다: {message}'
-  },
   agent: {
     taskLabel: '작업:',
     think: '사고',

@@ -37,6 +37,7 @@ func Register(r *gin.RouterGroup, s *Service, options ...RouteCapabilities) {
 		preparer = options[0].NativeKB
 	}
 	registerDepartmentRoutes(g, s, preparer)
+	registerEnrolled(g, s, preparer)
 	g.GET("/whoami", func(c *gin.Context) {
 		v, e := s.WhoAmI(c.Request.Context())
 		if e == nil {

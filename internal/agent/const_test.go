@@ -25,17 +25,8 @@ func TestCompletionBudgetFollowsModelOutputLimit(t *testing.T) {
 }
 
 func TestToolExecutionTimeout(t *testing.T) {
-	// shell_exec and browser human steps keep their longer budgets.
 	assert.Equal(t, 10*time.Minute+5*time.Second, toolExecutionTimeout("shell_exec"))
-	for _, method := range []string{"request_help", "tab_borrow"} {
-		assert.Equal(t, 5*time.Minute+15*time.Second,
-			toolExecutionTimeout("local_browser", `{"method":"`+method+`"}`))
-	}
-	// knowledge_search and non-human browser calls stay at 60s.
 	assert.Equal(t, 60*time.Second, toolExecutionTimeout("knowledge_search"))
-	for _, args := range []string{`{"method":"click"}`, `{"method":"observe"}`, `{`} {
-		assert.Equal(t, 60*time.Second, toolExecutionTimeout("local_browser", args))
-	}
 
 	t.Run("default budget plus slack", func(t *testing.T) {
 		t.Setenv("WEKNORA_WEB_FETCH_TIMEOUT", "")

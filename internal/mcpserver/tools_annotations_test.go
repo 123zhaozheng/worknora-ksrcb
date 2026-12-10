@@ -34,13 +34,6 @@ func TestReadOnlyEndpointToolsAreNotDestructive(t *testing.T) {
 }
 
 func TestMutatingEndpointToolsStayDestructive(t *testing.T) {
-	ask := askTool()
-	if ask.Annotations.ReadOnlyHint == nil || *ask.Annotations.ReadOnlyHint {
-		t.Fatal("ask must not be read-only")
-	}
-	if ask.Annotations.DestructiveHint == nil || !*ask.Annotations.DestructiveHint {
-		t.Fatal("ask keeps the default destructive hint")
-	}
 	for _, tool := range []mcp.Tool{
 		addDocumentTool(),
 		updateDocumentTool(),

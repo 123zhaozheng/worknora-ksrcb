@@ -1,37 +1,30 @@
-# Windows 上自测昆小知
+# 在 Windows 上自测昆小知
 
-适用 Docker Desktop 的 **Linux 容器**、Docker Compose v2（建议 v2.24 或更新）、Git 和 Windows PowerShell 5.1 或 PowerShell 7。第一次需联网下载构建工具、依赖及数据库镜像；Docker Desktop 的 Linux 磁盘、内存要能容纳 Go、前端和 DocReader/LibreOffice 的源码构建。本入口不是生产部署。
+使用 Docker Desktop（Linux 容器）、Compose v2.24.4 或更新、Git、Windows PowerShell 5.1 或 PowerShell 7。首次需要联网拉取依赖和基础镜像；不要把真实行内数据或密钥放进克隆目录。
 
-在一个**新目录**打开 PowerShell。已有同名测试目录时，请先核对其分支和改动，不要覆盖。不要在原来的工作目录里强制切换分支。
+## 新建一个不会动旧数据的测试实例
+
+在新的 PowerShell 窗口运行。如果同名克隆已存在，先核对分支、改动和版本；只有干净的测试克隆才用 `git pull --ff-only`。不要覆盖工作目录或切换未提交的分支。
 
 ```powershell
 git clone --branch main https://github.com/123zhaozheng/worknora-ksrcb.git D:\zzt\worknora-ksrcb-selftest
 cd D:\zzt\worknora-ksrcb-selftest
-powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\windows-selftest.ps1
+.\scripts\windows-selftest.ps1 -Instance bank-review -Port 17861
 ```
 
-已有这份干净的自测克隆时，先 `git pull --ff-only`，再运行最后一行。脚本不会替你切分支、丢弃改动、清库或操作其他 Compose 项目。不要把真实行内文档、密钥放进构建目录。**只在自己的电脑上使用**：在有其他不受信任用户的共享机器上，loopback 和 Docker 控制权限并不能隔离用户。
+打开 **http://127.0.0.1:17861**。在自己的单用户电脑上操作，不做端口转发。脚本不会创建账号，也没有预留的管理员邮箱或固定密码。
 
-**打开 [http://127.0.0.1:17860](http://127.0.0.1:17860)。** 首次注册时可使用脚本显示的随机测试邮箱，自选密码，领取本测试库的首个系统管理员身份；不是默认账号密码，其他邮箱不靠注册获得该身份。普通员工、部门管理员及可见库仍以当前租户成员和受信任的行内目录/授权为准；本入口不预置真实部门、伪造目录身份或授予全量访问。模型、向量化和外部解析器（例如 MinerU）请另行配置。启动后可先测试登录/退出、个人知识库和文件接收，不把“上传成功”当作“已向量化”。
+1. **第一位注册者**自己填写邮箱、密码，不选部门，成为系统管理员。同一个空库即使并发提交也只能产生一位首任管理员。
+2. 管理员登录，建一个用于测试的部门。员工再注册，必须选择可用部门；管理员批准前不能登录。选择部门本身不等于获得该部门的文档阅读权。
+3. 旧库继续使用原有账号、密钥、原件及授权。升级不是重新初始化：用已有管理员登录，不会把下一个注册者提升为管理员。不要为了试首注清理旧卷，另起有名字的实例即可。
 
-| 启动内容 | 本机边界 |
+| 你想检查 | 入口或判断依据 |
 | --- | --- |
-| frontend、app、docreader 均从当前检出的源码构建；app 为 knowledge target，启用银行路由和角色校验 | 只有 Nginx 的 17860 绑定 127.0.0.1；不对局域网发布数据库、Redis、Go API 或解析端口 |
-| PostgreSQL（含检索扩展）、Redis（含文档后台任务）、原件本地卷、DocReader 临时卷 | 独立项目 `kxz-selftest`，不用旧实例名称、端口或卷；当前入口不需要 S3 账号 |
-| 独立 DocReader 提供原生解析，轻量构建不编入可选 Rust AnyDoc，不启动 Ollama、Claw、沙箱或独立 MCP 适配器 | 未挂载宿主 Docker socket；不会禁用银行授权或 MCP 的受控库保护 |
+| 查看/停止此实例（不删卷） | `.\scripts\windows-selftest.ps1 -Instance bank-review -Port 17861 -Action status` 或 `-Action stop` |
+| 回到原默认实例 | 用不带 `-Instance` 的脚本；原项目仍叫 `kxz-selftest`，默认端口仍是 17860；换端口不等于换数据库 |
+| 验证正在运行的是银行版 | 脚本先检查容器健康，再检查首页和真实 `/api/v1/auth/config` 是否给出银行注册阶段。提示 `setup_locked` 时检查管理员/旧库，不用清库解锁 |
+| 缺少 LLM、Embedding 或 MinerU 密钥 | 可以测试账户、审批和文件接收；上传成功、DocReader 健康或模拟解析结果不等于真实向量检索、OCR 或代理连通 |
 
-**脚本何时才显示 Ready？** 容器健康检查通过（包括数据库、Redis 和 DocReader），前端首页返回应用外壳，且从同一地址经 Nginx 访问的 `/api/v1/auth/config` 返回真实 JSON。它**没有**代用户走完部门授权、解析、语义检索或 MCP 联调。
+启动 frontend、app（knowledge）、DocReader 三个源码镜像及 PostgreSQL、Redis；只有 Nginx 的指定端口绑定 `127.0.0.1`，数据库、队列、API、解析器不对局域网公开。不挂宿主 Docker socket，不需要 S3 或真实银行账号。复制克隆不代表复制卷。默认项目使用 `.env.selftest`，上面的具名实例使用 `.env.selftest.bank-review` 和 `kxz-selftest-bank-review` 的卷；这些文件包含实例独有的数据库、队列、加密及签名密钥。**不要提交、删除、共享或重新生成。** 旧设置文件中的测试邮箱无需清理，也不能用来提升现有账号。若已有卷但对应的密钥文件丢失，脚本会在生成新密钥前停止。查日志时指定项目和设置文件，不分享完整的 Compose 渲染结果。
 
-```powershell
-# 端口冲突时启动同一个测试项目，浏览器改用 17861
-powershell -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\windows-selftest.ps1 -Port 17861
-# 状态 / 停止（保留数据，后面再次运行启动命令即可）
-.\scripts\windows-selftest.ps1 -Action status
-.\scripts\windows-selftest.ps1 -Action stop
-# 诊断：只看指定服务的最近日志。分享前先检查、脱敏；不要分享渲染后的完整 compose config
-docker compose --project-name kxz-selftest --env-file .env.selftest -f compose.selftest.yml logs --tail=80 app docreader
-```
-
-每次启动复用本克隆根目录的 `.env.selftest`，不会读取通用 `.env`。它含本地随机生成的 JWT、数据库及 Redis 密码、加密/签名密钥，不提交、不打进 Docker 构建上下文；不要分享或删除。若已有测试卷但缺少密钥文件，脚本会停止，恢复原文件后重试。
-
-**回退与保留数据**：自测启动由 Go 服务在独立 PostgreSQL 库执行迁移；不要接现网数据库。复制运行环境前应一起备份数据库、原件、队列和对应密钥，恢复到另一个隔离环境验证。旧代码会拒绝不认识的部门策略字段，新版本写入过这些字段后仅回退 Git 提交**不是数据库降级**。不要用 `down -v`、`docker volume prune` 当作修复。
+**回退和升级演练：** 先备份数据库、原件、队列及对应的密钥，把备份恢复到另一个离线隔离实例再演练；只回退 Git 不是数据库降级。禁止使用 `down -v`、`volume prune` 或改库内角色绕过注册。正式行内首装见[首任管理员配置](bank-first-install.md)。

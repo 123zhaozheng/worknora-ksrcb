@@ -10,6 +10,8 @@ import (
 	"github.com/mark3labs/mcp-go/mcp"
 )
 
+const mcpChannel = "mcp"
+
 func addDocumentTool() mcp.Tool {
 	if deployment.KnowledgeOnly() {
 		return mcp.NewTool(types.MCPEndpointToolAddDocument,
@@ -103,15 +105,15 @@ func (s *Server) handleAddDocument(ctx context.Context, req mcp.CallToolRequest)
 	var created *types.Knowledge
 	if url != "" {
 		created, err = s.knowledgeService.CreateKnowledgeFromURL(
-			ctx, kb.ID, url, "", "", nil, title, nil, askChannel, nil,
+			ctx, kb.ID, url, "", "", nil, title, nil, mcpChannel, nil,
 		)
 	} else {
 		created, err = s.knowledgeService.CreateKnowledgeFromManual(ctx, kb.ID, &types.ManualKnowledgePayload{
 			Title:   title,
 			Content: content,
 			Status:  manualStatus(!deployment.KnowledgeOnly() && req.GetBool("publish", true)),
-			Channel: askChannel,
-		}, askChannel)
+			Channel: mcpChannel,
+		}, mcpChannel)
 	}
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("failed to add document", err), nil
@@ -163,7 +165,7 @@ func (s *Server) handleUpdateDocument(ctx context.Context, req mcp.CallToolReque
 		Title:       title,
 		Content:     content,
 		Status:      manualStatus(!deployment.KnowledgeOnly() && req.GetBool("publish", true)),
-		Channel:     askChannel,
+		Channel:     mcpChannel,
 	})
 	if err != nil {
 		return mcp.NewToolResultErrorFromErr("failed to update document", err), nil

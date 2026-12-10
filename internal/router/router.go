@@ -18,6 +18,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/agent/operations"
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/bankaccess"
+	"github.com/Tencent/WeKnora/internal/bankconnector"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/handler/session"
@@ -89,7 +90,6 @@ type RouterParams struct {
 	UserFavoriteHandler          *handler.UserResourceFavoriteHandler
 	SkillHandler                 *handler.SkillHandler
 	OrganizationHandler          *handler.OrganizationHandler
-	IMHandler                    *handler.IMHandler
 	EmbedChannelHandler          *handler.EmbedChannelHandler
 	EmbedChannelService          interfaces.EmbedChannelService
 	MCPEndpointHandler           *handler.MCPEndpointHandler
@@ -100,7 +100,6 @@ type RouterParams struct {
 	DataSourceCredentialsHandler *handler.DataSourceCredentialsHandler
 	WeKnoraCloudHandler          *handler.WeKnoraCloudHandler
 	WikiPageHandler              *handler.WikiPageHandler
-	MemoryHandler                *handler.MemoryHandler
 	AutomationHandler            *handler.AutomationHandler
 	HostSandbox                  service.HostSandboxManager
 	OperationDispatcher          *operations.HandlerDispatcher
@@ -190,7 +189,6 @@ func NewRouter(params RouterParams) *gin.Engine {
 
 	// IM 回调路由（在认证中间件之前注册，使用各平台自身的签名验证）
 	if full {
-		RegisterIMRoutes(r, params.IMHandler)
 
 		// Web embed 公开路由（使用 publish token 鉴权，不走全局 Auth）
 		RegisterEmbedPublicRoutes(
@@ -208,6 +206,9 @@ func NewRouter(params RouterParams) *gin.Engine {
 	// Workspace MCP server surface (/mcp/:endpoint_id): bearer-token auth per
 	// endpoint, so it must precede the global Auth middleware.
 	RegisterMCPServerRoutes(r, params.MCPServer, params.MCPEndpointService, params.TenantService)
+	if governed != nil && bankFeatureEnabled() {
+		bankconnector.New(params.BankDB).RegisterPublic(r, params.RedisClient)
+	}
 
 	// Short-lived capability URLs for IM and other clients that cannot attach
 	// WeKnora authentication headers.
@@ -220,13 +221,13 @@ func NewRouter(params RouterParams) *gin.Engine {
 	if full {
 		RegisterSandboxTerminalRoutes(r, params.SessionHandler)
 		RegisterSandboxDesktopRoutes(r, params.SessionHandler)
-		r.GET("/api/v1/local-browser/extension", params.SessionHandler.BrowserSkillExtension)
-		r.POST("/api/v1/local-browser/extension/authorize", params.SessionHandler.BrowserSkillAuthorize)
-		r.POST("/api/v1/local-browser/internal", params.SessionHandler.BrowserSkillInternal)
 	}
 
 	// 认证中间件
 	r.Use(middleware.Auth(params.TenantService, params.UserService, params.TenantMemberService, params.TenantAPIKeyService, params.Config))
+	if deployment.BankEnrollment() {
+		r.Use(middleware.AuditServiceProvider(params.AuditLogService), bankConfigGuard())
+	}
 	if governed != nil {
 		r.Use(bankLegacyFence(governed, false))
 	}
@@ -249,7 +250,9 @@ func NewRouter(params RouterParams) *gin.Engine {
 	// of the gin context. Provider is a no-op when AuditLogService is
 	// nil (e.g. lite mode without DB), so the rbac path degrades to
 	// "log to stderr only" instead of crashing.
-	r.Use(middleware.AuditServiceProvider(params.AuditLogService))
+	if !deployment.BankEnrollment() {
+		r.Use(middleware.AuditServiceProvider(params.AuditLogService))
+	}
 
 	// 需要认证的API路由
 	v1 := r.Group("/api/v1")
@@ -282,11 +285,23 @@ func NewRouter(params RouterParams) *gin.Engine {
 		if governed != nil && bankFeatureEnabled() {
 			v1.Use(requireBankInteractive())
 			composeBankRoutes(v1, params, governed, rbacGuards)
+			bankconnector.New(params.BankDB).RegisterManagement(v1)
 		}
 
+		if deployment.BankEnrollment() && params.AuthHandler != nil {
+			params.AuthHandler.EnableBankEnrollment(params.BankDB)
+		}
 		RegisterAuthRoutes(v1, params.AuthHandler, rbacGuards)
-		RegisterTenantRoutes(v1, params.TenantHandler, params.TenantMemberHandler, params.TenantInvitationHandler, params.AuditLogHandler, rbacGuards)
-		RegisterMyInvitationRoutes(v1, params.TenantInvitationHandler)
+		if deployment.BankEnrollment() {
+			// Parser configuration is still needed by operations. Directory, switching,
+			// membership, invite and sharing endpoints have no bank product semantics.
+			kv := v1.Group("/tenants/kv", rbacGuards.SystemAdmin())
+			kv.GET("/:key", params.TenantHandler.GetTenantKV)
+			kv.PUT("/:key", params.TenantHandler.UpdateTenantKV)
+		} else {
+			RegisterTenantRoutes(v1, params.TenantHandler, params.TenantMemberHandler, params.TenantInvitationHandler, params.AuditLogHandler, rbacGuards)
+			RegisterMyInvitationRoutes(v1, params.TenantInvitationHandler)
+		}
 		RegisterKnowledgeBaseRoutes(v1, params.KBHandler, rbacGuards)
 		RegisterImageAttrRoutes(v1, params.KBHandler, rbacGuards)
 		RegisterKnowledgeBaseActivityRoutes(v1, params.AuditLogHandler, rbacGuards)
@@ -344,7 +359,9 @@ func NewRouter(params RouterParams) *gin.Engine {
 		RegisterVectorStoreRoutes(v1, params.VectorStoreHandler, rbacGuards)
 		RegisterStorageBackendRoutes(v1, params.StorageBackendHandler, rbacGuards)
 		RegisterUserFavoriteRoutes(v1, params.UserFavoriteHandler, rbacGuards)
-		RegisterOrganizationRoutes(v1, params.OrganizationHandler, rbacGuards)
+		if !deployment.BankEnrollment() {
+			RegisterOrganizationRoutes(v1, params.OrganizationHandler, rbacGuards)
+		}
 		RegisterMCPEndpointRoutes(v1, params.MCPEndpointHandler, rbacGuards)
 		RegisterDataSourceRoutes(v1, params.DataSourceHandler, params.DataSourceCredentialsHandler, rbacGuards)
 		RegisterWeKnoraCloudRoutes(v1, params.WeKnoraCloudHandler, rbacGuards)
@@ -356,17 +373,12 @@ func NewRouter(params RouterParams) *gin.Engine {
 			RegisterSandboxConfigRoutes(v1, params.SandboxConfigHandler, params.SandboxSkillHandler, rbacGuards)
 			RegisterMyEnvVarRoutes(v1, params.MeEnvVarHandler)
 			RegisterMyCredentialVaultRoutes(v1, params.CredentialVaultHandler)
-			v1.GET("/me/browser", params.SessionHandler.BrowserSkillAccount)
-			v1.GET("/me/browser/extension", params.SessionHandler.BrowserSkillDownload)
-			v1.POST("/me/browser", params.SessionHandler.BrowserSkillAccount)
 			RegisterMCPServiceRoutes(v1, params.MCPServiceHandler, params.MCPCredentialsHandler, params.MCPOAuthHandler, rbacGuards)
 			RegisterWebSearchRoutes(v1, params.WebSearchHandler, rbacGuards)
 			RegisterWebSearchProviderRoutes(v1, params.WebSearchProviderHandler, params.WebSearchCredentialsHandler, rbacGuards)
 			RegisterCustomAgentRoutes(v1, params.CustomAgentHandler, rbacGuards)
 			RegisterSkillRoutes(v1, params.SkillHandler, rbacGuards)
-			RegisterIMChannelRoutes(v1, params.IMHandler, rbacGuards)
 			RegisterEmbedChannelRoutes(v1, params.EmbedChannelHandler, rbacGuards)
-			RegisterMemoryRoutes(v1, params.MemoryHandler, rbacGuards)
 			RegisterAutomationRoutes(v1, params.AutomationHandler, rbacGuards)
 		}
 		RegisterChunkerDebugRoutes(v1, rbacGuards)

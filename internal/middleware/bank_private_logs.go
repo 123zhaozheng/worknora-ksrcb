@@ -12,7 +12,7 @@ func bankPrivateLogPath(template, path string) (string, bool) {
 		"/api/v1/knowledge-search", "/api/v1/knowledge-chat", "/api/v1/agent-chat",
 		"/api/v1/wiki", "/api/v1/wiki-search", "/api/v1/chunks", "/api/v1/files",
 		"/api/v1/embed", "/api/v1/sessions", "/api/v1/shared-knowledge-bases",
-		"/mcp", "/files", "/r",
+		"/mcp", "/bank-mcp", "/files", "/r",
 	} {
 		if path == root || strings.HasPrefix(path, root+"/") {
 			if template == root || strings.HasPrefix(template, root+"/") {

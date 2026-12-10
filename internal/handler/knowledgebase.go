@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	stderrors "errors"
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"io"
 	"maps"
 	"net/http"
@@ -495,6 +496,11 @@ func (h *KnowledgeBaseHandler) CreateKnowledgeBase(c *gin.Context) {
 		_ = c.Error(apperrors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
 		return
 	}
+	if deployment.BankEnrollment() && !types.BankConfigurationAdmin(ctx) &&
+		(req.VLMConfig.BaseURL != "" || req.VLMConfig.APIKey != "" || req.StorageConfig != (types.StorageConfig{Provider: req.StorageConfig.Provider})) {
+		c.Error(apperrors.NewForbiddenError("请使用管理员已配置的模型和文件存储"))
+		return
+	}
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
 		_ = c.Error(apperrors.NewBadRequestError("name cannot be empty"))
@@ -898,6 +904,11 @@ func (h *KnowledgeBaseHandler) UpdateKnowledgeBase(c *gin.Context) {
 	if err := c.ShouldBindJSON(&req); err != nil {
 		logger.Error(ctx, "Failed to parse request parameters", err)
 		c.Error(apperrors.NewBadRequestError("Invalid request parameters").WithDetails(err.Error()))
+		return
+	}
+	if deployment.BankEnrollment() && !types.BankConfigurationAdmin(ctx) && req.VLMConfig != nil &&
+		(req.VLMConfig.BaseURL != "" || req.VLMConfig.APIKey != "") {
+		c.Error(apperrors.NewForbiddenError("请使用管理员已配置的模型"))
 		return
 	}
 	if !req.questionModelProvided && req.Config != nil && req.Config.QuestionGenerationConfig != nil &&

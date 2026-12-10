@@ -8,7 +8,6 @@ const referenceDrawer = readFileSync(
 )
 const legacyReferences = readFileSync(new URL('./docInfo.vue', import.meta.url), 'utf8')
 const agentStream = readFileSync(new URL('./AgentStreamDisplay.vue', import.meta.url), 'utf8')
-const chatView = readFileSync(new URL('../index.vue', import.meta.url), 'utf8')
 
 test('reference document links open in a new tab', () => {
   assert.match(
@@ -81,10 +80,6 @@ test('citation highlighting waits for drawer entry and only scrolls its own body
   assert.doesNotMatch(referenceDrawer, /el\.scrollIntoView\(/)
 })
 
-test('references drawer smoothly shifts the chat area while opening', () => {
+test('the references drawer uses a fixed positioning surface', () => {
   assert.match(referenceDrawer, /\.chat-references-panel \{[\s\S]*?position: fixed;/)
-  assert.match(chatView, /'has-references-panel': referencesDrawerVisible/)
-  assert.match(chatView, /transition: padding-right (?:0\.3s|var\(--app-motion-slow\)) cubic-bezier\(0\.22, 0\.61, 0\.36, 1\)/)
-  // The panel widens while showing an original document; 420px is the list width.
-  assert.match(chatView, /&\.has-references-panel:not\(\.is-embedded\)[\s\S]*?padding-right:\s*var\(--references-panel-width, 420px\)/)
 })

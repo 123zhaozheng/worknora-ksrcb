@@ -44,7 +44,7 @@ func newTestEngineWithRepo(t *testing.T, ep *types.MCPEndpoint) (*gin.Engine, *r
 	t.Helper()
 	gin.SetMode(gin.TestMode)
 	repo := &recordingEndpointRepo{touched: make(chan string, 8)}
-	srv := NewServer(nil, nil, nil, nil, nil, nil, nil, nil, nil, repo, nil, nil, nil, nil, nil, nil)
+	srv := NewServer(nil, nil, nil, nil, nil, nil, repo, nil, nil, nil, nil, nil, nil)
 	r := gin.New()
 	inject := func(c *gin.Context) {
 		if ep != nil {
@@ -111,7 +111,7 @@ func TestToolsListIsFilteredByEndpoint(t *testing.T) {
 	r := newTestEngine(t, ep)
 	names := toolNames(t, rpc(t, r, "tools/list", map[string]any{}))
 	sort.Strings(names)
-	if len(names) != 2 || names[0] != types.MCPEndpointToolAsk || names[1] != types.MCPEndpointToolListKnowledgeBases {
+	if len(names) != 1 || names[0] != types.MCPEndpointToolListKnowledgeBases {
 		t.Fatalf("filtered tools = %v", names)
 	}
 }
@@ -128,7 +128,7 @@ func TestCatalogMatchesSettingsCatalog(t *testing.T) {
 	for _, def := range types.MCPEndpointToolCatalog() {
 		all = append(all, def.Name)
 	}
-	ep := &types.MCPEndpoint{ID: "ep-1", TenantID: 1, Enabled: true, Tools: all}
+	ep := &types.MCPEndpoint{ID: "ep-1", TenantID: 1, Enabled: true, KnowledgeBaseIDs: types.StringArray{"kb-1"}, Tools: all}
 	r := newTestEngine(t, ep)
 	names := toolNames(t, rpc(t, r, "tools/list", map[string]any{}))
 	if len(names) != len(all) {

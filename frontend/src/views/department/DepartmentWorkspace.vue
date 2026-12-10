@@ -2,7 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { controlledHttpStatus, getControlledIdentity, getControlledWorkspaces,
+import { approvedDepartment } from './bankAffiliation'
+import { controlledHttpStatus, getControlledIdentity, getControlledWorkspaces, getBankReadingCatalog,
   type ControlledIdentity, type ControlledWorkspace } from '@/api/bankControlled'
 import { getDepartmentLibraries, type DepartmentLibraries } from '@/api/bankDepartment'
 import { useDepartmentLabels } from './labels'
@@ -12,9 +13,10 @@ const auth = useAuthStore(), route = useRoute(), router = useRouter(), labels = 
 const identity = shallowRef<ControlledIdentity>(), managed = shallowRef<DepartmentLibraries>()
 const workspaces = shallowRef<ControlledWorkspace[]>([]), query = ref('')
 const state = ref<'loading'|'ready'|'failed'|'denied'>('loading'), notice = ref('')
+const affiliation = shallowRef<{id:string;name?:string}>(), published = shallowRef<{kb_id:string;title:string}[]>([])
 const canManage = computed(() => identity.value?.department_administrator === true)
 const tab = computed(() => canManage.value && route.query.view !== 'access' ? 'admin' : 'access')
-const currentDepartment = computed(() => identity.value?.department)
+const currentDepartment = computed(() => identity.value?.department ?? affiliation.value)
 const matches = (name: string) => name.toLocaleLowerCase().includes(query.value.trim().toLocaleLowerCase())
 const groups = computed(() => {
   const groups: {name:string; rows:ControlledWorkspace[]}[] = [
@@ -36,12 +38,23 @@ async function refresh(message = '') {
   const user = auth.currentUserId, tenant = auth.effectiveTenantId
   if (user !== lastUser || String(tenant) !== lastTenant) identity.value = undefined
   lastUser = user; lastTenant = String(tenant)
-  managed.value = undefined; workspaces.value = []; state.value = 'loading'; notice.value = message
+  managed.value = undefined; workspaces.value = [];affiliation.value=undefined;published.value=[]; state.value = 'loading'; notice.value = message
   if (!user || !tenant) { state.value = 'denied'; return }
   try {
-    const receipt = await getControlledIdentity(request.signal)
+    let receipt:ControlledIdentity|undefined
+    try { receipt=await getControlledIdentity(request.signal) }
+    catch(e){ if(![403,404].includes(controlledHttpStatus(e)??0))throw e }
     if (request.signal.aborted) return
-    if (!receipt.employee || !receipt.department || String(tenant) !== String(receipt.tenant_id)) { identity.value=undefined; state.value='denied'; return }
+    if(receipt && String(tenant)!==String(receipt.tenant_id)){identity.value=undefined;state.value='denied';return}
+    if(!receipt?.employee||!receipt.department){
+      identity.value=undefined
+      const approved=await approvedDepartment(user,tenant)
+      if(request.signal.aborted)return
+      if(!approved){state.value='denied';return}
+      const rows=await getBankReadingCatalog(request.signal)
+      if(request.signal.aborted)return
+      affiliation.value=approved;published.value=rows;state.value='ready';return
+    }
     identity.value = receipt
     if (tab.value === 'admin') {
       const listing = await getDepartmentLibraries(request.signal)
@@ -105,6 +118,13 @@ onBeforeUnmount(() => call?.abort())
         </div>
         <DepartmentManagement v-if="tab==='admin' && managed" :catalog="managed" :query="query" :self="auth.currentUserId || ''"
           @refresh="refresh" />
+        <section v-else-if="affiliation" aria-label="授权给我" class="grant-group">
+          <h3>授权给我</h3>
+          <RouterLink v-for="kb in published.filter(row=>matches(row.title))" :key="kb.kb_id" class="grant-row" :to="{name:'grantedLibraryReader',params:{kbId:kb.kb_id},query:{from:'department'}}">
+            <span class="book-glyph"><t-icon name="book" size="19px"/></span><strong class="grant-copy">{{kb.title}}</strong><t-icon name="chevron-right" size="16px"/>
+          </RouterLink>
+          <p v-if="!published.some(row=>matches(row.title))" class="empty">{{query.trim()?labels.noMatch:labels.noAccess}}</p>
+        </section>
         <div v-else-if="!groups.length" class="empty" role="status">
           <t-icon name="folder-open" size="28px" /><p>{{ query.trim() ? labels.noMatch : labels.noAccess }}</p>
         </div>

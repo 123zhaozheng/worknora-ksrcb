@@ -966,37 +966,6 @@ export default {
       capabilityUnconfigured: 'Not set'
     }
   },
-  assistantSettings: {
-    title: 'Assistant',
-    description: 'Choose where {name} opens from, how it opens and how far it may act.',
-    introTitle: 'The assistant can only do what you can',
-    introDescription: 'It acts as you, so it sees and changes exactly what your workspace role allows. The access level only narrows that further; it never widens it.',
-    personalGroup: 'Your preferences',
-    accessLabel: 'Access level',
-    accessDescription: 'Whether the assistant asks you before it changes anything. You can also switch it below the assistant input box.',
-    accessCeilingHint: 'Your workspace admin capped it at "{level}".',
-    entryLabel: 'Entry point',
-    entryDescription: 'Whichever you pick, the command palette ({shortcut}) can always open the assistant.',
-    entries: {
-      sidebar: 'Sidebar',
-      launcher: 'Page edge',
-      palette: 'Command palette only'
-    },
-    layoutLabel: 'Layout',
-    layoutDescription: 'Docked narrows the page beside it; floating hovers over it. Narrow windows always float.',
-    layouts: {
-      docked: 'Docked',
-      floating: 'Floating'
-    },
-    workspaceGroup: 'Workspace',
-    adminOnly: 'Admins only',
-    nameLabel: 'Assistant name',
-    nameDescription: 'The name every member sees. Leave it empty for the default.',
-    ceilingLabel: 'Highest access level',
-    ceilingDescription: 'The highest level members may pick. With "Read only" the assistant changes nothing in this workspace.',
-    saved: 'Saved',
-    saveFailed: 'Could not save: {message}'
-  },
   agentStream: {
     askUser: {
       answerLabel: 'Your answer',

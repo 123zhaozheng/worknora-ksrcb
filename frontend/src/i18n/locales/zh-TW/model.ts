@@ -1,45 +1,4 @@
 export default {
-  ollamaSettings: {
-    title: 'Ollama 設定',
-    description: '管理本地 Ollama 服務，查看和下載模型',
-    toasts: {
-      connected: '連結成功',
-      connectFailed: '連結失敗，請檢查 Ollama 是否運行',
-      listFailed: '獲取模型清單失敗',
-      downloadFailed: '下載失敗，請稍後重試',
-      downloadStarted: '已開始下載模型 {name}',
-      downloadCompleted: '模型 {name} 下載完成',
-      progressFailed: '查詢下載進度失敗'
-    },
-    installed: {
-      title: '已下載的模型',
-      desc: '已安裝在 Ollama 中的模型清單',
-      empty: '暫無已下載的模型'
-    },
-    download: {
-      title: '下載新模型',
-      descPrefix: '輸入模型名稱下載，',
-      browse: '瀏覽 Ollama 模型庫',
-      placeholder: '如：qwen2.5:0.5b',
-      download: '下載',
-      downloading: '正在下載: {name}'
-    },
-    address: {
-      label: '服務地址',
-      desc: '本地 Ollama 服務的 API 地址，由系統自動檢測。如需修改，請在 .env 設定檔中設定',
-      placeholder: 'http://localhost:11434',
-      failed: '連結失敗，請檢查 Ollama 是否運行或服務地址是否正確'
-    },
-    status: {
-      label: 'Ollama 服務狀態',
-      desc: '自動檢測本地 Ollama 服務是否可用。如果服務未運行或地址設定錯誤，將顯示"不可用"狀態',
-      testing: '檢測中',
-      available: '可用',
-      unavailable: '不可用',
-      untested: '未檢測',
-      retest: '重新檢測'
-    }
-  },
   modelCatalog: {
     title: '模型目錄',
     description: '模型目錄決定新增模型時可選的模型清單，以及脈絡視窗、是否支援思考等預設參數。在這裡修改後，所有空間立即生效。',

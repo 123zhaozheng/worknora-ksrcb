@@ -224,53 +224,11 @@ func (s *disabledSandbox) IsAvailable(ctx context.Context) bool {
 // Session-scoped backends (Cube, E2B, Docker) route to SessionBoundManager,
 // which keeps one persistent sandbox per SessionID; Disabled routes to
 // DefaultManager. Both satisfy Manager.
-func NewManagerFromType(sandboxType string, dockerImage string) (Manager, error) {
-	var sType SandboxType
-	switch sandboxType {
-	case "docker":
-		sType = SandboxTypeDocker
-	case "cube":
-		sType = SandboxTypeCube
-	case "e2b":
-		sType = SandboxTypeE2B
-	case "disabled", "":
-		sType = SandboxTypeDisabled
-	default:
-		return nil, fmt.Errorf("unknown sandbox type: %s", sandboxType)
+func NewManagerFromType(kind string, _ string) (Manager, error) {
+	if kind != "" && kind != "disabled" {
+		return nil, ErrSandboxDisabled
 	}
-
-	config := DefaultConfig()
-	config.Type = sType
-	if dockerImage != "" {
-		config.DockerImage = dockerImage
-	}
-
-	var client RemoteSandboxClient
-	var err error
-	switch sType {
-	case SandboxTypeCube:
-		if client, err = NewCubeRemoteClient(config); err != nil {
-			return nil, fmt.Errorf("sandbox: build Cube client: %w", err)
-		}
-	case SandboxTypeE2B:
-		if client, err = NewE2BRemoteClient(config); err != nil {
-			return nil, fmt.Errorf("sandbox: build E2B client: %w", err)
-		}
-	case SandboxTypeDocker:
-		applyDockerRuntimeDefaults(config)
-		if client, err = NewDockerRemoteClient(config); err != nil {
-			return nil, fmt.Errorf("sandbox: build Docker client: %w", err)
-		}
-	}
-	if client == nil {
-		return NewManager(config)
-	}
-	return NewSessionBoundManager(SessionBoundManagerConfig{
-		Config:  config,
-		Client:  client,
-		Store:   NewMemorySessionSandboxBindingStore(),
-		Checker: PermissiveSessionExistenceChecker{},
-	})
+	return NewDisabledManager(), nil
 }
 
 // NewDisabledManager creates a manager that rejects all execution requests

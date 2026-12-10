@@ -74,7 +74,6 @@ export const DOMAIN_BY_NAMESPACE: Readonly<Record<string, LocaleDomain>> = {
   agentSettings: 'agent',
   automation: 'agent',
   assistant: 'agent',
-  assistantSettings: 'agent',
 
   // knowledge bases, wiki, FAQ, chunking & multimodal pipelines
   libraryFrame: 'common',
@@ -105,21 +104,17 @@ export const DOMAIN_BY_NAMESPACE: Readonly<Record<string, LocaleDomain>> = {
   modelCatalog: 'model',
   modelSettings: 'model',
   ollama: 'model',
-  ollamaSettings: 'model',
   vectorStoreBadge: 'model',
 
   // workspace & engine settings panels
   settings: 'settings',
   conversationSettings: 'settings',
   webSearchSettings: 'settings',
-  vectorStoreSettings: 'settings',
   memorySettings: 'settings',
   credentialVault: 'settings',
   credential: 'settings',
-  envVarSettings: 'settings',
   defaultSettings: 'settings',
   memoryWorkspaceSettings: 'settings',
-  chatHistorySettings: 'settings',
   retrievalSettings: 'settings',
   graphSettings: 'settings',
 

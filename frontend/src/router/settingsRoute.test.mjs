@@ -24,8 +24,9 @@ test('/platform/settings keeps a route but renders nothing into the outlet', () 
   assert.match(router, /const SettingsRouteOutlet = defineComponent\(\{[^}]*render: \(\) => null/)
 })
 
-test('legacy Claw bookmarks have a destination, not an installer or a full-mode exception', () => {
-  const start = router.indexOf("=== 'integration-claw'")
-  assert.notEqual(start, -1)
-  assert.match(router.slice(start, start + 120), /=== 'integration-claw'\) \{\s*next\(\{ name: 'connectors', replace: true \}\)/)
+test('retired routes cannot load workspace, toolbox or chat; safe bookmarks discard invitation codes', () => {
+  assert.doesNotMatch(router,/import\(.*views\/(?:organization|chat|toolbox|automation|artifacts|creatChat)\//)
+  assert.match(router,/path: '\/join', redirect: libraryHome/)
+  assert.match(router,/const libraryHome = \(\) => \(\{ name: 'knowledgeBaseList', query: \{\}, hash: ''/)
+  assert.doesNotMatch(platformShell,/AssistantLauncher|GlobalCommandPalette|components\/menu\.vue/)
 })

@@ -8,11 +8,11 @@
     </svg>
     <span class="document-source-icon__badge"><t-icon :name="sourceType === 'manual' ? 'edit' : 'link'" size="13px" /></span>
   </span>
-  <ArtifactFileIcon v-else :file-name="fileName" />
+  <FileTypeGlyph v-else :file-name="fileName" />
 </template>
 
 <script setup lang="ts">
-import ArtifactFileIcon from '@/views/chat/components/ArtifactFileIcon.vue';
+import FileTypeGlyph from '@/components/FileTypeGlyph.vue';
 defineProps<{ sourceType?: string; fileName: string }>();
 </script>
 

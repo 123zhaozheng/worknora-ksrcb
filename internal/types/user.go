@@ -105,8 +105,15 @@ func (p *UserPreferences) Scan(value interface{}) error {
 	return json.Unmarshal(data, p)
 }
 
+// BankDepartmentRef is verified affiliation, never a content grant.
+type BankDepartmentRef struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
 // User represents a user in the system
 type User struct {
+	BankDepartment *BankDepartmentRef `json:"bank_department,omitempty" gorm:"-"`
 	// Unique identifier of the user
 	ID string `json:"id"         gorm:"type:varchar(36);primaryKey"`
 	// Username of the user
@@ -215,9 +222,10 @@ type OIDCUserInfo struct {
 
 // RegisterRequest represents a registration request
 type RegisterRequest struct {
-	Username string `json:"username" binding:"required,min=2,max=50"`
-	Email    string `json:"email"    binding:"required,email"`
-	Password string `json:"password" binding:"required,min=6"`
+	DepartmentID string `json:"department_id,omitempty" binding:"max=36"`
+	Username     string `json:"username" binding:"required,min=2,max=50"`
+	Email        string `json:"email"    binding:"required,email"`
+	Password     string `json:"password" binding:"required,min=6"`
 
 	// TenantProvisioning is server-controlled registration context. It is
 	// deliberately excluded from JSON so a public caller cannot choose its
@@ -284,22 +292,24 @@ type RegisterResponse struct {
 
 // UserInfo represents user information for API responses
 type UserInfo struct {
-	ID                  string          `json:"id" extensions:"x-agent"`
-	Username            string          `json:"username" extensions:"x-agent"`
-	Email               string          `json:"email" extensions:"x-agent"`
-	Avatar              string          `json:"avatar"`
-	TenantID            uint64          `json:"tenant_id" extensions:"x-agent"`
-	IsActive            bool            `json:"is_active" extensions:"x-agent"`
-	CanAccessAllTenants bool            `json:"can_access_all_tenants"`
-	IsSystemAdmin       bool            `json:"is_system_admin" extensions:"x-agent"`
-	Preferences         UserPreferences `json:"preferences"`
-	CreatedAt           time.Time       `json:"created_at" extensions:"x-agent"`
-	UpdatedAt           time.Time       `json:"updated_at"`
+	BankDepartment      *BankDepartmentRef `json:"bank_department,omitempty"`
+	ID                  string             `json:"id" extensions:"x-agent"`
+	Username            string             `json:"username" extensions:"x-agent"`
+	Email               string             `json:"email" extensions:"x-agent"`
+	Avatar              string             `json:"avatar"`
+	TenantID            uint64             `json:"tenant_id" extensions:"x-agent"`
+	IsActive            bool               `json:"is_active" extensions:"x-agent"`
+	CanAccessAllTenants bool               `json:"can_access_all_tenants"`
+	IsSystemAdmin       bool               `json:"is_system_admin" extensions:"x-agent"`
+	Preferences         UserPreferences    `json:"preferences"`
+	CreatedAt           time.Time          `json:"created_at" extensions:"x-agent"`
+	UpdatedAt           time.Time          `json:"updated_at"`
 }
 
 // ToUserInfo converts User to UserInfo (without sensitive data)
 func (u *User) ToUserInfo() *UserInfo {
 	return &UserInfo{
+		BankDepartment:      u.BankDepartment,
 		ID:                  u.ID,
 		Username:            u.Username,
 		Email:               u.Email,

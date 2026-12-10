@@ -65,7 +65,7 @@ func composeBankRoutes(v1 *gin.RouterGroup, params RouterParams, svc *bankaccess
 	ordinarySearchMounted := bankcompat.Register(v1, params.BankDB, g.Viewer())
 	nativeKB, _ := params.KBService.(bankaccess.NativeKBPreparer)
 	bankaccess.Register(v1, svc, bankaccess.RouteCapabilities{OrdinaryScopedSearch: ordinarySearchMounted, NativeKB: nativeKB})
-	bankread.Register(v1, params.BankDB, g.Viewer(), g.KBAccessRead("id"), bankReaderNativeGrant, params.KBService.ListKnowledgeBases)
+	bankread.RegisterEnrolled(v1, params.BankDB, g.Viewer(), g.KBAccessRead("id"), bankReaderNativeGrant, params.KBService.ListKnowledgeBases)
 	RegisterBankPublicationRoutes(v1, BankPublicationOptions{
 		DB: params.BankDB, Native: params.KnowledgeService,
 		ReadGuard: g.KBAccessRead("id"), WriteGuard: g.KBAccessWrite("id"),

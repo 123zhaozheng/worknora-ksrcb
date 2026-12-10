@@ -3,6 +3,8 @@ package dto
 import (
 	"context"
 
+	"github.com/Tencent/WeKnora/internal/deployment"
+
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -14,6 +16,9 @@ func RoleFromContext(ctx context.Context) types.TenantRole {
 // CanViewIntegrationSecrets is true for Admin+ tenant members and for API keys
 // with full tenant access or the manage_tenant_settings capability.
 func CanViewIntegrationSecrets(ctx context.Context) bool {
+	if deployment.BankEnrollment() {
+		return types.BankConfigurationAdmin(ctx)
+	}
 	if RoleFromContext(ctx).HasPermission(types.TenantRoleAdmin) {
 		return true
 	}
@@ -38,5 +43,8 @@ func RoleCanViewTenantAPIKey(role types.TenantRole) bool {
 
 // CanViewTenantAPIKey is true for Owner+ only.
 func CanViewTenantAPIKey(ctx context.Context) bool {
+	if deployment.BankEnrollment() {
+		return false
+	}
 	return RoleCanViewTenantAPIKey(RoleFromContext(ctx))
 }

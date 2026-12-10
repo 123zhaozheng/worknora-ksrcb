@@ -25,6 +25,7 @@ import (
 
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/config"
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -251,6 +252,9 @@ func (s *userService) Register(ctx context.Context, req *types.RegisterRequest) 
 func shouldPromoteBootstrapSystemAdmin(
 	ctx context.Context, userRepo interfaces.UserRepository, email string,
 ) bool {
+	if deployment.BankEnrollment() {
+		return false
+	}
 	bootstrapEmail := strings.TrimSpace(os.Getenv(BootstrapSystemAdminEmailEnv))
 	if bootstrapEmail == "" || !strings.EqualFold(strings.TrimSpace(email), bootstrapEmail) {
 		return false

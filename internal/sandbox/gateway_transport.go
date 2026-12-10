@@ -270,3 +270,32 @@ func (t *gatewaySplitTransport) CloseIdleConnections() {
 		closer.CloseIdleConnections()
 	}
 }
+
+func parseProxyURL(raw string) (host string, port int, scheme string, ok bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return "", 0, "", false
+	}
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Host == "" {
+		return "", 0, "", false
+	}
+	scheme = strings.ToLower(parsed.Scheme)
+	if scheme == "" {
+		scheme = "http"
+	}
+	h, p, err := net.SplitHostPort(parsed.Host)
+	if err != nil {
+		h = parsed.Host
+		if scheme == "https" {
+			p = "443"
+		} else {
+			p = "80"
+		}
+	}
+	portInt, err := strconv.Atoi(p)
+	if err != nil || portInt <= 0 {
+		return "", 0, "", false
+	}
+	return h, portInt, scheme, true
+}

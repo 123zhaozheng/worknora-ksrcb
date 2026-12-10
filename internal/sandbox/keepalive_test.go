@@ -3,13 +3,11 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/stretchr/testify/require"
 	"sync"
 	"testing"
 	"time"
-
-	"github.com/stretchr/testify/require"
-
-	"github.com/Tencent/WeKnora/internal/types"
 )
 
 type keepAliveCall struct {
@@ -50,40 +48,6 @@ func pausingCreateRequest() RemoteCreateRequest {
 			Action: RemoteOnTimeoutPause, AutoResume: true,
 		},
 	}
-}
-
-func TestCubeKeepAliveRefreshesTimeout(t *testing.T) {
-	mock := newCubeMockServer(t)
-	client := newTestCubeRemoteClient(t, mock)
-	handle, err := client.Create(context.Background(), pausingCreateRequest())
-	require.NoError(t, err)
-
-	before := mock.timeoutPOSTs.Load()
-	require.NoError(t, client.KeepAlive(context.Background(), handle, 30*time.Minute))
-	require.Equal(t, before+1, mock.timeoutPOSTs.Load())
-}
-
-func TestE2BKeepAliveRefreshesTimeout(t *testing.T) {
-	mock := newE2BMockServer(t)
-	client := newTestE2BRemoteClient(t, mock)
-	handle, err := client.Create(context.Background(), pausingCreateRequest())
-	require.NoError(t, err)
-
-	before := mock.timeoutPOSTs.Load()
-	require.NoError(t, client.KeepAlive(context.Background(), handle, 5*time.Minute))
-	require.Equal(t, before+1, mock.timeoutPOSTs.Load())
-}
-
-func TestDockerKeepAliveRunsANoOpExecThatTouchesTheActivityMarker(t *testing.T) {
-	engine := newFakeDockerEngine()
-	docker := newTestDockerClient(t, engine)
-
-	require.NoError(t, docker.KeepAlive(context.Background(), testHandle("container-1"), time.Minute))
-
-	require.Len(t, engine.execOptions, 1)
-	cmd := engine.execOptions[0].Cmd
-	require.Contains(t, cmd[2], dockerActivityMarker)
-	require.Equal(t, []string{"weknora-exec", "true"}, cmd[3:])
 }
 
 func TestKeepAliverFromSeesThroughLangfuse(t *testing.T) {

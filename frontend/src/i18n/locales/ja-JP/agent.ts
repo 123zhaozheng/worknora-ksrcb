@@ -966,37 +966,6 @@ export default {
       capabilityUnconfigured: '未設定'
     }
   },
-  assistantSettings: {
-    title: 'アシスタント',
-    description: '{name}の入口、開き方、権限レベルを設定します。',
-    introTitle: 'アシスタントはあなたに許可された操作しかできません',
-    introDescription: 'アシスタントはあなたとして操作するため、見られる範囲と変更できる範囲はワークスペースでのロールと同じです。権限レベルはそれをさらに絞るだけで、広げることはありません。',
-    personalGroup: '個人設定',
-    accessLabel: '権限レベル',
-    accessDescription: 'アシスタントが変更する前に確認するかどうか。アシスタントの入力欄の下でもいつでも切り替えられます。',
-    accessCeilingHint: 'ワークスペース管理者が上限を「{level}」に設定しています。',
-    entryLabel: '入口',
-    entryDescription: 'どれを選んでも、コマンドパレット（{shortcut}）からアシスタントを開けます。',
-    entries: {
-      sidebar: 'サイドバー',
-      launcher: '画面の右端',
-      palette: 'コマンドパレットのみ'
-    },
-    layoutLabel: '開き方',
-    layoutDescription: '右側に固定するとページが狭まり、フローティングではページの上に重なります。ウィンドウが狭いときは常にフローティングです。',
-    layouts: {
-      docked: '右側に固定',
-      floating: 'フローティング'
-    },
-    workspaceGroup: 'ワークスペース',
-    adminOnly: '管理者のみ変更できます',
-    nameLabel: 'アシスタント名',
-    nameDescription: 'ワークスペースの全メンバーに表示される名前です。空欄なら既定の名前を使います。',
-    ceilingLabel: '最高権限レベル',
-    ceilingDescription: 'メンバーが選べる最高レベルです。「読み取り専用」にすると、このワークスペースでアシスタントは何も変更しません。',
-    saved: '保存しました',
-    saveFailed: '保存できませんでした：{message}'
-  },
   agentStream: {
     askUser: {
       answerLabel: 'あなたの回答',

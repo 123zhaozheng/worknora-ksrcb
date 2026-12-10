@@ -7,7 +7,6 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/agent/hitl"
 	"github.com/Tencent/WeKnora/internal/application/service"
-	"github.com/Tencent/WeKnora/internal/browserskill"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
@@ -21,7 +20,6 @@ import (
 
 // Handler handles all HTTP requests related to conversation sessions
 type Handler struct {
-	browserSkill         *browserskill.Manager
 	messageService       interfaces.MessageService // Service for managing messages
 	suggestionService    interfaces.MessageSuggestionService
 	sessionService       interfaces.SessionService       // Service for managing sessions
@@ -48,7 +46,6 @@ type Handler struct {
 	workspaceCheckpointer *service.WorkspaceCheckpointer
 	// sandboxIDLookup resolves a session's bound sandbox without provisioning.
 	sandboxIDLookup SandboxIDLookup
-	memoryService   interfaces.MemoryService // Service for cross-session long-term memory
 	// userService / memberService back the sandbox terminal's self-contained
 	// handshake (browser WebSocket upgrades cannot send Authorization).
 	userService   interfaces.UserService
@@ -107,11 +104,9 @@ func NewHandler(
 	artifactCollector *service.ArtifactCollector,
 	workspaceCheckpointer *service.WorkspaceCheckpointer,
 	sandboxIDLookup SandboxIDLookup,
-	memoryService interfaces.MemoryService,
 	userService interfaces.UserService,
 	memberService interfaces.TenantMemberService,
 	terminalService *service.SandboxTerminalService,
-	browserSkill *browserskill.Manager,
 	desktopService *service.SandboxDesktopService,
 	desktopTickets service.SandboxDesktopTicketStore,
 	desktopLast service.SandboxDesktopLastStore,
@@ -123,7 +118,6 @@ func NewHandler(
 	hostModes HostApprovalModes,
 ) *Handler {
 	h := &Handler{
-		browserSkill:          browserSkill,
 		sessionService:        sessionService,
 		messageService:        messageService,
 		suggestionService:     suggestionService,
@@ -142,7 +136,6 @@ func NewHandler(
 		artifactCollector:     artifactCollector,
 		workspaceCheckpointer: workspaceCheckpointer,
 		sandboxIDLookup:       sandboxIDLookup,
-		memoryService:         memoryService,
 		userService:           userService,
 		memberService:         memberService,
 		terminalService:       terminalService,
@@ -476,8 +469,6 @@ func (h *Handler) DeleteSession(c *gin.Context) {
 		return
 	}
 
-	h.browserSkill.Forget(browserSkillScope(ctx), []string{id})
-
 	// Return success message
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
@@ -562,7 +553,6 @@ func (h *Handler) BatchDeleteSessions(c *gin.Context) {
 			c.Error(errors.NewInternalServerError(err.Error()))
 			return
 		}
-		h.browserSkill.ForgetAll(browserSkillScope(ctx))
 		c.JSON(http.StatusOK, gin.H{
 			"success": true,
 			"message": "All sessions deleted successfully",
@@ -600,7 +590,6 @@ func (h *Handler) BatchDeleteSessions(c *gin.Context) {
 		return
 	}
 
-	h.browserSkill.Forget(browserSkillScope(ctx), sanitizedIDs)
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"message": "Sessions deleted successfully",

@@ -20,19 +20,11 @@
                 <button type="button" ref="compactNavClose" :aria-label="t('common.close')" :title="t('common.close')"
                     @click="closeCompactNav()"><t-icon name="close" size="20px" /></button>
             </div>
-            <KnowledgeWorkspaceNav v-if="libraryWorkspace" :compact="compactKnowledge" @navigate="closeCompactNav()" />
-            <Menu v-else />
+            <KnowledgeWorkspaceNav :compact="compactKnowledge" @navigate="closeCompactNav()" />
         </div>
         <div v-if="isRouterAlive" class="platform-route-outlet" :inert="compactKnowledge && compactNavOpen">
             <RouterView />
         </div>
-        <template v-if="!libraryWorkspace">
-            <AssistantPanel />
-            <AssistantLauncher />
-            <AssistantPageBridge />
-            <GlobalCommandPalette />
-            <NewUserGuide />
-        </template>
         <div class="upload-mask" v-show="ismask">
             <UploadMask></UploadMask>
         </div>
@@ -43,21 +35,12 @@
     </div>
 </template>
 <script setup lang="ts">
-const Menu = defineAsyncComponent(() => import('@/components/menu.vue'))
 import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, nextTick, provide, watch } from 'vue';
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import KnowledgeWorkspaceNav from './KnowledgeWorkspaceNav.vue'
-import { isLibraryRoute } from './libraryRoutes'
 import UploadMask from '@/components/upload-mask.vue'
 const Settings = defineAsyncComponent(() => import('@/views/settings/Settings.vue'))
-const GlobalCommandPalette = defineAsyncComponent(() => import('@/components/GlobalCommandPalette.vue'))
-const AssistantPanel = defineAsyncComponent(() => import('@/components/assistant/AssistantPanel.vue'))
-const AssistantLauncher = defineAsyncComponent(() => import('@/components/assistant/AssistantLauncher.vue'))
-const AssistantPageBridge = defineAsyncComponent(() => import('@/components/assistant/AssistantPageBridge.vue'))
 import UploadTasksPanel from '@/components/upload-tasks/UploadTasksPanel.vue'
-const NewUserGuide = defineAsyncComponent(() => import('@/components/NewUserGuide.vue'))
-import { useCommandPaletteStore } from '@/stores/commandPalette'
-import { useChatResourcesStore } from '@/stores/chatResources'
 import { useUIStore } from '@/stores/ui'
 import { getKnowledgeBaseById } from '@/api/knowledge-base/index'
 import { MessagePlugin } from 'tdesign-vue-next'
@@ -66,8 +49,6 @@ import { collectDroppedFiles } from './collectDroppedFiles'
 import { restoreDialogFocus, trapDialogTab, useCompactViewport } from '@/composables/useCompactViewport'
 
 const route = useRoute();
-const router = useRouter();
-const commandPaletteStore = useCommandPaletteStore();
 const uiStore = useUIStore();
 let ismask = ref(false)
 const { t } = useI18n();
@@ -75,9 +56,9 @@ const { t } = useI18n();
 // Preserve the desktop/native layout for unrelated routes. Both the normal
 // knowledge screens and their future policy-scoped siblings share this shell.
 const compact = useCompactViewport()
-const libraryWorkspace = computed(() => isLibraryRoute(route.name))
+const libraryWorkspace = computed(() => true)
 provide('library:workspace', libraryWorkspace)
-const compactKnowledge = computed(() => compact.value && libraryWorkspace.value)
+const compactKnowledge = compact
 const compactNavOpen = ref(false)
 const compactNav = ref<HTMLElement | null>(null)
 const compactNavTrigger = ref<HTMLButtonElement | null>(null)
@@ -135,12 +116,6 @@ const getCurrentKbId = (): string | null => {
     return (route.params as any)?.kbId as string || null
 }
 
-const CHAT_DROP_ROUTE_NAMES = new Set(['chat', 'globalCreatChat', 'kbCreatChat']);
-
-const isChatDropRoute = () => {
-    return CHAT_DROP_ROUTE_NAMES.has(String(route.name || ''));
-}
-
 // 检查知识库初始化状态
 const checkKnowledgeBaseInitialization = async (): Promise<boolean> => {
     const currentKbId = getCurrentKbId();
@@ -189,7 +164,7 @@ const shouldHandleGlobalFileDrag = (event: DragEvent): boolean => {
     // Settings and its teleported skill drawers own their uploads. This runs
     // in document capture, before a local drop handler can stop propagation.
     const enabled = !uiStore.showSettingsModal && (
-        isChatDropRoute() || (route.name === 'knowledgeBaseDetail' && !!getCurrentKbId())
+        route.name === 'knowledgeBaseDetail' && !!getCurrentKbId()
     );
     if (!enabled) {
         dragCounter = 0;
@@ -234,14 +209,6 @@ const handleGlobalDrop = async (event: DragEvent) => {
         return;
     }
 
-    if (isChatDropRoute()) {
-        event.stopPropagation();
-        window.dispatchEvent(new CustomEvent('weknora:chat-file-drop', {
-            detail: { files: droppedFiles }
-        }));
-        return;
-    }
-    
     const isInitialized = await checkKnowledgeBaseInitialization();
     if (!isInitialized) {
         return;
@@ -265,27 +232,7 @@ onMounted(() => {
             reloadApp()
         })
     }
-    // 支持通过 URL 查询参数打开全局命令面板，例如旧路径
-    // /platform/knowledge-search?q=foo 重定向后携带 ?cmdk=foo
-    maybeOpenCmdkFromRoute()
-    if (!libraryWorkspace.value) void useChatResourcesStore().prefetchChatInput()
 });
-
-// 监听路由变化，兼容 SPA 内部跳转时的 ?cmdk= 参数
-watch(() => route.query.cmdk, () => {
-    maybeOpenCmdkFromRoute()
-})
-
-function maybeOpenCmdkFromRoute() {
-    if (!('cmdk' in route.query)) return
-    const q = String(route.query.cmdk ?? '')
-    if (!libraryWorkspace.value) commandPaletteStore.openPalette(q)
-    // 清除 query，避免回退/刷新时反复触发
-    const newQuery = { ...route.query }
-    delete (newQuery as any).cmdk
-    if (libraryWorkspace.value && q) newQuery.q = q
-    router.replace({ path: route.path, query: newQuery, hash: route.hash })
-}
 
 // 组件卸载时移除全局事件监听器
 onUnmounted(() => {

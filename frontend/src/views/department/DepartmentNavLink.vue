@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, shallowRef, watch } from 'vue'
-import { getControlledIdentity, type ControlledDepartment } from '@/api/bankControlled'
+import { approvedDepartment } from './bankAffiliation'
+import { controlledHttpStatus,getControlledIdentity, type ControlledDepartment } from '@/api/bankControlled'
 import { useAuthStore } from '@/stores/auth'
 import { useDepartmentLabels } from './labels'
 
@@ -17,8 +18,12 @@ watch([() => auth.currentUserId, () => auth.effectiveTenantId], async ([user, te
     const identity = await getControlledIdentity(request.signal)
     if (!request.signal.aborted && String(identity.tenant_id) === String(tenant) && identity.employee) {
       department.value = identity.department
+      if (department.value) return
     }
-  } catch { /* A missing or disabled policy does not affect ordinary navigation. */ }
+    if (String(identity.tenant_id)!==String(tenant)) return
+  } catch(e) { if(![403,404].includes(controlledHttpStatus(e)??0)) return }
+  if(request.signal.aborted)return
+  try { const d=await approvedDepartment(user,tenant);if(!request.signal.aborted)department.value=d } catch { /* Unverified membership has no shortcut. */ }
 }, {immediate:true, flush:'sync'})
 onBeforeUnmount(() => call?.abort())
 </script>

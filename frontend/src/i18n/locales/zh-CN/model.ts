@@ -1,45 +1,4 @@
 export default {
-  ollamaSettings: {
-    title: 'Ollama 配置',
-    description: '管理本地 Ollama 服务，查看和下载模型',
-    toasts: {
-      connected: '连接成功',
-      connectFailed: '连接失败，请检查 Ollama 是否运行',
-      listFailed: '获取模型列表失败',
-      downloadFailed: '下载失败，请稍后重试',
-      downloadStarted: '已开始下载模型 {name}',
-      downloadCompleted: '模型 {name} 下载完成',
-      progressFailed: '查询下载进度失败'
-    },
-    installed: {
-      title: '已下载的模型',
-      desc: '已安装在 Ollama 中的模型列表',
-      empty: '暂无已下载的模型'
-    },
-    download: {
-      title: '下载新模型',
-      descPrefix: '输入模型名称下载，',
-      browse: '浏览 Ollama 模型库',
-      placeholder: '如：qwen2.5:0.5b',
-      download: '下载',
-      downloading: '正在下载: {name}'
-    },
-    address: {
-      label: '服务地址',
-      desc: '本地 Ollama 服务的 API 地址，由系统自动检测。如需修改，请在 .env 配置文件中设置',
-      placeholder: 'http://localhost:11434',
-      failed: '连接失败，请检查 Ollama 是否运行或服务地址是否正确'
-    },
-    status: {
-      label: 'Ollama 服务状态',
-      desc: '自动检测本地 Ollama 服务是否可用。如果服务未运行或地址配置错误，将显示"不可用"状态',
-      testing: '检测中',
-      available: '可用',
-      unavailable: '不可用',
-      untested: '未检测',
-      retest: '重新检测'
-    }
-  },
   modelCatalog: {
     title: '模型目录',
     description: '模型目录决定添加模型时可选的模型列表，以及上下文窗口、是否支持思考等默认参数。在这里修改后，所有空间立即生效。',
@@ -267,8 +226,8 @@ export default {
     },
     builtinModels: {
       title: '内置模型',
-      description: '内置模型对所有空间可见，敏感信息会被隐藏，且不可编辑或删除。',
-      descriptionAdmin: '内置模型对所有空间可见。系统管理员可编辑配置和凭据；删除仍由部署配置管理。',
+      description: '内置模型由全行统一配置，敏感信息会被隐藏，且不可编辑或删除。',
+      descriptionAdmin: '内置模型由全行统一配置。系统管理员可编辑配置和凭据；删除仍由部署配置管理。',
       viewGuide: '查看内置模型管理指南'
     },
     toasts: {

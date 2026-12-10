@@ -3,6 +3,7 @@ package handler
 import (
 	"encoding/base64"
 	"encoding/json"
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"net/http"
 	"slices"
 	"strings"
@@ -380,6 +381,10 @@ func (h *ModelHandler) ResolveModelCatalog(c *gin.Context) {
 		"cataloged":    resolved.Cataloged,
 		"model":        resolved.Spec,
 		"capabilities": caps,
+	}
+	if deployment.BankEnrollment() && !types.BankConfigurationAdmin(ctx) {
+		// Resolved model overlays can contain administrator-defined protocol overrides.
+		delete(data, "model")
 	}
 	// base_url and the resolved endpoint are configuration, and with no
 	// base_url in the query they fall back to the vendor default — which a

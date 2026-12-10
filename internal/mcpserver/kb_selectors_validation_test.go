@@ -11,14 +11,14 @@ import (
 func TestMCPSearchRejectsMalformedKnowledgeBaseSelectors(t *testing.T) {
 	for _, name := range []string{
 		types.MCPEndpointToolSearchKnowledge, types.MCPEndpointToolGrepChunks,
-		types.MCPEndpointToolWikiSearch, types.MCPEndpointToolAsk,
+		types.MCPEndpointToolWikiSearch,
 	} {
 		for _, selector := range []any{
 			"kb-own", nil, []any{123}, []any{"kb-own", 123}, []any{" "}, []any{"kb-own", ""},
 		} {
 			t.Run(fmt.Sprintf("%s/%v", name, selector), func(t *testing.T) {
 				_, r, kbService, ep := newDocumentSearchFixture(t)
-				ep.Tools = append(ep.Tools, types.MCPEndpointToolWikiSearch, types.MCPEndpointToolAsk)
+				ep.Tools = append(ep.Tools, types.MCPEndpointToolWikiSearch)
 				response := rpc(t, r, "tools/call", map[string]any{
 					"name": name,
 					"arguments": map[string]any{

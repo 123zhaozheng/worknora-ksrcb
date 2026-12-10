@@ -106,15 +106,15 @@ test('knowledge file drops still validate initialization and reach the knowledge
   assert.equal(f.dispatched[0].detail.files, event.dataTransfer.files)
 })
 
-test('chat file drops still dispatch attachments without knowledge initialization', async () => {
+test('retired chats cannot dispatch attachments', async () => {
   for (const name of ['chat', 'globalCreatChat', 'kbCreatChat']) {
     const f = fixture(name, { kbId: 'kb-1' })
     const event = fileDrag()
     await f.handleGlobalDrop(event)
     assert.deepEqual(f.requests, [])
     assert.deepEqual(f.messages, [])
-    assert.equal(f.dispatched[0].type, 'weknora:chat-file-drop')
-    assert.equal(f.dispatched[0].detail.files, event.dataTransfer.files)
+    assert.deepEqual(f.dispatched, [])
+    assert.equal(f.collected(), 0)
   }
 })
 
@@ -129,7 +129,7 @@ test('in-app text drags do not activate upload', async () => {
 })
 
 test('opening settings during a drag clears the global upload mask', async () => {
-  const f = fixture('chat')
+  const f = fixture('knowledgeBaseDetail', { kbId:'kb' })
   f.handleGlobalDragEnter(fileDrag())
   assert.equal(f.ismask.value, true)
   f.uiStore.showSettingsModal = true

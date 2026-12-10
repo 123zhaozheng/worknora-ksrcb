@@ -1,0 +1,11 @@
+CREATE TEMP TABLE bank_reader_rollback_check (n INTEGER CHECK (n=0));
+INSERT INTO bank_reader_rollback_check SELECT (SELECT COUNT(*) FROM bank_enrolled_readers)+(SELECT COUNT(*) FROM bank_reader_changes);
+DROP TABLE bank_reader_rollback_check;
+DROP TRIGGER kxz_reader_enrollment_change;
+DROP TRIGGER kxz_reader_enrollment_delete;
+DROP TRIGGER kxz_reader_department_disabled;
+DROP TRIGGER kxz_reader_employee_inactive;
+DROP TRIGGER kxz_reader_membership_inactive;
+DROP TRIGGER kxz_reader_membership_deleted;
+DROP TABLE bank_reader_changes;
+DROP TABLE bank_enrolled_readers;

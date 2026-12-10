@@ -21,51 +21,30 @@ const flush = async () => {
   await vue.nextTick()
 }
 
-async function fixture(offersAsk = true) {
+async function fixture() {
   const calls = { knowledgeBases: 0, sharedKnowledgeBases: 0, agents: 0 }
-  const resources = vue.reactive({
-    rawKnowledgeBases: [] as { id: string; name: string }[],
-    agents: [] as { id: string; name: string }[],
-    async ensureKnowledgeBases() {
-      calls.knowledgeBases++
-      resources.rawKnowledgeBases = [{ id: 'own-kb', name: 'Own knowledge base' }]
-    },
-    async ensureAgents() {
-      calls.agents++
-      resources.agents = [{ id: 'agent', name: 'Default agent' }]
-    },
-  })
-  const organization = vue.reactive({
-    error: null,
-    sharedKnowledgeBases: [] as { knowledge_base: { id: string; name: string } }[],
-    async fetchSharedKnowledgeBases() {
-      calls.sharedKnowledgeBases++
-      organization.sharedKnowledgeBases = [
-        { knowledge_base: { id: 'shared-kb', name: 'Shared knowledge base' } },
-      ]
-    },
-  })
   const endpoint = {
     id: 'endpoint', name: 'Docs', description: '', enabled: true,
-    knowledge_base_ids: ['shared-kb'], tools: ['ask'], default_agent_id: 'agent',
+    knowledge_base_ids: ['own-kb'], tools: ['read_document'], default_agent_id: '',
     rate_limit_per_minute: 60,
   }
   const dependencies: Record<string, unknown> = {
     vue,
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
-    'tdesign-vue-next': { MessagePlugin: { error: assert.fail } },
-    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
+    'tdesign-vue-next': { MessagePlugin: { error: assert.fail, warning: (text:string)=>assert.equal(text,'请选择明确可授权的知识库。') } },
+    '@/stores/auth': { useAuthStore: () => ({isSystemAdmin:true,effectiveTenantId:7}) },
     '@/utils/clipboard': { copyWithToast: assert.fail },
     '@/composables/useApiBaseUrlDisplay': { useApiBaseUrlDisplay: () => ({ apiBaseUrlDisplay: vue.ref('https://example.com') }) },
     '@/components/settings/SettingDrawer.vue': { default: {} },
-    '@/stores/chatResources': { useChatResourcesStore: () => resources },
-    '@/stores/organization': { useOrganizationStore: () => organization },
+    '@/api/bankOrdinary': {getOrdinaryCandidates:async(tenant:number)=>{
+      assert.equal(tenant,7);calls.knowledgeBases++;return [{id:'own-kb',name:'Own knowledge base'}]
+    }},
     '@/api/mcp-endpoint': {
       listMcpEndpoints: async () => ({ data: [endpoint] }),
       getMcpEndpointToolCatalog: async () => ({ data: {
-        groups: offersAsk ? ['chat'] : ['retrieve'],
-        tools: offersAsk ? [{ name: 'ask', group: 'chat', destructive: false }] : [{ name: 'read_document', group: 'retrieve', destructive: false }],
-        default_tools: offersAsk ? ['ask'] : ['read_document'],
+        groups: ['retrieve'],
+        tools: [{ name: 'read_document', group: 'retrieve', destructive: false }],
+        default_tools: ['read_document'],
       } }),
     },
     './mcpServerIntegration': integration,
@@ -91,7 +70,7 @@ async function fixture(offersAsk = true) {
   return { state, endpoint, calls, close: () => app.unmount() }
 }
 
-test('connection settings -> configuration loads named own/shared KBs and agents', async t => {
+test('connection settings -> configuration loads only bank-scoped native libraries, no spaces or agents', async t => {
   const f = await fixture()
   t.after(f.close)
   f.state.handleMenuClick({ value: 'connect' }, f.endpoint)
@@ -104,18 +83,17 @@ test('connection settings -> configuration loads named own/shared KBs and agents
   assert.equal(f.state.kbLoading, true)
   await flush()
 
-  assert.deepEqual(f.calls, { knowledgeBases: 1, sharedKnowledgeBases: 1, agents: 1 })
+  assert.deepEqual(f.calls, { knowledgeBases: 1, sharedKnowledgeBases: 0, agents: 0 })
   assert.deepEqual(Array.from(f.state.kbOptions, (option: unknown) => ({ ...option as object })), [
     { value: 'own-kb', label: 'Own knowledge base' },
-    { value: 'shared-kb', label: 'Shared knowledge base' },
+
   ])
-  assert.equal(f.state.agentOptions[0].label, 'Default agent')
-  assert.deepEqual([...f.state.form.knowledge_base_ids], ['shared-kb'])
+  assert.deepEqual([...f.state.form.knowledge_base_ids], ['own-kb'])
   assert.equal(f.state.kbLoading, false)
 
   f.state.goToWizardStep(0)
   await flush()
-  assert.deepEqual(f.calls, { knowledgeBases: 1, sharedKnowledgeBases: 1, agents: 1 },
+  assert.deepEqual(f.calls, { knowledgeBases: 1, sharedKnowledgeBases: 0, agents: 0 },
     'clicking the active configuration step must not reload options')
 })
 
@@ -127,9 +105,9 @@ for (const mode of ['create', 'edit'] as const) {
     else f.state.openEdit(f.endpoint)
     await flush()
     assert.equal(f.state.wizardStep, 0)
-    assert.deepEqual(f.calls, { knowledgeBases: 1, sharedKnowledgeBases: 1, agents: 1 })
-    assert.equal(f.state.kbOptions.length, 2)
-    assert.deepEqual([...f.state.form.knowledge_base_ids], mode === 'create' ? [] : ['shared-kb'])
+    assert.deepEqual(f.calls, { knowledgeBases: 1, sharedKnowledgeBases: 0, agents: 0 })
+    assert.equal(f.state.kbOptions.length, 1)
+    assert.deepEqual([...f.state.form.knowledge_base_ids], mode === 'create' ? [] : ['own-kb'])
   })
 }
 
@@ -139,27 +117,23 @@ test('returning from connection settings preserves unsaved configuration', async
   f.state.openEdit(f.endpoint)
   await flush()
   f.state.form.name = 'Edited name'
-  f.state.form.knowledge_base_ids = ['own-kb', 'shared-kb']
-  f.state.form.default_agent_id = ''
+  f.state.form.knowledge_base_ids = ['own-kb']
 
   f.state.goToWizardStep(1)
   f.state.goToWizardStep(0)
   await flush()
 
   assert.equal(f.state.form.name, 'Edited name')
-  assert.deepEqual([...f.state.form.knowledge_base_ids], ['own-kb', 'shared-kb'])
-  assert.equal(f.state.form.default_agent_id, '')
-  assert.deepEqual([...f.endpoint.knowledge_base_ids], ['shared-kb'])
-  assert.deepEqual(f.calls, { knowledgeBases: 2, sharedKnowledgeBases: 2, agents: 2 },
+  assert.deepEqual([...f.state.form.knowledge_base_ids], ['own-kb'])
+  assert.deepEqual([...f.endpoint.knowledge_base_ids], ['own-kb'])
+  assert.deepEqual(f.calls, { knowledgeBases: 2, sharedKnowledgeBases: 0, agents: 0 },
     'returning to configuration must reload options even after an earlier load')
 })
 
-test('a knowledge-only catalog loads libraries without requesting the disabled agent directory', async t => {
-  const f = await fixture(false)
-  t.after(f.close)
-  f.state.openEdit(f.endpoint)
-  await flush()
-  assert.deepEqual(f.calls, { knowledgeBases: 1, sharedKnowledgeBases: 1, agents: 0 })
-  assert.equal(f.state.askSelected, false)
-  assert.equal(f.state.agentOptions.length, 0)
+
+test('empty scopes are not saved even when every offered tool is read-only',async t=>{
+  const f=await fixture();t.after(f.close);f.state.openCreate();await flush()
+  f.state.form.name='已选工具';assert.equal(f.state.form.knowledge_base_ids.length,0)
+  await f.state.saveForm()
+  assert.equal(f.state.saving,false)
 })

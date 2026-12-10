@@ -107,3 +107,7 @@ Baseline browser rows use normal login, visible card and document clicks,
 with no native UI state injected. They require real authenticated local
 product results. This runner does not cover controlled roles or audit;
 those planned rows are recorded separately when the candidate is available.
+
+## 银行版发布对照夹具
+
+`bank-release-fixture.json` 是两部门、六个人与一个服务主体的合成输入及预期结果。不是运行日志，也不能用该 JSON 直接构造“通过”截图。先在独立实例中由真实账户创建记录，把接口返回的 ID、凭据保存在仓库外临时目录。依次执行各状态；每个允许/拒绝结果记录角色、入口、预期、实际和版本；没有拿到有效授权的正例就是功能未通过，不是安全通过。撤销后仍使用同一会话重试旧引用。使用原始下载/机器接口必须另检，不能拿页面隐藏按钮替代服务端结果。未有真实模型、行内身份或运行环境的步骤单独标注。

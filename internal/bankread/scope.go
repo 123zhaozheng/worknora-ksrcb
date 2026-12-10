@@ -18,6 +18,7 @@ var (
 // Scope is adapted from the upstream successful Viewer/KB grant. HTTP input
 // must never construct it. Its tenant and library cannot be substituted.
 type Scope struct {
+	enrolled      bool // resolved from exact user+KB grant; never populated from request fields
 	TenantID      uint64
 	LibraryID     string
 	Title         string

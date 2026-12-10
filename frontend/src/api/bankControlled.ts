@@ -143,6 +143,13 @@ export async function getMatchedControlledScope(tenantId: number | string, signa
   return { identity, workspaces }
 }
 
+/** Read projection only: not a trusted-directory role or an entitlement to download originals. */
+export async function getBankReadingCatalog(signal?: AbortSignal): Promise<{kb_id:string;title:string;controlled:true}[]> {
+  return array(data(await get(reading + '/catalog', {signal}))).map(object).filter(x => x.controlled === true).map(x => ({
+    kb_id:requireIdentifier(x.kb_id), title:requireText(x.title), controlled:true as const,
+  }))
+}
+
 const scopedReading = (kb: string) => reading + '/' + id(requireIdentifier(kb))
 export async function getControlledSources(kb: string, signal?: AbortSignal): Promise<SourcePin[]> {
   return array(data(await get(scopedReading(kb) + '/sources', { signal }))).map(source)

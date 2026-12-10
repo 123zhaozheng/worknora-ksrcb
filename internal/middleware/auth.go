@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/config"
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -825,6 +826,11 @@ func resolveTenantRole(
 			user.ID, targetTenantID, statusInfo)
 	}
 
+	// A bank employee's private role is provisioned atomically. Missing, suspended
+	// or unreadable membership must not be repaired into an owner or guessed.
+	if deployment.BankEnrollment() {
+		return "", false
+	}
 	// 2. 跨空间超管直通：CanAccessAllTenants 用户切到别的空间时不强制要求 membership。
 	//    注意：这里只授予临时 Admin 角色，不写入 tenant_members，避免"看一眼别人空间"
 	//    意外升级为持久化所有权。

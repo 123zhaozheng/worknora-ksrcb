@@ -256,7 +256,6 @@ func mcpEndpointResponse(ep *types.MCPEndpoint, token string) gin.H {
 		"knowledge_base_ids":    []string(ep.KnowledgeBaseIDs),
 		"tools":                 []string(ep.Tools),
 		"effective_tools":       ep.EffectiveTools(),
-		"default_agent_id":      ep.DefaultAgentID,
 		"rate_limit_per_minute": ep.RateLimitPerMinute,
 		"path":                  MCPEndpointPath + ep.ID,
 		"last_used_at":          ep.LastUsedAt,

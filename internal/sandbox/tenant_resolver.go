@@ -211,62 +211,8 @@ func (r *tenantSandboxResolver) Resolve(
 	}
 }
 
-// buildClient constructs the provider adapter for this tenant, injecting the
-// shared transport so pooling survives per-request construction.
-func (r *tenantSandboxResolver) buildClient(cfg *Config) (RemoteSandboxClient, error) {
-	switch cfg.Type {
-	case SandboxTypeCube:
-		if cfg.AllowPrivateEndpoints {
-			return NewCubeRemoteClientWithPool(cfg, r.privateGatewayTransports)
-		}
-		return NewCubeRemoteClientWithPool(cfg, r.gatewayTransports)
-	case SandboxTypeE2B:
-		// The gateway pool is used even without a gateway URL: it then keeps
-		// every request on the shared control transport, which is exactly what
-		// a plain E2B Cloud config wants.
-		if cfg.AllowPrivateEndpoints {
-			return NewE2BRemoteClientWithPool(cfg, r.privateGatewayTransports)
-		}
-		return NewE2BRemoteClientWithPool(cfg, r.gatewayTransports)
-	case SandboxTypeDocker:
-		// The docker client keeps its own pooled connection per daemon
-		// endpoint rather than using the transports above: the Engine API is
-		// reached over a unix socket as often as over TCP. It installs the
-		// same guarded dialer for TCP endpoints (see newDockerEngineClient).
-		return NewDockerRemoteClient(cfg)
-	default:
-		return nil, fmt.Errorf("sandbox: provider %q has no remote client", cfg.Type)
-	}
+// The bank distribution deliberately ships no executable sandbox providers.
+func (r *tenantSandboxResolver) buildClient(*Config) (RemoteSandboxClient, error) {
+	return nil, ErrSandboxDisabled
 }
-
-// NewRemoteClientForCheck builds a throwaway client for connectivity probes.
-// It is never cached and never handed to a manager.
-//
-// Both providers get a guarded transport. The endpoints being probed come
-// straight off an admin's unsaved form, so save-time ValidateOutboundURL has
-// not necessarily run against the address this client will actually dial, and
-// even when it has, a hostname can resolve to a public address during
-// validation and to 169.254.169.254 at dial time.
-func NewRemoteClientForCheck(cfg *Config) (RemoteSandboxClient, error) {
-	if cfg == nil {
-		return nil, errors.New("sandbox: config is required")
-	}
-	switch cfg.Type {
-	case SandboxTypeCube:
-		return NewCubeRemoteClientWithPool(cfg, NewSandboxGatewayTransportPoolWithPolicy(nil,
-			OutboundURLPolicy{AllowPrivate: cfg.AllowPrivateEndpoints}))
-	case SandboxTypeE2B:
-		// Probing through the gateway pool is what makes the check meaningful
-		// for a self-hosted control plane: it exercises the same data-plane
-		// routing the resolved manager will use.
-		return NewE2BRemoteClientWithPool(cfg, NewSandboxGatewayTransportPoolWithPolicy(nil,
-			OutboundURLPolicy{AllowPrivate: cfg.AllowPrivateEndpoints}))
-	case SandboxTypeDocker:
-		if err := EnsureDockerBackendAllowed(SandboxTypeDocker); err != nil {
-			return nil, err
-		}
-		return NewDockerRemoteClientForCheck(cfg)
-	default:
-		return nil, fmt.Errorf("sandbox: provider %q cannot be probed", cfg.Type)
-	}
-}
+func NewRemoteClientForCheck(*Config) (RemoteSandboxClient, error) { return nil, ErrSandboxDisabled }

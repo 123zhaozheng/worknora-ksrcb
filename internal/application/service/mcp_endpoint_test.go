@@ -61,16 +61,15 @@ func (r *stubMCPEndpointRepo) Delete(_ context.Context, tenantID uint64, id stri
 	return nil
 }
 
-func newMCPEndpointServiceForTest(repo *stubMCPEndpointRepo, agent *types.CustomAgent) *mcpEndpointService {
+func newMCPEndpointServiceForTest(repo *stubMCPEndpointRepo) *mcpEndpointService {
 	return &mcpEndpointService{
-		repo:         repo,
-		agentService: &stubAgentForEmbed{agent: agent},
+		repo: repo,
 	}
 }
 
 func TestMCPEndpointCreateIssuesHashedToken(t *testing.T) {
 	repo := newStubMCPEndpointRepo()
-	svc := newMCPEndpointServiceForTest(repo, nil)
+	svc := newMCPEndpointServiceForTest(repo)
 
 	ep, token, err := svc.Create(context.Background(), 7, &types.MCPEndpoint{
 		Name:    "  Docs bot ",
@@ -91,8 +90,7 @@ func TestMCPEndpointCreateIssuesHashedToken(t *testing.T) {
 		t.Fatalf("unexpected row %+v", ep)
 	}
 	toolNames := []string(ep.Tools)
-	if len(toolNames) != 2 || toolNames[0] != types.MCPEndpointToolSearchKnowledge ||
-		toolNames[1] != types.MCPEndpointToolAsk {
+	if len(toolNames) != 1 || toolNames[0] != types.MCPEndpointToolSearchKnowledge {
 		t.Fatalf("tools not normalized: %v", toolNames)
 	}
 	if !strings.HasPrefix(token, ep.TokenHint) {
@@ -114,8 +112,8 @@ func TestMCPEndpointCreateIssuesHashedToken(t *testing.T) {
 }
 
 func TestMCPEndpointCreateValidation(t *testing.T) {
-	svc := newMCPEndpointServiceForTest(newStubMCPEndpointRepo(), nil)
-	_, _, err := svc.Create(context.Background(), 1, &types.MCPEndpoint{Name: "", Tools: types.StringArray{"ask"}})
+	svc := newMCPEndpointServiceForTest(newStubMCPEndpointRepo())
+	_, _, err := svc.Create(context.Background(), 1, &types.MCPEndpoint{Name: "", Tools: types.StringArray{"search_knowledge"}})
 	if appErr, ok := apperrors.IsAppError(err); !ok || appErr.Code != apperrors.ErrBadRequest {
 		t.Fatalf("empty name must be a bad request, got %v", err)
 	}
@@ -124,7 +122,7 @@ func TestMCPEndpointCreateValidation(t *testing.T) {
 		t.Fatalf("no valid tools must be a bad request, got %v", err)
 	}
 	_, _, err = svc.Create(context.Background(), 1, &types.MCPEndpoint{
-		Name: "x", Tools: types.StringArray{"ask"}, RateLimitPerMinute: -5,
+		Name: "x", Tools: types.StringArray{"search_knowledge"}, RateLimitPerMinute: -5,
 	})
 	if appErr, ok := apperrors.IsAppError(err); !ok || appErr.Code != apperrors.ErrBadRequest {
 		t.Fatalf("negative rate must be a bad request, got %v", err)
@@ -132,7 +130,7 @@ func TestMCPEndpointCreateValidation(t *testing.T) {
 }
 
 func TestMCPEndpointNameLengthIsCountedInCharacters(t *testing.T) {
-	svc := newMCPEndpointServiceForTest(newStubMCPEndpointRepo(), nil)
+	svc := newMCPEndpointServiceForTest(newStubMCPEndpointRepo())
 	tools := types.StringArray{types.MCPEndpointToolSearchKnowledge}
 
 	// 100 characters but 300 bytes: inside the varchar(255) column, so it has
@@ -160,7 +158,7 @@ func TestMCPEndpointNameLengthIsCountedInCharacters(t *testing.T) {
 }
 
 func TestMCPEndpointUpdateAcceptsAMultibyteName(t *testing.T) {
-	svc := newMCPEndpointServiceForTest(newStubMCPEndpointRepo(), nil)
+	svc := newMCPEndpointServiceForTest(newStubMCPEndpointRepo())
 	ep, _, err := svc.Create(context.Background(), 1, &types.MCPEndpoint{
 		Name: "endpoint", Tools: types.StringArray{types.MCPEndpointToolSearchKnowledge},
 	})
@@ -190,30 +188,21 @@ func isMCPEndpointBadRequest(err error) bool {
 	return ok && appErr.Code == apperrors.ErrBadRequest
 }
 
-func TestMCPEndpointDefaultAgentMustBelongToTenant(t *testing.T) {
-	foreign := &types.CustomAgent{ID: "agent-1", TenantID: 99}
-	svc := newMCPEndpointServiceForTest(newStubMCPEndpointRepo(), foreign)
-	_, _, err := svc.Create(context.Background(), 1, &types.MCPEndpoint{
-		Name: "x", Tools: types.StringArray{"ask"}, DefaultAgentID: "agent-1",
-	})
-	if appErr, ok := apperrors.IsAppError(err); !ok || appErr.Code != apperrors.ErrNotFound {
-		t.Fatalf("foreign agent must be rejected as not found, got %v", err)
-	}
-
-	builtin := &types.CustomAgent{ID: types.BuiltinQuickAnswerID, TenantID: 99, IsBuiltin: true}
-	svc = newMCPEndpointServiceForTest(newStubMCPEndpointRepo(), builtin)
-	if _, _, err := svc.Create(context.Background(), 1, &types.MCPEndpoint{
-		Name: "x", Tools: types.StringArray{"ask"}, DefaultAgentID: types.BuiltinQuickAnswerID,
-	}); err != nil {
-		t.Fatalf("builtin agent must be accepted: %v", err)
+func TestRetiredChatEndpointSettingsRejected(t *testing.T) {
+	svc := newMCPEndpointServiceForTest(newStubMCPEndpointRepo())
+	for _, ep := range []*types.MCPEndpoint{{Name: "x", Tools: types.StringArray{"ask"}}, {Name: "x", Tools: types.StringArray{"search_knowledge"}, DefaultAgentID: "old-agent"}} {
+		_, _, e := svc.Create(context.Background(), 7, ep)
+		if e == nil {
+			t.Fatal("retired chat endpoint grant accepted")
+		}
 	}
 }
 
 func TestMCPEndpointUpdateRotateDeleteAreTenantScoped(t *testing.T) {
 	repo := newStubMCPEndpointRepo()
-	svc := newMCPEndpointServiceForTest(repo, nil)
+	svc := newMCPEndpointServiceForTest(repo)
 	ep, token, err := svc.Create(context.Background(), 1, &types.MCPEndpoint{
-		Name: "x", Enabled: true, Tools: types.StringArray{"ask"},
+		Name: "x", Enabled: true, Tools: types.StringArray{"search_knowledge"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -298,39 +287,26 @@ func TestMCPEndpointKnowledgeBaseScopeIsTenantIsolated(t *testing.T) {
 	ctx := types.WithCaller(context.Background(), types.Caller{TenantID: 1, UserID: "u1", Role: types.TenantRoleAdmin})
 
 	if _, _, err := svc.Create(ctx, 1, &types.MCPEndpoint{
-		Name: "x", Tools: types.StringArray{"ask"}, KnowledgeBaseIDs: types.StringArray{"kb-own"},
+		Name: "x", Tools: types.StringArray{"search_knowledge"}, KnowledgeBaseIDs: types.StringArray{"kb-own"},
 	}); err != nil {
 		t.Fatalf("own knowledge base must be accepted: %v", err)
 	}
 
 	_, _, err := svc.Create(ctx, 1, &types.MCPEndpoint{
-		Name: "x", Tools: types.StringArray{"ask"}, KnowledgeBaseIDs: types.StringArray{"kb-foreign"},
+		Name: "x", Tools: types.StringArray{"search_knowledge"}, KnowledgeBaseIDs: types.StringArray{"kb-foreign"},
 	})
 	if appErr, ok := apperrors.IsAppError(err); !ok || appErr.Code != apperrors.ErrNotFound {
 		t.Fatalf("another workspace's knowledge base must be rejected, got %v", err)
 	}
 
 	_, _, err = svc.Create(ctx, 1, &types.MCPEndpoint{
-		Name: "x", Tools: types.StringArray{"ask"}, KnowledgeBaseIDs: types.StringArray{"kb-missing"},
+		Name: "x", Tools: types.StringArray{"search_knowledge"}, KnowledgeBaseIDs: types.StringArray{"kb-missing"},
 	})
 	if appErr, ok := apperrors.IsAppError(err); !ok || appErr.Code != apperrors.ErrNotFound {
 		t.Fatalf("unknown knowledge base must be rejected, got %v", err)
 	}
 }
 
-func TestMCPEndpointRejectsInternalBuiltinAgent(t *testing.T) {
-	hidden := &types.CustomAgent{ID: types.BuiltinWikiFixerID, TenantID: 1, IsBuiltin: true}
-	svc := newMCPEndpointServiceForTest(newStubMCPEndpointRepo(), hidden)
-	_, _, err := svc.Create(context.Background(), 1, &types.MCPEndpoint{
-		Name: "x", Tools: types.StringArray{"ask"}, DefaultAgentID: types.BuiltinWikiFixerID,
-	})
-	if appErr, ok := apperrors.IsAppError(err); !ok || appErr.Code != apperrors.ErrNotFound {
-		t.Fatalf("internal builtin agent must be rejected, got %v", err)
-	}
-}
-
-// A scoped API key must not mint an endpoint token with more authority than
-// it holds: neither a wider KB scope nor tools needing capabilities it lacks.
 func TestMCPEndpointScopedKeyCannotExceedItsOwnScope(t *testing.T) {
 	requireForbidden := func(t *testing.T, err error) {
 		t.Helper()
@@ -350,7 +326,7 @@ func TestMCPEndpointScopedKeyCannotExceedItsOwnScope(t *testing.T) {
 	search := types.StringArray{types.MCPEndpointToolSearchKnowledge}
 	ingest := types.StringArray{types.MCPEndpointToolSearchKnowledge, types.MCPEndpointToolDeleteDocument}
 
-	svc := newMCPEndpointServiceForTest(newStubMCPEndpointRepo(), nil)
+	svc := newMCPEndpointServiceForTest(newStubMCPEndpointRepo())
 	// A KB-restricted key cannot create a workspace-wide endpoint.
 	_, _, err := svc.Create(keyCtx([]string{"kb-a"}, types.APIKeyCapabilityRetrieve), 7,
 		&types.MCPEndpoint{Name: "wide", Tools: search})
@@ -383,7 +359,7 @@ func TestMCPEndpointScopedKeyCannotExceedItsOwnScope(t *testing.T) {
 func TestMCPEndpointKnowledgeWritesNeedScopedOptIn(t *testing.T) {
 	t.Setenv("WEKNORA_DEPLOYMENT_PROFILE", "knowledge")
 	repo := newStubMCPEndpointRepo()
-	svc := newMCPEndpointServiceForTest(repo, nil)
+	svc := newMCPEndpointServiceForTest(repo)
 	ctx := context.Background()
 	for _, name := range []string{"add_document", "update_document", "delete_document"} {
 		if _, _, err := svc.Create(ctx, 1, &types.MCPEndpoint{Name: "unscoped", Enabled: true, Tools: types.StringArray{name}}); !isMCPEndpointBadRequest(err) {

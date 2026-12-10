@@ -1,5 +1,5 @@
 export default {
-  libraryFrame: {"nav": "기본 탐색", "home": "라이브러리", "all": "전체 라이브러리", "connectors": "커넥터", "find": "라이브러리 찾기"},
+  libraryFrame: {"nav": "기본 탐색", "home": "지식 베이스", "all": "모든 지식 베이스", "connectors": "커넥터", "find": "라이브러리 찾기", "personal": "내 지식 베이스", "available": "사용 가능", "granted": "권한 부여됨"},
   notifications: {
     pending: '처리 필요',
     history: '알림 기록',

@@ -3,7 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { MessagePlugin } from 'tdesign-vue-next';
 import { useI18n } from 'vue-i18n';
 import { MAX_FILE_SIZE_MB } from '@/utils';
-import ArtifactFileIcon from '@/views/chat/components/ArtifactFileIcon.vue';
+import ArtifactFileIcon from '@/components/FileTypeGlyph.vue';
 import { useEditorResourcesStore } from '@/stores/editorResources';
 import {
   deleteTemporaryAttachment,

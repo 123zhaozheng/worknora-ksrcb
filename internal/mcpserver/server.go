@@ -47,17 +47,15 @@ type Server struct {
 	knowledgeService interfaces.KnowledgeService
 	chunkService     interfaces.ChunkService
 	wikiService      interfaces.WikiPageService
-	sessionService   interfaces.SessionService
-	messageService   interfaces.MessageService
-	agentService     interfaces.CustomAgentService
-	kbShareService   interfaces.KBShareService
-	tenantService    interfaces.TenantService
-	resourceCatalog  interfaces.ResourceCatalog
-	fileService      interfaces.FileService
-	storageResolver  interfaces.StorageBackendResolver
-	endpointRepo     interfaces.MCPEndpointRepository
-	db               *gorm.DB
-	cfg              *config.Config
+
+	kbShareService  interfaces.KBShareService
+	tenantService   interfaces.TenantService
+	resourceCatalog interfaces.ResourceCatalog
+	fileService     interfaces.FileService
+	storageResolver interfaces.StorageBackendResolver
+	endpointRepo    interfaces.MCPEndpointRepository
+	db              *gorm.DB
+	cfg             *config.Config
 
 	limiter   *ratelimit.Limiter
 	lastTouch sync.Map // endpoint id -> time.Time of the last last_used_at write
@@ -72,9 +70,7 @@ func NewServer(
 	knowledgeService interfaces.KnowledgeService,
 	chunkService interfaces.ChunkService,
 	wikiService interfaces.WikiPageService,
-	sessionService interfaces.SessionService,
-	messageService interfaces.MessageService,
-	agentService interfaces.CustomAgentService,
+
 	kbShareService interfaces.KBShareService,
 	tenantService interfaces.TenantService,
 	endpointRepo interfaces.MCPEndpointRepository,
@@ -90,18 +86,16 @@ func NewServer(
 		knowledgeService: knowledgeService,
 		chunkService:     chunkService,
 		wikiService:      wikiService,
-		sessionService:   sessionService,
-		messageService:   messageService,
-		agentService:     agentService,
-		kbShareService:   kbShareService,
-		tenantService:    tenantService,
-		endpointRepo:     endpointRepo,
-		db:               db,
-		cfg:              cfg,
-		resourceCatalog:  resourceCatalog,
-		fileService:      fileService,
-		storageResolver:  storageResolver,
-		limiter:          ratelimit.New(redisClient, rateLimitKeyPrefix, time.Minute, ""),
+
+		kbShareService:  kbShareService,
+		tenantService:   tenantService,
+		endpointRepo:    endpointRepo,
+		db:              db,
+		cfg:             cfg,
+		resourceCatalog: resourceCatalog,
+		fileService:     fileService,
+		storageResolver: storageResolver,
+		limiter:         ratelimit.New(redisClient, rateLimitKeyPrefix, time.Minute, ""),
 	}
 	// The local fallback map only grows without periodic eviction; the server
 	// lives for the whole process so the cleanup goroutine never stops.
@@ -133,9 +127,9 @@ func (s *Server) Handler() http.Handler {
 	return s.handler
 }
 
-const serverInstructions = "WeKnora knowledge workspace. Start with list_knowledge_bases to see what is in scope, " +
+const serverInstructions = "KunXiaoZhi knowledge base. Start with list_knowledge_bases to see what is in scope, " +
 	"then use search_knowledge for semantic questions, grep_chunks for exact keywords, read_document to read " +
-	"a whole document, and ask to get a synthesized answer with citations. Wiki tools browse the generated " +
+	"a document within the selected knowledge bases. Wiki tools browse the generated " +
 	"wiki when a knowledge base has one. Write tools (add/update/delete_document) exist only on endpoints " +
 	"that enabled them."
 
@@ -216,7 +210,6 @@ func (s *Server) toolCatalog() []server.ServerTool {
 		{Tool: grepChunksTool(), Handler: s.handleGrepChunks},
 		{Tool: listDocumentsTool(), Handler: s.handleListDocuments},
 		{Tool: readDocumentTool(), Handler: s.handleReadDocument},
-		{Tool: askTool(), Handler: s.handleAsk},
 		{Tool: wikiSearchTool(), Handler: s.handleWikiSearch},
 		{Tool: wikiReadPageTool(), Handler: s.handleWikiReadPage},
 		{Tool: wikiIndexTool(), Handler: s.handleWikiIndex},

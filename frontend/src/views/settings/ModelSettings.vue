@@ -27,18 +27,6 @@
         </div>
         <div class="model-header-actions">
           <t-button
-            v-if="authStore.isSystemAdmin"
-            type="button"
-            theme="default"
-            variant="text"
-            size="small"
-            class="model-header-action"
-            @click="uiStore.openSettings('model-catalog')"
-          >
-            <template #icon><t-icon name="control-platform" /></template>
-            {{ $t('modelCatalog.title') }}
-          </t-button>
-          <t-button
             v-if="authStore.hasRole('admin')"
             type="button"
             theme="default"
@@ -257,14 +245,6 @@
                     </t-tag>
                   </div>
                 </div>
-                <t-button
-                  theme="primary"
-                  variant="text"
-                  size="small"
-                  @click="openUsageResource('agent', resource.id, resource.bindings)"
-                >
-                  {{ $t('modelSettings.usage.openConfiguration') }}
-                </t-button>
               </li>
             </ul>
             <p

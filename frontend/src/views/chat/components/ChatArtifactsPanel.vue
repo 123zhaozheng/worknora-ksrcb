@@ -171,7 +171,7 @@ import {
 import { useChatSandboxPanel, type ArtifactPanelFocusState } from '@/composables/useChatSandboxPanel'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
 import DocumentPreview from '@/components/document-preview.vue'
-import ArtifactFileIcon from './ArtifactFileIcon.vue'
+import ArtifactFileIcon from '@/components/FileTypeGlyph.vue'
 
 const props = withDefaults(
   defineProps<{

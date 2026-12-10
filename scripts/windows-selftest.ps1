@@ -2,12 +2,14 @@
 [CmdletBinding()]
 param(
     [ValidateSet('up', 'status', 'stop')][string]$Action = 'up',
-    [ValidateRange(1,65535)][int]$Port = 17860
+    [ValidateRange(1,65535)][int]$Port = 17860,
+    [ValidatePattern('^[a-z0-9][a-z0-9-]{0,23}$')][string]$Instance
 )
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$settings = Join-Path $root '.env.selftest'
-$project = 'kxz-selftest'
+$project = if ($Instance) { "kxz-selftest-$Instance" } else { 'kxz-selftest' }
+$envName = if ($Instance) { ".env.selftest.$Instance" } else { '.env.selftest' }
+$settings = Join-Path $root $envName
 $compose = @('compose', '--project-name', $project, '--env-file', $settings,
     '-f', (Join-Path $root 'compose.selftest.yml'))
 
@@ -43,24 +45,22 @@ try {
 
     # The five keys below must come from this checkout, not inherited shell variables.
     foreach ($key in @('KXZ_DB_PASSWORD','KXZ_REDIS_PASSWORD','KXZ_AES_KEY',
-                        'KXZ_SIGNING_KEY','KXZ_JWT_SECRET','KXZ_ADMIN_EMAIL')) {
+                        'KXZ_SIGNING_KEY','KXZ_JWT_SECRET')) {
         if ([Environment]::GetEnvironmentVariable($key)) {
-            throw "Unset $key in this shell: this stack reads its own .env.selftest."
+            throw "Unset $key in this shell: this stack reads its own $envName."
         }
     }
     if (!(Test-Path -LiteralPath $settings -PathType Leaf)) {
-        if ($Action -ne 'up') { throw 'No .env.selftest in this checkout.' }
+        if ($Action -ne 'up') { throw "No $envName in this checkout." }
         $filter = "label=com.docker.compose.project=$project"
         $vols = @(Invoke-Docker @('volume','ls','--filter',$filter,'--quiet'))
         $boxes = @(Invoke-Docker @('ps','--all','--filter',$filter,'--quiet'))
         if ($vols.Count -or $boxes.Count) {
-            throw 'Existing self-test data found. Restore its original .env.selftest; no new keys were generated.'
+            throw "Existing self-test data found. Restore its original $envName; no new keys were generated."
         }
-        # A unique bootstrap address, NOT a pre-created account or password.
-        $email = 'tester-' + (New-Hex 6) + '@example.invalid'
         $lines = @("KXZ_DB_PASSWORD=$(New-Hex 24)", "KXZ_REDIS_PASSWORD=$(New-Hex 24)",
             "KXZ_AES_KEY=$(New-Hex 16)", "KXZ_SIGNING_KEY=$(New-Hex 32)",
-            "KXZ_JWT_SECRET=$(New-Hex 32)", "KXZ_ADMIN_EMAIL=$email")
+            "KXZ_JWT_SECRET=$(New-Hex 32)")
         $bytes = [Text.Encoding]::ASCII.GetBytes(($lines -join "`n") + "`n")
         $stream = [IO.File]::Open($settings, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
         try { $stream.Write($bytes, 0, $bytes.Length) } finally { $stream.Dispose() }
@@ -85,9 +85,16 @@ try {
             if ($auth.success -ne $true -or !$auth.registration_mode) {
                 throw 'The frontend started but its nginx-to-Go API check failed.'
             }
-            $admin = Select-String -Path $settings -Pattern '^KXZ_ADMIN_EMAIL=(.+)$'
-            Write-Host "Ready: $url  |  source $env:KXZ_SOURCE_REV"
-            if ($admin) { Write-Host ('For a NEW local admin account, register with: ' + $admin.Matches[0].Groups[1].Value) }
+            $stage = $auth.bank_registration.stage
+            if ($stage -notin @('first_admin','employee','setup_locked')) {
+                throw 'The API is not serving the expected bank registration flow. Verify the checkout and the built images.'
+            }
+            Write-Host "Ready: $url  |  project $project  |  source $env:KXZ_SOURCE_REV"
+            switch ($stage) {
+                first_admin  { Write-Host 'On this private machine only: register the first administrator with your own address. No department is required.' }
+                employee     { Write-Host 'Sign in as the existing administrator. New employees choose a department and wait for approval.' }
+                setup_locked { Write-Host 'First registration is locked. Check the existing database with its administrator; do not reset its volumes.' }
+            }
             Write-Host 'No account or password was pre-created. Model and parser integrations are not tested by this health check.'
         }
     }

@@ -1,5 +1,5 @@
 export default {
-  libraryFrame: {"nav": "主导航", "home": "知识空间", "all": "全部知识库", "connectors": "连接器", "find": "查找知识库"},
+  libraryFrame: {"nav": "主导航", "home": "知识库", "all": "全部知识库", "connectors": "连接器", "find": "查找知识库", "personal": "我的知识库", "available": "可用知识库", "granted": "授权给我"},
   notifications: {
     pending: '待处理',
     history: '通知记录',

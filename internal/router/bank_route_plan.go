@@ -35,7 +35,17 @@ type bankRouteKey struct {
 // prefixes, request bodies, or storage paths.
 const departmentLibrariesPath = "/api/v1/bank/access/department/libraries"
 
+const enrolledLibrariesPath = "/api/v1/bank/access/enrolled-libraries"
+
 var bankInteractiveRoutes = map[bankRouteKey]struct{}{
+	{http.MethodGet, "/api/v1/bank/connector-grants/eligible-libraries"}:                  {},
+	{http.MethodGet, enrolledLibrariesPath}:                                               {},
+	{http.MethodPost, enrolledLibrariesPath}:                                              {},
+	{http.MethodGet, enrolledLibrariesPath + "/:id/readers"}:                              {},
+	{http.MethodPut, enrolledLibrariesPath + "/:id/readers"}:                              {},
+	{http.MethodGet, "/api/v1/bank/connector-grants"}:                                     {},
+	{http.MethodPost, "/api/v1/bank/connector-grants"}:                                    {},
+	{http.MethodDelete, "/api/v1/bank/connector-grants/:id"}:                              {},
 	{http.MethodGet, departmentLibrariesPath}:                                             {},
 	{http.MethodPost, departmentLibrariesPath}:                                            {},
 	{http.MethodPatch, departmentLibrariesPath + "/:id"}:                                  {},

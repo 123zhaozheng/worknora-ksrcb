@@ -27,7 +27,15 @@ func Register(v1 *gin.RouterGroup, db *gorm.DB, viewer, kbRead gin.HandlerFunc, 
 	register(v1, liveReader(db), viewer, kbRead, grant, native)
 }
 
-func register(v1 *gin.RouterGroup, bank Reader, viewer, kbRead gin.HandlerFunc, grant NativeGrant, native NativeCatalog) {
+// RegisterEnrolled enables positive per-KB admission exclusively in the bank web reader.
+func RegisterEnrolled(v1 *gin.RouterGroup, db *gorm.DB, viewer, kbRead gin.HandlerFunc, grant NativeGrant, native NativeCatalog) {
+	if db == nil {
+		return
+	}
+	register(v1, liveReader(db), viewer, kbRead, grant, native, bankaccess.New(db))
+}
+
+func register(v1 *gin.RouterGroup, bank Reader, viewer, kbRead gin.HandlerFunc, grant NativeGrant, native NativeCatalog, external ...*bankaccess.Service) {
 	if v1 == nil || viewer == nil || kbRead == nil || grant == nil || native == nil {
 		return
 	}
@@ -61,11 +69,48 @@ func register(v1 *gin.RouterGroup, bank Reader, viewer, kbRead gin.HandlerFunc, 
 			picked = append(picked, Scope{TenantID: k.TenantID, LibraryID: k.ID, Title: k.Name, NativeAllowed: true})
 			seen[k.ID] = true
 		}
+		if len(external) == 1 {
+			extra, e := external[0].EnrolledScopes(ctx, "")
+			if e != nil {
+				reply(c, nil, ErrUnavailable)
+				return
+			}
+			for _, x := range extra {
+				if !seen[x.KBID] {
+					picked = append(picked, Scope{TenantID: x.Owner, LibraryID: x.KBID, Title: x.Name, NativeAllowed: true, enrolled: true})
+					seen[x.KBID] = true
+				}
+			}
+		}
 		out, err := bank.Catalog(ctx, picked)
 		reply(c, out, err)
 	})
 	withGrant := func(f func(*gin.Context, Scope)) gin.HandlersChain {
-		return gin.HandlersChain{kbRead, func(c *gin.Context) {
+		const key = "kxz_bank_read_scoped"
+		return gin.HandlersChain{func(c *gin.Context) {
+			if len(external) == 1 {
+				rows, e := external[0].EnrolledScopes(c.Request.Context(), c.Param("id"))
+				if e != nil {
+					reply(c, nil, ErrUnavailable)
+					return
+				}
+				if len(rows) == 1 {
+					x := rows[0]
+					c.Set(key, Scope{TenantID: x.Owner, LibraryID: x.KBID, Title: x.Name, NativeAllowed: true, enrolled: true})
+					return
+				}
+			}
+			kbRead(c)
+		}, func(c *gin.Context) {
+			if v, ok := c.Get(key); ok {
+				g := v.(Scope)
+				if g.LibraryID != c.Param("id") {
+					reply(c, nil, ErrNotFound)
+					return
+				}
+				f(c, g)
+				return
+			}
 			actor, permitted := bankaccess.ActorFromContext(c.Request.Context())
 			g, live := grant(c)
 			if !permitted || !live || !g.NativeAllowed || g.TenantID != actor.TenantID || g.LibraryID != c.Param("id") {

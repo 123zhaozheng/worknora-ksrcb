@@ -110,17 +110,6 @@ test('a prompt answered on this page leaves the dock before the stream confirms 
   assert.deepEqual(promptSubmission('answered-here'), { approved: true })
 })
 
-test('both chat views mount the dock above their composer and feed it their messages', () => {
-  const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8')
-  const chat = read('../views/chat/index.vue')
-  assert.match(chat, /providePromptDock\(messagesList\)/)
-  assert.match(chat, /<PendingPromptDock[^>]*\/>[\s\S]*?<InputField/)
-
-  const embed = read('../views/embed/EmbedChatCore.vue')
-  assert.match(embed, /providePromptDock\(messagesList\)/)
-  assert.match(embed, /<PendingPromptDock[\s\S]*?:embed-session-sig="sessionSig"[\s\S]*?\/>\s*<EmbedInputField/)
-})
-
 test('option keys are letters, and a letter key picks its option', () => {
   assert.equal(optionKey(0), 'A')
   assert.equal(optionKey(25), 'Z')

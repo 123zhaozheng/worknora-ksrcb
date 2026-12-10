@@ -8,7 +8,7 @@ import { useControlledLabels } from './labels'
 
 const props=defineProps<{
   kbId:string
-  verifyReadScope:(signal:AbortSignal)=>Promise<{workspace:ControlledWorkspace; identity:ControlledIdentity; revision:number}>
+  verifyReadScope?:(signal:AbortSignal)=>Promise<{workspace:ControlledWorkspace; identity:ControlledIdentity; revision:number}>
 }>()
 const emit=defineEmits<{invalidateScope:[]; confirmScope:[workspace:ControlledWorkspace,identity:ControlledIdentity]}>()
 const labels=useControlledLabels()
@@ -57,7 +57,8 @@ async function loadList(query:string,preserve=false) {
   try {
     // Recovery is a new authorization and list/search, never a retry of
     // the rejected document pin. Concurrent policy changes fail closed.
-    const receipt=scopeUnverified.value ? await props.verifyReadScope(call.signal) : null
+    if (scopeUnverified.value && !props.verifyReadScope) throw Error('A new grant is required')
+    const receipt=scopeUnverified.value ? await props.verifyReadScope!(call.signal) : null
     if (call.signal.aborted) return
     const response=query ? await searchControlledSources(props.kbId,query,call.signal)
       : await getControlledSources(props.kbId,call.signal)

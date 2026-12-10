@@ -182,7 +182,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch, w
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { REFERENCES_PANEL_WIDTH, useChatReferencesDrawer } from '@/composables/useChatReferencesDrawer'
-import ArtifactFileIcon from '@/views/chat/components/ArtifactFileIcon.vue'
+import ArtifactFileIcon from '@/components/FileTypeGlyph.vue'
 import ChatReferenceSourceView from '@/components/ChatReferenceSourceView.vue'
 import PanelResizeHandle from '@/components/PanelResizeHandle.vue'
 import {

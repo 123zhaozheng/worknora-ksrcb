@@ -30,24 +30,6 @@ function resolveFrontendCommit(): string {
 
 const FRONTEND_COMMIT = resolveFrontendCommit()
 
-/** Dev parity with nginx: serve embed.html for /embed/:channelId (not the main SPA). */
-function embedHtmlDevFallback(): Plugin {
-  return {
-    name: 'embed-html-dev-fallback',
-    configureServer(server) {
-      server.middlewares.use((req, _res, next) => {
-        const raw = req.url ?? ''
-        const qIdx = raw.indexOf('?')
-        const path = qIdx >= 0 ? raw.slice(0, qIdx) : raw
-        const qs = qIdx >= 0 ? raw.slice(qIdx) : ''
-        if (path.startsWith('/embed/') && path !== '/embed.html' && !path.includes('.')) {
-          req.url = `/embed.html${qs}`
-        }
-        next()
-      })
-    },
-  }
-}
 const DEV_PROXY_TARGET =
   process.env.VITE_DEV_PROXY_TARGET ||
   process.env.FRONTEND_BACKEND_URL ||
@@ -95,32 +77,10 @@ export default defineConfig({
     __FRONTEND_COMMIT__: JSON.stringify(FRONTEND_COMMIT),
   },
   build: {
-    modulePreload: {
-      resolveDependencies(_filename, deps, { hostId }) {
-        // Embed iframe bootstraps with token exchange only; defer heavy chat chunks.
-        if (hostId?.includes('embed')) {
-          return deps.filter((dep) => !(
-            dep.includes('vendor-mermaid')
-            || dep.includes('vendor-highlight')
-            || dep.includes('vendor-markdown')
-            || dep.includes('vendor-tdesign')
-            || dep.includes('botmsg')
-            || dep.includes('usermsg')
-            || dep.includes('EmbedBotMessage')
-            || dep.includes('EmbedUserMessage')
-            || dep.includes('AgentStreamDisplay')
-            || dep.includes('EmbedChatCore')
-            || dep.includes('vendor-markdown')
-            || dep.includes('fonts-')
-          ))
-        }
-        return deps
-      },
-    },
+    target: 'chrome109',
     rollupOptions: {
       input: {
         main: resolve(__dirname, 'index.html'),
-        embed: resolve(__dirname, 'embed.html'),
       },
       output: {
         manualChunks(id) {
@@ -141,7 +101,6 @@ export default defineConfig({
   plugins: [
     vue(),
     vueJsx(),
-    embedHtmlDevFallback(),
     pdfJsWasmAssets(),
   ],
   resolve: {
@@ -156,6 +115,7 @@ export default defineConfig({
     host: true,
     // 代理配置，用于开发环境
     proxy: {
+      '/bank-mcp/': { target: DEV_PROXY_TARGET, changeOrigin: true, secure: false },
       '/mcp/': {
         target: DEV_PROXY_TARGET,
         changeOrigin: true,
@@ -190,6 +150,7 @@ export default defineConfig({
     port: 4173,
     host: true,
     proxy: {
+      '/bank-mcp/': { target: DEV_PROXY_TARGET, changeOrigin: true, secure: false },
       '/mcp/': {
         target: DEV_PROXY_TARGET,
         changeOrigin: true,

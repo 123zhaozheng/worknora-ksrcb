@@ -1,5 +1,5 @@
 export default {
-  libraryFrame: {"nav": "メインナビゲーション", "home": "ライブラリ", "all": "すべてのライブラリ", "connectors": "コネクタ", "find": "ライブラリを検索"},
+  libraryFrame: {"nav": "メインナビゲーション", "home": "知識ベース", "all": "すべての知識ベース", "connectors": "コネクタ", "find": "ライブラリを検索", "personal": "自分の知識ベース", "available": "利用可能", "granted": "アクセス許可済み"},
   notifications: {
     pending: '対応が必要',
     history: '通知履歴',

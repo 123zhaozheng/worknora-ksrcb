@@ -2,67 +2,10 @@ package sandbox
 
 import (
 	"context"
+	"github.com/stretchr/testify/require"
 	"testing"
 	"time"
-
-	"github.com/moby/moby/api/types/container"
-	"github.com/stretchr/testify/require"
 )
-
-func TestCubeSessionConnectReusesProbeHandle(t *testing.T) {
-	mock := newCubeMockServer(t)
-	client := newTestCubeRemoteClient(t, mock)
-	ctx := context.Background()
-	created, err := client.Create(ctx, RemoteCreateRequest{TemplateID: "template-a"})
-	require.NoError(t, err)
-	handle, err := connectRemoteSession(ctx, wrapLangfuseRemoteClient(client), RemoteConnectRequest{
-		SandboxID: created.ID(), TrafficAccessToken: "restored-token",
-	})
-	require.NoError(t, err)
-	require.Equal(t, created.ID(), handle.ID())
-	require.Equal(t, "restored-token", InboundTokenOf(handle))
-	require.EqualValues(t, 1, mock.connectCount.Load())
-	require.EqualValues(t, 1, mock.infoCount.Load())
-
-	_, err = client.ConnectSession(ctx, RemoteConnectRequest{SandboxID: "gone"})
-	require.True(t, CanReplaceRemoteBinding(err))
-}
-
-func TestE2BSessionConnectReusesProbeHandleAndResumes(t *testing.T) {
-	mock := newE2BMockServer(t)
-	client := newTestE2BRemoteClient(t, mock)
-	ctx := context.Background()
-	created, err := client.Create(ctx, RemoteCreateRequest{TemplateID: "template-a"})
-	require.NoError(t, err)
-	mock.sandboxes[created.ID()]["state"] = "paused"
-	handle, err := connectRemoteSession(ctx, wrapLangfuseRemoteClient(client), RemoteConnectRequest{
-		SandboxID: created.ID(), TrafficAccessToken: "restored-token",
-	})
-	require.NoError(t, err)
-	require.Equal(t, created.ID(), handle.ID())
-	require.Equal(t, "restored-token", InboundTokenOf(handle))
-	require.EqualValues(t, 1, mock.connectCount.Load())
-	require.EqualValues(t, 1, mock.infoCount.Load())
-	require.Equal(t, "running", mock.sandboxes[created.ID()]["state"])
-
-	_, err = client.ConnectSession(ctx, RemoteConnectRequest{SandboxID: "gone"})
-	require.True(t, CanReplaceRemoteBinding(err))
-}
-
-func TestDockerSessionConnectInspectsOnlyOnce(t *testing.T) {
-	engine := newFakeDockerEngine()
-	inspections := 0
-	engine.inspectHook = func(id string) (container.InspectResponse, error) {
-		inspections++
-		return container.InspectResponse{ID: id, State: &container.State{Status: "running"}}, nil
-	}
-	client := newTestDockerClient(t, engine)
-	handle, err := connectRemoteSession(context.Background(), wrapLangfuseRemoteClient(client),
-		RemoteConnectRequest{SandboxID: "container-1"})
-	require.NoError(t, err)
-	require.Equal(t, "container-1", handle.ID())
-	require.Equal(t, 1, inspections)
-}
 
 type sessionConnectFaultClient struct {
 	*fakeRemoteClient

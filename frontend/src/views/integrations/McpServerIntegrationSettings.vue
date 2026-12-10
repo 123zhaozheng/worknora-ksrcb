@@ -143,9 +143,9 @@
               clearable
               :loading="kbLoading"
               :options="kbOptions"
-              :placeholder="$t('integrations.mcpserver.kbScopePlaceholder')"
+              placeholder="选择知识库"
             />
-            <p class="form-desc">{{ $t('integrations.mcpserver.kbScopeHint') }}</p>
+            <p class="form-desc">只向所选知识库开放已勾选的工具。</p>
           </div>
         </section>
 
@@ -176,21 +176,6 @@
           <p v-if="selectedToolCount === 0" class="form-desc form-desc--error">{{ $t('integrations.mcpserver.toolsRequired') }}</p>
         </section>
 
-        <section v-if="askSelected" class="setting-drawer__section">
-          <h4 class="setting-drawer__section-title">{{ $t('integrations.mcpserver.sectionAsk') }}</h4>
-          <div class="form-item">
-            <label class="form-label">{{ $t('integrations.mcpserver.defaultAgentLabel') }}</label>
-            <t-select
-              v-model="form.default_agent_id"
-              filterable
-              clearable
-              :loading="agentsLoading"
-              :options="agentOptions"
-              :placeholder="$t('integrations.mcpserver.defaultAgentPlaceholder')"
-            />
-            <p class="form-desc">{{ $t('integrations.mcpserver.defaultAgentHint') }}</p>
-          </div>
-        </section>
 
         <section class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('integrations.mcpserver.sectionLimits') }}</h4>
@@ -260,9 +245,7 @@ import { useAuthStore } from '@/stores/auth'
 import { copyWithToast } from '@/utils/clipboard'
 import { useApiBaseUrlDisplay } from '@/composables/useApiBaseUrlDisplay'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
-import type { CustomAgent } from '@/api/agent'
-import { useChatResourcesStore } from '@/stores/chatResources'
-import { useOrganizationStore } from '@/stores/organization'
+import { getOrdinaryCandidates } from '@/api/bankOrdinary'
 import {
   createMcpEndpoint,
   deleteMcpEndpoint,
@@ -285,11 +268,9 @@ import {
 
 const { t } = useI18n()
 const authStore = useAuthStore()
-const chatResources = useChatResourcesStore()
-const orgStore = useOrganizationStore()
 const { apiBaseUrlDisplay } = useApiBaseUrlDisplay()
 
-const isAdmin = computed(() => authStore.hasRole('admin'))
+const isAdmin = computed(() => authStore.isSystemAdmin === true)
 
 const loading = ref(false)
 const endpoints = ref<McpEndpoint[]>([])
@@ -299,10 +280,6 @@ const kbLoading = ref(false)
 const knowledgeBases = ref<{ id: string; name: string }[]>([])
 const kbOptions = computed(() => knowledgeBases.value.map((kb) => ({ label: kb.name || kb.id, value: kb.id })))
 const kbNameById = computed(() => Object.fromEntries(knowledgeBases.value.map((kb) => [kb.id, kb.name || kb.id])))
-
-const agentsLoading = ref(false)
-const agents = ref<CustomAgent[]>([])
-const agentOptions = computed(() => agents.value.map((a) => ({ label: a.name, value: a.id })))
 
 const showDrawer = ref(false)
 const saving = ref(false)
@@ -331,7 +308,6 @@ const form = reactive({
   description: '',
   enabled: true,
   knowledge_base_ids: [] as string[],
-  default_agent_id: '',
   rate_limit_per_minute: 60,
 })
 const toolSelections = reactive<Record<string, boolean>>({})
@@ -339,7 +315,6 @@ const toolSelections = reactive<Record<string, boolean>>({})
 const groupedTools = computed(() => groupTools(catalog.value.groups, catalog.value.tools))
 const selectedToolNames = computed(() => catalog.value.tools.filter((tl) => toolSelections[tl.name]).map((tl) => tl.name))
 const selectedToolCount = computed(() => selectedToolNames.value.length)
-const askSelected = computed(() => toolSelections.ask === true)
 
 const connectSnippets = computed(() => {
   const ep = editing.value
@@ -379,7 +354,6 @@ function resetForm(ep: McpEndpoint | null) {
   form.description = ep?.description ?? ''
   form.enabled = ep?.enabled ?? true
   form.knowledge_base_ids = [...(ep?.knowledge_base_ids ?? [])]
-  form.default_agent_id = ep?.default_agent_id ?? ''
   form.rate_limit_per_minute = ep?.rate_limit_per_minute || 60
   const selected = new Set(ep ? ep.tools : catalog.value.default_tools)
   for (const key of Object.keys(toolSelections)) delete toolSelections[key]
@@ -401,31 +375,13 @@ async function load() {
 
 async function loadOptions() {
   kbLoading.value = true
-  const offersAsk = catalog.value.tools.some(tool => tool.name === 'ask')
-  agentsLoading.value = offersAsk
+  knowledgeBases.value = []
   try {
-    // 刷新失败时给空列表，而不是把上一次的共享快照当成本次结果展示。
-    const [kbResult, sharedKbResult, agentResult] = await Promise.allSettled([
-      chatResources.ensureKnowledgeBases(),
-      orgStore.fetchSharedKnowledgeBases(),
-      offersAsk ? chatResources.ensureAgents() : undefined,
-    ])
-    const kbRows = kbResult.status === 'fulfilled'
-      ? (chatResources.rawKnowledgeBases as Array<{ id: string | number; name?: string }>)
-      : []
-    const myKbs = kbRows.map((kb) => ({ id: String(kb.id), name: kb.name || String(kb.id) }))
-    const sharedKbs = sharedKbResult.status === 'fulfilled' && !orgStore.error
-      ? orgStore.sharedKnowledgeBases.flatMap((shared) => {
-        const kb = shared.knowledge_base
-        return kb ? [{ id: String(kb.id), name: kb.name || String(kb.id) }] : []
-      })
-      : []
-    const myKbIds = new Set(myKbs.map((kb) => kb.id))
-    knowledgeBases.value = [...myKbs, ...sharedKbs.filter((kb) => !myKbIds.has(kb.id))]
-    agents.value = offersAsk && agentResult.status === 'fulfilled' ? (chatResources.agents as CustomAgent[]) : []
+    knowledgeBases.value = await getOrdinaryCandidates(Number(authStore.effectiveTenantId))
+  } catch (err:any) {
+    MessagePlugin.error(err?.message || t('integrations.mcpserver.loadFailed'))
   } finally {
     kbLoading.value = false
-    agentsLoading.value = false
   }
 }
 
@@ -475,7 +431,6 @@ function buildPayload(): McpEndpointPayload {
     enabled: form.enabled,
     knowledge_base_ids: [...form.knowledge_base_ids],
     tools: [...selectedToolNames.value],
-    default_agent_id: askSelected.value ? form.default_agent_id : '',
     rate_limit_per_minute: form.rate_limit_per_minute,
   }
 }
@@ -489,8 +444,8 @@ async function saveForm() {
     MessagePlugin.warning(t('integrations.mcpserver.toolsRequired'))
     return
   }
-  if (!form.knowledge_base_ids.length && catalog.value.tools.some(tl => toolSelections[tl.name] && tl.requires_selected_kb)) {
-    MessagePlugin.warning(t('integrations.mcpserver.writeScopeRequired'))
+  if (!form.knowledge_base_ids.length || form.knowledge_base_ids.some(id => !knowledgeBases.value.some(kb=>kb.id===id))) {
+    MessagePlugin.warning('请选择明确可授权的知识库。')
     return
   }
   saving.value = true

@@ -171,7 +171,7 @@
           只有有内容时才渲染，避免空 section 空底部分隔线。
         -->
         <section
-          v-if="currentEngine.Name === 'builtin' || currentEngine.Name === 'weknoracloud'"
+          v-if="currentEngine.Name === 'builtin'"
           class="setting-drawer__section"
         >
           <h4 class="setting-drawer__section-title">{{ $t('settings.parser.statusSection', '状态信息') }}</h4>
@@ -195,32 +195,6 @@
             <p class="form-desc">{{ $t('settings.parser.envVarHint') }}</p>
           </div>
 
-          <!--
-            weknoracloud: 凭证状态 — 不再用大块卡片。已配置 / 加载中 / 未配置
-            统一用 inline alert：图标 + 一行文案 + 行尾跳转 link，体量
-            匹配"一条信息"该有的样子。
-          -->
-          <template v-if="currentEngine.Name === 'weknoracloud'">
-            <div v-if="wkcState === 'configured'" class="inline-alert inline-alert--ok">
-              <t-icon name="check-circle-filled" class="inline-alert__icon" />
-              <span>{{ $t('settings.weknoraCloud.credentialConfigured') }}</span>
-            </div>
-            <div v-else-if="wkcState === 'loading'" class="inline-alert">
-              <t-icon name="loading" class="inline-alert__icon spinning" />
-              <span>{{ $t('settings.weknoraCloud.checkingStatus') }}</span>
-            </div>
-            <div v-else class="inline-alert inline-alert--warn">
-              <t-icon name="error-circle-filled" class="inline-alert__icon" />
-              <span class="inline-alert__text">
-                <span v-if="wkcState === 'expired'">{{ $t('settings.weknoraCloud.credentialExpired') }}</span>
-                <span v-else>{{ $t('settings.weknoraCloud.unconfigured') }}</span>
-              </span>
-              <a class="inline-alert__action" @click="goToWkcSettings">
-                {{ $t('settings.weknoraCloud.goToSettings') }}
-                <t-icon name="chevron-right" />
-              </a>
-            </div>
-          </template>
         </section>
 
         <!-- Section 3 — mineru 自建配置 -->
@@ -317,46 +291,6 @@
           </div>
         </section>
 
-        <!-- Section 3 — mineru_cloud 云 API 配置 -->
-        <section v-if="currentEngine.Name === 'mineru_cloud'" class="setting-drawer__section">
-          <h4 class="setting-drawer__section-title">{{ $t('settings.parser.configSection', '配置') }}</h4>
-
-          <div class="form-item">
-            <label class="form-label required">API Key</label>
-            <t-input
-              v-model="config.mineru_api_key"
-              type="password"
-              :placeholder="$t('settings.parser.mineruCloudApiKeyPlaceholder')"
-              clearable
-            >
-              <template #prefix-icon><t-icon name="lock-on" /></template>
-            </t-input>
-          </div>
-          <div class="form-item">
-            <label class="form-label">Model Version</label>
-            <t-select v-model="config.mineru_cloud_model" :placeholder="$t('settings.parser.defaultPipeline')" clearable>
-              <t-option value="pipeline" label="pipeline" />
-              <t-option value="vlm" :label="$t('settings.parser.vlmLabel')" />
-              <t-option value="MinerU-HTML" :label="$t('settings.parser.mineruHtmlLabel')" />
-            </t-select>
-          </div>
-          <div class="form-item">
-            <label class="form-label">{{ $t('settings.parser.featuresLabel', '识别选项') }}</label>
-            <div class="form-toggles">
-              <t-checkbox v-model="config.mineru_cloud_enable_formula">{{ $t('settings.parser.formulaRecognition') }}</t-checkbox>
-              <t-checkbox v-model="config.mineru_cloud_enable_table">{{ $t('settings.parser.tableRecognition') }}</t-checkbox>
-              <t-checkbox v-model="config.mineru_cloud_enable_ocr">OCR</t-checkbox>
-            </div>
-          </div>
-          <div class="form-item">
-            <label class="form-label">{{ t('settings.parser.language') }}</label>
-            <t-input
-              v-model="config.mineru_cloud_language"
-              :placeholder="$t('settings.parser.languagePlaceholder')"
-              clearable
-            />
-          </div>
-        </section>
 
         <!-- Section 3 — paddleocr_vl 自建配置 -->
         <section v-if="currentEngine.Name === 'paddleocr_vl'" class="setting-drawer__section">
@@ -380,46 +314,14 @@
           </div>
         </section>
 
-        <!-- Section 3 — paddleocr_vl_cloud 云 API 配置 -->
-        <section v-if="currentEngine.Name === 'paddleocr_vl_cloud'" class="setting-drawer__section">
-          <h4 class="setting-drawer__section-title">{{ $t('settings.parser.configSection', '配置') }}</h4>
-
-          <div class="form-item">
-            <label class="form-label required">Token</label>
-            <t-input
-              v-model="config.paddleocr_vl_cloud_token"
-              type="password"
-              :placeholder="$t('settings.parser.paddleocrVlCloudTokenPlaceholder')"
-              clearable
-            >
-              <template #prefix-icon><t-icon name="lock-on" /></template>
-            </t-input>
-          </div>
-          <div class="form-item">
-            <label class="form-label">Model</label>
-            <t-input
-              v-model="config.paddleocr_vl_cloud_model"
-              placeholder="PaddleOCR-VL-1.6"
-              clearable
-            />
-          </div>
-          <div class="form-item">
-            <label class="form-label">{{ $t('settings.parser.featuresLabel', '识别选项') }}</label>
-            <div class="form-toggles">
-              <t-checkbox v-model="config.paddleocr_vl_cloud_use_seal_recognition">{{ $t('settings.parser.sealRecognition') }}</t-checkbox>
-              <t-checkbox v-model="config.paddleocr_vl_cloud_use_chart_recognition">{{ $t('settings.parser.chartRecognition') }}</t-checkbox>
-            </div>
-          </div>
-        </section>
       </div>
     </SettingDrawer>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, onMounted, nextTick } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { useUIStore } from '@/stores/ui'
 import { useAuthStore } from '@/stores/auth'
 import { MessagePlugin } from 'tdesign-vue-next'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
@@ -431,20 +333,16 @@ import {
   type ParserEngineInfo,
   type ParserEngineConfig,
 } from '@/api/system'
-import { getWeKnoraCloudStatus } from '@/api/model'
 
 const { t } = useI18n()
-const uiStore = useUIStore()
 const authStore = useAuthStore()
 
-const CONFIGURABLE_ENGINES = new Set(['mineru', 'mineru_cloud', 'paddleocr_vl', 'paddleocr_vl_cloud'])
+const CONFIGURABLE_ENGINES = new Set(['mineru','paddleocr_vl'])
 
 /** 各解析引擎的项目/官方文档地址 */
 const ENGINE_DOC_LINKS: Record<string, string> = {
-  weknoracloud: 'https://developers.weixin.qq.com/doc/aispeech/knowledge/atomic_capability/atomic_interface.html',
   markitdown: 'https://github.com/microsoft/markitdown',
   mineru: 'https://github.com/opendatalab/MinerU',
-  mineru_cloud: 'https://mineru.net/apiManage/docs',
   paddleocr_vl: 'https://github.com/PaddlePaddle/PaddleOCR',
   paddleocr_vl_cloud: 'https://aistudio.baidu.com/paddleocr',
 }
@@ -516,18 +414,15 @@ const needsTestButton = computed(() => {
 /** 固定展示顺序，未列出的引擎排在末尾按名称排序 */
 const ENGINE_ORDER: Record<string, number> = {
   builtin: 0,
-  weknoracloud: 1,
   simple: 2,
   anydoc: 3,
   markitdown: 4,
   mineru: 5,
-  mineru_cloud: 6,
   paddleocr_vl: 7,
-  paddleocr_vl_cloud: 8,
 }
 
 const sortedEngines = computed(() => {
-  return [...engines.value].sort((a, b) => {
+  return engines.value.filter(e => Object.prototype.hasOwnProperty.call(ENGINE_ORDER,e.Name)).sort((a, b) => {
     const oa = ENGINE_ORDER[a.Name] ?? 100
     const ob = ENGINE_ORDER[b.Name] ?? 100
     if (oa !== ob) return oa - ob
@@ -621,14 +516,14 @@ async function loadConfig() {
       paddleocr_vl_cloud_use_chart_recognition: data?.paddleocr_vl_cloud_use_chart_recognition ?? DEFAULT_PARSER_CONFIG.paddleocr_vl_cloud_use_chart_recognition ?? false,
     }
   } catch {
-    config.value = { ...DEFAULT_PARSER_CONFIG }
+    error.value = t('settings.parser.loadFailed')
   }
 }
 
 async function loadAll() {
   loading.value = true
   error.value = ''
-  await Promise.all([loadEngines(), loadConfig(), checkWkcStatus()])
+  await Promise.all([loadEngines(), loadConfig()])
   loading.value = false
 }
 
@@ -665,10 +560,6 @@ function buildConfigPayload(): ParserEngineConfig {
 }
 
 async function onCheck() {
-  if (!connected) {
-    checkMessage.value = t('settings.parser.ensureDocreaderConnected')
-    return
-  }
   checking.value = true
   checkMessage.value = ''
   saveMessage.value = ''
@@ -732,33 +623,6 @@ async function onSave() {
   } finally {
     saving.value = false
   }
-}
-
-// ---- WeKnoraCloud 凭证状态 ----
-const wkcState = ref<'loading' | 'unconfigured' | 'configured' | 'expired'>('loading')
-
-async function checkWkcStatus() {
-  wkcState.value = 'loading'
-  try {
-    const status = await getWeKnoraCloudStatus()
-    if (status.needs_reinit) {
-      wkcState.value = 'expired'
-    } else if (status.has_models) {
-      wkcState.value = 'configured'
-    } else {
-      wkcState.value = 'unconfigured'
-    }
-  } catch {
-    wkcState.value = 'unconfigured'
-  }
-}
-
-async function goToWkcSettings() {
-  if (uiStore.showSettingsModal) {
-    uiStore.closeSettings()
-    await nextTick()
-  }
-  uiStore.openSettings('weknoracloud')
 }
 
 onMounted(loadAll)

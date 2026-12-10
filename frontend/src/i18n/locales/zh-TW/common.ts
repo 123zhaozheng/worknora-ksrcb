@@ -1,5 +1,5 @@
 export default {
-  libraryFrame: {"nav": "主導覽", "home": "知識空間", "all": "全部知識庫", "connectors": "連接器", "find": "尋找知識庫"},
+  libraryFrame: {"nav": "主導覽", "home": "知識庫", "all": "全部知識庫", "connectors": "連接器", "find": "尋找知識庫", "personal": "我的知識庫", "available": "可用知識庫", "granted": "授權給我"},
   notifications: {
     pending: '待處理',
     history: '通知記錄',

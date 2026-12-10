@@ -40,7 +40,8 @@ services:
       GIN_MODE: release
       LOG_LEVEL: info
       DISABLE_REGISTRATION: "false"
-      WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL: ${KXZ_ADMIN_EMAIL:-}
+      # Private desktop test: only the loopback frontend publishes a port.
+      KXZ_ALLOW_FIRST_ADMIN: "true"
       AUTO_MIGRATE: "true"
       AUTO_RECOVER_DIRTY: "false"
       DB_DRIVER: postgres

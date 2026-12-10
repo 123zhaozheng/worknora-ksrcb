@@ -1,0 +1,12 @@
+# First install on an isolated administration host only. Compose >= 2.24.4.
+# Use the SAME project, .env and data volumes as the intended bank deployment.
+# Never start with a reverse proxy, SSH port forwarding or untrusted peers.
+services:
+  frontend:
+    ports: !override
+      - "127.0.0.1:${KXZ_SETUP_PORT:-17860}:80"
+  app:
+    ports: !reset []
+    environment:
+      WEKNORA_BANK_ENABLED: "true"
+      KXZ_ALLOW_FIRST_ADMIN: "true"

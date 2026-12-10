@@ -41,7 +41,10 @@ class KnowledgeDistributionTest(unittest.TestCase):
 
     def test_knowledge_runtime_only_copies_operational_scripts(self):
         source = (ROOT / "docker/Dockerfile.app").read_text()
-        runtime = source.split(" AS kb-runtime\n")[1].split("FROM kb-runtime AS full")[0]
+        runtime = source.split(" AS knowledge\n")[1]
+        self.assertNotIn(" AS full", source)
+        self.assertNotIn(" AS browserskill", source)
+        self.assertNotIn("grant_docker_sock", (ROOT / "scripts/docker-entrypoint.sh").read_text())
         self.assertNotRegex(runtime, r"COPY [^\n]*/app/scripts\s")
         ops = {name for line in runtime.splitlines() if line.startswith("COPY ")
                for name in re.findall(r"/app/scripts/(\S+)", line)}

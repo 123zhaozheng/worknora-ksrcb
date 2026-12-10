@@ -3,6 +3,7 @@ import { computed, nextTick, onBeforeUnmount, ref, shallowRef } from 'vue'
 import { controlledHttpStatus } from '@/api/bankControlled'
 import { getDepartmentReaders, setDepartmentLibraryName, setDepartmentReader,
   type DepartmentLibraries, type DepartmentLibrary, type ReaderAssignments } from '@/api/bankDepartment'
+import PublishedAccess from './PublishedAccess.vue'
 import { useDepartmentLabels } from './labels'
 
 const props = defineProps<{ catalog:DepartmentLibraries; query:string; self:string }>()
@@ -10,7 +11,7 @@ const emit = defineEmits<{refresh:[message?:string]}>()
 const labels = useDepartmentLabels()
 const visibleRows = computed(() => props.catalog.libraries.filter(row => row.name.toLocaleLowerCase().includes(props.query.trim().toLocaleLowerCase())))
 const members = computed(() => props.catalog.members.filter(member => member.employee_id !== props.self))
-type Intent = {kind:'create'} | {kind:'rename'|'readers'; row:DepartmentLibrary}
+type Intent = {kind:'published';row:DepartmentLibrary} | {kind:'create'} | {kind:'rename'|'readers'; row:DepartmentLibrary}
 const intent = shallowRef<Intent>(), dialog = ref<HTMLDialogElement>(), busy = ref(false)
 const saving = computed(() => busy.value && (intent.value?.kind !== 'readers' || !!assignments.value))
 const field = ref(''), member = ref(''), assignments = shallowRef<ReaderAssignments>()
@@ -40,6 +41,7 @@ async function open(next:Intent, event:MouseEvent) {
   returnFocus=event.currentTarget as HTMLElement
   intent.value=next; field.value=next.kind==='rename'?next.row.name:''
   await nextTick(); dialog.value?.showModal()
+  if (next.kind==='published') return
   if (next.kind!=='readers') { input.value?.focus(); return }
   const request=call=new AbortController(); busy.value=true
   try {
@@ -52,7 +54,7 @@ async function open(next:Intent, event:MouseEvent) {
 }
 async function save() {
   const action=intent.value
-  if (!action || busy.value || problem.value) return
+  if (!action || action.kind==='published' || busy.value || problem.value) return
   const reading=action.kind==='readers'
   if (reading ? (!assignments.value || !members.value.some(m=>m.employee_id===member.value)) : !validName.value) return
   const request=call=new AbortController(); busy.value=true
@@ -84,7 +86,8 @@ onBeforeUnmount(() => call?.abort())
       <span class="grant-copy"><strong>{{ row.name }}</strong></span>
       <div class="row-actions">
         <button v-if="row.can_rename" type="button" class="action quiet" data-testid="dept-rename" :aria-label="labels.rename+'：'+row.name" @click="open({kind:'rename',row},$event)">{{ labels.rename }}</button>
-        <button type="button" class="action" data-testid="dept-readers" :aria-label="labels.readers+'：'+row.name" @click="open({kind:'readers',row},$event)">{{ labels.readers }}</button>
+        <button type="button" class="action" data-testid="dept-published-readers" @click="open({kind:'published',row},$event)">注册员工查阅</button>
+        <button type="button" class="action" data-testid="dept-readers"  :aria-label="'目录成员授权：'+row.name" @click="open({kind:'readers',row},$event)">目录成员授权</button>
       </div>
     </li>
   </ul>
@@ -92,7 +95,8 @@ onBeforeUnmount(() => call?.abort())
     <p>{{ query.trim() ? labels.noMatch : labels.noLibraries }}</p>
   </div>
   <dialog ref="dialog" class="dept-dialog" aria-labelledby="dept-dialog-title" @cancel.prevent="!saving && close()">
-    <form v-if="intent" @submit.prevent="save">
+    <div v-if="intent?.kind==='published'"><header><h2 id="dept-dialog-title">{{intent.row.name}} · 注册员工查阅</h2><button class="action" type="button" @click="close">关闭</button></header><PublishedAccess :library-id="intent.row.kb_id"/></div>
+    <form v-else-if="intent" @submit.prevent="save">
       <header><h2 id="dept-dialog-title">{{ intent.kind==='create'?labels.create:intent.kind==='rename'?labels.rename:labels.readers }}</h2>
         <button type="button" class="action quiet" data-testid="dept-close" :disabled="saving" :aria-label="labels.close" @click="close"><t-icon name="close" size="18px"/></button>
       </header>

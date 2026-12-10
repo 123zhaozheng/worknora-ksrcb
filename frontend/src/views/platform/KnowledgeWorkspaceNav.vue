@@ -20,10 +20,11 @@ const hiddenGroups = ref(new Set<string>())
 const ready = ref(false), failed = ref(false)
 const showShelf = computed(() => props.compact || !folded.value)
 const onConnectors = computed(() => route.name === 'connectors')
-const activeScope = computed(() => String(route.query.scope || (auth.hasRole('contributor') ? 'mine' : 'all')))
+const activeScope = computed(() => String(route.query.scope || 'all'))
 const links = computed(() => [
   { scope:'all', icon:'folder-open', label:t('libraryFrame.all') },
-  { scope:'mine', icon:'layers', label:t('listSpaceSidebar.workspace') },
+  { scope:'mine', icon:'layers', label:t('libraryFrame.personal') },
+  { scope:'granted', icon:'usergroup', label:t('libraryFrame.granted') },
   { scope:'favorites', icon:'star', label:t('listSpaceSidebar.favorites') },
   { scope:'recents', icon:'history', label:t('listSpaceSidebar.recents') },
 ])
@@ -61,8 +62,8 @@ const groups = computed(() => {
   }
   return [
     {id:'mine', label:t('knowledgeList.sections.mine'), rows:mine},
-    {id:'workspace', label:t('listSpaceSidebar.workspace'), rows:workspace},
-    {id:'shared', label:t('listSpaceSidebar.spaces'), rows:shared},
+    {id:'workspace', label:t('libraryFrame.available'), rows:workspace},
+    {id:'shared', label:t('libraryFrame.granted'), rows:shared},
   ].filter(group => group.rows.length)
 })
 function toggleGroup(id: string) {
@@ -90,7 +91,7 @@ function toggleFilter() {
       </RouterLink>
       <div class="rail-foot">
         <button v-if="!props.compact" type="button" class="rail-item rail-icon" :aria-label="t(folded ? 'menu.expandSidebar' : 'menu.collapseSidebar')" :title="t(folded ? 'menu.expandSidebar' : 'menu.collapseSidebar')" :aria-expanded="showShelf" aria-controls="library-shelf" @click="folded=!folded"><t-icon :name="folded?'chevron-right':'chevron-left'" size="18px" /></button>
-        <RouterLink class="rail-item" :class="{current:route.name === 'settings'}" :to="{path:'/platform/settings',query:{section:'general'}}" @click="ui.openSettings('general'); emit('navigate')">
+        <RouterLink class="rail-item" :class="{current:route.name === 'settings'}" :to="{path:'/platform/settings',query:{section:'userprofile'}}" @click="ui.openSettings('userprofile'); emit('navigate')">
           <t-icon name="setting" size="20px" /><span>{{ t('general.settings') }}</span>
         </RouterLink>
       </div>

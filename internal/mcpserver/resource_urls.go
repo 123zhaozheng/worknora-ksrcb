@@ -60,7 +60,7 @@ func (s *Server) rewriteResourceURLs(
 }
 
 // rewriteStructuredContent rewrites a JSON copy of a tool's structured result.
-// Agent tools use typed slices/maps (including []askReference and
+// Agent tools use typed slices/maps (including document citations and
 // []map[string]string), so the wire form is normalized for the rewriter
 // without mutating service objects or persisted messages.
 func rewriteStructuredContent(ctx context.Context, rewriter *storageurl.Rewriter, value any) any {

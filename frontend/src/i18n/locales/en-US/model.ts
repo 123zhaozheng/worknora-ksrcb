@@ -1,45 +1,4 @@
 export default {
-  ollamaSettings: {
-    title: 'Ollama Settings',
-    description: 'Manage local Ollama service and view/download models',
-    status: {
-      label: 'Ollama Service Status',
-      desc: 'Automatically detect local Ollama service availability. If the service is down or the URL is incorrect, status will be "Unavailable".',
-      testing: 'Testing',
-      available: 'Available',
-      unavailable: 'Unavailable',
-      untested: 'Not Tested',
-      retest: 'Retest'
-    },
-    address: {
-      label: 'Service URL',
-      desc: 'The API address of the local Ollama service, auto-detected by the system. To modify, set it in the .env file.',
-      placeholder: 'http://localhost:11434',
-      failed: 'Connection failed. Please check whether Ollama is running or the URL is correct'
-    },
-    download: {
-      title: 'Download Models',
-      descPrefix: 'Enter a model name to download,',
-      browse: 'Browse Ollama model library',
-      placeholder: 'e.g. qwen2.5:0.5b',
-      download: 'Download',
-      downloading: 'Downloading: {name}'
-    },
-    installed: {
-      title: 'Installed Models',
-      desc: 'Models installed in Ollama',
-      empty: 'No installed models'
-    },
-    toasts: {
-      connected: 'Connected successfully',
-      connectFailed: 'Connection failed. Please check whether Ollama is running',
-      listFailed: 'Failed to get model list',
-      downloadFailed: 'Download failed. Please try again later',
-      downloadStarted: 'Started downloading model {name}',
-      downloadCompleted: 'Model {name} downloaded successfully',
-      progressFailed: 'Failed to query download progress'
-    }
-  },
   modelCatalog: {
     title: 'Model catalog',
     description: 'The model catalog defines which models are offered when adding a model, along with defaults such as context window and reasoning support. Changes here apply to all workspaces immediately.',

@@ -1,8 +1,8 @@
 <template>
   <div class="user-profile">
     <div class="section-header">
-      <h2>{{ $t('userProfile.title') }}</h2>
-      <p class="section-description">{{ $t('userProfile.description') }}</p>
+      <h2>我的账号</h2>
+
     </div>
 
     <!-- Loading -->
@@ -22,22 +22,10 @@
 
     <!-- Content -->
     <div v-else class="settings-group">
-      <!-- 用户 ID -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('tenant.api.userIdLabel') }}</label>
-          <p class="desc">{{ $t('tenant.api.userIdDescription') }}</p>
-        </div>
-        <div class="setting-control">
-          <span class="info-value">{{ userInfo?.id || '-' }}</span>
-        </div>
-      </div>
-
       <!-- 用户名 -->
       <div class="setting-row">
         <div class="setting-info">
           <label>{{ $t('tenant.api.usernameLabel') }}</label>
-          <p class="desc">{{ $t('tenant.api.usernameDescription') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">{{ userInfo?.username || '-' }}</span>
@@ -48,22 +36,15 @@
       <div class="setting-row">
         <div class="setting-info">
           <label>{{ $t('tenant.api.emailLabel') }}</label>
-          <p class="desc">{{ $t('tenant.api.emailDescription') }}</p>
         </div>
         <div class="setting-control">
           <span class="info-value">{{ userInfo?.email || '-' }}</span>
         </div>
       </div>
 
-      <!-- 注册时间 -->
       <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('tenant.api.createdAtLabel') }}</label>
-          <p class="desc">{{ $t('tenant.api.createdAtDescription') }}</p>
-        </div>
-        <div class="setting-control">
-          <span class="info-value">{{ formatDate(userInfo?.created_at) }}</span>
-        </div>
+        <div class="setting-info"><label>所属部门</label></div>
+        <div class="setting-control"><span class="info-value">{{departmentName || (userInfo?.is_system_admin?'系统管理员（不隶属部门）':'未分配')}}</span></div>
       </div>
 
       <!-- 修改密码：与其它 setting-row 同款只读行 + 编辑入口，表单进原地 popup -->
@@ -181,15 +162,17 @@ import {
   logout as logoutApi,
   type UserInfo,
 } from '@/api/auth'
+import { getControlledIdentity } from '@/api/bankControlled'
 import { useAuthStore } from '@/stores/auth'
 import { useI18n } from 'vue-i18n'
 import { newPasswordRules } from '@/utils/passwordPolicy'
 
-const { t, locale } = useI18n()
+const { t } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
 
 const userInfo = ref<UserInfo | null>(null)
+const departmentName=ref('')
 const complexPasswordEnabled = ref(false)
 const loading = ref(true)
 const error = ref('')
@@ -254,6 +237,11 @@ const loadInfo = async () => {
     const resp = await getCurrentUser()
     if ((resp as any).success && resp.data) {
       userInfo.value = resp.data.user
+      departmentName.value = userInfo.value.bank_department?.name || ''
+      void getControlledIdentity().then(receipt=>{
+        if(receipt.employee && String(receipt.tenant_id)===String(authStore.effectiveTenantId) && receipt.department?.name)
+          departmentName.value=receipt.department.name
+      }).catch(()=>{/* Approved registration remains the fallback. */})
     } else {
       error.value = resp.message || t('tenant.messages.fetchFailed')
     }
@@ -261,23 +249,6 @@ const loadInfo = async () => {
     error.value = err?.message || t('tenant.messages.networkError')
   } finally {
     loading.value = false
-  }
-}
-
-const formatDate = (dateStr: string | undefined) => {
-  if (!dateStr) return t('tenant.unknown')
-  try {
-    const d = new Date(dateStr)
-    const fmt = new Intl.DateTimeFormat(locale.value || 'zh-CN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-    return fmt.format(d)
-  } catch {
-    return t('tenant.formatError')
   }
 }
 

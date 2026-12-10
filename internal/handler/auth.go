@@ -14,6 +14,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/Tencent/WeKnora/internal/application/service"
+	"github.com/Tencent/WeKnora/internal/bankenrollment"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
@@ -39,6 +40,7 @@ const (
 // Provides functionality for user registration, login, logout, and token management
 // through the REST API endpoints
 type AuthHandler struct {
+	bank             *bankenrollment.Store
 	userService      interfaces.UserService
 	tenantService    interfaces.TenantService
 	configInfo       *config.Config
@@ -226,6 +228,10 @@ func (h *AuthHandler) Register(c *gin.Context) {
 
 	req.Username = secutils.SanitizeForLog(req.Username)
 	req.Email = secutils.SanitizeForLog(req.Email)
+	if h.bank != nil {
+		h.registerBank(c, req)
+		return
+	}
 	req.TenantProvisioning = h.resolveDefaultTenantMode(ctx)
 	// Call service to register user
 	user, err := h.userService.Register(ctx, &req)
@@ -295,6 +301,17 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		return
 	}
 
+	if h.bank != nil && response.User != nil {
+		if !h.bankReady(c) {
+			return
+		}
+		ref, err := bankenrollment.VerifiedDepartment(ctx, h.bank.DB, response.User.ID)
+		if err != nil {
+			bankFailure(c, err)
+			return
+		}
+		response.User.BankDepartment = ref
+	}
 	// User is already in the correct format from service
 
 	logger.Infof(ctx, "User logged in successfully, email: %s", email)
@@ -677,6 +694,17 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 		}
 	}
 	userInfo := user.ToUserInfo()
+	if h.bank != nil {
+		if !h.bankReady(c) {
+			return
+		}
+		ref, err := bankenrollment.VerifiedDepartment(ctx, h.bank.DB, user.ID)
+		if err != nil {
+			bankFailure(c, err)
+			return
+		}
+		userInfo.BankDepartment = ref
+	}
 	userInfo.CanAccessAllTenants = user.CanAccessAllTenants && h.configInfo.Tenant.EnableCrossTenantAccess
 	// 同步返回当前用户的 memberships，让前端在页面刷新（仅命中 /auth/me）
 	// 后也能恢复 currentTenantRole，避免角色信息只在 login 那一刻可用。
@@ -685,6 +713,10 @@ func (h *AuthHandler) GetCurrentUser(c *gin.Context) {
 		resolveTenantSelfServiceCreationEnabled(ctx, h.configInfo, h.systemSettingSvc)
 	autoAcceptInvitation := h.systemSettingSvc != nil &&
 		h.systemSettingSvc.GetBool(ctx, "tenant.auto_accept_invitation", "WEKNORA_TENANT_AUTO_ACCEPT_INVITATION", false)
+	if h.bank != nil {
+		canCreateTenant = false
+		autoAcceptInvitation = false
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,
 		"data": gin.H{
@@ -861,11 +893,20 @@ func (h *AuthHandler) GetAuthConfig(c *gin.Context) {
 		h.configInfo,
 		h.systemSettingSvc,
 	)
-	c.JSON(http.StatusOK, gin.H{
-		"success":                  true,
-		"registration_mode":        mode,
-		"complex_password_enabled": complexPasswordEnabled,
-	})
+	body := gin.H{"success": true, "registration_mode": mode, "complex_password_enabled": complexPasswordEnabled}
+	if h.bank != nil {
+		if !h.bankReady(c) {
+			return
+		}
+		policy, err := h.bank.Policy(c.Request.Context())
+		if err != nil {
+			bankFailure(c, err)
+			return
+		}
+		body["bank_registration"] = policy
+	}
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, body)
 }
 
 // SwitchTenant godoc

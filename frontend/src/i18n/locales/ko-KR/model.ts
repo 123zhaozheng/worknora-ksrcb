@@ -1,45 +1,4 @@
 export default {
-  ollamaSettings: {
-    title: 'Ollama 설정',
-    description: '로컬 Ollama 서비스를 관리하고 모델을 보고 다운로드합니다',
-    toasts: {
-      connected: '연결 성공',
-      connectFailed: '연결 실패, Ollama가 실행 중인지 확인해주세요',
-      listFailed: '모델 목록 가져오기 실패',
-      downloadFailed: '다운로드 실패, 나중에 다시 시도해주세요',
-      downloadStarted: '모델 {name} 다운로드가 시작되었습니다',
-      downloadCompleted: '모델 {name} 다운로드가 완료되었습니다',
-      progressFailed: '다운로드 진행 상황 조회 실패'
-    },
-    installed: {
-      title: '다운로드된 모델',
-      desc: 'Ollama에 설치된 모델 목록',
-      empty: '다운로드된 모델 없음'
-    },
-    download: {
-      title: '새 모델 다운로드',
-      descPrefix: '모델 이름을 입력하여 다운로드, ',
-      browse: 'Ollama 모델 라이브러리 탐색',
-      placeholder: '예: qwen2.5:0.5b',
-      download: '다운로드',
-      downloading: '다운로드 중: {name}'
-    },
-    address: {
-      label: '서비스 주소',
-      desc: '로컬 Ollama 서비스의 API 주소, 시스템에서 자동으로 감지됩니다. 수정이 필요하면 .env 설정 파일에서 설정해주세요',
-      placeholder: 'http://localhost:11434',
-      failed: '연결 실패, Ollama가 실행 중인지 또는 서비스 주소가 올바른지 확인해주세요'
-    },
-    status: {
-      label: 'Ollama 서비스 상태',
-      desc: '로컬 Ollama 서비스의 사용 가능 여부를 자동으로 감지합니다. 서비스가 실행되지 않거나 주소 설정이 잘못되면 "사용 불가" 상태가 표시됩니다',
-      testing: '감지 중',
-      available: '사용 가능',
-      unavailable: '사용 불가',
-      untested: '미감지',
-      retest: '다시 감지'
-    }
-  },
   modelCatalog: {
     title: '모델 카탈로그',
     description: '모델 카탈로그는 모델 추가 시 선택할 수 있는 모델 목록과 컨텍스트 창, 추론 지원 여부 같은 기본값을 정의합니다. 여기서 변경하면 모든 워크스페이스에 즉시 적용됩니다.',

@@ -106,7 +106,7 @@ func TestKnowledgeProfileOrdinaryLibraryProtocol(t *testing.T) {
 		"published": {ID: "published", TenantID: 1, KnowledgeBaseID: "retail", Type: types.KnowledgeTypeManual, Metadata: types.JSON(`{"status":"publish"}`)},
 		"other-doc": {ID: "other-doc", TenantID: 1, KnowledgeBaseID: "trading"},
 	}}}
-	srv := NewServer(kb, k, nil, libraryWikiStub{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	srv := NewServer(kb, k, nil, libraryWikiStub{}, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	r := gin.New()
 	r.POST("/mcp/:endpoint_id", func(c *gin.Context) { c.Request = c.Request.WithContext(mcpCallContext(1, ep)); c.Next() }, gin.WrapH(srv.Handler()))
 	run := func(name string, args map[string]any, ok bool) map[string]any {

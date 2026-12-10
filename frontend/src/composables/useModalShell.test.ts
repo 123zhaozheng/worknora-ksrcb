@@ -52,10 +52,6 @@ function fixture() {
     '@/stores/deploymentCapabilities': {
       useDeploymentCapabilitiesStore: () => ({ isSupported: () => true, async ensureLoaded() {} }),
     },
-    '@/api/agent': { listIMChannels: async () => ({ data: [] }) },
-    '@/api/assistant': { ASSISTANT_ACCESS_LEVELS: ['read_only', 'confirm', 'auto_write'] },
-    '@/api/embed': { listEmbedChannels: async () => ({ data: [] }) },
-    '@/api/skill': {},
     '@/api/system': { isNamedSandboxBackend: () => true },
     '@/utils/clipboard': { copyWithToast() {} },
   }
@@ -100,97 +96,6 @@ async function settle() {
   await new Promise<void>(resolve => setImmediate(resolve))
   await vue.nextTick()
 }
-
-test('agent creation prefills vision and ASR defaults without enabling uploads or replacing explicit choices', async () => {
-  const f = fixture()
-  f.chat.allModels.push(
-    { id: 'vision', type: 'VLLM', is_default: true, capabilities: { thinking_levels: [] } },
-    { id: 'asr', type: 'ASR', is_default: true, capabilities: { thinking_levels: [] } },
-  )
-  const props = vue.reactive({ visible: false, mode: 'create' })
-  const { vm, unmount } = f.mount('../views/agent/AgentEditorModal.vue', props)
-  try {
-    props.visible = true
-    await settle()
-    assert.equal(vm.formData.config.vlm_model_id, 'vision')
-    assert.equal(vm.formData.config.asr_model_id, 'asr')
-    assert.ok(!vm.formData.config.image_upload_enabled)
-    assert.ok(!vm.formData.config.audio_upload_enabled)
-    vm.formData.config.vlm_model_id = 'explicit-vision'
-    vm.formData.config.asr_model_id = 'explicit-asr'
-    vm.applyDefaultModelsIfEmpty()
-    assert.equal(vm.formData.config.vlm_model_id, 'explicit-vision')
-    assert.equal(vm.formData.config.asr_model_id, 'explicit-asr')
-  } finally { unmount() }
-})
-
-for (const mode of ['edit', 'create'] as const) {
-  test(`${mode}: initialization stays clean, while real edits require confirmation`, async () => {
-    const f = fixture()
-    const props = vue.reactive({
-      visible: false, mode,
-      agent: { id: 'agent', name: 'Original', config: { model_id: 'model', thinking: false } },
-      'onUpdate:visible': (value: boolean) => { props.visible = value },
-    })
-    const { vm, unmount } = f.mount('../views/agent/AgentEditorModal.vue', props)
-    try {
-      props.visible = true
-      await settle()
-      assert.equal(vm.editorInitializing, false)
-      assert.equal(vm.formData.config.reasoning_effort, 'auto', 'always-on model normalizes the initial off value')
-      assert.equal(vm.modalShell.isDirty(), false)
-      vm.modalShell.requestClose()
-      assert.equal(props.visible, false)
-      assert.equal(f.dialogs.length, 0)
-      await settle()
-      props.visible = true
-      await settle()
-      const name = vm.formData.name
-      vm.formData.name = 'Changed'
-      await vue.nextTick()
-      vm.modalShell.requestClose()
-      assert.equal(f.dialogs.length, 1)
-      assert.equal(props.visible, true)
-      f.dialogs[0].onClose()
-      vm.formData.name = name
-      await vue.nextTick()
-      assert.equal(vm.modalShell.isDirty(), false, 'reverting an edit restores the clean state')
-      vm.formData.config.temperature += 0.1
-      vm.modalShell.requestClose()
-      assert.equal(f.dialogs.length, 2)
-      f.dialogs[1].onConfirm()
-      assert.equal(props.visible, false)
-    } finally { unmount() }
-  })
-}
-
-test('closing during initialization does not warn or let a stale load replace the next baseline', async () => {
-  const f = fixture()
-  let release!: () => void
-  const pending = new Promise<void>(resolve => { release = resolve })
-  f.resources.ensureSkills = () => pending
-  const props = vue.reactive({
-    visible: false, mode: 'edit', agent: { id: 'agent', name: 'Original', config: { model_id: 'model' } },
-    'onUpdate:visible': (value: boolean) => { props.visible = value },
-  })
-  const { vm, unmount } = f.mount('../views/agent/AgentEditorModal.vue', props)
-  try {
-    props.visible = true
-    await settle()
-    assert.equal(vm.editorInitializing, true)
-    vm.modalShell.requestClose()
-    assert.equal(props.visible, false)
-    assert.equal(f.dialogs.length, 0)
-    await settle()
-    f.resources.ensureSkills = async () => {}
-    props.visible = true
-    await settle()
-    vm.formData.name = 'Keep this edit'
-    release()
-    await settle()
-    assert.equal(vm.modalShell.isDirty(), true)
-  } finally { release(); unmount() }
-})
 
 for (const savedRules of [[], [{ file_types: ['xlsx'], engine: 'builtin', xlsx_first_row_as_header: true }]]) {
   test(`parser loading and refresh preserve ${savedRules.length ? 'partial' : 'empty'} saved rules`, async () => {
@@ -283,38 +188,4 @@ test('with anydoc unavailable only ppt/pptx leave builtin for a pinned engine', 
     assert.equal(vm.getEngineForGroup(['xlsx', 'xls']), 'builtin')
     assert.equal(vm.getEngineForGroup(['md', 'markdown']), 'simple')
   } finally { unmount() }
-})
-
-test('assistant changes warn without overwriting unsaved agent settings', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  const f = fixture()
-  const props = vue.reactive({
-    visible: false, mode: 'edit',
-    agent: { id: 'agent', name: 'Original', config: { model_id: 'model' } },
-  })
-  const { vm, unmount } = f.mount('../views/agent/AgentEditorModal.vue', props)
-  t.after(unmount)
-  props.visible = true
-  await settle()
-  vm.formData.name = 'unsaved draft'
-  const emit = (operation: string, agentIds: string[]) => f.emit({
-    operation, area: 'agent', ids: { agent_id: agentIds },
-  })
-  emit('agent.update', ['other'])
-  emit('agent.copy', ['agent', 'copy'])
-  t.mock.timers.tick(300)
-  assert.deepEqual(f.warnings, [])
-  emit('agent.update', ['agent'])
-  t.mock.timers.tick(300)
-  assert.deepEqual(f.warnings, ['agent.editor.assistantChanged'])
-  emit('agent.delete', ['agent'])
-  t.mock.timers.tick(300)
-  assert.deepEqual(f.warnings, ['agent.editor.assistantChanged', 'agent.editor.assistantDeleted'])
-  assert.equal(vm.formData.name, 'unsaved draft')
-  assert.equal(vm.modalShell.isDirty(), true)
-  props.visible = false
-  await settle()
-  emit('agent.update', ['agent'])
-  t.mock.timers.tick(300)
-  assert.equal(f.warnings.length, 2)
 })

@@ -627,6 +627,9 @@ export async function listSharedKnowledgeBases(): Promise<ApiResponse<SharedKnow
     const response = await get('/api/v1/shared-knowledge-bases')
     return response as unknown as ApiResponse<SharedKnowledgeBase[]>
   } catch (error: any) {
+    // In a governed deployment this legacy read projection is deliberately unmounted.
+    // A missing optional projection is not a service failure. A 5xx/network error is.
+    if ((error?.$httpStatus ?? error?.status) === 404) return { success: true, data: [] }
     return { success: false, message: error.message || 'Failed to list shared knowledge bases' }
   }
 }

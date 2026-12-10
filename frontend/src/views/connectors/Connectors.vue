@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { getMcpEndpointToolCatalog, listMcpEndpoints, type McpEndpointToolCatalog } from '@/api/mcp-endpoint'
 import { groupKnowledgeTools, summarizeEndpoints, type ConfiguredScope } from './catalog'
 import { messages } from './messages'
+import PersonalConnectorGrants from './PersonalConnectorGrants.vue'
 
 const auth = useAuthStore()
 const { locale, t, te } = useI18n()
@@ -40,13 +41,14 @@ function reload() {
     if (response.success && response.data) catalog.value = response.data
     else catalogFailed.value = true
   }).catch(() => { if (current === generation) catalogFailed.value = true })
+  if (!auth.isSystemAdmin) return
   void listMcpEndpoints().then(response => {
     if (current !== generation) return
     if (response.success && Array.isArray(response.data)) scopes.value = summarizeEndpoints(response.data)
     else configFailed.value = true
   }).catch(() => { if (current === generation) configFailed.value = true })
 }
-watch([() => auth.currentUserId, () => auth.effectiveTenantId, () => auth.currentTenantRole], reload,
+watch([() => auth.currentUserId, () => auth.effectiveTenantId, () => auth.isSystemAdmin], reload,
   { immediate: true, flush: 'sync' })
 onBeforeUnmount(() => { generation++ })
 </script>
@@ -59,17 +61,18 @@ onBeforeUnmount(() => { generation++ })
           <h1 id="connectors-title">{{ copy.title }}</h1>
           <p>{{ copy.intro }}</p>
         </div>
-        <RouterLink v-if="auth.hasRole('admin')" class="connectors__manage" :to="accessSettings">
+        <RouterLink v-if="auth.isSystemAdmin" class="connectors__manage" :to="accessSettings">
           <t-icon name="setting" size="16px" aria-hidden="true" />{{ copy.manage }}
         </RouterLink>
       </header>
+      <PersonalConnectorGrants />
 
       <div v-if="catalogFailed" class="connectors__message" role="status">
         {{ copy.unavailable }} <button type="button" @click="reload">{{ copy.retry }}</button>
       </div>
       <p v-else-if="!catalog" class="connectors__message" role="status">{{ copy.loading }}</p>
       <template v-else>
-        <div class="connectors__modes" role="group" :aria-label="copy.filter">
+        <div v-if="auth.isSystemAdmin" class="connectors__modes" role="group" :aria-label="copy.filter">
           <button type="button" :aria-pressed="!configuredOnly" @click="configuredOnly = false">{{ copy.all }}</button>
           <button type="button" :aria-pressed="configuredOnly" :disabled="!scopes" @click="configuredOnly = true">{{ copy.configured }}</button>
         </div>

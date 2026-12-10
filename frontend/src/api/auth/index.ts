@@ -70,12 +70,14 @@ export interface OIDCConfigResponse {
 
 // 用户注册接口
 export interface RegisterRequest {
+  department_id?: string
   username: string
   email: string
   password: string
 }
 
 export interface RegisterResponse {
+  registration_status?: "pending" | "first_admin"
   success: boolean
   message?: string
   data?: {
@@ -112,6 +114,7 @@ export interface UserPreferences {
 
 // 用户信息接口
 export interface UserInfo {
+  bank_department?: BankDepartmentRef
   id: string
   username: string
   email: string
@@ -159,6 +162,7 @@ export function userInfoFromApi(
     tenant_id: String(tid) || '',
     can_access_all_tenants: u?.can_access_all_tenants === true,
     is_system_admin: u?.is_system_admin === true,
+    bank_department: u?.bank_department?.id && u?.bank_department?.name ? { id:u.bank_department.id,name:u.bank_department.name } : undefined,
     preferences: u?.preferences,
     created_at: u?.created_at || new Date().toISOString(),
     updated_at: u?.updated_at || new Date().toISOString(),
@@ -267,7 +271,14 @@ export async function getOIDCConfig(): Promise<OIDCConfigResponse> {
  *
  * 失败时隐藏注册入口，避免误展示不允许的注册流程。
  */
+export interface BankDepartmentRef { id: string; name: string }
+export interface BankRegistration {
+  stage: 'first_admin' | 'employee' | 'setup_locked'
+  departments: BankDepartmentRef[]
+}
+
 export interface AuthConfigResponse {
+  bank_registration?: BankRegistration
   success: boolean
   registration_mode: 'self_serve' | 'invite_register' | 'invite_only' | string
   complex_password_enabled: boolean

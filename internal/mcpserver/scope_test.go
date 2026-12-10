@@ -37,19 +37,6 @@ func (s *stubKBService) ListKnowledgeBases(ctx context.Context) ([]*types.Knowle
 	return out, nil
 }
 
-type stubAgentService struct {
-	interfaces.CustomAgentService
-	agents map[string]*types.CustomAgent
-}
-
-func (s *stubAgentService) GetAgentByID(_ context.Context, id string) (*types.CustomAgent, error) {
-	agent, ok := s.agents[id]
-	if !ok {
-		return nil, errors.New("not found")
-	}
-	return agent, nil
-}
-
 func mcpCallContext(tenantID uint64, ep *types.MCPEndpoint) context.Context {
 	ctx := context.WithValue(context.Background(), types.TenantIDContextKey, tenantID)
 	ctx = context.WithValue(ctx, types.MCPEndpointContextKey, ep)
@@ -238,46 +225,5 @@ func TestSharedKnowledgeBaseRunsUnderOwnerTenant(t *testing.T) {
 	}
 	if _, err := srv.scopedKBContext(ctx, kb, types.OrgRoleViewer); err != nil {
 		t.Fatalf("viewer share must allow reads: %v", err)
-	}
-}
-
-func TestResolveAskAgentUsesEndpointAgentOnly(t *testing.T) {
-	agents := &stubAgentService{agents: map[string]*types.CustomAgent{
-		types.BuiltinQuickAnswerID: {ID: types.BuiltinQuickAnswerID, TenantID: 1, IsBuiltin: true},
-		types.BuiltinWikiFixerID:   {ID: types.BuiltinWikiFixerID, TenantID: 1, IsBuiltin: true},
-		"agent-own":                {ID: "agent-own", TenantID: 1},
-		"agent-foreign":            {ID: "agent-foreign", TenantID: 2},
-	}}
-	srv := &Server{agentService: agents}
-
-	got, err := srv.resolveAskAgent(context.Background(), &types.MCPEndpoint{ID: "ep", TenantID: 1})
-	if err != nil || got.ID != types.BuiltinQuickAnswerID {
-		t.Fatalf("empty default must fall back to quick answer: %v %v", got, err)
-	}
-	got, err = srv.resolveAskAgent(context.Background(),
-		&types.MCPEndpoint{ID: "ep", TenantID: 1, DefaultAgentID: "agent-own"})
-	if err != nil || got.ID != "agent-own" {
-		t.Fatalf("configured tenant agent must be used: %v %v", got, err)
-	}
-	for _, bad := range []string{types.BuiltinWikiFixerID, "agent-foreign", "agent-missing"} {
-		_, err := srv.resolveAskAgent(context.Background(),
-			&types.MCPEndpoint{ID: "ep", TenantID: 1, DefaultAgentID: bad})
-		if err == nil {
-			t.Fatalf("agent %q must be refused", bad)
-		}
-	}
-}
-
-func TestAskToolHasNoAgentParameter(t *testing.T) {
-	tool := askTool()
-	if _, ok := tool.InputSchema.Properties["agent_id"]; ok {
-		t.Fatal("ask must not let clients pick an agent")
-	}
-	if tool.Annotations.ReadOnlyHint != nil && *tool.Annotations.ReadOnlyHint {
-		t.Fatal("ask must not advertise itself as read-only")
-	}
-	add := addDocumentTool()
-	if add.Annotations.DestructiveHint == nil || !*add.Annotations.DestructiveHint {
-		t.Fatal("add_document must advertise a mutation")
 	}
 }

@@ -1,0 +1,36 @@
+{
+  "schema": "bank-release-fixture-v1",
+  "purpose": "Synthetic input and expected observations for isolated product tests, NOT observed results. Replace aliases with real IDs returned by the tested build, never fixed credentials.",
+  "identity": {
+    "admin": {"initial": "first_local_registrant", "department": null},
+    "manager": {"initial": "employee_approved", "department": "dept-a", "delegation": "department_admin"},
+    "alice": {"initial": "employee_approved", "department": "dept-a"},
+    "bob": {"initial": "employee_approved", "department": "dept-a"},
+    "charlie": {"initial": "employee_approved", "department": "dept-b"},
+    "dora": {"initial": "employee_pending", "department": "dept-a"},
+    "client": {"initial": "explicit_application_credential", "department": null}
+  },
+  "departments": {"dept-a": "合成零售部", "dept-b": "合成运营部"},
+  "content": {
+    "personal-alice": {"owner": "alice", "text": "合成演练资料 ALICEPERSONAL6Q"},
+    "personal-bob": {"owner": "bob", "text": "合成演练资料 BOBPERSONAL6Q"},
+    "released-a": {"owner": "dept-a", "text": "合成演练资料 DEPTARELEASED6Q"},
+    "draft-a": {"owner": "dept-a", "text": "合成演练资料 DEPTADRAFT6Q"},
+    "released-b": {"owner": "dept-b", "text": "合成演练资料 DEPTBRELEASED6Q"}
+  },
+  "read_entries": ["library_list", "search", "saved_reference", "document_preview"],
+  "cases": [
+    {"id": "REG-01", "transition": "isolated empty database, first registration active", "actor": "admin", "expect": "first registration does not request department; only one system administrator"},
+    {"id": "REG-02", "transition": "department selection, review still pending", "actor": "dora", "expect": "no authenticated employee session or content"},
+    {"id": "OWNER-01", "transition": "approved, before any explicit library grant", "actor": "alice", "allow": ["personal-alice"], "deny": ["personal-bob","released-a","draft-a","released-b"]},
+    {"id": "DEPT-01", "transition": "appointed department administrator only", "actor": "manager", "allow_actions": ["manage_own_department_libraries"], "deny": ["personal-alice","personal-bob","released-a","draft-a","released-b"]},
+    {"id": "DEPT-02", "transition": "approved release-only reading grant on one owned department library", "actor": "alice", "allow": ["personal-alice","released-a"], "deny": ["personal-bob","draft-a","released-b"], "deny_actions": ["original_download","grant_to_others"]},
+    {"id": "DEPT-03", "transition": "same department, not a named recipient", "actor": "bob", "allow": ["personal-bob"], "deny": ["personal-alice","released-a","draft-a","released-b"]},
+    {"id": "XDEPT-01", "transition": "outside department, before explicit grant", "actor": "charlie", "deny": ["personal-alice","personal-bob","released-a","draft-a","released-b"]},
+    {"id": "XDEPT-02", "transition": "approved bounded cross-department grant is live", "actor": "charlie", "allow": ["released-a"], "deny": ["personal-alice","personal-bob","draft-a","released-b"], "deny_actions": ["original_download","grant_to_others"]},
+    {"id": "XDEPT-03", "transition": "cross-department grant revoked while signed in; repeat initial navigation and saved reference", "actor": "charlie", "deny": ["released-a","draft-a"]},
+    {"id": "APP-01", "transition": "client approved for alice private library and selected read tool only", "actor": "client", "allow": ["personal-alice"], "deny": ["personal-bob","released-a","draft-a","released-b"], "deny_actions": ["grant_to_others","write_draft"]},
+    {"id": "APP-02", "transition": "revoke client grant; repeat same selected tool", "actor": "client", "deny": ["personal-alice"]},
+    {"id": "UPG-01", "transition": "upgrade an isolated baseline database after creating and reading synthetic records in baseline product", "actor": "admin", "expect": "same administrator ID, no new bootstrap offer; existing employees, document IDs, ownership, ACL and original bytes intact; no new department grant inferred"}
+  ]
+}

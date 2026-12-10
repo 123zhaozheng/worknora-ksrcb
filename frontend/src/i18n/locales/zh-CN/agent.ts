@@ -1721,37 +1721,6 @@ export default {
       denied: '自动审批已拒绝：{reason}'
     }
   },
-  assistantSettings: {
-    title: '助手',
-    description: '设置 {name} 的入口、打开方式和权限等级。',
-    introTitle: '助手只能做你本人有权限做的事',
-    introDescription: '助手以你的身份操作，能看到和修改的范围与你在空间里的角色一致。权限等级只会在此基础上进一步收紧，不会放宽。',
-    personalGroup: '个人偏好',
-    accessLabel: '权限等级',
-    accessDescription: '决定助手修改内容前是否先请你确认。也可以在助手输入框下方随时切换。',
-    accessCeilingHint: '空间管理员将最高等级设为「{level}」。',
-    entryLabel: '入口位置',
-    entryDescription: '无论选哪种，都可以在命令面板（{shortcut}）中打开助手。',
-    entries: {
-      sidebar: '侧边栏',
-      launcher: '页面右侧',
-      palette: '仅命令面板'
-    },
-    layoutLabel: '打开方式',
-    layoutDescription: '固定在右侧时会挤压页面内容，悬浮时盖在页面上方。窗口较窄时总是悬浮。',
-    layouts: {
-      docked: '固定在右侧',
-      floating: '悬浮'
-    },
-    workspaceGroup: '空间设置',
-    adminOnly: '仅管理员可修改',
-    nameLabel: '助手名称',
-    nameDescription: '空间内所有成员看到的名称，留空使用默认名称。',
-    ceilingLabel: '最高权限等级',
-    ceilingDescription: '成员能选择的最高等级。设为「只读」后，助手在这个空间里不会做任何修改。',
-    saved: '已保存',
-    saveFailed: '保存失败：{message}'
-  },
   agent: {
     taskLabel: '任务:',
     think: '思考',

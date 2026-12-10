@@ -236,7 +236,7 @@ func NewSessionBoundManager(deps SessionBoundManagerConfig) (*SessionBoundManage
 	case SandboxTypeE2B:
 		applyE2BRuntimeDefaults(cfg)
 	case SandboxTypeDocker:
-		applyDockerRuntimeDefaults(cfg)
+		return nil, ErrSandboxDisabled
 	}
 
 	// Build the provider-specific neutral create request using the
@@ -2588,7 +2588,7 @@ func buildSessionCreateRequest(provider RemoteProvider, cfg *Config) (RemoteCrea
 	case SandboxTypeDocker:
 		ttl := cfg.DockerIdleTTL
 		if ttl <= 0 {
-			ttl = DefaultDockerIdleTTL
+			return RemoteCreateRequest{}, ErrSandboxDisabled
 		}
 		// Docker can only honour the overall egress switch (see
 		// DockerRemoteClient.networkMode); the allow / deny lists are
@@ -2637,7 +2637,7 @@ func effectiveHTTPTimeout(provider RemoteProvider, cfg *Config) time.Duration {
 		if cfg.DockerHTTPTimeout > 0 {
 			return cfg.DockerHTTPTimeout
 		}
-		return DefaultDockerHTTPTimeout
+		return 0
 	default:
 		return DefaultCubeHTTPTimeout
 	}

@@ -1,11 +1,8 @@
 package web_search
 
 import (
-	"context"
 	"errors"
 	"io"
-	"net/http"
-	"net/http/httptest"
 	"strings"
 	"testing"
 )
@@ -84,60 +81,7 @@ func TestReadErrorPreviewIsBounded(t *testing.T) {
 // doSearch reads the response itself, so these two drive the real call sites.
 // Bing is the one that used to read the whole body before it even looked at the
 // status code.
-func TestBingProviderRejectsOversizedSuccessBody(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		// Valid JSON prefix, then streamed past the cap without the test ever
-		// allocating it. Only the size guard can reject this body: a parse error
-		// instead would mean the body was capped but then still parsed.
-		_, _ = w.Write([]byte(`{"webPages":{"value":[`))
-		_, _ = io.Copy(w, &fillerReader{remaining: maxJSONResponseBytes + (1 << 20)})
-	}))
-	defer srv.Close()
-
-	p := &BingProvider{client: srv.Client()}
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	results, err := p.doSearch(context.Background(), req)
-	if err == nil {
-		t.Fatalf("expected an oversized body to be refused, got %d results", len(results))
-	}
-	if !errors.Is(err, errResponseTooLarge) {
-		t.Errorf("err = %v, want errResponseTooLarge", err)
-	}
-	if results != nil {
-		t.Errorf("results = %v, want nil on a refused body", results)
-	}
-}
 
 // Before the fix this error carried the entire failing body, so a broken or
 // hostile endpoint could push an unbounded blob into the caller's error string
 // and into the log line alongside it.
-func TestBingProviderBoundsFailedResponseInError(t *testing.T) {
-	const bodySize = 1 << 20
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusBadGateway)
-		_, _ = io.Copy(w, &fillerReader{remaining: bodySize})
-	}))
-	defer srv.Close()
-
-	p := &BingProvider{client: srv.Client()}
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, srv.URL, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	_, err = p.doSearch(context.Background(), req)
-	if err == nil {
-		t.Fatal("expected an error for a failing status")
-	}
-	// Room for the fixed prefix ("bing API returned status 502: ") on top of the cap.
-	if limit := len("bing API returned status 502: ") + maxErrorPreviewBytes; len(err.Error()) > limit {
-		t.Errorf("error is %d bytes for a %d byte body, want at most %d: the failed "+
-			"response is being echoed unbounded", len(err.Error()), bodySize, limit)
-	}
-}

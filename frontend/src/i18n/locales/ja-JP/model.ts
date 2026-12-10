@@ -1,45 +1,4 @@
 export default {
-  ollamaSettings: {
-    title: 'Ollama設定',
-    description: 'ローカルのOllamaサービスを管理し、モデルの確認やダウンロードを行います',
-    status: {
-      label: 'Ollamaサービスのステータス',
-      desc: 'ローカルのOllamaサービスが利用可能かを自動検出します。サービスが停止しているかURLが誤っている場合は「利用不可」と表示されます。',
-      testing: 'テスト中',
-      available: '利用可能',
-      unavailable: '利用不可',
-      untested: '未テスト',
-      retest: '再テスト'
-    },
-    address: {
-      label: 'サービスURL',
-      desc: 'ローカルのOllamaサービスのAPIアドレスです。システムが自動検出します。変更するには.envファイルで設定してください。',
-      placeholder: 'http://localhost:11434',
-      failed: '接続に失敗しました。Ollamaが起動しているか、URLが正しいか確認してください'
-    },
-    download: {
-      title: 'モデルをダウンロード',
-      descPrefix: 'ダウンロードするモデル名を入力するか、',
-      browse: 'Ollamaモデルライブラリを見る',
-      placeholder: '例: qwen2.5:0.5b',
-      download: 'ダウンロード',
-      downloading: 'ダウンロード中: {name}'
-    },
-    installed: {
-      title: 'インストール済みモデル',
-      desc: 'Ollamaにインストールされているモデル',
-      empty: 'インストール済みモデルがありません'
-    },
-    toasts: {
-      connected: '接続しました',
-      connectFailed: '接続に失敗しました。Ollamaが起動しているか確認してください',
-      listFailed: 'モデル一覧の取得に失敗しました',
-      downloadFailed: 'ダウンロードに失敗しました。しばらくしてから再試行してください',
-      downloadStarted: 'モデル{name}のダウンロードを開始しました',
-      downloadCompleted: 'モデル{name}のダウンロードが完了しました',
-      progressFailed: 'ダウンロード進捗の取得に失敗しました'
-    }
-  },
   modelCatalog: {
     title: 'モデルカタログ',
     description: 'モデルカタログは、モデル追加時に選べるモデル一覧と、コンテキスト長や思考対応などの既定値を定義します。ここでの変更はすべてのワークスペースに即時反映されます。',

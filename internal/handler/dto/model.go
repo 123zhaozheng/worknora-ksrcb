@@ -2,6 +2,8 @@ package dto
 
 import (
 	"context"
+
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"strings"
 	"time"
 
@@ -245,7 +247,11 @@ func NewModelResponse(ctx context.Context, m *types.Model) *ModelResponse {
 		AppID:               m.Parameters.AppID,
 		Spec:                m.Parameters.Spec,
 	}
-	canManageBuiltin := m.IsBuiltin && types.IsSystemAdminFromContext(ctx)
+	bankEmployee := deployment.BankEnrollment() && !types.BankConfigurationAdmin(ctx)
+	canManageBuiltin := m.IsBuiltin && types.IsSystemAdminFromContext(ctx) && !bankEmployee
+	if bankEmployee {
+		params.AppID = ""
+	}
 	if !CanViewIntegrationSecrets(ctx) && !canManageBuiltin {
 		params.ExtraConfig = nil
 		params.CustomHeaders = nil
@@ -289,7 +295,7 @@ func NewModelResponse(ctx context.Context, m *types.Model) *ModelResponse {
 		params.ExtraConfig = sanitized
 	}
 	var creds map[string]CredentialFieldMetadata
-	if !m.IsBuiltin || canManageBuiltin {
+	if !bankEmployee && (!m.IsBuiltin || canManageBuiltin) {
 		creds = map[string]CredentialFieldMetadata{
 			"api_key":    {Configured: m.Parameters.APIKey != ""},
 			"app_secret": {Configured: m.Parameters.AppSecret != ""},

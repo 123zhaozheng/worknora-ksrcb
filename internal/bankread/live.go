@@ -27,6 +27,19 @@ func (p policyAuthority) decide(ctx context.Context, scope Scope, active []activ
 		})
 	}
 	op := bankaccess.Action(action)
+	if scope.enrolled {
+		ds, e := p.policy.DecideEnrolled(ctx, scope.LibraryID, resources, op)
+		if e != nil {
+			return nil, ErrUnavailable
+		}
+		result := make([]decision, len(ds))
+		for i, d := range ds {
+			if d.Allowed {
+				result[i] = decision{Allowed: true, Policy: d.Revision, Receipt: d.Receipt}
+			}
+		}
+		return result, nil
+	}
 	answers, err := p.policy.DecideMany(ctx, resources, op)
 	if err != nil || len(answers) != len(resources) {
 		return nil, ErrUnavailable
@@ -46,14 +59,22 @@ func (p policyAuthority) decide(ctx context.Context, scope Scope, active []activ
 
 func (p policyAuthority) release(ctx context.Context, ds []decision) error {
 	items := make([]bankaccess.ReceiptItem, 0, len(ds))
+	var enrolled []bankaccess.EnrolledReceipt
 	for _, d := range ds {
+		if x, ok := d.Receipt.(bankaccess.EnrolledReceipt); ok && d.Allowed {
+			enrolled = append(enrolled, x)
+			continue
+		}
 		witness, ok := d.Receipt.(bankaccess.ReceiptItem)
 		if !ok || !d.Allowed || d.Policy != witness.Decision.Revision {
 			return ErrUnavailable
 		}
 		items = append(items, witness)
 	}
-	return p.policy.ReceiptBatch(ctx, items)
+	if err := p.policy.ReceiptBatch(ctx, items); err != nil {
+		return err
+	}
+	return p.policy.ReleaseEnrolled(ctx, enrolled)
 }
 
 func deniedCatalogReason(reason string) bool {

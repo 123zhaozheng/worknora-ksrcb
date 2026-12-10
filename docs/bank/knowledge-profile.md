@@ -2,7 +2,7 @@
 
 Windows Docker Desktop 本机自测请用[隔离自测入口](windows-docker-selftest.md)，不用复制生产模板或停掉现有实例。
 
-用本仓库的源码构建。首次安装先检查 `.env.example`，复制为 `.env`，填妥数据库、加密及模型配置；升级则编辑现有配置，**不要覆盖密钥**。确保 `WEKNORA_DEPLOYMENT_PROFILE=knowledge`、银行部署 `WEKNORA_BANK_ENABLED=true`。执行：
+用本仓库的源码构建。首次安装先检查 `.env.example`，复制为 `.env`，填妥数据库、加密及模型配置；升级则编辑现有配置，**不要覆盖密钥**。确保 `WEKNORA_DEPLOYMENT_PROFILE=knowledge`、银行部署 `WEKNORA_BANK_ENABLED=true`。全新行内数据库由部署负责人按[首任管理员配置](bank-first-install.md)在隔离入口完成首次注册后再对外开放；旧库不用重做首装。执行：
 
 ```sh
 docker compose config --services
@@ -10,11 +10,11 @@ docker compose up -d --build
 docker compose ps
 ```
 
-默认服务是 frontend、app、postgres、redis、docreader。镜像使用本地项目名，不会把同名上游 UI 拉回来。BuildKit 的 `knowledge` 目标不依赖 BrowserSkill 的 Node/Rust 构建阶段，运行容器不装 BrowserSkill、npm、uvx、编译工具或数据库命令行。Go 构建阶段的可选 Rust/AnyDoc **是文档解析器**，不因名称相似而移除。保留 qpdf、ffmpeg、独立 docreader、检索索引、模型、向量库及文件存储。运行层精简不等于整个镜像不含任何 Rust 构建步骤。运行镜像仅复制启动、迁移两个运维脚本，不再把整个开发脚本目录装入。
+默认服务是 frontend、app、postgres、redis、docreader。镜像使用本地项目名，不会把同名上游 UI 拉回来。只有 `knowledge` 应用目标；已删除 BrowserSkill 的 Node/Rust 构建阶段和上游 `full` 镜像目标，运行容器不装 BrowserSkill、npm、uvx、编译工具或数据库命令行。Go 构建阶段的可选 Rust/AnyDoc **是文档解析器**，不因名称相似而移除。保留 qpdf、ffmpeg、独立 docreader、检索索引、模型、向量库及文件存储。运行层精简不等于整个镜像不含任何 Rust 构建步骤。运行镜像仅复制启动、迁移两个运维脚本，不再把整个开发脚本目录装入。
 
 | 保留 | 知识模式下不提供 |
 | --- | --- |
-| 登录、租户/角色、部门共享、权限校验、银行知识表与发布边界 | 内置聊天、Agent 管理/技能、自动化和长期对话记忆 |
+| 首任管理员、员工注册与部门审批、个人库、部门受控资料、知识表与发布边界 | 内置聊天、Agent 管理/技能、自动化和长期对话记忆 |
 | 文件/文本导入、解析、预览、切片、搜索、知识图谱、Wiki、FAQ、数据源同步 | 浏览器配对、远程桌面/终端、个人凭据库、沙箱配置 |
 | 对外 MCP 端点和令牌管理；检索、阅读、FAQ、Wiki、普通库的限定写入 | 启动外部 MCP 工具的客户端、IM 渠道与嵌入聊天；MCP 问答、代替人审批发布、任意库写入 |
 
@@ -26,7 +26,7 @@ docker compose ps
 | Wiki（5） | `wiki_search`、`wiki_read_page`、`wiki_index`；可选 `wiki_graph`、`wiki_stats` |
 | 文档写入（3，逐项授权） | `add_document` 新建 Markdown 草稿；`update_document` 修改未发布草稿；`delete_document` 从指定普通库删除文档及索引。创建/修改不可直接发布或从 URL 自动入库 |
 
-**银行边界**：启用银行模块时，如部署中已存在任何受控库，原生 `/mcp/:endpoint_id` 会在调用前拒绝（404），即使端点只配置普通库。读取标记失败也不会放行（503）。请通过银行专用审核/发布和授权读取接口处理受控内容，不要改开关绕过。页面的「已配置」不是连通测试，更不是对受控数据的授权。端点代表机器而非某位部门员工；不同部门的 Agent 应使用不同令牌与明确的库范围，不能转发用户身份或共享管理员密钥。
+**两类工具不能混为一谈。** 旧原生 `/mcp/:endpoint_id` 在有任一受控库时仍拒绝，不能拿掉保护来开放全行内容。新的员工授权从「连接器」发起，使用独立的 `/bank-mcp/` 地址：个人库能逐项选用 7 项能力；受控库只允许 3 项已发布派生资料工具，须员工自己先有该库有效的查阅及分享资格，再单独指定调用方、具体库、范围和有效期。撤销个人或应用授权后不得继续读取；不提供原件/草稿，不允许机器代理审批，更不代表已经联通行内昆小智。详细协议及工具名见[连接器说明](../../internal/bankconnector/README.md)。
 
 **为什么不是 29 个？** 本项目基线 `ba6cf781` 有两个独立实现：Go 原生 HTTP 注册 12 项（5 检索 + 3 Wiki + 3 写 + 1 问答）；`mcp-server/weknora_mcp_server.py` 是另行启动的 REST 适配器，有 31 个 `@mcp.tool()`，其中 18 项涵盖库、文档、分块、Wiki，另外 13 项属于租户、模型、会话、问答、Agent。功能有重叠，不应把两套相加，也不在知识版默认启用独立适配器。昆小知在原生接口上加了 5 项实质性阅读能力；库/租户销毁、模型管理、沙箱与代执行问答不向知识端点开放。
 
@@ -36,4 +36,4 @@ docker compose ps
 
 **没有裁掉的部分：** 原生知识管理、文件处理和索引、模型和权限，以及已发布的数据库迁移。共享的 Go 服务、类型和数据访问仍被主程序引用，未按名称一刀切；同样，供上游适配器回归测试用的两个脚本样本仅在测试目录。没有按源码行数估算运行内存或镜像缩小量。
 
-`full` 仍可在隔离环境构建共享 Go 兼容后端，但不会还原已删除的页面或沙箱镜像生产线。不要给知识版挂载宿主 Docker socket。直接运行 Go 可执行文件时请显式传入 `WEKNORA_DEPLOYMENT_PROFILE=knowledge`；不传沿用上游完整模式。
+本仓库的服务入口固定为银行知识版，不再提供 `full` 镜像或允许通过环境变量切回上游整套业务；不授予 Docker socket 权限。历史库中遗留的表、数据和已有原件不因裁剪服务而删除。若要迁出，先做受控备份和还原演练。

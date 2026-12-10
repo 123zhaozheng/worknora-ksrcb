@@ -18,6 +18,7 @@ import (
 	chatpipeline "github.com/Tencent/WeKnora/internal/application/service/chat_pipeline"
 	"github.com/Tencent/WeKnora/internal/assets"
 	"github.com/Tencent/WeKnora/internal/config"
+	"github.com/Tencent/WeKnora/internal/deployment"
 	"github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -1634,6 +1635,24 @@ func (h *InitializationHandler) buildConfigResponse(ctx context.Context, models 
 	// whether credentials are configured.
 	ownWorkspace := kb != nil && kb.TenantID == types.CallerFromContext(ctx).TenantID
 	includeIntegrationDetail := ownWorkspace && dto.CanViewIntegrationSecrets(ctx)
+	if deployment.BankEnrollment() && !types.BankConfigurationAdmin(ctx) {
+		// Employee forms select model identifiers, not connector credentials
+		// or bucket locations. Do not inherit new admin response fields.
+		for _, m := range models {
+			if m == nil {
+				continue
+			}
+			switch m.Type {
+			case types.ModelTypeKnowledgeQA:
+				config["llm"] = map[string]any{"modelName": m.Name, "modelId": m.ID}
+			case types.ModelTypeEmbedding:
+				config["embedding"] = map[string]any{"modelName": m.Name, "modelId": m.ID, "dimension": m.Parameters.EmbeddingParameters.Dimension}
+			case types.ModelTypeRerank:
+				config["rerank"] = map[string]any{"enabled": true, "modelName": m.Name, "modelId": m.ID}
+			}
+		}
+		return config
+	}
 
 	// 按类型分组模型
 	for _, model := range models {

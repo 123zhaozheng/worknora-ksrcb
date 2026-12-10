@@ -141,7 +141,7 @@ func TestMCPResourceURLsRewriteTextAndTypedStructuredContent(t *testing.T) {
 	typed := map[string]any{
 		"large_integer": uint64(1152921504606846977),
 		"chunks":        []map[string]any{{"images": []map[string]string{{"url": f.ref}}}},
-		"references":    []askReference{{Images: []askImage{{URL: f.ref}}}},
+		"references":    []map[string]any{{"images": []map[string]string{{"url": f.ref}}}},
 		"wiki": struct {
 			Content string `json:"content"`
 		}{Content: "![figure](" + f.ref + ")"},
@@ -309,8 +309,7 @@ func TestMCPResourceURLsSkipErrorsAndPlainResults(t *testing.T) {
 
 func TestMCPExistingToolTransportRewritesResourceURLs(t *testing.T) {
 	f := newResourceURLFixture(t)
-	srv := NewServer(f.srv.kbService, nil, nil, nil, nil, nil, nil, f.srv.kbShareService,
-		f.srv.tenantService, nil, nil, nil, nil, f.srv.resourceCatalog, nil, f.srv.storageResolver)
+	srv := NewServer(f.srv.kbService, nil, nil, nil, f.srv.kbShareService, f.srv.tenantService, nil, nil, nil, nil, f.srv.resourceCatalog, nil, f.srv.storageResolver)
 	// Replace the existing document handler to isolate the outbound middleware
 	// while retaining the real MCP transport, catalog and endpoint guard.
 	srv.mcp.AddTool(readDocumentTool(), func(context.Context, mcp.CallToolRequest) (*mcp.CallToolResult, error) {

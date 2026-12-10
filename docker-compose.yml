@@ -35,12 +35,12 @@ services:
     restart: unless-stopped
 
   app:
-    image: worknora-ksrcb-app:${WEKNORA_DEPLOYMENT_PROFILE:-knowledge}-${WEKNORA_VERSION:-local}
+    image: worknora-ksrcb-app:knowledge-${WEKNORA_VERSION:-local}
     pull_policy: build
     build:
       context: .
       dockerfile: docker/Dockerfile.app
-      target: ${WEKNORA_DEPLOYMENT_PROFILE:-knowledge}
+      target: knowledge
       args:
         - APK_MIRROR_ARG=${APK_MIRROR_ARG:-}
         - WITH_ANYDOC=${WITH_ANYDOC:-1}
@@ -58,10 +58,6 @@ services:
       - data-files:/data/files
       - docreader-tmp:/tmp/docreader:ro
       - ./config/config.yaml:/app/config/config.yaml
-      # Docker 沙箱默认关闭（见 WEKNORA_SANDBOX_DOCKER_ENABLED）。需要本机 daemon 时
-      # 同时设 true 并挂载实际 socket——这等同宿主机 root，仅私有化单机。
-      # 入口脚本会按 socket GID 把 appuser 加入对应组（compose group_add 在 gosu 后无效）。
-      # - /var/run/docker.sock:/var/run/docker.sock
       # Optional: declarative built-in models. Copy config/builtin_models.yaml.example
       # to config/builtin_models.yaml, edit it for your deployment, then
       # uncomment the line below. See website-docs/03-features/06-models.md.
@@ -88,7 +84,11 @@ services:
     env_file:
       - .env
     environment:
-      - WEKNORA_DEPLOYMENT_PROFILE=${WEKNORA_DEPLOYMENT_PROFILE:-knowledge}
+      - WEKNORA_DEPLOYMENT_PROFILE=knowledge
+      - WEKNORA_BANK_ENABLED=true
+      # Network-facing deployments never make a public registration the bank administrator.
+      # For first installation only, isolate ingress and use compose.bank-bootstrap.yml.
+      - KXZ_ALLOW_FIRST_ADMIN=false
       # ========== 日志 ==========
       # 日志级别，默认debug
       - LOG_LEVEL=${LOG_LEVEL:-debug}

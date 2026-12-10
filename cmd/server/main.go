@@ -43,6 +43,15 @@ import (
 )
 
 func main() {
+	// This binary is the bank's knowledge workstation. An inherited full/typo
+	// flag must never resurrect upstream accounts, execution tools or spaces.
+	if err := os.Setenv("WEKNORA_DEPLOYMENT_PROFILE", "knowledge"); err != nil {
+		panic(err)
+	}
+	if err := os.Setenv("WEKNORA_BANK_ENABLED", "true"); err != nil {
+		panic(err)
+	}
+
 	// Load dotenv configuration before any container provider reads it.
 	// Explicit ENV_FILE is honored on every build; automatic .env.lite
 	// discovery is scoped to Lite builds (internal/handler.Edition is

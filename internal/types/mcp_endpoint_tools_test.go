@@ -9,7 +9,7 @@ func TestNormalizeMCPEndpointToolsDropsUnknownAndOrders(t *testing.T) {
 	got := NormalizeMCPEndpointTools([]string{
 		" ask ", "bogus", MCPEndpointToolSearchKnowledge, MCPEndpointToolAsk, "", MCPEndpointToolListKnowledgeBases,
 	})
-	want := []string{MCPEndpointToolListKnowledgeBases, MCPEndpointToolSearchKnowledge, MCPEndpointToolAsk}
+	want := []string{MCPEndpointToolListKnowledgeBases, MCPEndpointToolSearchKnowledge}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %v, want %v", got, want)
 	}
@@ -61,13 +61,13 @@ func TestMCPEndpointScopeMirrorsEndpoint(t *testing.T) {
 	if !scope.AllowsKnowledgeBase("kb-1") || scope.AllowsKnowledgeBase("kb-3") {
 		t.Fatal("knowledge base allowlist not mirrored")
 	}
-	if !scope.HasCapability(APIKeyCapabilityChat) || !scope.HasCapability(APIKeyCapabilityIngest) {
+	if scope.HasCapability(APIKeyCapabilityChat) || !scope.HasCapability(APIKeyCapabilityIngest) {
 		t.Fatal("capabilities not derived from tools")
 	}
 	if MCPEndpointScope(nil).HasCapability(APIKeyCapabilityRetrieve) {
 		t.Fatal("nil endpoint must yield an empty scope")
 	}
-	if !ep.HasTool("ask") || ep.HasTool("search_knowledge") {
+	if ep.HasTool("ask") || ep.HasTool("search_knowledge") {
 		t.Fatal("HasTool mismatch")
 	}
 	if !(&MCPEndpoint{}).AllowsKnowledgeBase("anything") {

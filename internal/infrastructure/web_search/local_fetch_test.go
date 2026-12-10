@@ -3,11 +3,9 @@ package web_search
 import (
 	"context"
 	"errors"
-	"strings"
-	"testing"
-
 	webfetch "github.com/Tencent/WeKnora/internal/infrastructure/web_fetch"
 	"github.com/Tencent/WeKnora/internal/types"
+	"testing"
 )
 
 func TestFetchLocalRejectsEmptyURL(t *testing.T) {
@@ -58,17 +56,5 @@ func TestFallbackFetcherRetriesOnlyProviderSideFailures(t *testing.T) {
 		if !errors.Is(err, tc.err) || secondary.calls != 0 {
 			t.Fatalf("%v: err=%v calls=%d, want primary error without fallback", tc.err, err, secondary.calls)
 		}
-	}
-}
-
-func TestDeepSeekFetchDoesNotUseLocalReader(t *testing.T) {
-	provider := &DeepSeekProvider{apiKey: "sk-test"}
-	_, err := provider.Fetch(context.Background(), "https://user:secret@example.com")
-	var fetchErr *webfetch.FetchError
-	if !errors.As(err, &fetchErr) || fetchErr.Code != webfetch.ErrorInvalidURL {
-		t.Fatalf("error = %#v", err)
-	}
-	if !strings.Contains(fetchErr.Error(), "username") {
-		t.Fatalf("error = %v, want the DeepSeek URL check", err)
 	}
 }

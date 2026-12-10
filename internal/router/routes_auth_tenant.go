@@ -228,25 +228,32 @@ func RegisterMyCredentialVaultRoutes(r *gin.RouterGroup, h *handler.CredentialVa
 }
 
 // RegisterAuthRoutes registers authentication routes
+
 func RegisterAuthRoutes(r *gin.RouterGroup, handler *handler.AuthHandler, g *rbacGuards) {
-	r.POST("/auth/register", handler.Register)
-	// Share-link surfaces are unauthenticated and accept a plaintext
-	// token from the caller; rate-limit by IP to bound brute-force /
-	// enumeration / abuse traffic. Limiter is shared across both
-	// endpoints (see middleware/auth_public_ratelimit.go) so total
-	// budget per IP is intuitive.
 	publicAuthRL := middleware.PublicAuthRateLimit()
-	r.POST("/auth/register-by-invite", publicAuthRL, handler.RegisterByInvite)
-	r.POST("/auth/invitations/lookup", publicAuthRL, handler.LookupInvitationByToken)
+	r.POST("/auth/register", publicAuthRL, handler.Register)
 	r.POST("/auth/login", handler.Login)
-	r.POST("/auth/auto-setup", handler.AutoSetup)
 	r.GET("/auth/config", handler.GetAuthConfig)
-	r.POST("/auth/switch-tenant", handler.SwitchTenant)
-	r.GET("/auth/oidc/config", handler.GetOIDCConfig)
-	r.GET("/auth/oidc/url", handler.GetOIDCAuthorizationURL)
-	r.GET("/auth/oidc/callback", handler.OIDCRedirectCallback)
-	// /auth/oidc/start：直连 302 跳转到 OIDC 提供方，供前端无法走 JS 拉取 URL 的场景直接发起登录
-	r.GET("/auth/oidc/start", handler.OIDCStart)
+	if deployment.BankEnrollment() {
+		// Do not expose upstream email-linking/autoprovision, invite, or tenant switching aliases in the bank.
+		r.GET("/auth/oidc/config", func(c *gin.Context) { c.JSON(200, gin.H{"success": true, "enabled": false}) })
+		b := r.Group("/system/admin/bank", g.SystemAdmin())
+		b.GET("/departments", handler.BankDepartments)
+		b.POST("/departments", handler.AddBankDepartment)
+		b.PATCH("/departments/:id", handler.EnableBankDepartment)
+		b.GET("/enrollments", handler.PendingBankEnrollments)
+		b.POST("/enrollments/:id/approve", handler.DecideBankEnrollment(true))
+		b.POST("/enrollments/:id/reject", handler.DecideBankEnrollment(false))
+	} else {
+		r.POST("/auth/register-by-invite", publicAuthRL, handler.RegisterByInvite)
+		r.POST("/auth/invitations/lookup", publicAuthRL, handler.LookupInvitationByToken)
+		r.POST("/auth/auto-setup", handler.AutoSetup)
+		r.POST("/auth/switch-tenant", handler.SwitchTenant)
+		r.GET("/auth/oidc/config", handler.GetOIDCConfig)
+		r.GET("/auth/oidc/url", handler.GetOIDCAuthorizationURL)
+		r.GET("/auth/oidc/callback", handler.OIDCRedirectCallback)
+		r.GET("/auth/oidc/start", handler.OIDCStart)
+	}
 	r.POST("/auth/refresh", handler.RefreshToken)
 	r.GET("/auth/validate", handler.ValidateToken)
 	r.POST("/auth/logout", handler.Logout)
@@ -331,7 +338,9 @@ func RegisterSystemAdminRoutes(
 		adminRoutes.GET("/users", handler.ListUsers)
 		adminRoutes.POST("/users/status", handler.SetUserStatus)
 		adminRoutes.POST("/users/reset-password", handler.ResetUserPassword)
-		adminRoutes.POST("/users/create", handler.CreateSystemUser)
+		if !deployment.BankEnrollment() {
+			adminRoutes.POST("/users/create", handler.CreateSystemUser)
+		}
 		adminRoutes.GET("/api-keys", handler.ListPlatformAPIKeys)
 		adminRoutes.POST("/api-keys", handler.CreatePlatformAPIKey)
 		adminRoutes.DELETE("/api-keys/:key_id", handler.DeletePlatformAPIKey)

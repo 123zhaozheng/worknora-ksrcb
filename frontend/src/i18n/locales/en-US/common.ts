@@ -1,5 +1,5 @@
 export default {
-  libraryFrame: {"nav": "Main navigation", "home": "Library", "all": "All libraries", "connectors": "Connectors", "find": "Find a library"},
+  libraryFrame: {"nav": "Main navigation", "home": "Libraries", "all": "All libraries", "connectors": "Connectors", "find": "Find a library", "personal": "My libraries", "available": "Available libraries", "granted": "Granted to me"},
   notifications: {
     pending: 'Needs attention',
     history: 'Notification history',

@@ -1,11 +1,10 @@
 package sandbox
 
 import (
+	"github.com/stretchr/testify/require"
 	"net/http"
 	"net/http/httptest"
 	"testing"
-
-	"github.com/stretchr/testify/require"
 )
 
 func TestSandboxIDFromDataPlaneHost(t *testing.T) {
@@ -125,21 +124,6 @@ func TestGatewayTransportDoesNotOverwriteExistingToken(t *testing.T) {
 	_, err = transport.RoundTrip(req)
 	require.NoError(t, err)
 	require.Equal(t, "sdk-token", recorder.lastHeader)
-}
-
-func TestAttachInboundTokenTransportInjectsWithoutPool(t *testing.T) {
-	recorder := &roundTripRecorder{}
-	registry := NewInboundTokenRegistry()
-	registry.Put("sb-1", "token-1")
-
-	transport := attachInboundTokenTransport(recorder, registry)
-	req, err := http.NewRequest(http.MethodGet, "https://49983-sb-1.e2b.app/envd", nil)
-	require.NoError(t, err)
-
-	_, err = transport.RoundTrip(req)
-	require.NoError(t, err)
-	require.Equal(t, "token-1", recorder.lastHeader,
-		"NewE2BRemoteClient / WithTransport must still inject without a gateway pool")
 }
 
 func TestAttachInboundTokenTransportDoesNotDoubleWrapPoolSplit(t *testing.T) {

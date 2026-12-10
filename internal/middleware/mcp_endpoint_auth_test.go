@@ -55,7 +55,7 @@ func TestMCPEndpointAuthAttachesScopeAndPrincipal(t *testing.T) {
 	ep := &types.MCPEndpoint{
 		ID: "ep-1", TenantID: 42, Enabled: true,
 		KnowledgeBaseIDs: types.StringArray{"kb-9"},
-		Tools:            types.StringArray{types.MCPEndpointToolAsk},
+		Tools:            types.StringArray{types.MCPEndpointToolAsk, types.MCPEndpointToolReadDocument},
 	}
 	svc := &fakeMCPEndpointService{ep: ep, token: "mcp_secret"}
 	var captured map[string]any
@@ -78,8 +78,8 @@ func TestMCPEndpointAuthAttachesScopeAndPrincipal(t *testing.T) {
 	if scope.FullAccess || !scope.AllowsKnowledgeBase("kb-9") || scope.AllowsKnowledgeBase("kb-1") {
 		t.Fatalf("scope not derived from endpoint: %+v", scope)
 	}
-	if !scope.HasCapability(types.APIKeyCapabilityChat) {
-		t.Fatalf("ask tool must grant chat capability: %+v", scope)
+	if scope.HasCapability(types.APIKeyCapabilityChat) || !scope.HasCapability(types.APIKeyCapabilityRetrieve) {
+		t.Fatalf("retired chat grant must be inert; explicit retrieval still works: %+v", scope)
 	}
 	principal := captured["principal"].(types.Principal)
 	if principal.Type != types.PrincipalMCPEndpoint || principal.ID != "42:ep-1" {

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/handler/dto"
-	"github.com/Tencent/WeKnora/internal/im"
 	"github.com/Tencent/WeKnora/internal/types"
 )
 
@@ -58,11 +57,6 @@ type GetDeploymentCapabilitiesResponse struct {
 // SuccessResponse is the JSON body written by this handler.
 type SuccessResponse struct {
 	Success bool `json:"success" example:"true" extensions:"x-agent"`
-}
-
-// UpdateIMChannelResponse is the JSON body written by this handler.
-type UpdateIMChannelResponse struct {
-	Data im.IMChannel `json:"data"`
 }
 
 // UpdateKnowledgeResponse is the JSON body written by this handler.

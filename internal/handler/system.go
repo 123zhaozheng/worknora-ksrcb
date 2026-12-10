@@ -20,6 +20,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service/file"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/database"
+	"github.com/Tencent/WeKnora/internal/deployment"
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -446,6 +447,16 @@ func (h *SystemHandler) ListParserEngines(c *gin.Context) {
 	connected := reader != nil && reader.IsConnected()
 	remoteEngines := h.fetchRemoteEngines(c.Request.Context(), reader, overrides)
 	engines := docparser.ListAllEngines(connected, overrides, remoteEngines)
+	if deployment.BankEnrollment() && !types.BankConfigurationAdmin(c.Request.Context()) {
+		// DocReader addresses, transport, arbitrary plugin descriptions and
+		// "unavailable" diagnostics may reveal operational endpoints.
+		safe := make([]types.ParserEngineInfo, 0, len(engines))
+		for _, e := range engines {
+			safe = append(safe, types.ParserEngineInfo{Name: e.Name, FileTypes: e.FileTypes, Available: e.Available})
+		}
+		c.JSON(http.StatusOK, gin.H{"code": 0, "msg": "success", "data": safe})
+		return
+	}
 	c.JSON(200, gin.H{"code": 0, "msg": "success", "data": engines, "docreader_addr": docreaderAddr, "docreader_transport": docreaderTransport, "connected": connected})
 }
 

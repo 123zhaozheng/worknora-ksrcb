@@ -12,7 +12,7 @@ func deploymentCapabilitiesFromRouter(params RouterParams) handler.DeploymentCap
 	return handler.BuildDeploymentCapabilities(handler.Edition, handler.DeploymentFeatureAvailability{
 		Organizations: params.OrganizationHandler != nil,
 		Agents:        full && params.CustomAgentHandler != nil,
-		IM:            full && params.IMHandler != nil,
+		IM:            false,
 		// Match RegisterEmbedChannelRoutes: management routes depend on handler only.
 		Embed: full && params.EmbedChannelHandler != nil,
 		// Match RegisterMCPEndpointRoutes / RegisterMCPServerRoutes.

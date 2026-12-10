@@ -3,9 +3,7 @@ package service
 import (
 	"context"
 	"fmt"
-	"strings"
 
-	infra_web_search "github.com/Tencent/WeKnora/internal/infrastructure/web_search"
 	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
@@ -140,80 +138,8 @@ func isValidProviderType(provider types.WebSearchProviderType) bool {
 }
 
 // validateProviderParameters validates required parameters for each provider type
-func validateProviderParameters(provider types.WebSearchProviderType, params types.WebSearchProviderParameters) error {
-	switch provider {
-	case types.WebSearchProviderTypeBrave:
-		if strings.TrimSpace(params.APIKey) == "" {
-			return fmt.Errorf("API key is required for Brave provider")
-		}
-	case types.WebSearchProviderTypeSerply:
-		if strings.TrimSpace(params.APIKey) == "" {
-			return fmt.Errorf("API key is required for Serply provider")
-		}
-	case types.WebSearchProviderTypeSearchAPI:
-		if strings.TrimSpace(params.APIKey) == "" {
-			return fmt.Errorf("API key is required for SearchApi provider")
-		}
-	case types.WebSearchProviderTypeBing:
-		if params.APIKey == "" {
-			return fmt.Errorf("API key is required for Bing provider")
-		}
-	case types.WebSearchProviderTypeGoogle:
-		if params.APIKey == "" {
-			return fmt.Errorf("API key is required for Google provider")
-		}
-		if params.EngineID == "" {
-			return fmt.Errorf("engine ID is required for Google provider")
-		}
-	case types.WebSearchProviderTypeTavily:
-		if params.APIKey == "" {
-			return fmt.Errorf("API key is required for Tavily provider")
-		}
-	case types.WebSearchProviderTypeOllama:
-		if params.APIKey == "" {
-			return fmt.Errorf("API key is required for Ollama provider")
-		}
-	case types.WebSearchProviderTypeBaidu:
-		if params.APIKey == "" {
-			return fmt.Errorf("API key is required for Baidu provider")
-		}
-	case types.WebSearchProviderTypeExa:
-		if params.APIKey == "" {
-			return fmt.Errorf("API key is required for Exa provider")
-		}
-	case types.WebSearchProviderTypeZhipu:
-		if err := infra_web_search.ValidateZhipuParameters(params); err != nil {
-			return err
-		}
-	case types.WebSearchProviderTypeMetaso:
-		if err := infra_web_search.ValidateMetasoParameters(params); err != nil {
-			return err
-		}
-	case types.WebSearchProviderTypeBocha:
-		if err := infra_web_search.ValidateBochaParameters(params); err != nil {
-			return err
-		}
-	case types.WebSearchProviderTypeDuckDuckGo:
-		// No API key required
-	case types.WebSearchProviderTypeKeenable:
-		// No API key required (keyless by default; an optional key lifts the rate limit)
-	case types.WebSearchProviderTypeSearxng:
-		if err := infra_web_search.ValidateSearxngBaseURL(params.BaseURL); err != nil {
-			return err
-		}
-	case types.WebSearchProviderTypeDeepSeek:
-		if err := infra_web_search.ValidateDeepSeekParameters(params); err != nil {
-			return err
-		}
-	}
-	if err := validateOptionalProxyURL(params.ProxyURL); err != nil {
-		return err
-	}
-	return nil
-}
-
-func validateOptionalProxyURL(proxyURL string) error {
-	return infra_web_search.ValidateProxyURL(proxyURL)
+func validateProviderParameters(types.WebSearchProviderType, types.WebSearchProviderParameters) error {
+	return fmt.Errorf("external search providers are not available in the knowledge distribution")
 }
 
 // PatchProviderSettings validates the saved provider but writes only selected settings.

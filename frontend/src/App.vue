@@ -2,17 +2,13 @@
 import { computed, nextTick, onMounted, onUnmounted, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
-import { MessagePlugin, NotifyPlugin } from 'tdesign-vue-next'
+import { MessagePlugin } from 'tdesign-vue-next'
 import ProtectedResourcePreview from '@/components/ProtectedResourcePreview.vue'
 import ManualKnowledgeEditor from '@/components/manual-knowledge-editor.vue'
 import UploadConfirmHost from '@/components/UploadConfirmHost.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useSettingsStore } from '@/stores/settings'
 import { getCurrentUser, userInfoFromApi } from '@/api/auth'
-import { consumePendingTenantSwitchToast } from '@/utils/tenantSwitch'
-import { useRoleLabel } from '@/composables/useRoleLabel'
-import { notifyLoginSuccess } from '@/utils/loginNotify'
-import { renderWorkspaceNotifyContent } from '@/utils/workspaceNotifyContent'
 
 // TDesign locale configs
 import enUSConfig from 'tdesign-vue-next/esm/locale/en_US'
@@ -22,8 +18,7 @@ import jaJPConfig from 'tdesign-vue-next/esm/locale/ja_JP'
 import ruRUConfig from 'tdesign-vue-next/esm/locale/ru_RU'
 import zhTWConfig from 'tdesign-vue-next/esm/locale/zh_TW'
 
-const { locale, t, tm } = useI18n()
-const { formatRole, roleIcon } = useRoleLabel()
+const { locale } = useI18n()
 const router = useRouter()
 const authStore = useAuthStore()
 const settingsStore = useSettingsStore()
@@ -110,21 +105,10 @@ const persistOIDCLoginResponse = async (response: any) => {
 
   await syncOIDCUserContext()
 
-  // OIDC 跳转前暂存的邀请 token：拿到会话后兑换并进入对应空间。
-  const pendingInviteToken = sessionStorage.getItem('weknora_pending_invite_token')
-  if (pendingInviteToken) {
-    sessionStorage.removeItem('weknora_pending_invite_token')
-    const result = await authStore.acceptInvitationByTokenAndRefresh(pendingInviteToken)
-    await nextTick()
-    if (result.ok) MessagePlugin.success(t('inviteRegister.joined'))
-    else MessagePlugin.warning(t('inviteRegister.invalidBody'))
-    // 会话已有效，无论 token 是否兑换成功都进入应用。
-    router.replace('/platform/knowledge-bases')
-    return
-  }
-
+  // Retired workspace invitations must never be redeemed by the bank app.
+  sessionStorage.removeItem('weknora_pending_invite_token')
   await nextTick()
-  router.replace(authStore.hasValidTenant ? '/platform/knowledge-bases' : '/onboarding/workspace')
+  await router.replace(authStore.hasValidTenant ? '/platform/knowledge-bases' : '/account/pending')
 }
 
 const handleGlobalOIDCCallback = async () => {
@@ -157,7 +141,6 @@ const handleGlobalOIDCCallback = async () => {
     if (response.success) {
       clearOIDCCallbackState('/')
       await persistOIDCLoginResponse(response)
-      notifyLoginSuccess(response, t, tm, formatRole, roleIcon)
       return
     }
 
@@ -175,74 +158,8 @@ const handleGlobalOIDCCallback = async () => {
 
 let updateCheckTimer: ReturnType<typeof setInterval> | null = null
 
-// Pending invitations poll: fires once on mount (logged-in case) and
-// then every 2 minutes. Light enough to keep the avatar-row badge
-// near-live without slamming the API, and avoids the cost of a
-// dedicated SSE/WebSocket connection. Stopped on logout via the
-// computed below.
-let invitationPollTimer: ReturnType<typeof setInterval> | null = null
-const INVITATION_POLL_INTERVAL_MS = 2 * 60 * 1000
-
-const startInvitationPolling = () => {
-  if (invitationPollTimer || !authStore.isLoggedIn) return
-  // Immediate fetch so the badge is correct before the first tick.
-  authStore.fetchPendingInvitationCount()
-  invitationPollTimer = setInterval(() => {
-    if (!authStore.isLoggedIn) return
-    authStore.fetchPendingInvitationCount()
-  }, INVITATION_POLL_INTERVAL_MS)
-}
-
-const stopInvitationPolling = () => {
-  if (invitationPollTimer) {
-    clearInterval(invitationPollTimer)
-    invitationPollTimer = null
-  }
-}
-
-// React to login/logout via the store's isLoggedIn computed. Watching
-// here (rather than only on first mount) handles the OIDC callback
-// flow where the user logs in well after App.vue has already mounted.
-watch(
-  () => authStore.isLoggedIn,
-  (logged) => {
-    if (logged) startInvitationPolling()
-    else stopInvitationPolling()
-  },
-  { immediate: true },
-)
-
-// 切换空间后会 hard reload；切换前 stash 的 toast 这里 consume 并弹出，
-// 这样 toast 显示在新页面上，duration 才真正生效。
-const showPendingTenantSwitchToast = () => {
-  const pending = consumePendingTenantSwitchToast()
-  if (!pending) return
-  const templateKey = pending.role
-    ? 'tenant.switchSuccessContentWithRole'
-    : 'tenant.switchSuccessContent'
-  // Use tm() not t() — vue-i18n v11's `t()` replaces unspecified named
-  // placeholders with empty strings, which would strip {name}/{role}
-  // before the chip renderer can split on them. tm() returns the raw
-  // message verbatim.
-  const rawTemplate = tm(templateKey)
-  const template = typeof rawTemplate === 'string' ? rawTemplate : ''
-  NotifyPlugin.success({
-    title: t('tenant.switchSuccessTitle'),
-    content: renderWorkspaceNotifyContent({
-      template,
-      name: pending.name,
-      roleLabel: pending.role,
-      roleEnum: pending.roleEnum,
-      roleIconName: pending.roleEnum ? roleIcon(pending.roleEnum) : undefined,
-    }),
-    duration: 6000,
-    closeBtn: true,
-  })
-}
-
 onMounted(() => {
   handleGlobalOIDCCallback()
-  showPendingTenantSwitchToast()
 
   // Auto check for updates on startup
   setTimeout(() => {
@@ -271,7 +188,6 @@ onUnmounted(() => {
   if (updateCheckTimer) {
     clearInterval(updateCheckTimer)
   }
-  stopInvitationPolling()
 })
 
 </script>

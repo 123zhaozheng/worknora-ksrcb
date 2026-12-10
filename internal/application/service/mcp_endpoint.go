@@ -41,7 +41,6 @@ type mcpEndpointService struct {
 	repo           interfaces.MCPEndpointRepository
 	kbService      interfaces.KnowledgeBaseService
 	kbShareService interfaces.KBShareService
-	agentService   interfaces.CustomAgentService
 }
 
 // NewMCPEndpointService creates the workspace MCP endpoint service.
@@ -49,13 +48,12 @@ func NewMCPEndpointService(
 	repo interfaces.MCPEndpointRepository,
 	kbService interfaces.KnowledgeBaseService,
 	kbShareService interfaces.KBShareService,
-	agentService interfaces.CustomAgentService,
+
 ) interfaces.MCPEndpointService {
 	return &mcpEndpointService{
 		repo:           repo,
 		kbService:      kbService,
 		kbShareService: kbShareService,
-		agentService:   agentService,
 	}
 }
 
@@ -109,9 +107,8 @@ func (s *mcpEndpointService) Create(
 	if err != nil {
 		return nil, "", err
 	}
-	agentID, err := s.validateAgent(ctx, tenantID, ep.DefaultAgentID)
-	if err != nil {
-		return nil, "", err
+	if strings.TrimSpace(ep.DefaultAgentID) != "" {
+		return nil, "", apperrors.NewBadRequestError("agent chat is not supported on this knowledge endpoint")
 	}
 	rate, err := normalizeMCPEndpointRate(ep.RateLimitPerMinute)
 	if err != nil {
@@ -130,7 +127,6 @@ func (s *mcpEndpointService) Create(
 		TokenHint:          mcpEndpointTokenHint(token),
 		KnowledgeBaseIDs:   types.StringArray(kbIDs),
 		Tools:              types.StringArray(tools),
-		DefaultAgentID:     agentID,
 		RateLimitPerMinute: rate,
 	}
 	if row.NeedsSelectedKB() {
@@ -190,12 +186,8 @@ func (s *mcpEndpointService) Update(
 		}
 		ep.KnowledgeBaseIDs = types.StringArray(kbIDs)
 	}
-	if upd.DefaultAgentID != nil {
-		agentID, err := s.validateAgent(ctx, tenantID, *upd.DefaultAgentID)
-		if err != nil {
-			return nil, err
-		}
-		ep.DefaultAgentID = agentID
+	if upd.DefaultAgentID != nil && strings.TrimSpace(*upd.DefaultAgentID) != "" {
+		return nil, apperrors.NewBadRequestError("agent chat is not supported on this knowledge endpoint")
 	}
 	if upd.RateLimitPerMinute != nil {
 		rate, err := normalizeMCPEndpointRate(*upd.RateLimitPerMinute)
@@ -350,20 +342,6 @@ func (s *mcpEndpointService) validateKnowledgeBases(
 		out = append(out, id)
 	}
 	return out, nil
-}
-
-// validateAgent accepts a tenant-owned agent or a user-facing builtin. The
-// same rule is applied again at call time by the MCP server.
-func (s *mcpEndpointService) validateAgent(ctx context.Context, tenantID uint64, agentID string) (string, error) {
-	agentID = strings.TrimSpace(agentID)
-	if agentID == "" {
-		return "", nil
-	}
-	agent, err := s.agentService.GetAgentByID(ctx, agentID)
-	if err != nil || agent == nil || !types.MCPEndpointAgentAllowed(agent, tenantID) {
-		return "", apperrors.NewNotFoundError("agent not found")
-	}
-	return agentID, nil
 }
 
 func normalizeMCPEndpointRate(rate int) (int, error) {
