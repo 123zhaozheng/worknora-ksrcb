@@ -36,9 +36,9 @@ onBeforeUnmount(() => call?.abort())
   </RouterLink>
 </template>
 <style scoped>
-.department-link{margin-top:12px;display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:6px;text-decoration:none;color:var(--library-ink)}
-.department-link>span{display:grid;flex:1;min-width:0;gap:2px}.department-link strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px;font-weight:600}
-.department-link small,.department-link>.t-icon{color:var(--library-muted)}.department-link small{font-size:12px}
+.department-link{margin-top:var(--app-space-3);display:flex;gap:var(--app-space-3);align-items:center;padding:var(--app-space-2) var(--app-space-3);border-radius:var(--app-radius-sm);text-decoration:none;color:var(--library-ink)}
+.department-link>span{display:grid;flex:1;min-width:0;gap:2px}.department-link strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--app-text-base);font-weight:600}
+.department-link small,.department-link>.t-icon{color:var(--library-muted)}.department-link small{font-size:var(--app-text-sm)}
 .department-link.current,.department-link:hover{color:var(--library-on-active);background:var(--library-active)}
 .department-link:focus-visible{outline:2px solid var(--library-on-active);outline-offset:-2px}
 </style>

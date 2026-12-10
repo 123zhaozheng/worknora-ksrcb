@@ -93,22 +93,22 @@ onBeforeUnmount(() => call?.abort())
     <header class="department-heading">
       <div class="dept-glyph" aria-hidden="true"><t-icon name="root-list" size="26px" /></div>
       <div><p>{{ labels.workspace }}</p><h1>{{ currentDepartment?.name || currentDepartment?.id || labels.manage }}</h1></div>
-      <span v-if="identity" class="department-role">{{ canManage ? labels.admin : labels.employee }}</span>
+      <span v-if="identity" class="department-role"><t-icon :name="canManage ? 'user-setting' : 'user'" size="14px" aria-hidden="true" />{{ canManage ? labels.admin : labels.employee }}</span>
     </header>
     <div v-if="canManage" class="department-tabs" role="tablist" :aria-label="labels.workspace" @keydown="tabKey">
       <button v-for="item in (['admin','access'] as const)" :id="'dept-tab-'+item" :key="item"
         :data-testid="'dept-'+item+'-tab'" type="button" role="tab" :aria-selected="tab===item"
         :tabindex="tab===item?0:-1" aria-controls="dept-content" @click="switchTab(item)">
-        {{ item==='admin' ? labels.manage : labels.access }}
+        <t-icon :name="item==='admin' ? 'usergroup' : 'lock-on'" size="16px" aria-hidden="true" />{{ item==='admin' ? labels.manage : labels.access }}
       </button>
     </div>
     <section id="dept-content" :role="canManage?'tabpanel':undefined" :aria-labelledby="canManage?'dept-tab-'+tab:undefined"
       :aria-busy="state==='loading'" class="dept-content">
       <p v-if="notice" role="status" class="status-line">{{ notice }}</p>
-      <div v-if="state==='loading'" class="empty" role="status">{{ labels.loading }}</div>
+      <div v-if="state==='loading'" class="empty" role="status"><t-loading size="20px" /><p>{{ labels.loading }}</p></div>
       <div v-else-if="state!=='ready'" class="empty" role="status">
         <t-icon name="lock-on" size="24px"/><p>{{ state==='denied' ? labels.denied : labels.unavailable }}</p>
-        <button type="button" data-testid="dept-retry" class="action" @click="refresh()">{{ labels.retry }}</button>
+        <button type="button" data-testid="dept-retry" class="action" @click="refresh()"><t-icon name="refresh" size="16px" aria-hidden="true" />{{ labels.retry }}</button>
       </div>
       <template v-else>
         <div class="department-tools">
@@ -123,7 +123,7 @@ onBeforeUnmount(() => call?.abort())
           <RouterLink v-for="kb in published.filter(row=>matches(row.title))" :key="kb.kb_id" class="grant-row" :to="{name:'grantedLibraryReader',params:{kbId:kb.kb_id},query:{from:'department'}}">
             <span class="book-glyph"><t-icon name="book" size="19px"/></span><strong class="grant-copy">{{kb.title}}</strong><t-icon name="chevron-right" size="16px"/>
           </RouterLink>
-          <p v-if="!published.some(row=>matches(row.title))" class="empty">{{query.trim()?labels.noMatch:labels.noAccess}}</p>
+          <div v-if="!published.some(row=>matches(row.title))" class="empty"><t-icon :name="query.trim()?'search':'folder-open'" size="28px" /><p>{{query.trim()?labels.noMatch:labels.noAccess}}</p></div>
         </section>
         <div v-else-if="!groups.length" class="empty" role="status">
           <t-icon name="folder-open" size="28px" /><p>{{ query.trim() ? labels.noMatch : labels.noAccess }}</p>
@@ -134,7 +134,11 @@ onBeforeUnmount(() => call?.abort())
             :to="{name:'controlledKnowledgeWorkspace',params:{kbId:kb.kb_id},query:{from:'department'}}">
             <span class="book-glyph"><t-icon name="book" size="19px" /></span>
             <span class="grant-copy"><strong>{{ kb.name }}</strong><small v-if="kb.department">{{ kb.department.name || kb.department.id }}</small></span>
-            <span class="grant-right">{{ [kb.can_read && labels.canRead,kb.can_author && labels.canAuthor,kb.can_review && labels.canReview].filter(Boolean).join(' · ') }}</span>
+            <span class="grant-right">
+              <t-icon v-if="kb.can_read" name="browse" size="16px" role="img" :aria-label="labels.canRead" :title="labels.canRead" />
+              <t-icon v-if="kb.can_author" name="edit" size="16px" role="img" :aria-label="labels.canAuthor" :title="labels.canAuthor" />
+              <t-icon v-if="kb.can_review" name="check-rectangle" size="16px" role="img" :aria-label="labels.canReview" :title="labels.canReview" />
+            </span>
             <t-icon name="chevron-right" size="16px"/>
           </RouterLink>
         </section>

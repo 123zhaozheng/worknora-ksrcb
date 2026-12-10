@@ -41,10 +41,10 @@ withDefaults(
   align-items: center;
   justify-content: center;
   text-align: center;
-  padding: 56px 20px;
+  padding:var(--app-space-10) var(--app-space-5);
 
   &--compact {
-    padding: 32px 16px;
+    padding:var(--app-space-8) var(--app-space-4);
   }
 }
 
@@ -54,7 +54,7 @@ withDefaults(
   justify-content: center;
   width: 64px;
   height: 64px;
-  margin-bottom: 16px;
+  margin-bottom:var(--app-space-4);
   border-radius: 50%;
   background: var(--td-bg-color-secondarycontainer);
   color: var(--td-text-color-placeholder);
@@ -68,7 +68,7 @@ withDefaults(
   .wk-empty-state--compact & {
     width: 48px;
     height: 48px;
-    margin-bottom: 12px;
+    margin-bottom:var(--app-space-3);
     font-size: 22px;
   }
 }
@@ -81,7 +81,7 @@ withDefaults(
 }
 
 .wk-empty-state__desc {
-  margin-top: 6px;
+  margin-top:var(--app-space-2);
   max-width: 360px;
   color: var(--td-text-color-secondary);
   font-size: var(--app-text-md);
@@ -91,7 +91,7 @@ withDefaults(
 .wk-empty-state__actions {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-top: 20px;
+  gap:var(--app-space-3);
+  margin-top:var(--app-space-5);
 }
 </style>

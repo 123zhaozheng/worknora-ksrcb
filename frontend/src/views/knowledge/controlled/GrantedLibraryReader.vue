@@ -30,4 +30,4 @@ onMounted(()=>document.addEventListener('visibilitychange',visibility));onBefore
 <p v-else role="status">{{ status==='loading'?'正在确认查阅权限…':status==='denied'?'您没有此资料的查阅权限。':'资料暂时无法加载。' }}
 <button v-if="status!=='loading'" type="button" @click="load">重新检查</button></p>
 </main></template>
-<style scoped>.granted-reader{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;padding:clamp(16px,3vw,44px);gap:16px}.granted-reader h1{margin:0;font-size:24px}.granted-reader a{width:fit-content;color:#275f45}.granted-reader button{font:inherit;margin-left:8px;min-height:40px}</style>
+<style scoped>.granted-reader{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;padding:clamp(16px,3vw,44px);gap:var(--app-space-4)}.granted-reader h1{margin:0;font-size:var(--app-page-title);font-weight:650;line-height:1.25;letter-spacing:-.02em}.granted-reader a{width:fit-content;color:#275f45}.granted-reader button{font:inherit;margin-left:var(--app-space-2);min-height:40px}</style>

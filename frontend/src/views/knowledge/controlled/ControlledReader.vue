@@ -223,6 +223,6 @@ onBeforeUnmount(() => { listCall?.abort();textCall?.abort() })
   font:inherit; line-height:1.5; }
 .controlled-source:hover,.controlled-source[aria-expanded=true] { background:var(--td-bg-color-container-hover); border-color:var(--td-brand-color); }
 .controlled-source span,small { color:var(--td-text-color-secondary); }
-.reading-paper footer {margin-top:32px; font-size:12px; color:var(--td-text-color-secondary)}
+.reading-paper footer {margin-top:32px; font-size:var(--app-text-sm); color:var(--td-text-color-secondary)}
 .controlled-source:focus-visible {outline:2px solid var(--td-brand-color);outline-offset:2px}
 </style>

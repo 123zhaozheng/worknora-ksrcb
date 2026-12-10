@@ -68,16 +68,16 @@ onBeforeUnmount(() => { generation++ })
       <PersonalConnectorGrants />
 
       <div v-if="catalogFailed" class="connectors__message" role="status">
-        {{ copy.unavailable }} <button type="button" @click="reload">{{ copy.retry }}</button>
+        <t-icon name="error-circle" size="16px" aria-hidden="true" />{{ copy.unavailable }} <button type="button" @click="reload"><t-icon name="refresh" size="16px" aria-hidden="true" />{{ copy.retry }}</button>
       </div>
-      <p v-else-if="!catalog" class="connectors__message" role="status">{{ copy.loading }}</p>
+      <p v-else-if="!catalog" class="connectors__message" role="status"><t-loading size="16px" />{{ copy.loading }}</p>
       <template v-else>
         <div v-if="auth.isSystemAdmin" class="connectors__modes" role="group" :aria-label="copy.filter">
-          <button type="button" :aria-pressed="!configuredOnly" @click="configuredOnly = false">{{ copy.all }}</button>
-          <button type="button" :aria-pressed="configuredOnly" :disabled="!scopes" @click="configuredOnly = true">{{ copy.configured }}</button>
+          <button type="button" :aria-pressed="!configuredOnly" @click="configuredOnly = false"><t-icon name="tools" size="16px" aria-hidden="true" />{{ copy.all }}</button>
+          <button type="button" :aria-pressed="configuredOnly" :disabled="!scopes" @click="configuredOnly = true"><t-icon name="check-circle" size="16px" aria-hidden="true" />{{ copy.configured }}</button>
         </div>
         <p v-if="configFailed" class="connectors__message" role="status">
-          {{ copy.unknown }} <button type="button" @click="reload">{{ copy.retry }}</button>
+          <t-icon name="error-circle" size="16px" aria-hidden="true" />{{ copy.unknown }} <button type="button" @click="reload"><t-icon name="refresh" size="16px" aria-hidden="true" />{{ copy.retry }}</button>
         </p>
 
         <section v-for="section in sections" :key="section.group" class="connectors__section" :aria-labelledby="'group-' + section.group">
@@ -132,46 +132,46 @@ onBeforeUnmount(() => { generation++ })
   --shelf: var(--library-shelf, var(--td-bg-color-secondarycontainer));
   --on-active: var(--library-on-active, var(--td-success-color-8));
 }
-.connectors__body { max-width: 60rem; margin-inline: auto; padding: clamp(1.25rem, 4vw, 3.5rem) clamp(1rem, 4vw, 3.5rem); }
-.connectors__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--app-space-4); }
-.connectors h1 { margin: 0; font-weight: 650; font-size: clamp(1.6rem, 2.5vw, 2.1rem); letter-spacing: -.035em; line-height: 1.25; }
-.connectors__head p { color: var(--ink-muted); margin: var(--app-space-2) 0 0; font-size: var(--app-text-base); }
-.connectors__manage { display: inline-flex; align-items: center; gap: var(--app-space-2); min-height: 40px; white-space: nowrap;
-  padding: 0 var(--app-space-3); border: 1px solid var(--line); border-radius: var(--app-radius-md); color: inherit; text-decoration: none; }
+.connectors__body { max-width: var(--app-page-max); margin-inline: auto; padding: var(--app-page-pad); }
+.connectors__head { display: flex; align-items: flex-start; justify-content: space-between; gap:var(--app-space-4); }
+.connectors h1 { margin: 0; font-size: var(--app-page-title); font-weight: 650; line-height: 1.25; letter-spacing: -.02em; }
+.connectors__head p { color: var(--ink-muted); margin:var(--app-space-2) 0 0; font-size: var(--app-text-base); }
+.connectors__manage { display: inline-flex; align-items: center; gap:var(--app-space-2); min-height: var(--app-control-h); white-space: nowrap;
+  padding:0 var(--app-space-3); border: 1px solid var(--line); border-radius: var(--app-radius-md); color: inherit; text-decoration: none; }
 .connectors__manage:hover, .connectors summary:hover { background: var(--shelf); }
-.connectors__modes { display: flex; gap: var(--app-space-1); align-items: center; margin: var(--app-space-8) 0 var(--app-space-6); border-bottom: 1px solid var(--line); }
+.connectors__modes { display: flex; gap:var(--app-space-1); align-items: center; margin:var(--app-space-8) 0 var(--app-space-6); border-bottom: 1px solid var(--line); }
 .connectors button { font: inherit; cursor: pointer; }
-.connectors__modes button { color: var(--ink-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; padding: var(--app-space-2) var(--app-space-3); min-height: 44px; }
+.connectors__modes button { display: inline-flex; align-items: center; gap: var(--app-space-2); color: var(--ink-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; padding:var(--app-space-2) var(--app-space-3); min-height: 44px; }
 .connectors__modes button[aria-pressed="true"] { color: var(--on-active); border-bottom-color: currentColor; font-weight: 600; }
 .connectors__modes button:disabled { cursor: default; opacity: .65; }
-.connectors__section { margin-bottom: var(--app-space-6); }
-.connectors h2 { margin: 0; display: flex; align-items: center; gap: var(--app-space-2); font-size: var(--app-text-base); font-weight: 600;
-  border-radius: var(--app-radius-sm); background: var(--shelf); padding: var(--app-space-2) var(--app-space-3); }
-.connectors__count { margin-inline-start: auto; font-size: var(--app-text-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.connectors ul { list-style: none; padding: 0; margin: 0; }
+.connectors__section { margin-bottom:var(--app-space-6); }
+.connectors h2 { margin:0; display: flex; align-items: center; gap:var(--app-space-2); font-size: var(--app-text-base); font-weight: 600;
+  border-radius: var(--app-radius-sm); background: var(--shelf); padding:var(--app-space-2) var(--app-space-3); }
+.connectors__count { margin-inline-start:auto; font-size: var(--app-text-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
+.connectors ul { list-style: none; padding:0; margin:0; }
 .connectors li { border-bottom: 1px solid var(--line); }
-.connectors summary { list-style: none; display: flex; align-items: center; gap: var(--app-space-3); cursor: pointer; min-height: 48px; padding: 0 var(--app-space-3); }
+.connectors summary { list-style: none; display: flex; align-items: center; gap:var(--app-space-3); cursor: pointer; min-height: 48px; padding:0 var(--app-space-3); }
 .connectors summary::-webkit-details-marker { display: none; }
 .connectors__name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--app-text-lg); }
 .connectors__state { display: inline-flex; color: var(--ink-muted); opacity: .6; }
 .connectors__state.is-configured { color: var(--on-active); opacity: 1; }
 .connectors__arrow { flex: none; color: var(--ink-muted); transition: transform var(--app-motion-fast) ease-out; }
 details[open] > summary .connectors__arrow { transform: rotate(90deg); }
-.connectors__detail { padding: 0 var(--app-space-3) var(--app-space-4); }
-.connectors__detail p, .connectors__rules p { margin: 0 0 var(--app-space-2); line-height: 1.6; color: var(--ink-muted); }
-.connectors__detail code { font: var(--app-text-sm)/1.8 var(--app-font-family-mono); border-radius: var(--app-radius-xs); background: var(--shelf); padding: 2px var(--app-space-2); overflow-wrap: anywhere; }
-.connectors__detail .connectors__scope { display: flex; align-items: center; gap: var(--app-space-1); font-size: var(--app-text-sm); margin: var(--app-space-2) 0 0; }
+.connectors__detail { padding:0 var(--app-space-3) var(--app-space-4); }
+.connectors__detail p, .connectors__rules p { margin:0 0 var(--app-space-2); line-height: 1.6; color: var(--ink-muted); }
+.connectors__detail code { font: var(--app-text-sm)/1.8 var(--app-font-family-mono); border-radius: var(--app-radius-xs); background: var(--shelf); padding:2px var(--app-space-2); overflow-wrap: anywhere; }
+.connectors__detail .connectors__scope { display: flex; align-items: center; gap:var(--app-space-1); font-size: var(--app-text-sm); margin:var(--app-space-2) 0 0; }
 .connectors__rules { color: var(--ink-muted); font-size: var(--app-text-md); }
-.connectors__rules summary { width: fit-content; gap: var(--app-space-2); padding: 0 var(--app-space-2); }
-.connectors__rules p { max-width: 70ch; padding-inline: var(--app-space-2); }
-.connectors__message { margin: var(--app-space-6) 0; color: var(--ink-muted); }
-.connectors__message button { border: 1px solid var(--line); background: transparent; padding: var(--app-space-1) var(--app-space-3); border-radius: var(--app-radius-sm); color: inherit; min-height: 40px; }
+.connectors__rules summary { width: fit-content; gap:var(--app-space-2); padding:0 var(--app-space-2); }
+.connectors__rules p { max-width: 70ch; padding-inline:var(--app-space-2); }
+.connectors__message { margin:var(--app-space-6) 0; color: var(--ink-muted); }
+.connectors__message button { border: 1px solid var(--line); background: transparent; padding:var(--app-space-1) var(--app-space-3); border-radius: var(--app-radius-sm); color: inherit; min-height: var(--app-control-h); display: inline-flex; align-items: center; gap: var(--app-space-1); }
 .connectors :is(a,button,summary):focus-visible { outline: 2px solid var(--on-active); outline-offset: 2px; }
 @media (max-width: 520px) {
-  .connectors__body { padding: var(--app-space-4); }
+  .connectors__body { padding:var(--app-space-4); }
   .connectors__head { align-items: flex-start; }
   .connectors__manage { min-height: 44px; }
-  .connectors__modes { margin-block: var(--app-space-4); }
+  .connectors__modes { margin-block:var(--app-space-4); }
 }
 @media (prefers-reduced-motion: reduce) { .connectors__arrow { transition: none; } }
 </style>

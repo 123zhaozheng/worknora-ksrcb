@@ -81,5 +81,5 @@ onBeforeUnmount(()=>current?.abort())
 </section>
 </template>
 <style scoped>
-.published-access{color:var(--td-text-color-primary);font-size:14px}.new-library,.assign{display:flex;flex-wrap:wrap;align-items:end;gap:12px}.new-library{padding:12px 0 20px;margin-bottom:14px;border-bottom:1px solid var(--td-component-stroke)}label{display:inline-grid;gap:5px}button,select,input{border:1px solid var(--td-component-stroke);border-radius:5px;padding:7px 10px;color:inherit;background:var(--td-bg-color-container);font:inherit}button{cursor:pointer}p{color:var(--td-text-color-secondary)}
+.published-access{color:var(--td-text-color-primary);font-size:var(--app-text-base)}.new-library,.assign{display:flex;flex-wrap:wrap;align-items:end;gap:var(--app-space-3)}.new-library{padding:var(--app-space-3) 0 var(--app-space-5);margin-bottom:var(--app-space-4);border-bottom:1px solid var(--td-component-stroke)}label{display:inline-grid;gap:var(--app-space-1)}button,select,input{border:1px solid var(--td-component-stroke);border-radius:5px;padding:var(--app-space-2) var(--app-space-3);color:inherit;background:var(--td-bg-color-container);font:inherit}button{cursor:pointer}p{color:var(--td-text-color-secondary)}
 </style>

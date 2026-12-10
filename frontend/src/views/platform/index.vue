@@ -285,7 +285,7 @@ html[theme-mode="dark"] .library-workspace {
 .platform-nav-trigger, .platform-nav-heading button {
     align-items: center;
     justify-content: center;
-    gap: var(--app-space-1);
+    gap:var(--app-space-1);
     min-height: 44px;
     border: 1px solid var(--td-component-stroke);
     border-radius: var(--app-radius-sm);
@@ -306,10 +306,10 @@ html[theme-mode="dark"] .library-workspace {
     .platform-compact-knowledge .platform-nav-trigger {
         display: inline-flex;
         align-self: flex-start;
-        margin: var(--app-space-1) var(--app-space-3) 0;
-        padding: 0 var(--app-space-2);
+        margin:var(--app-space-1) var(--app-space-3) 0;
+        padding:0 var(--app-space-2);
     }
-    .library-mobile-bar {display:flex;align-items:center;gap:6px;min-height:48px;padding:0 10px;box-sizing:border-box;
+    .library-mobile-bar {display:flex;align-items:center;gap:var(--app-space-2);min-height:48px;padding:0 var(--app-space-3);box-sizing:border-box;
         border-bottom:1px solid var(--library-line);background:var(--library-shelf);color:var(--library-ink);font-weight:600}
     .library-mobile-bar .platform-nav-trigger {align-self:center;min-width:44px;margin:0;padding:0;border:0;background:transparent}
     .platform-nav-mask {
@@ -345,7 +345,7 @@ html[theme-mode="dark"] .library-workspace {
     .platform-compact-knowledge .platform-nav-heading {
         display: flex;
         justify-content: flex-end;
-        padding: var(--app-space-2);
+        padding:var(--app-space-2);
     }
     .platform-nav-heading button { display: inline-flex; min-width: 44px; }
 }

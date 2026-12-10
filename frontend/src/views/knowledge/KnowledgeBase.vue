@@ -3648,7 +3648,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 .document-header .document-header-title {width:100%;min-width:0;gap:10px}
 .document-header .document-title-row {justify-content:space-between;flex-wrap:nowrap}
 .library-document-heading {min-width:0;flex:1}
-.library-parent-link {display:inline-flex;align-items:center;gap:2px;padding:2px 0;margin:0 0 8px;background:transparent;border:0;color:var(--library-muted);font:inherit;font-size:12px;cursor:pointer}
+.library-parent-link {display:inline-flex;align-items:center;gap:2px;padding:2px 0;margin:0 0 8px;background:transparent;border:0;color:var(--library-muted);font:inherit;font-size:var(--app-text-sm);cursor:pointer}
 .document-header .document-breadcrumb {width:100%;min-width:0;margin:0;font-size:clamp(22px,2.2vw,34px);line-height:1.35;letter-spacing:-.035em}
 .document-header .document-breadcrumb .breadcrumb-link {padding:0;margin:0;max-width:100%;color:var(--library-ink);font:inherit;font-weight:620}
 .document-header .breadcrumb-link span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
@@ -3656,7 +3656,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 .kb-view-tabs .kb-view-tab {border-radius:5px;color:var(--library-muted)}
 .kb-view-tabs .kb-view-tab.active {background:var(--library-active);color:var(--library-on-active);box-shadow:none}
 .document-header .document-subtitle {color:var(--library-muted);margin:0;max-width:70ch}
-.library-doc-search {display:inline-flex;box-sizing:border-box;align-items:center;gap:7px;padding:0 10px;border:1px solid var(--library-line);background:var(--library-paper);border-radius:6px;color:var(--library-muted)}
+.library-doc-search {display:inline-flex;box-sizing:border-box;align-items:center;gap:7px;padding:0 10px;border:1px solid var(--library-line);background:var(--library-paper);border-radius:var(--app-radius-sm);color:var(--library-muted)}
 .library-doc-search input {font:inherit;min-width:0;width:100%;height:32px;background:transparent;color:var(--library-ink);border:0;outline:0}
 .library-doc-search input::placeholder{color:var(--library-muted)}
 .library-doc-search:focus-within {outline:2px solid var(--library-on-active);outline-offset:1px}

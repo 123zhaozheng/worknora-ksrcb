@@ -77,7 +77,7 @@ const shell=useModalShell({visible:()=>visible.value,close:()=>{
 }})
 </script>
 <style scoped>
-.bank-nav{display:flex;gap:10px;align-items:center;width:100%;border:0;border-radius:6px;padding:10px 12px;text-align:left;cursor:pointer;font:inherit;color:var(--td-text-color-primary);background:transparent}
+.bank-nav{display:flex;gap:10px;align-items:center;width:100%;border:0;border-radius:var(--app-radius-sm);padding:10px 12px;text-align:left;cursor:pointer;font:inherit;color:var(--td-text-color-primary);background:transparent}
 .bank-nav:hover{background:var(--td-bg-color-secondarycontainer)}
 .bank-nav[aria-current]{background:var(--library-active,#e6f1eb);color:var(--library-on-active,#20533f)}
 .bank-panel{padding:30px 28px;min-width:0}

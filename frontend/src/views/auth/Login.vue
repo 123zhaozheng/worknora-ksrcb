@@ -12,9 +12,9 @@
           <label for="login-password">密码</label>
           <input id="login-password" v-model="password" type="password" autocomplete="current-password" required />
           <p v-if="error" role="alert">{{ error }}</p>
-          <button class="primary" :disabled="busy">{{ busy ? '登录中…' : '登录' }}</button>
+          <button class="primary" :disabled="busy"><t-icon :name="busy ? 'loading' : 'login'" size="18px" aria-hidden="true" />{{ busy ? '登录中…' : '登录' }}</button>
         </form>
-        <router-link v-if="registrationOpen" class="secondary" to="/register">注册账号</router-link>
+        <router-link v-if="registrationOpen" class="secondary" to="/register"><t-icon name="user-add" size="18px" aria-hidden="true" />注册账号</router-link>
         <p v-else-if="policy?.stage === 'setup_locked'" class="hint">首次设置尚未开放，请联系部署管理员。</p>
         <button v-else-if="!config && !checking" class="text-button" @click="loadPolicy">重新检查注册状态</button>
       </template>
@@ -131,22 +131,22 @@ async function signUp() {
 </script>
 
 <style scoped>
-.auth-layout{min-height:100vh;background:#fafbf9;color:#202720;box-sizing:border-box;padding:0 24px 48px;display:flex;flex-direction:column}
-.brand{display:flex;align-items:center;gap:10px;height:70px;font-size:18px;font-weight:600}
-.brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;color:#28705b;background:#e2efe7}
-.auth-card{box-sizing:border-box;width:min(100%,392px);margin:auto;padding:28px 8px}
-h1{margin:0 0 16px;font-size:30px;font-weight:600;letter-spacing:-.03em}
+.auth-layout{min-height:100vh;background:#fafbf9;color:#202720;box-sizing:border-box;padding:0 var(--app-space-6) var(--app-space-10);display:flex;flex-direction:column}
+.brand{display:flex;align-items:center;gap:var(--app-space-3);height:70px;font-size:var(--app-text-2xl);font-weight:600}
+.brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:var(--app-radius-md);color:#28705b;background:#e2efe7}
+.auth-card{box-sizing:border-box;width:min(100%,392px);margin:auto;padding:var(--app-space-8) var(--app-space-2)}
+h1{margin:0 0 var(--app-space-6);font-size:var(--app-page-title);font-weight:650;letter-spacing:-.02em}
 form{display:flex;flex-direction:column}
-.intro,.hint,.receipt{margin:0 0 20px;color:#58615a;line-height:1.6;font-size:14px}
-.receipt{border-left:3px solid #3d8065;background:#edf5ee;padding:10px 13px;color:#28523e}
-label{font-size:14px;font-weight:550;margin:14px 0 6px}
-input,select,button,.secondary{font:inherit;box-sizing:border-box;width:100%;border-radius:7px;min-height:42px}
-input,select{padding:8px 11px;background:white;border:1px solid #bfc9c0;color:#212922}
-small{font-size:12px;line-height:1.4;color:#576057;margin:5px 0 0}
+.intro,.hint,.receipt{margin:0 0 var(--app-space-5);color:#58615a;line-height:1.6;font-size:var(--app-text-base)}
+.receipt{border-left:3px solid #3d8065;background:#edf5ee;padding:var(--app-space-3) var(--app-space-3);color:#28523e}
+label{font-size:var(--app-text-base);font-weight:550;margin:var(--app-space-4) 0 var(--app-space-2)}
+input,select,button,.secondary{font:inherit;box-sizing:border-box;width:100%;border-radius:var(--app-radius-sm);min-height:var(--app-space-10)}
+input,select{padding:var(--app-space-2) var(--app-space-3);background:white;border:1px solid #bfc9c0;color:#212922}
+small{font-size:var(--app-text-sm);line-height:1.4;color:#576057;margin:var(--app-space-1) 0 0}
 input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #2d7758;outline-offset:2px}
-button,.secondary{cursor:pointer;font-weight:550}.primary{margin-top:23px;color:white;background:#286248;border:1px solid #286248}.primary:hover{background:#205339}
-button:disabled{opacity:.65;cursor:wait}.secondary{display:grid;place-items:center;margin-top:10px;background:white;border:1px solid #c1cbc1;color:#34483b;text-decoration:none}
-.back,.text-button{display:inline-block;margin-top:16px;color:#31694e;text-decoration:underline;font-size:14px}.text-button{background:none;border:none;text-align:left;padding:0}
-[role=alert]{color:#963e30;margin:12px 0 0;font-size:14px}
+button,.secondary{cursor:pointer;font-weight:550}.primary{display:inline-flex;align-items:center;justify-content:center;gap:var(--app-space-2);margin-top:var(--app-space-6);color:white;background:#286248;border:1px solid #286248}.primary:hover{background:#205339}
+button:disabled{opacity:.65;cursor:wait}.secondary{display:flex;align-items:center;justify-content:center;gap:var(--app-space-2);margin-top:var(--app-space-3);background:white;border:1px solid #c1cbc1;color:#34483b;text-decoration:none}
+.back,.text-button{display:inline-block;margin-top:var(--app-space-4);color:#31694e;text-decoration:underline;font-size:var(--app-text-base)}.text-button{background:none;border:none;text-align:left;padding:0}
+[role=alert]{color:#963e30;margin:var(--app-space-3) 0 0;font-size:var(--app-text-base)}
 @media(min-width:768px){.brand{padding-left:3vw}}
 </style>

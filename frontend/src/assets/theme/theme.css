@@ -303,6 +303,12 @@ select:-webkit-autofill {
     --app-space-6: 24px;
     --app-space-8: 32px;
     --app-space-10: 40px;
+  /* Page shell: every top-level page shares one gutter, width, title size and control height. */
+  --app-page-pad: clamp(var(--app-space-4), 3vw, var(--app-space-10));
+  --app-page-max: 1040px;
+  --app-page-title: clamp(22px, 2vw, 28px);
+  --app-section-gap: var(--app-space-8);
+  --app-control-h: 36px;
 
     /* 动效时长 */
     --app-motion-instant: 120ms;
