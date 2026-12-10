@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
@@ -341,5 +342,97 @@ func TestDepartmentLibraryShowsOwningOrganizationOnCrossDepartmentDiscovery(t *t
 	row := got.Libraries[0]
 	if row.Organization == nil || row.Organization.ID != "head" || row.Department.ID != "training" || row.CanManage {
 		t.Fatal(row)
+	}
+}
+
+func TestReviewerPickerPreservesExistingExplicitCrossDepartmentGrant(t *testing.T) {
+	s, _ := libraryFixture(t)
+	admin := llActor("admin", types.TenantRoleOwner)
+	author := llActor("reader", types.TenantRoleContributor)
+	lib, e := s.ChangeDepartmentLibrary(admin, "", "营业部交接制度", 1)
+	if e != nil {
+		t.Fatal(e)
+	}
+	id := lib.Library.ID
+	if _, e = s.SetDepartmentLibraryRoles(admin, id, "reader", 2, []string{"author"}); e != nil {
+		t.Fatal(e)
+	}
+	for _, q := range []string{
+		"UPDATE tenant_members SET role='contributor' WHERE tenant_id=42 AND user_id='other'",
+		"INSERT INTO tenant_members VALUES(42,'out-expired','contributor','active',NULL),(42,'out-not-granted','contributor','active',NULL),(42,'out-viewer','viewer','active',NULL)",
+		"INSERT INTO users VALUES('out-expired','已到期复核岗',TRUE,NULL),('out-not-granted','未受权人员',TRUE,NULL),('out-viewer','无原生写资格',TRUE,NULL)",
+	} {
+		if e := s.db.Exec(q).Error; e != nil {
+			t.Fatal(e)
+		}
+	}
+	st, e := s.state(admin, 42)
+	if e != nil {
+		t.Fatal(e)
+	}
+	l := st.value.Libraries[id]
+	now := time.Now().UTC()
+	for _, u := range []string{"out-expired", "out-not-granted", "out-viewer"} {
+		st.value.Members[u] = Member{Active: true, EmployeeID: "e-" + u, Department: "ops", Clearance: Internal}
+	}
+	for _, spec := range []struct {
+		person string
+		at     time.Time
+	}{
+		{"other", now.Add(time.Hour)}, {"out-expired", now.Add(-time.Hour)}, {"out-viewer", now.Add(time.Hour)},
+	} {
+		m := st.value.Members[spec.person]
+		r := policyRule(Review, "employee", m.EmployeeID, "allow", true)
+		r.ExpiresAt = spec.at.Format(time.RFC3339Nano)
+		l.Rules = append(l.Rules, r)
+	}
+	st.value.Libraries[id] = l
+	putTrainingPolicy(t, s.db, 4, st.value)
+
+	getChoices := func(ctx context.Context, want int) string {
+		t.Helper()
+		r := gin.New()
+		r.Use(func(c *gin.Context) { c.Request = c.Request.WithContext(ctx); c.Next() })
+		registerDepartmentLibraries(r.Group("/api/v1"), s)
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, httptest.NewRequest("GET", "/api/v1/bank/libraries/"+id+"/reviewers", nil))
+		if rec.Code != want {
+			t.Fatalf("picker got %d wanted %d: %s", rec.Code, want, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	got := getChoices(author, 200)
+	if !strings.Contains(got, "授信查询岗") {
+		t.Fatal(got)
+	}
+	for _, excluded := range []string{"已到期复核岗", "未受权人员", "无原生写资格", "运营投稿岗", "department", "employee_id", "email"} {
+		if strings.Contains(got, excluded) {
+			t.Fatalf("picker exposed %q: %s", excluded, got)
+		}
+	}
+	getChoices(admin, 403) // metadata management is not authorship
+	roster, e := s.DepartmentLibraryMembers(admin, id)
+	if e != nil || slices.ContainsFunc(roster.Members, func(m LibraryMember) bool { return m.UserID == "other" }) {
+		t.Fatal("library roster crossed departmental boundary", roster, e)
+	}
+	check := func(who string) error {
+		return s.db.Transaction(func(tx *gorm.DB) error { return s.ReviewerEligible(author, tx, id, who) })
+	}
+	if e := check("other"); e != nil {
+		t.Fatal("live exact assignment rejected", e)
+	}
+	for _, denied := range []string{"reader", "out-expired", "out-not-granted", "out-viewer"} {
+		if e := check(denied); !errors.Is(e, ErrDenied) {
+			t.Fatalf("assignment %q should be unavailable: %v", denied, e)
+		}
+	}
+	if e = s.db.Exec("UPDATE users SET is_active=FALSE WHERE id='other'").Error; e != nil {
+		t.Fatal(e)
+	}
+	if e := check("other"); !errors.Is(e, ErrDenied) {
+		t.Fatal("assignment survived user deactivation", e)
+	}
+	if got := getChoices(author, 200); !strings.Contains(got, `"reviewers":[]`) {
+		t.Fatal(got)
 	}
 }

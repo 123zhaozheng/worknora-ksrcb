@@ -335,13 +335,23 @@ func candidateRows(tx *gorm.DB, a Actor, p Policy, dept string) ([]deptCandidate
 			ids = append(ids, id)
 		}
 	}
+	return namedCandidates(tx, a, ids)
+}
+
+// Names are queried only for the supplied policy-admitted IDs. Reviewer
+// selection does not expose the department directory or contact records.
+func nativeCandidates(tx *gorm.DB, a Actor, ids []string) *gorm.DB {
+	return tx.Table("tenant_members tm").
+		Joins("JOIN users u ON u.id=tm.user_id AND u.deleted_at IS NULL AND u.is_active=?", true).
+		Where("tm.tenant_id=? AND tm.status=? AND tm.deleted_at IS NULL AND tm.user_id IN ?", a.TenantID, types.TenantMemberStatusActive, ids)
+}
+
+func namedCandidates(tx *gorm.DB, a Actor, ids []string) ([]deptCandidate, error) {
 	out := []deptCandidate{}
 	if len(ids) == 0 {
 		return out, nil
 	}
-	e := tx.Table("tenant_members tm").Select("tm.user_id AS id, u.username AS name, tm.role").
-		Joins("JOIN users u ON u.id=tm.user_id AND u.deleted_at IS NULL AND u.is_active=? ", true).
-		Where("tm.tenant_id=? AND tm.status=? AND tm.deleted_at IS NULL AND tm.user_id IN ?", a.TenantID, types.TenantMemberStatusActive, ids).
+	e := nativeCandidates(tx, a, ids).Select("tm.user_id AS id, u.username AS name, tm.role").
 		Order("u.username,tm.user_id").Scan(&out).Error
 	if e != nil {
 		return nil, ErrUnavailable
@@ -502,16 +512,31 @@ func eligibleReviewer(a Actor, st policyState, kb string, c deptCandidate, at ti
 	}
 	return decideAt(st, Actor{TenantID: a.TenantID, UserID: c.ID, Role: c.Role}, true, Resource{TenantID: a.TenantID, KBID: kb, NativeAllowed: true}, Review, at).Allowed
 }
+func reviewerRequester(tx *gorm.DB, a Actor, st policyState, kb string, now time.Time) error {
+	if !st.markers[kb] || !decideAt(st, a, true, Resource{TenantID: a.TenantID, KBID: kb, NativeAllowed: true}, Author, now).Allowed {
+		return ErrDenied
+	}
+	_, e := nativeDeptKB(tx, st, a, kb)
+	return e
+}
+
 func currentReviewers(tx *gorm.DB, a Actor, st policyState, kb string) ([]ReviewerChoice, error) {
 	out := []ReviewerChoice{}
 	now := time.Now().UTC()
-	if !decideAt(st, a, true, Resource{TenantID: a.TenantID, KBID: kb, NativeAllowed: true}, Author, now).Allowed || !st.markers[kb] {
-		return nil, ErrDenied
-	}
-	if _, e := nativeDeptKB(tx, st, a, kb); e != nil {
+	if e := reviewerRequester(tx, a, st, kb, now); e != nil {
 		return nil, e
 	}
-	candidates, e := candidateRows(tx, a, st.value, st.value.Libraries[kb].Department)
+	// A Contributor is used here only to evaluate the bank policy. It is
+	// never used as evidence of native permission. This prefilter preserves
+	// existing explicit cross-department grants, including their expiry and
+	// all existing workspace/library denies, before reading any username.
+	var ids []string
+	for id := range st.value.Members {
+		if eligibleReviewer(a, st, kb, deptCandidate{ID: id, Role: types.TenantRoleContributor}, now) {
+			ids = append(ids, id)
+		}
+	}
+	candidates, e := namedCandidates(tx, a, ids)
 	if e != nil {
 		return nil, e
 	}
@@ -545,11 +570,27 @@ func (s *Service) ReviewerEligible(ctx context.Context, tx *gorm.DB, kb, user st
 	if e != nil {
 		return e
 	}
-	rows, e := currentReviewers(tx, a, st, kb)
-	if e != nil {
+	now := time.Now().UTC()
+	if e := reviewerRequester(tx, a, st, kb, now); e != nil {
 		return e
 	}
-	if !slices.ContainsFunc(rows, func(c ReviewerChoice) bool { return c.UserID == user }) {
+	// In a write, verify only the exact submitted person without fetching a
+	// directory or a display name. Pin their live role/status for this update.
+	candidate := deptCandidate{ID: user, Role: types.TenantRoleContributor}
+	if !eligibleReviewer(a, st, kb, candidate, now) {
+		return ErrDenied
+	}
+	var native struct{ Role types.TenantRole }
+	q := nativeCandidates(tx, a, []string{user}).Select("tm.role").
+		Clauses(clause.Locking{Strength: "SHARE"}).Take(&native)
+	if errors.Is(q.Error, gorm.ErrRecordNotFound) {
+		return ErrDenied
+	}
+	if q.Error != nil {
+		return ErrUnavailable
+	}
+	candidate.Role = native.Role
+	if !eligibleReviewer(a, st, kb, candidate, time.Now().UTC()) {
 		return ErrDenied
 	}
 	return nil
