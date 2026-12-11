@@ -105,6 +105,7 @@ onMounted(()=>document.addEventListener('visibilitychange',refreshVisible));onBe
 .bank-books .tool[aria-pressed="true"]{color:var(--td-warning-color)}
 .bank-books .tool:hover{background:var(--app-line);color:var(--app-ink)}
 .bank-books :focus-visible{outline:2px solid var(--td-brand-color);outline-offset:2px}
+.bank-books .filter input:focus-visible{outline:0}
 .row-actions{position:absolute;right:var(--app-space-2);top:calc(100% - var(--app-space-1));z-index:2;display:grid;min-width:168px;padding:var(--app-space-1);background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-lg);box-shadow:var(--app-shadow-pop)}
 .row-actions button{display:flex;align-items:center;gap:var(--app-space-2);min-height:34px;padding:0 var(--app-space-3);border:0;border-radius:var(--app-radius-sm);text-align:left;white-space:nowrap;color:var(--app-ink)}
 .row-actions button:hover{background:var(--app-hover)}

@@ -42,6 +42,7 @@
 .department-page .empty p{margin:var(--app-space-1) 0 var(--app-space-3)}
 .department-page .status-line{margin:var(--app-space-4) 0 0;padding:var(--app-space-2) var(--app-space-3);border-radius:var(--app-radius-md);background:var(--app-selected);color:var(--app-on-selected);font-size:var(--app-text-base)}
 .department-page :is(a,input,button,select):focus-visible{outline:2px solid var(--td-brand-color);outline-offset:2px}
+.department-page .filter input:focus-visible{outline:0}
 .department-page .action.icon{width:32px;min-height:32px;padding:0;flex:none;border-color:transparent;background:transparent;color:var(--app-ink-3)}
 .department-page .action.icon:hover{color:var(--app-ink);background:var(--app-line)}
 .department-page a.action{text-decoration:none}

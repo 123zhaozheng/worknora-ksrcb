@@ -153,7 +153,8 @@ onBeforeUnmount(() => loadCall?.abort())
 .controlled-workspace__tabs button[aria-pressed="true"] { color:var(--app-ink); border-bottom-color:var(--td-brand-color); font-weight:600; }
 /* The tab already names the pane; keep the heading for assistive tech only. */
 .controlled-workspace__tabs ~ :deep(.controlled-queue) #controlled-queue-title,
-.controlled-workspace__tabs ~ :deep(.controlled-results) > h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.controlled-workspace__tabs ~ :deep(.controlled-results) > h2,
+.controlled-workspace__tabs ~ :deep(.controlled-reader-shell > .controlled-results > h2) { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 @media(max-width:720px) {
   .controlled-workspace { padding:var(--app-space-3) var(--app-space-3) 0; }
   .controlled-workspace h1 { flex-basis:100%; }
