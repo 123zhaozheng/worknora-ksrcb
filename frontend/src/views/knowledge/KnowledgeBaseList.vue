@@ -74,10 +74,45 @@ onMounted(()=>document.addEventListener('visibilitychange',refreshVisible));onBe
 <BankLibraryEditor :visible="ui.showKBEditorModal" :mode="ui.kbEditorMode" :kb-id="ui.currentKBId||undefined" :initial-type="ui.kbEditorType" @update:visible="v=>{if(!v)ui.closeKBEditor()}" @success="saved"/>
 </main></template>
 <style scoped>
-.bank-books{box-sizing:border-box;min-height:0;min-width:0;width:100%;overflow:auto;padding:var(--app-page-pad);color:var(--library-ink,#20362b);background:var(--library-paper,#fff)}
-.bank-books header,.tools,.bank-books li,.filter,.bank-books li>a{display:flex;align-items:center;gap:var(--app-space-3)}.bank-books header{justify-content:space-between;flex-wrap:wrap}
-.bank-books h1{font-size:var(--app-page-title);font-weight:650;line-height:1.25;letter-spacing:-.02em;margin:0}.tools{margin:var(--app-space-8) 0 var(--app-space-5);flex-wrap:wrap}.filter{border:1px solid var(--library-line,#d9e1dd);border-radius:var(--app-radius-sm);padding:0 var(--app-space-3);min-height:var(--app-control-h);box-sizing:border-box}.filter input{outline:0;background:transparent;border:0;font:inherit;padding:0;min-height:calc(var(--app-control-h) - 2px);width:min(240px,51vw);color:inherit}.filter:focus-within{outline:2px solid #38704d}.bank-books button,.tools select{font:inherit;cursor:pointer;background:transparent;color:inherit;border:1px solid var(--library-line,#d9e1dd);min-height:var(--app-control-h);border-radius:var(--app-radius-sm);padding:0 var(--app-space-3)}.bank-books .primary{background:var(--library-on-active,#265f44);color:white;border:0;display:flex;align-items:center;gap:var(--app-space-2);padding:var(--app-space-2) var(--app-space-3)}
-.bank-books h2{font-size:var(--app-text-base);color:var(--library-muted,#53645b);margin:var(--app-space-5) 0 var(--app-space-1)}.bank-books small{font-weight:400;font-size:var(--app-text-sm);color:var(--library-muted,#53645b)}.bank-books ul{margin:0;padding:0;list-style:none}.bank-books li{position:relative;min-height:56px;border-bottom:1px solid var(--library-line,#e4e9e6);gap:var(--app-space-1)}.bank-books li>a{flex:1;min-width:0;text-decoration:none;color:inherit;padding:var(--app-space-2) 0}.book-glyph{display:grid;place-items:center;width:36px;height:36px;flex-shrink:0;background:#e3f0e8;color:#326448;border-radius:var(--app-radius-sm)}.book-name{overflow-wrap:anywhere;display:grid;gap:2px}.bank-books .tool{border:0;min-width:36px}.bank-books button:hover,.bank-books li>a:hover{text-decoration:underline}.bank-books :focus-visible{outline:2px solid #39724e;outline-offset:2px}.row-actions{position:absolute;right:0;top:90%;z-index:2;background:var(--library-paper,#fff);padding:var(--app-space-2);border:1px solid var(--library-line,#ddd);border-radius:var(--app-radius-md);box-shadow:0 3px 14px #172f2119;display:grid}.row-actions button{display:flex;align-items:center;gap:var(--app-space-2);text-align:left;border:0;white-space:nowrap}.row-actions .danger{color:var(--td-error-color)}
+/* 知识库总览：页头 → 工具条 → 分组轻列表。行内只保留图标、名称、归属与行操作。 */
+.bank-books{box-sizing:border-box;min-height:0;min-width:0;width:100%;overflow:auto;padding:var(--app-space-6) var(--app-page-pad) var(--app-space-10);color:var(--app-ink);background:var(--app-surface)}
 .bank-books>*{max-width:var(--app-page-max);margin-inline:auto}
-.bank-empty{display:grid;justify-items:center;gap:var(--app-space-3);padding:var(--app-space-10) var(--app-space-4);color:var(--library-muted,#53645b);text-align:center}.bank-empty__icon{display:grid;place-items:center;width:56px;height:56px;border-radius:var(--app-radius-xl);background:var(--library-active,#e3f0e8);color:var(--library-on-active,#265f44)}.bank-empty p{margin:0}.bank-status{display:flex;align-items:center;gap:var(--app-space-2);color:var(--library-muted,#53645b);padding:var(--app-space-4) 0}
+.bank-books header{display:flex;align-items:center;justify-content:space-between;gap:var(--app-space-3);flex-wrap:wrap;min-height:40px}
+.bank-books h1{margin:0;font-size:var(--app-page-title);font-weight:600;line-height:1.3}
+.tools{display:flex;align-items:center;gap:var(--app-space-2);flex-wrap:wrap;margin:var(--app-space-5) auto var(--app-space-2)}
+.filter{display:flex;align-items:center;gap:var(--app-space-2);flex:0 1 320px;min-width:200px;min-height:var(--app-control-h);box-sizing:border-box;padding:0 var(--app-space-3);border:1px solid var(--app-line);border-radius:var(--app-radius-md);background:var(--app-surface);color:var(--app-ink-3);transition:border-color var(--app-motion-fast) ease}
+.filter:hover{border-color:var(--app-line-strong)}
+.filter:focus-within{border-color:var(--td-brand-color);box-shadow:0 0 0 3px var(--td-brand-color-focus)}
+.filter input{flex:1;min-width:0;min-height:calc(var(--app-control-h) - 2px);padding:0;border:0;outline:0;background:transparent;font:inherit;color:var(--app-ink)}
+.filter input::placeholder{color:var(--app-ink-3)}
+.bank-books button,.tools select{font:inherit;cursor:pointer;color:inherit;background:transparent;border:1px solid var(--app-line);min-height:var(--app-control-h);border-radius:var(--app-radius-md);padding:0 var(--app-space-3)}
+.tools select{color:var(--app-ink-2);background:var(--app-surface)}
+.tools select:hover{border-color:var(--app-line-strong)}
+.bank-books .primary{display:inline-flex;align-items:center;gap:var(--app-space-2);padding:0 var(--app-space-4);border:0;background:var(--td-brand-color);color:var(--td-text-color-anti);font-weight:500;transition:background-color var(--app-motion-fast) ease}
+.bank-books .primary:hover{background:var(--td-brand-color-hover)}
+.bank-books section{margin-top:var(--app-space-6)}
+.bank-books h2{display:flex;align-items:center;gap:var(--app-space-2);margin:0 0 var(--app-space-1);padding:0 var(--app-space-3);font-size:var(--app-text-md);font-weight:600;color:var(--app-ink-2)}
+.bank-books h2 small{display:inline-grid;place-items:center;min-width:20px;height:18px;padding:0 var(--app-space-1);box-sizing:border-box;border-radius:var(--app-radius-pill);background:var(--app-sidebar);font-size:var(--app-text-xs);font-weight:500;color:var(--app-ink-2)}
+.bank-books ul{margin:0;padding:0;list-style:none}
+.bank-books li{position:relative;display:flex;align-items:center;gap:var(--app-space-1);min-height:var(--app-row-h);padding:0 var(--app-space-2) 0 var(--app-space-3);border-bottom:1px solid var(--app-line);border-radius:var(--app-radius-sm);transition:background-color var(--app-motion-fast) ease}
+.bank-books li:hover,.bank-books li:focus-within{background:var(--app-hover)}
+.bank-books li>a{display:flex;align-items:center;gap:var(--app-space-3);flex:1;min-width:0;padding:var(--app-space-2) 0;text-decoration:none;color:inherit}
+.book-glyph{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:var(--app-radius-md);background:var(--app-selected);color:var(--app-on-selected)}
+.book-name{display:grid;gap:2px;min-width:0;font-weight:500;line-height:1.45;overflow-wrap:anywhere}
+.book-name small{font-size:var(--app-text-sm);font-weight:400;line-height:1.5;color:var(--app-ink-3)}
+.bank-books .tool{display:grid;place-items:center;min-width:32px;min-height:32px;padding:0;border:0;color:var(--app-ink-3);opacity:.7;transition:opacity var(--app-motion-fast) ease,background-color var(--app-motion-fast) ease}
+.bank-books li:hover .tool,.bank-books .tool:focus-visible,.bank-books .tool[aria-pressed="true"],.bank-books .tool[aria-expanded="true"]{opacity:1}
+.bank-books .tool[aria-pressed="true"]{color:var(--td-warning-color)}
+.bank-books .tool:hover{background:var(--app-line);color:var(--app-ink)}
+.bank-books :focus-visible{outline:2px solid var(--td-brand-color);outline-offset:2px}
+.row-actions{position:absolute;right:var(--app-space-2);top:calc(100% - var(--app-space-1));z-index:2;display:grid;min-width:168px;padding:var(--app-space-1);background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-lg);box-shadow:var(--app-shadow-pop)}
+.row-actions button{display:flex;align-items:center;gap:var(--app-space-2);min-height:34px;padding:0 var(--app-space-3);border:0;border-radius:var(--app-radius-sm);text-align:left;white-space:nowrap;color:var(--app-ink)}
+.row-actions button:hover{background:var(--app-hover)}
+.row-actions .danger{color:var(--td-error-color)}
+.bank-empty{display:grid;justify-items:center;gap:var(--app-space-3);padding:var(--app-space-10) var(--app-space-4);color:var(--app-ink-2);text-align:center}
+.bank-empty__icon{display:grid;place-items:center;width:48px;height:48px;border-radius:var(--app-radius-xl);background:var(--app-sidebar);color:var(--app-ink-3)}
+.bank-empty p{margin:0}
+.bank-status{display:flex;align-items:center;gap:var(--app-space-2);padding:var(--app-space-4) var(--app-space-3);color:var(--app-ink-2)}
+.bank-status button{display:inline-flex;align-items:center;gap:var(--app-space-1);min-height:30px;margin-left:var(--app-space-2)}
+@media (max-width:720px){.bank-books{padding:var(--app-space-4) var(--app-space-4) var(--app-space-8)}.filter{flex:1 1 100%}.bank-books .tool{opacity:1;min-width:40px;min-height:40px}}
 </style>

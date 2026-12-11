@@ -124,12 +124,11 @@ function showBadge(item: SettingsModalNavItem): boolean {
   position: fixed;
   // Stops at a docked assistant panel.
   inset: 0 var(--assistant-dock-width, 0px) 0 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: color-mix(in srgb, var(--app-ink) 32%, transparent);
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  backdrop-filter: blur(4px);
+  padding: var(--app-space-5);
   overscroll-behavior: none;
 }
 
@@ -142,9 +141,10 @@ function showBadge(item: SettingsModalNavItem): boolean {
     max-width: 1080px;
     height: 780px;
     max-height: calc(100vh - 40px);
-    background: var(--td-bg-color-container);
+    background: var(--app-surface);
+    border: 1px solid var(--app-line);
     border-radius: var(--app-radius-xl);
-    box-shadow: var(--td-shadow-3);
+    box-shadow: var(--app-shadow-pop);
     overflow: hidden;
     display: flex;
     flex-direction: column;
@@ -162,8 +162,8 @@ function showBadge(item: SettingsModalNavItem): boolean {
 
   .close-btn {
     position: absolute;
-    top: 16px;
-    right: 16px;
+    top: var(--app-space-4);
+    right: var(--app-space-4);
     width: 32px;
     height: 32px;
     border: none;
@@ -173,13 +173,18 @@ function showBadge(item: SettingsModalNavItem): boolean {
     display: flex;
     align-items: center;
     justify-content: center;
-    color: var(--td-text-color-secondary);
-    transition: background var(--app-motion-base) ease, color var(--app-motion-base) ease;
+    color: var(--app-ink-3);
+    transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
     z-index: 10;
 
     &:hover {
-      background: var(--td-bg-color-container-hover);
-      color: var(--td-text-color-primary);
+      background: var(--app-hover);
+      color: var(--app-ink);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--td-brand-color);
+      outline-offset: 2px;
     }
   }
 
@@ -191,9 +196,9 @@ function showBadge(item: SettingsModalNavItem): boolean {
   }
 
   .settings-sidebar {
-    width: 208px;
-    background-color: var(--td-bg-color-settings-modal);
-    border-right: 1px solid var(--td-component-stroke);
+    width: 200px;
+    background-color: var(--app-sidebar);
+    border-right: 1px solid var(--app-line);
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
@@ -201,21 +206,24 @@ function showBadge(item: SettingsModalNavItem): boolean {
   }
 
   .sidebar-header {
-    padding: 16px 14px 12px;
-    border-bottom: 1px solid var(--td-component-stroke);
+    display: flex;
+    align-items: center;
+    min-height: 56px;
+    box-sizing: border-box;
+    padding: var(--app-space-3) var(--app-space-5) var(--app-space-2);
     flex-shrink: 0;
   }
 
   .sidebar-title {
     margin: 0;
-    font-size: var(--app-text-xl);
+    font-size: var(--app-text-lg);
     font-weight: 600;
-    color: var(--td-text-color-primary);
+    color: var(--app-ink);
   }
 
   .settings-nav {
     flex: 1;
-    padding: 8px 8px 12px;
+    padding: 0 var(--app-space-3) var(--app-space-3);
     overflow-y: auto;
     min-height: 0;
 
@@ -238,11 +246,10 @@ function showBadge(item: SettingsModalNavItem): boolean {
   }
 
   .nav-group-title {
-    padding: 8px 14px 2px;
-    color: var(--td-text-color-placeholder);
+    padding: var(--app-space-4) var(--app-space-3) var(--app-space-1);
+    color: var(--app-ink-3);
     font-size: var(--app-text-sm);
     font-weight: 600;
-    letter-spacing: 0.02em;
   }
 
   .settings-nav > .nav-group-title:first-child {
@@ -252,7 +259,9 @@ function showBadge(item: SettingsModalNavItem): boolean {
   .nav-item {
     display: flex;
     align-items: center;
-    padding: 6px 12px;
+    min-height: var(--app-nav-row-h);
+    box-sizing: border-box;
+    padding: 0 var(--app-space-3);
     margin-bottom: 2px;
     border-radius: var(--app-radius-sm);
     cursor: pointer;
@@ -267,14 +276,14 @@ function showBadge(item: SettingsModalNavItem): boolean {
     }
 
     &.active {
-      background-color: var(--td-bg-color-secondarycontainer);
-      color: var(--td-brand-color);
-      font-weight: 500;
+      background-color: var(--app-selected);
+      color: var(--app-on-selected);
+      font-weight: 600;
     }
   }
 
   .nav-icon {
-    margin-right: 9px;
+    margin-right: var(--app-space-2);
     font-size: var(--app-text-xl);
     flex-shrink: 0;
     display: flex;
@@ -348,8 +357,8 @@ function showBadge(item: SettingsModalNavItem): boolean {
   }
 
   .settings-footer {
-    padding: 12px 40px;
-    border-top: 1px solid var(--td-component-stroke);
+    padding: var(--app-space-3) var(--app-space-10);
+    border-top: 1px solid var(--app-line);
     display: flex;
     align-items: center;
     justify-content: flex-end;

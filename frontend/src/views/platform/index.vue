@@ -264,21 +264,17 @@ onUnmounted(() => {
 }
 
 .library-workspace {
-    --library-rail: #eceeec;
-    --library-shelf: #f6f7f5;
-    --library-active: #dceee1;
-    --library-on-active: #225937;
-    --library-line: #e0e5df;
-    --library-ink: #202723;
-    --library-muted: #59645e;
-    --library-paper: #fff;
+    --library-rail: var(--app-rail);
+    --library-shelf: var(--app-sidebar);
+    --library-active: var(--app-selected);
+    --library-on-active: var(--app-on-selected);
+    --library-line: var(--app-line);
+    --library-hover: var(--app-hover);
+    --library-ink: var(--app-ink);
+    --library-muted: var(--app-ink-2);
+    --library-paper: var(--app-surface);
     background: var(--library-paper);
     min-width: 0;
-}
-html[theme-mode="dark"] .library-workspace {
-    --library-rail: #202522; --library-shelf: #262b28; --library-active: #304c39;
-    --library-on-active: #cff1d9; --library-line: #39423b; --library-ink: #e5ece7;
-    --library-muted: #afbcb2; --library-paper: #1d211f;
 }
 .platform-knowledge-navigation { display: contents; }
 .platform-nav-trigger, .platform-nav-heading { display: none; }

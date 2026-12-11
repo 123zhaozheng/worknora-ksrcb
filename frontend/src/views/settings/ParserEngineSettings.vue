@@ -1010,6 +1010,50 @@ onMounted(loadAll)
   font-weight: 600;
   letter-spacing: 0.02em;
 }
+
+// ── 列表化：解析引擎是一组同类记录，放在一块平面上逐行展示；
+//    字母徽标统一为中性色，可用 / 不可用靠状态点和文字表达。
+.engine-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface);
+  overflow: hidden;
+}
+
+.engine-cards .engine-card {
+  min-height: 60px;
+  padding: var(--app-space-3) var(--app-space-4);
+  gap: var(--app-space-3);
+  border: 0;
+  border-bottom: 1px solid var(--app-line);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+
+  &:last-child { border-bottom: 0; }
+
+  &:hover,
+  &:focus-visible,
+  &.engine-card--active {
+    border-color: var(--app-line);
+    box-shadow: none;
+    background: var(--app-hover);
+  }
+}
+
+.engine-cards .engine-card .engine-card__badge {
+  width: 28px;
+  height: 28px;
+  background: var(--app-sidebar);
+  color: var(--app-ink-2);
+  font-size: var(--app-text-md);
+}
+
+.engine-cards .engine-card__title { font-size: var(--app-text-base); font-weight: 500; }
+.engine-cards .engine-card__desc { color: var(--app-ink-3); }
 </style>
 
 <!--

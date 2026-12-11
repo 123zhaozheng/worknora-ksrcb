@@ -1,10 +1,14 @@
 <template>
   <SettingsModalShell :visible="visible" title="设置" @close="shell.requestClose">
     <template #nav>
-      <button v-for="item in items" :key="item.key" type="button" class="bank-nav"
-        :aria-current="section===item.key?'page':undefined" @click="select(item.key)">
-        <t-icon :name="item.icon" size="17px"/>{{ item.label }}
-      </button>
+      <template v-for="(item,index) in items" :key="item.key">
+        <div v-if="index===0" class="nav-group-title">个人</div>
+        <div v-else-if="index===1" class="nav-group-title">系统管理</div>
+        <button type="button" class="bank-nav"
+          :aria-current="section===item.key?'page':undefined" @click="select(item.key)">
+          <t-icon :name="item.icon" size="16px"/>{{ item.label }}
+        </button>
+      </template>
     </template>
     <div v-if="checking" class="bank-panel" role="status">正在加载…</div>
     <div v-else class="bank-panel" :key="auth.currentUserId + ':' + auth.effectiveTenantId">
@@ -77,8 +81,15 @@ const shell=useModalShell({visible:()=>visible.value,close:()=>{
 }})
 </script>
 <style scoped>
-.bank-nav{display:flex;gap:var(--app-space-3);align-items:center;width:100%;border:0;border-radius:var(--app-radius-sm);padding:var(--app-space-3) var(--app-space-3);text-align:left;cursor:pointer;font:inherit;color:var(--td-text-color-primary);background:transparent}
-.bank-nav:hover{background:var(--td-bg-color-secondarycontainer)}
-.bank-nav[aria-current]{background:var(--library-active,#e6f1eb);color:var(--library-on-active,#20533f)}
-.bank-panel{padding:var(--app-space-8) var(--app-space-8);min-width:0}
+.bank-nav{display:flex;gap:var(--app-space-2);align-items:center;width:100%;min-height:var(--app-nav-row-h);margin-bottom:2px;border:0;border-radius:var(--app-radius-sm);padding:0 var(--app-space-3);text-align:left;cursor:pointer;font:inherit;color:var(--app-ink);background:transparent;transition:background-color var(--app-motion-fast) ease,color var(--app-motion-fast) ease}
+.bank-nav .t-icon{color:var(--app-ink-2)}
+.bank-nav:hover{background:var(--app-hover)}
+.bank-nav[aria-current]{background:var(--app-selected);color:var(--app-on-selected);font-weight:600}
+.bank-nav[aria-current] .t-icon{color:inherit}
+.bank-nav:focus-visible{outline:2px solid var(--td-brand-color);outline-offset:-2px}
+.bank-panel{box-sizing:border-box;width:100%;max-width:calc(var(--app-settings-max) + 2 * var(--app-space-10));padding:var(--app-space-6) var(--app-space-10) var(--app-space-10);min-width:0}
+.bank-panel[role="status"]{color:var(--app-ink-2)}
+.bank-panel>section>:deep(h2),.bank-panel>section>h2{margin:0 0 var(--app-space-1);font-size:var(--app-page-title);font-weight:600;line-height:1.3;color:var(--app-ink)}
+.bank-panel>section>p{margin:0 0 var(--app-space-6);color:var(--app-ink-2);line-height:22px}
+@media (max-width:720px){.bank-panel{padding:var(--app-space-5) var(--app-space-4) var(--app-space-8)}}
 </style>

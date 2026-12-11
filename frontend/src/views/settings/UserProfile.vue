@@ -330,9 +330,7 @@ onMounted(loadInfo)
 }
 
 .settings-group {
-  display: flex;
-  flex-direction: column;
-  gap:0;
+  .settings-group();
 }
 
 .setting-row {

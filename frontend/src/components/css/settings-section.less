@@ -9,21 +9,21 @@
 //   .setting-control { .setting-control(); }
 
 .settings-section-header() {
-  margin-bottom: 28px;
+  margin-bottom: var(--app-space-6);
 
   h2 {
-    margin: 0 0 8px;
-    color: var(--td-text-color-primary);
-    font-size: var(--app-text-3xl);
+    margin: 0 0 var(--app-space-1);
+    color: var(--app-ink);
+    font-size: var(--app-page-title);
     font-weight: 600;
-    line-height: 28px;
+    line-height: 1.3;
   }
 
   .section-description {
     margin: 0;
-    color: var(--td-text-color-secondary);
+    color: var(--app-ink-2);
     font-size: var(--app-text-base);
-    line-height: 1.5;
+    line-height: 22px;
   }
 
   // 标题左、操作按钮右
@@ -35,17 +35,29 @@
   }
 }
 
+// 设置行：左侧名称与一行说明，右侧当前值或控件。行之间只用细线。
 .setting-row() {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
-  gap: 24px;
-  padding: 20px 0;
-  border-bottom: 1px solid var(--td-component-stroke);
+  gap: var(--app-space-6);
+  min-height: var(--app-setting-row-h);
+  box-sizing: border-box;
+  padding: var(--app-space-3) var(--app-space-4);
+  border-bottom: 1px solid var(--app-line);
 
   &:last-child {
     border-bottom: none;
   }
+}
+
+// 一组设置行共用一块平面（参考 ima 设置）：浅边框、圆角，组内不再套卡片。
+.settings-group() {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface);
 }
 
 .setting-info() {
@@ -56,25 +68,25 @@
   label,
   .setting-label {
     display: block;
-    margin-bottom: 4px;
-    color: var(--td-text-color-primary);
-    font-size: var(--app-text-lg);
+    color: var(--app-ink);
+    font-size: var(--app-text-base);
     font-weight: 500;
-    line-height: 1.4;
+    line-height: 22px;
   }
 
   .desc,
   .setting-desc {
-    margin: 0;
-    color: var(--td-text-color-secondary);
+    margin: 2px 0 0;
+    color: var(--app-ink-3);
     font-size: var(--app-text-md);
-    line-height: 1.5;
+    line-height: 20px;
   }
 }
 
 .setting-control() {
   flex-shrink: 0;
-  min-width: 280px;
+  min-width: 0;
+  max-width: 55%;
   display: flex;
   align-items: center;
   justify-content: flex-end;

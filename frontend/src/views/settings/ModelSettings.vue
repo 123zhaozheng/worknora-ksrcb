@@ -1474,4 +1474,73 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   justify-content: flex-end;
   margin-top: 20px;
 }
+
+// ── 列表化（参考 ima / Linear 设置）：多条模型记录用一块平面上的轻列表，
+//    类型图标统一为低饱和中性色，靠文字和图标区分类型，不再用彩色徽章。
+.model-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface);
+  overflow: hidden;
+
+  .model-card--add { width: 100%; height: auto; }
+}
+
+.model-card {
+  min-height: 56px;
+  padding: var(--app-space-2) var(--app-space-4);
+  gap: var(--app-space-3);
+  border: 0;
+  border-bottom: 1px solid var(--app-line);
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+
+  &:last-child { border-bottom: 0; }
+
+  &--clickable:hover,
+  &--clickable:focus-visible {
+    border-color: var(--app-line);
+    box-shadow: none;
+    background: var(--app-hover);
+    transform: none;
+  }
+
+  &--add {
+    flex-direction: row;
+    justify-content: flex-start;
+    min-height: 48px;
+    border-style: solid;
+    color: var(--app-on-selected);
+    background: transparent;
+
+    &:hover { background: var(--app-hover); }
+
+    &__icon {
+      width: 28px;
+      height: 28px;
+      background: var(--app-selected);
+      color: var(--app-on-selected);
+      font-size: var(--app-text-xl);
+    }
+  }
+}
+
+.model-card .model-card__badge,
+.model-card--chat .model-card__badge,
+.model-card--embedding .model-card__badge,
+.model-card--rerank .model-card__badge,
+.model-card--vllm .model-card__badge,
+.model-card--asr .model-card__badge {
+  width: 28px;
+  height: 28px;
+  background: var(--app-sidebar);
+  color: var(--app-ink-2);
+}
+
+.model-card__title { font-size: var(--app-text-base); font-weight: 500; }
+.model-card__subtitle { color: var(--app-ink-3); }
 </style>

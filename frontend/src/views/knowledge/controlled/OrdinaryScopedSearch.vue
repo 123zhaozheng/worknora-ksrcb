@@ -97,8 +97,8 @@ onBeforeUnmount(() => { scopeCall?.abort();searchCall?.abort() })
   <section v-if="enabled" ref="host" class="ordinary-scope" :aria-labelledby="title" @keydown.esc="closeOnEscape">
     <h2 :id="title">
       <button ref="trigger" class="ordinary-scope__toggle" type="button" :aria-expanded="open" :aria-controls="panel" @click="toggle">
-        <t-icon name="search" size="20px" />{{ labels.ordinarySearch }}
-        <t-icon :name="open?'chevron-up':'chevron-down'" size="18px" />
+        <t-icon name="search" size="16px" />{{ labels.ordinarySearch }}
+        <t-icon :name="open?'chevron-up':'chevron-down'" size="16px" />
       </button>
     </h2>
     <div v-show="open" :id="panel" class="ordinary-scope__panel" :aria-busy="inventoryBusy||busy">
@@ -141,22 +141,28 @@ onBeforeUnmount(() => { scopeCall?.abort();searchCall?.abort() })
 </template>
 
 <style scoped>
-.ordinary-scope { margin-block-end:var(--app-space-4); min-width:0; overflow-wrap:anywhere; }
+.ordinary-scope { margin-block:var(--app-space-2) var(--app-space-2); min-width:0; overflow-wrap:anywhere; }
 .ordinary-scope h2,.ordinary-scope p { margin:0; }
-.ordinary-scope__toggle { display:flex; align-items:center; min-height:44px; gap:var(--app-space-2); padding:var(--app-space-2);
-  font:inherit; font-size:var(--app-text-lg); color:var(--td-text-color-primary); cursor:pointer;
-  border:1px solid var(--td-component-stroke); border-radius:var(--app-radius-sm); background:var(--td-bg-color-container); }
-.ordinary-scope__panel,.ordinary-scope form,.ordinary-scope__query { display:grid; gap:var(--app-space-2); }
-.ordinary-scope__panel { padding:var(--app-space-3); border:1px solid var(--td-component-stroke); background:var(--td-bg-color-container); }
+.ordinary-scope__toggle { display:inline-flex; align-items:center; min-height:32px; gap:var(--app-space-1); padding:0 var(--app-space-2);
+  font:inherit; font-size:var(--app-text-md); font-weight:500; color:var(--app-ink-2); cursor:pointer;
+  border:0; border-radius:var(--app-radius-sm); background:transparent; transition:background-color var(--app-motion-fast) ease,color var(--app-motion-fast) ease; }
+.ordinary-scope__toggle:hover,.ordinary-scope__toggle[aria-expanded="true"] { background:var(--app-hover); color:var(--app-ink); }
+.ordinary-scope__panel,.ordinary-scope form,.ordinary-scope__query { display:grid; gap:var(--app-space-3); }
+.ordinary-scope__panel { margin-top:var(--app-space-2); padding:var(--app-space-4); border:1px solid var(--app-line); border-radius:var(--app-radius-lg); background:var(--app-bg); color:var(--app-ink-2); }
 .ordinary-scope form { justify-items:start; }
-.ordinary-scope fieldset { margin:0; min-width:0; max-width:100%; }
-.ordinary-scope__checks { display:flex; flex-wrap:wrap; gap:var(--app-space-2) var(--app-space-4); }
-.ordinary-scope__checks label { display:flex; align-items:center; gap:var(--app-space-1); min-height:44px; }
+.ordinary-scope fieldset { margin:0; padding:0; border:0; min-width:0; max-width:100%; }
+.ordinary-scope legend { margin-bottom:var(--app-space-2); font-weight:600; color:var(--app-ink); }
+.ordinary-scope__checks { display:flex; flex-wrap:wrap; gap:var(--app-space-1) var(--app-space-4); }
+.ordinary-scope__checks label { display:flex; align-items:center; gap:var(--app-space-2); min-height:32px; color:var(--app-ink); }
 .ordinary-scope__query { width:min(100%,28rem); }
-.ordinary-scope__query input { box-sizing:border-box; width:100%; min-height:44px; font:inherit; padding:var(--app-space-2);
-  border:1px solid var(--td-component-stroke); border-radius:var(--app-radius-sm);
-  background:var(--td-bg-color-container); color:var(--td-text-color-primary); }
+.ordinary-scope__query span { font-weight:600; color:var(--app-ink); }
+.ordinary-scope__query input { box-sizing:border-box; width:100%; min-height:var(--app-control-h); font:inherit; padding:0 var(--app-space-3);
+  border:1px solid var(--app-line); border-radius:var(--app-radius-md);
+  background:var(--app-surface); color:var(--app-ink); }
+.ordinary-scope__query input:focus { outline:0; border-color:var(--td-brand-color); box-shadow:0 0 0 3px var(--td-brand-color-focus); }
 .ordinary-scope :focus-visible { outline:2px solid var(--td-brand-color); outline-offset:2px; }
 .ordinary-scope__results { display:grid; gap:var(--app-space-3); margin:0; padding-inline-start:var(--app-space-5); }
-.ordinary-scope__results small { display:block; color:var(--td-text-color-secondary); }
+.ordinary-scope__results a { font-weight:500; color:var(--app-on-selected); }
+.ordinary-scope__results small { display:block; color:var(--app-ink-3); }
+@media (max-width:720px) { .ordinary-scope__toggle,.ordinary-scope__checks label { min-height:44px; } }
 </style>
