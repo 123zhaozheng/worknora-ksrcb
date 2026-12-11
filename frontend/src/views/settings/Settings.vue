@@ -91,5 +91,5 @@ const shell=useModalShell({visible:()=>visible.value,close:()=>{
 .bank-panel[role="status"]{color:var(--app-ink-2)}
 .bank-panel>section>:deep(h2),.bank-panel>section>h2{margin:0 0 var(--app-space-1);font-size:var(--app-page-title);font-weight:600;line-height:1.3;color:var(--app-ink)}
 .bank-panel>section>p{margin:0 0 var(--app-space-6);color:var(--app-ink-2);line-height:22px}
-@media (max-width:720px){.bank-panel{padding:var(--app-space-5) var(--app-space-4) var(--app-space-8)}}
+@media (max-width:720px){.bank-panel{padding:var(--app-space-5) var(--app-space-4) var(--app-space-8)}.bank-nav{flex:none;width:auto;white-space:nowrap;margin-bottom:0}}
 </style>

@@ -1,10 +1,11 @@
 <template>
   <main class="auth-layout">
-    <header class="brand"><span class="brand-mark" aria-hidden="true"><t-icon name="book-open" size="21px" /></span>昆小知</header>
+    <header class="brand"><span class="brand-mark" aria-hidden="true"><t-icon name="book-open" size="18px" /></span>昆小知</header>
     <section class="auth-card" aria-labelledby="auth-title">
       <h1 id="auth-title">{{ !isRegistration ? '登录' : policy?.stage === 'first_admin' ? '创建首位管理员' : '注册账号' }}</h1>
 
       <template v-if="!isRegistration">
+        <p class="lede">行内知识库，按部门管理与授权</p>
         <p v-if="receipt" role="status" class="receipt">{{ receipt }}</p>
         <form @submit.prevent="signIn">
           <label for="login-email">工作邮箱</label>
@@ -131,22 +132,32 @@ async function signUp() {
 </script>
 
 <style scoped>
-.auth-layout{min-height:100vh;background:#fafbf9;color:#202720;box-sizing:border-box;padding:0 var(--app-space-6) var(--app-space-10);display:flex;flex-direction:column}
-.brand{display:flex;align-items:center;gap:var(--app-space-3);height:70px;font-size:var(--app-text-2xl);font-weight:600}
-.brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:var(--app-radius-md);color:#28705b;background:#e2efe7}
-.auth-card{box-sizing:border-box;width:min(100%,392px);margin:auto;padding:var(--app-space-8) var(--app-space-2)}
-h1{margin:0 0 var(--app-space-6);font-size:var(--app-page-title);font-weight:650;letter-spacing:-.02em}
+/* 登录：浅底上一张 400px 的表单面，品牌在左上，字段与主按钮同高同宽。 */
+.auth-layout{min-height:100vh;box-sizing:border-box;display:flex;flex-direction:column;padding:0 var(--app-space-6) var(--app-space-10);background:var(--app-bg);color:var(--app-ink)}
+.brand{display:flex;align-items:center;gap:var(--app-space-2);height:64px;font-size:var(--app-text-xl);font-weight:600}
+.brand-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:var(--app-radius-md);color:var(--td-text-color-anti);background:var(--td-brand-color)}
+.auth-card{box-sizing:border-box;width:min(100%,400px);margin:auto;padding:var(--app-space-8);border:1px solid var(--app-line);border-radius:var(--app-radius-xl);background:var(--app-surface);box-shadow:0 1px 2px color-mix(in srgb,var(--app-ink) 5%,transparent),0 8px 24px color-mix(in srgb,var(--app-ink) 6%,transparent)}
+h1{margin:0 0 var(--app-space-1);font-size:var(--app-page-title);font-weight:600;line-height:1.3}
+.lede{margin:0 0 var(--app-space-2);color:var(--app-ink-2);font-size:var(--app-text-base);line-height:22px}
 form{display:flex;flex-direction:column}
-.intro,.hint,.receipt{margin:0 0 var(--app-space-5);color:#58615a;line-height:1.6;font-size:var(--app-text-base)}
-.receipt{border-left:3px solid #3d8065;background:#edf5ee;padding:var(--app-space-3) var(--app-space-3);color:#28523e}
-label{font-size:var(--app-text-base);font-weight:550;margin:var(--app-space-4) 0 var(--app-space-2)}
-input,select,button,.secondary{font:inherit;box-sizing:border-box;width:100%;border-radius:var(--app-radius-sm);min-height:var(--app-space-10)}
-input,select{padding:var(--app-space-2) var(--app-space-3);background:white;border:1px solid #bfc9c0;color:#212922}
-small{font-size:var(--app-text-sm);line-height:1.4;color:#576057;margin:var(--app-space-1) 0 0}
-input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #2d7758;outline-offset:2px}
-button,.secondary{cursor:pointer;font-weight:550}.primary{display:inline-flex;align-items:center;justify-content:center;gap:var(--app-space-2);margin-top:var(--app-space-6);color:white;background:#286248;border:1px solid #286248}.primary:hover{background:#205339}
-button:disabled{opacity:.65;cursor:wait}.secondary{display:flex;align-items:center;justify-content:center;gap:var(--app-space-2);margin-top:var(--app-space-3);background:white;border:1px solid #c1cbc1;color:#34483b;text-decoration:none}
-.back,.text-button{display:inline-block;margin-top:var(--app-space-4);color:#31694e;text-decoration:underline;font-size:var(--app-text-base)}.text-button{background:none;border:none;text-align:left;padding:0}
-[role=alert]{color:#963e30;margin:var(--app-space-3) 0 0;font-size:var(--app-text-base)}
-@media(min-width:768px){.brand{padding-left:3vw}}
+.intro,.hint,.receipt{margin:var(--app-space-2) 0 var(--app-space-4);color:var(--app-ink-2);line-height:1.6;font-size:var(--app-text-base)}
+.receipt{padding:var(--app-space-2) var(--app-space-3);border-radius:var(--app-radius-md);background:var(--app-selected);color:var(--app-on-selected)}
+label{margin:var(--app-space-4) 0 var(--app-space-1);font-size:var(--app-text-base);font-weight:500}
+input,select,button,.secondary{font:inherit;box-sizing:border-box;width:100%;min-height:40px;border-radius:var(--app-radius-md)}
+input,select{padding:0 var(--app-space-3);background:var(--app-surface);border:1px solid var(--app-line-strong);color:var(--app-ink);transition:border-color var(--app-motion-fast) ease,box-shadow var(--app-motion-fast) ease}
+input:hover,select:hover{border-color:var(--app-ink-3)}
+input:focus,select:focus{outline:0;border-color:var(--td-brand-color);box-shadow:0 0 0 3px var(--td-brand-color-focus)}
+small{margin:var(--app-space-1) 0 0;font-size:var(--app-text-sm);line-height:1.4;color:var(--app-ink-3)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--td-brand-color);outline-offset:2px}
+button,.secondary{cursor:pointer;font-weight:500}
+.primary{display:inline-flex;align-items:center;justify-content:center;gap:var(--app-space-2);margin-top:var(--app-space-6);border:0;background:var(--td-brand-color);color:var(--td-text-color-anti);transition:background-color var(--app-motion-fast) ease}
+.primary:hover{background:var(--td-brand-color-hover)}
+button:disabled{opacity:.65;cursor:wait}
+.secondary{display:flex;align-items:center;justify-content:center;gap:var(--app-space-2);margin-top:var(--app-space-3);border:1px solid var(--app-line);background:var(--app-surface);color:var(--app-ink);text-decoration:none;transition:background-color var(--app-motion-fast) ease}
+.secondary:hover{background:var(--app-hover)}
+.back,.text-button{display:inline-block;margin-top:var(--app-space-4);color:var(--app-on-selected);font-size:var(--app-text-base)}
+.text-button{min-height:0;width:auto;padding:0;border:0;background:none;text-align:left;text-decoration:underline}
+[role=alert]{margin:var(--app-space-3) 0 0;color:var(--td-error-color);font-size:var(--app-text-base)}
+@media(min-width:768px){.brand{padding-left:2vw}}
+@media(max-width:480px){.auth-layout{padding:0 var(--app-space-4) var(--app-space-8)}.auth-card{padding:var(--app-space-6) var(--app-space-5)}}
 </style>

@@ -6,7 +6,7 @@
       <path class="file-fold" d="M19 1.5V8a3 3 0 0 0 3 3h6.5" />
       <path class="file-lines" d="M8 14h9M8 18h14" />
     </svg>
-    <span class="document-source-icon__badge"><t-icon :name="sourceType === 'manual' ? 'edit' : 'link'" size="13px" /></span>
+    <span class="document-source-icon__badge"><t-icon :name="sourceType === 'manual' ? 'edit' : 'link'" size="10px" /></span>
   </span>
   <FileTypeGlyph v-else :file-name="fileName" />
 </template>
@@ -21,24 +21,24 @@ defineProps<{ sourceType?: string; fileName: string }>();
 .document-source-icon {
   position: relative;
   display: inline-flex;
-  flex: 0 0 32px;
-  width: 32px;
-  height: 38px;
-  color: #7885ad;
-  &--url { color: #53978e; }
+  flex: 0 0 26px;
+  width: 26px;
+  height: 31px;
+  color: var(--app-ink-3);
+  &--url { color: var(--app-on-selected); }
   > svg { .artifact-file-icon-style(); color: inherit; }
   &__badge {
     position: absolute;
-    right: 1px;
+    right: 0;
     bottom: 1px;
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 24px;
-    height: 16px;
+    width: 18px;
+    height: 13px;
     border-radius: var(--app-radius-xs);
     background: currentColor;
-    .t-icon { color: #fff; }
+    .t-icon { color: var(--app-surface); font-size: var(--app-text-2xs); }
   }
 }
 </style>

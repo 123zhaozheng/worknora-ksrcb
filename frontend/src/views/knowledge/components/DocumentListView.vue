@@ -934,9 +934,10 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 
 /* Rows read as files rather than independent cards. Keep the tag editor and
    parse state reachable on small screens, below the name instead of beside it. */
-.doc-list-row {min-height:64px;border-radius:0;border-bottom:1px solid var(--library-line);box-shadow:none}
+.doc-list-row {min-height:56px;padding-block:var(--app-space-2);border-radius:0;border-bottom:1px solid var(--library-line);box-shadow:none}
+.doc-list-row:hover:not(.selected),.doc-list-row.menu-open:not(.selected) {background:var(--app-hover)}
 .doc-list-header {color:var(--library-muted);border-bottom:1px solid var(--library-line);border-radius:0;background:var(--library-paper)}
-.row-file-name {font-weight:550;color:var(--library-ink)}
+.row-file-name {font-weight:500;color:var(--library-ink)}
 .row-file-meta,.row-muted,.row-tag-add {color:var(--library-muted)}
 .doc-list-view {animation:none}
 @container doc-card-area (max-width:550px) {

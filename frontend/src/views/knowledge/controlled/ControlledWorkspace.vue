@@ -136,20 +136,21 @@ onBeforeUnmount(() => loadCall?.abort())
 
 <style scoped>
 .controlled-workspace { display:flex; flex-direction:column; flex:1; min-width:0; min-height:0; overflow:auto;
-  padding:var(--app-page-pad) var(--app-page-pad) 0; gap:var(--app-space-4); background:var(--library-paper); }
+  padding:var(--app-space-6) var(--app-page-pad) 0; gap:var(--app-space-4); background:var(--app-surface); color:var(--app-ink); }
 .controlled-workspace > * { width:100%; max-width:var(--app-page-max); margin-inline:auto; box-sizing:border-box; }
 .controlled-workspace__head { display:grid; gap:var(--app-space-2); }
 .controlled-workspace__title { display:flex; align-items:center; flex-wrap:wrap; gap:var(--app-space-2) var(--app-space-4); }
-.controlled-workspace h1 { flex:1 1 14rem; overflow-wrap:anywhere; margin:0; font-size:var(--app-page-title); font-weight:650; line-height:1.25; letter-spacing:-.02em; }
+.controlled-workspace h1 { flex:1 1 14rem; overflow-wrap:anywhere; margin:0; font-size:var(--app-page-title); font-weight:600; line-height:1.3; }
 .controlled-workspace__back { display:inline-flex; align-items:center; gap:2px; width:fit-content; text-decoration:none;
   color:var(--library-muted, var(--td-text-color-secondary)); font-size:var(--app-text-sm); }
 .controlled-workspace__back:hover { color:var(--library-ink, var(--td-text-color-primary)); }
 .controlled-workspace a:focus-visible, .controlled-workspace__tabs button:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:2px; }
 .controlled-workspace__status { display:flex; align-items:center; gap:var(--app-space-2); color:var(--td-text-color-secondary); margin:0; }
-.controlled-workspace__tabs { display:flex; gap:var(--app-space-6); border-bottom:1px solid var(--library-line, var(--td-component-stroke)); }
-.controlled-workspace__tabs button { display:inline-flex; align-items:center; gap:var(--app-space-2); min-height:44px; padding:0 var(--app-space-1);
-  background:none; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; font:inherit; color:var(--library-muted, var(--td-text-color-secondary)); cursor:pointer; }
-.controlled-workspace__tabs button[aria-pressed="true"] { color:var(--library-on-active, var(--td-brand-color)); border-bottom-color:currentColor; font-weight:600; }
+.controlled-workspace__tabs { display:flex; gap:var(--app-space-5); border-bottom:1px solid var(--app-line); }
+.controlled-workspace__tabs button { display:inline-flex; align-items:center; gap:var(--app-space-2); min-height:40px; padding:0 2px;
+  background:none; border:0; border-bottom:2px solid transparent; margin-bottom:-1px; font:inherit; color:var(--app-ink-2); cursor:pointer; }
+.controlled-workspace__tabs button:hover { color:var(--app-ink); }
+.controlled-workspace__tabs button[aria-pressed="true"] { color:var(--app-ink); border-bottom-color:var(--td-brand-color); font-weight:600; }
 /* The tab already names the pane; keep the heading for assistive tech only. */
 .controlled-workspace__tabs ~ :deep(.controlled-queue) #controlled-queue-title,
 .controlled-workspace__tabs ~ :deep(.controlled-results) > h2 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }

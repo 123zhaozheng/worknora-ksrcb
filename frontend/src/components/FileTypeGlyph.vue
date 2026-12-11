@@ -16,8 +16,8 @@ const iconSvg = computed(() => renderArtifactFileIcon(props.fileName))
 .artifact-file-icon {
   display: inline-flex;
   flex-shrink: 0;
-  width: 32px;
-  height: 38px;
+  width: 26px;
+  height: 31px;
 
   :deep(.artifact-file-icon-svg) {
     .artifact-file-icon-style();

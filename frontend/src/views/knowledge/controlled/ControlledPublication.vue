@@ -214,10 +214,10 @@ onBeforeUnmount(() => { reviewerCall?.abort();readCall?.abort();writeCall?.abort
     <p v-if="problem" role="alert">{{ labels[problem] }}</p>
     <p v-else-if="receipt&&!loading" role="status">{{ labels.receipt }}</p>
     <form v-if="queue?.can_author" class="controlled-form" @submit.prevent="save">
-      <div v-if="canUpload" role="group" :aria-label="labels.text" class="controlled-queue__row controlled-form__actions">
-        <t-button type="button" :variant="inputMode==='text'?'base':'outline'" :aria-pressed="inputMode==='text'"
+      <div v-if="canUpload" role="group" :aria-label="labels.text" class="controlled-mode">
+        <t-button type="button" variant="text" :aria-pressed="inputMode==='text'"
           :disabled="saving" @click="setInputMode('text')"><template #icon><t-icon name="edit-1" /></template>{{ labels.enterText }}</t-button>
-        <t-button type="button" :variant="inputMode==='file'?'base':'outline'" :aria-pressed="inputMode==='file'"
+        <t-button type="button" variant="text" :aria-pressed="inputMode==='file'"
           :disabled="saving" @click="setInputMode('file')"><template #icon><t-icon name="upload" /></template>{{ labels.selectTextFile }}</t-button>
       </div>
       <p v-if="inputMode==='text'&&!canUpload">{{ labels.plainOnly }}</p><p v-if="record" role="status">{{ labels.newVersion }}</p>
@@ -285,20 +285,26 @@ onBeforeUnmount(() => { reviewerCall?.abort();readCall?.abort();writeCall?.abort
 .controlled-queue__row { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:var(--app-space-2); }
 .controlled-queue__row h2,.controlled-queue__row h3 { margin:0; overflow-wrap:anywhere; }
 .controlled-queue__drafts { display:grid; gap:var(--app-space-3); padding:0; list-style:none; }
-.controlled-queue__drafts li { border:1px solid var(--td-component-stroke); border-radius:var(--app-radius-md);
+.controlled-queue__drafts li { border:1px solid var(--app-line); border-radius:var(--app-radius-lg); background:var(--app-surface);
   padding:var(--app-space-3); min-width:0; overflow-wrap:anywhere; }
 .controlled-form { display:grid; gap:var(--app-space-2); margin:var(--app-space-2) 0; }
-.controlled-form label { min-width:0; display:grid; gap:var(--app-space-1); }
+.controlled-form label { min-width:0; display:grid; gap:var(--app-space-1); font-weight:500; color:var(--app-ink); }
 .controlled-form p,.controlled-form h4 { margin:0; }
-.controlled-form input,.controlled-form textarea,.controlled-form select { box-sizing:border-box; width:100%; padding:var(--app-space-2); font:inherit;
-  color:var(--td-text-color-primary); background:var(--td-bg-color-container); border:1px solid var(--td-component-stroke); border-radius:var(--app-radius-sm); }
-.controlled-form input:focus-visible,.controlled-form textarea:focus-visible,.controlled-form select:focus-visible { outline:2px solid var(--td-brand-color); outline-offset:2px; }
+.controlled-form input,.controlled-form textarea,.controlled-form select { box-sizing:border-box; width:100%; min-height:var(--app-control-h); padding:0 var(--app-space-3); font:inherit; font-weight:400;
+  color:var(--app-ink); background:var(--app-surface); border:1px solid var(--app-line-strong); border-radius:var(--app-radius-md); transition:border-color var(--app-motion-fast) ease,box-shadow var(--app-motion-fast) ease; }
+.controlled-form textarea { padding:var(--app-space-2) var(--app-space-3); line-height:1.65; }
+.controlled-form input:hover,.controlled-form textarea:hover,.controlled-form select:hover { border-color:var(--app-ink-3); }
+.controlled-form input:focus-visible,.controlled-form textarea:focus-visible,.controlled-form select:focus-visible { outline:0; border-color:var(--td-brand-color); box-shadow:0 0 0 3px var(--td-brand-color-focus); }
 .controlled-form__actions { justify-content:flex-start; }
+/* 输入方式：分段切换，选中项白底，未选中项退为文字。 */
+.controlled-mode { display:inline-flex; gap:2px; width:fit-content; padding:2px; border-radius:var(--app-radius-md); background:var(--app-hover); }
+.controlled-mode :deep(.t-button) { height:32px; color:var(--app-ink-2); border-radius:var(--app-radius-sm); }
+.controlled-mode :deep(.t-button[aria-pressed="true"]) { background:var(--app-surface); color:var(--app-ink); font-weight:600; box-shadow:0 1px 2px color-mix(in srgb,var(--app-ink) 10%,transparent); }
 .controlled-form--confirm { border-top:1px solid var(--td-component-stroke); padding-top:var(--app-space-2); }
 .controlled-queue pre { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; max-height:18rem; overflow:auto; }
-.controlled-queue small { color:var(--td-text-color-secondary); }
-.controlled-queue__row h2 { font-size:var(--app-text-2xl); font-weight:600; }
-.controlled-queue__row h3 { flex:1; min-width:0; font-size:var(--app-text-xl); font-weight:600; }
+.controlled-queue small { color:var(--app-ink-3); }
+.controlled-queue__row h2 { font-size:var(--app-text-xl); font-weight:600; }
+.controlled-queue__row h3 { flex:1; min-width:0; font-size:var(--app-text-lg); font-weight:600; }
 .controlled-queue__drafts li { display:grid; gap:var(--app-space-3); padding:var(--app-space-4); }
 .controlled-queue__drafts li p { margin:0; }
 .controlled-queue__ver { font-variant-numeric:tabular-nums; }
@@ -306,8 +312,8 @@ onBeforeUnmount(() => { reviewerCall?.abort();readCall?.abort();writeCall?.abort
   color:var(--td-text-color-secondary); font-size:var(--app-text-md); line-height:1.6; }
 .controlled-queue__status { display:flex; align-items:center; gap:var(--app-space-2); color:var(--td-text-color-secondary); }
 .controlled-queue__empty { display:grid; justify-items:center; gap:var(--app-space-3); padding:var(--app-space-10) var(--app-space-4); color:var(--td-text-color-secondary); text-align:center; }
-.controlled-form { padding:var(--app-space-4); border:1px solid var(--td-component-stroke); border-radius:var(--app-radius-lg); gap:var(--app-space-3); }
+.controlled-form { padding:var(--app-space-5); border:1px solid var(--app-line); border-radius:var(--app-radius-lg); background:var(--app-bg); gap:var(--app-space-4); }
 .controlled-form--confirm { border:0; border-top:1px solid var(--td-component-stroke); border-radius:0; padding:var(--app-space-3) 0 0; }
-.controlled-form small { color:var(--td-text-color-placeholder); }
+.controlled-form small { color:var(--app-ink-3); font-weight:400; }
 @media(max-width:720px) { .controlled-form input,.controlled-queue :deep(button) { min-height:44px; } }
 </style>

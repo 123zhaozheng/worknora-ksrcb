@@ -132,32 +132,35 @@ onBeforeUnmount(() => { generation++ })
   --shelf: var(--library-shelf, var(--td-bg-color-secondarycontainer));
   --on-active: var(--library-on-active, var(--td-success-color-8));
 }
-.connectors__body { max-width: var(--app-page-max); margin-inline: auto; padding: var(--app-page-pad); }
+.connectors__body { max-width: var(--app-page-max); margin-inline: auto; padding: var(--app-space-6) var(--app-page-pad) var(--app-space-10); }
 .connectors__head { display: flex; align-items: flex-start; justify-content: space-between; gap:var(--app-space-4); }
-.connectors h1 { margin: 0; font-size: var(--app-page-title); font-weight: 650; line-height: 1.25; letter-spacing: -.02em; }
-.connectors__head p { color: var(--ink-muted); margin:var(--app-space-2) 0 0; font-size: var(--app-text-base); }
+.connectors h1 { margin: 0; font-size: var(--app-page-title); font-weight: 600; line-height: 1.3; }
+.connectors__head p { color: var(--ink-muted); margin:var(--app-space-1) 0 0; font-size: var(--app-text-base); line-height: 22px; }
 .connectors__manage { display: inline-flex; align-items: center; gap:var(--app-space-2); min-height: var(--app-control-h); white-space: nowrap;
   padding:0 var(--app-space-3); border: 1px solid var(--line); border-radius: var(--app-radius-md); color: inherit; text-decoration: none; }
 .connectors__manage:hover, .connectors summary:hover { background: var(--shelf); }
-.connectors__modes { display: flex; gap:var(--app-space-1); align-items: center; margin:var(--app-space-8) 0 var(--app-space-6); border-bottom: 1px solid var(--line); }
+.connectors__modes { display: flex; gap:var(--app-space-5); align-items: center; margin:var(--app-space-5) 0 var(--app-space-5); border-bottom: 1px solid var(--line); }
 .connectors button { font: inherit; cursor: pointer; }
-.connectors__modes button { display: inline-flex; align-items: center; gap: var(--app-space-2); color: var(--ink-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; padding:var(--app-space-2) var(--app-space-3); min-height: 44px; }
-.connectors__modes button[aria-pressed="true"] { color: var(--on-active); border-bottom-color: currentColor; font-weight: 600; }
+.connectors__modes button { display: inline-flex; align-items: center; gap: var(--app-space-2); color: var(--ink-muted); background: transparent; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; padding:0 2px; min-height: 40px; }
+.connectors__modes button:hover { color: var(--library-ink); }
+.connectors__modes button[aria-pressed="true"] { color: var(--library-ink); border-bottom-color: var(--td-brand-color); font-weight: 600; }
 .connectors__modes button:disabled { cursor: default; opacity: .65; }
-.connectors__section { margin-bottom:var(--app-space-6); }
-.connectors h2 { margin:0; display: flex; align-items: center; gap:var(--app-space-2); font-size: var(--app-text-base); font-weight: 600;
-  border-radius: var(--app-radius-sm); background: var(--shelf); padding:var(--app-space-2) var(--app-space-3); }
+.connectors__head { margin-bottom: var(--app-space-5); }
+.connectors__section { margin: var(--app-space-6) 0 0; }
+.connectors h2 { margin:0 0 var(--app-space-1); display: flex; align-items: center; gap:var(--app-space-2); font-size: var(--app-text-md); font-weight: 600;
+  color: var(--ink-muted); padding:0 var(--app-space-3); }
 .connectors__count { margin-inline-start:auto; font-size: var(--app-text-sm); color: var(--ink-muted); font-variant-numeric: tabular-nums; }
-.connectors ul { list-style: none; padding:0; margin:0; }
+.connectors ul { list-style: none; padding:0; margin:0; border: 1px solid var(--line); border-radius: var(--app-radius-lg); background: var(--library-paper, var(--app-surface)); overflow: hidden; }
 .connectors li { border-bottom: 1px solid var(--line); }
-.connectors summary { list-style: none; display: flex; align-items: center; gap:var(--app-space-3); cursor: pointer; min-height: 48px; padding:0 var(--app-space-3); }
+.connectors li:last-child { border-bottom: 0; }
+.connectors summary { list-style: none; display: flex; align-items: center; gap:var(--app-space-3); cursor: pointer; min-height: var(--app-row-h); padding:0 var(--app-space-4); transition: background-color var(--app-motion-fast) ease; }
 .connectors summary::-webkit-details-marker { display: none; }
-.connectors__name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--app-text-lg); }
+.connectors__name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--app-text-base); }
 .connectors__state { display: inline-flex; color: var(--ink-muted); opacity: .6; }
 .connectors__state.is-configured { color: var(--on-active); opacity: 1; }
 .connectors__arrow { flex: none; color: var(--ink-muted); transition: transform var(--app-motion-fast) ease-out; }
 details[open] > summary .connectors__arrow { transform: rotate(90deg); }
-.connectors__detail { padding:0 var(--app-space-3) var(--app-space-4); }
+.connectors__detail { padding:0 var(--app-space-4) var(--app-space-4); }
 .connectors__detail p, .connectors__rules p { margin:0 0 var(--app-space-2); line-height: 1.6; color: var(--ink-muted); }
 .connectors__detail code { font: var(--app-text-sm)/1.8 var(--app-font-family-mono); border-radius: var(--app-radius-xs); background: var(--shelf); padding:2px var(--app-space-2); overflow-wrap: anywhere; }
 .connectors__detail .connectors__scope { display: flex; align-items: center; gap:var(--app-space-1); font-size: var(--app-text-sm); margin:var(--app-space-2) 0 0; }
@@ -166,7 +169,7 @@ details[open] > summary .connectors__arrow { transform: rotate(90deg); }
 .connectors__rules p { max-width: 70ch; padding-inline:var(--app-space-2); }
 .connectors__message { margin:var(--app-space-6) 0; color: var(--ink-muted); }
 .connectors__message button { border: 1px solid var(--line); background: transparent; padding:var(--app-space-1) var(--app-space-3); border-radius: var(--app-radius-sm); color: inherit; min-height: var(--app-control-h); display: inline-flex; align-items: center; gap: var(--app-space-1); }
-.connectors :is(a,button,summary):focus-visible { outline: 2px solid var(--on-active); outline-offset: 2px; }
+.connectors :is(a,button,summary):focus-visible { outline: 2px solid var(--td-brand-color); outline-offset: 2px; }
 @media (max-width: 520px) {
   .connectors__body { padding:var(--app-space-4); }
   .connectors__head { align-items: flex-start; }

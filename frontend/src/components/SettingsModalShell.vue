@@ -400,6 +400,21 @@ function showBadge(item: SettingsModalNavItem): boolean {
   }
 }
 
+// 窄屏：设置铺满全屏，分类导航改为顶部可横向滚动的一行。
+@media (max-width: 720px) {
+  .settings-modal-shell.settings-overlay { padding: 0; }
+  .settings-modal-shell {
+    .settings-modal { max-width: none; height: 100%; max-height: none; border: 0; border-radius: 0; }
+    .close-btn { top: var(--app-space-2); right: var(--app-space-2); }
+    .settings-container { flex-direction: column; }
+    .settings-sidebar { width: auto; border-right: 0; border-bottom: 1px solid var(--app-line); }
+    .sidebar-header { min-height: 48px; padding: var(--app-space-2) var(--app-space-4) 0; }
+    .settings-nav { display: flex; flex: none; gap: var(--app-space-1); overflow-x: auto; overflow-y: hidden; padding: var(--app-space-1) var(--app-space-3) var(--app-space-2); }
+    .nav-group-title { display: none; }
+    .nav-item { flex: none; white-space: nowrap; margin-bottom: 0; }
+  }
+}
+
 .settings-modal-shell-leave-active {
   transition: opacity var(--app-motion-base) ease;
 

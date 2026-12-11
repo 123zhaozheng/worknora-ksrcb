@@ -46,33 +46,34 @@ function onBackdropClick(event:MouseEvent) {
 <style>
 /* The dialog is a top-layer element, not a drawer inside the scrolling workspace. */
 .reading-dialog {
-  --reader-desk:var(--td-bg-color-secondarycontainer);
+  --reader-desk:var(--app-bg);
   --reader-surface:var(--td-bg-color-container);
-  --reader-line:var(--td-component-stroke);
+  --reader-line:var(--app-line);
   box-sizing:border-box; padding:0; width:calc(100% - 96px); max-width:1720px;
   height:calc(100% - 48px); max-height:1100px; margin:auto; overflow:hidden;
   color:var(--td-text-color-primary); background:var(--reader-surface);
-  border:1px solid var(--reader-line); border-radius:var(--app-radius-xl); box-shadow:0 12px 44px rgb(26 32 44 / 12%);
+  border:1px solid var(--reader-line); border-radius:var(--app-radius-xl); box-shadow:var(--app-shadow-pop);
 }
 :root:has(.reading-dialog[open]) {overflow:hidden}
 .reading-mode-label {color:var(--td-text-color-secondary);padding-inline:4px}
-.reading-dialog::backdrop {background:rgb(35 42 54 / 20%)}
+.reading-dialog::backdrop {background:color-mix(in srgb,var(--app-ink) 28%,transparent)}
 .reading-window {height:100%; display:flex; flex-direction:column; min-width:0}
 .reading-titlebar,.reading-toolbar {display:flex; align-items:center; gap:10px; padding:0 20px; box-sizing:border-box; border-bottom:1px solid var(--reader-line); flex:none}
-.reading-titlebar {min-height:54px}
-.reading-titlebar h2 {flex:1; margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--app-text-xl); line-height:1.45; font-weight:600}
+.reading-titlebar {min-height:52px}
+.reading-titlebar h2 {flex:1; margin:0; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--app-text-lg); line-height:1.45; font-weight:600}
 .reading-titlebar > .t-icon {color:var(--td-text-color-secondary)}
 .reading-toolbar {min-height:46px; flex-wrap:wrap; gap:4px 12px; padding-top:3px; padding-bottom:3px}
 .reading-controls {display:inline-flex; align-items:center; gap:2px; flex-wrap:wrap}
 .reading-tools-end {margin-inline-start:auto}
 .reading-control {display:inline-flex; align-items:center; justify-content:center; min-width:34px; min-height:34px; padding:0 6px; font:inherit; font-size:var(--app-text-md); font-variant-numeric:tabular-nums; color:inherit; cursor:pointer; border:none; border-radius:var(--app-radius-sm); background:transparent}
-.reading-control:hover:not(:disabled),.reading-control[aria-pressed=true] {background:var(--td-bg-color-container-hover)}
+.reading-control:hover:not(:disabled),.reading-control[aria-pressed=true] {background:var(--app-hover)}
 .reading-control:disabled {opacity:.35; cursor:default}
 .reading-control:focus-visible,.reading-scroll:focus-visible {outline:2px solid var(--td-brand-color); outline-offset:-2px}
 .reading-stage {position:relative; flex:1; min-height:0; min-width:0; overflow:hidden; background:var(--reader-desk)}
 .reading-scroll {height:100%; overflow:auto; overscroll-behavior:contain; box-sizing:border-box; padding:clamp(14px,2.4vw,32px)}
-.reading-paper {box-sizing:border-box; width:min(100%,920px); min-height:100%; margin:0 auto; padding:clamp(26px,5vw,76px); background:var(--reader-surface); border:1px solid var(--reader-line); box-shadow:0 1px 3px rgb(0 0 0 / 5%); overflow-wrap:anywhere}
-.reading-paper h3 {margin:0 0 1.2em; line-height:1.45; font-size:clamp(20px,2.3vw,31px); letter-spacing:-.02em}
+.reading-paper {box-sizing:border-box; width:min(100%,calc(var(--app-reading-max) + 128px)); min-height:100%; margin:0 auto; padding:clamp(26px,5vw,76px); background:var(--reader-surface); border:1px solid var(--reader-line); box-shadow:0 1px 3px rgb(0 0 0 / 5%); overflow-wrap:anywhere}
+.reading-paper h3 {margin:0 0 1em; line-height:1.4; font-size:clamp(20px,2vw,26px); font-weight:600}
+.reading-paper .md-content,.reading-stage .markdown-body {font-size:var(--app-text-lg); line-height:1.75; color:var(--app-ink)}
 .reading-paper pre {margin:0; font:inherit; line-height:1.85; white-space:pre-wrap}
 .reading-status {margin:auto; padding:48px 20px; line-height:1.6; text-align:center}
 @media(max-width:900px){.reading-dialog{width:calc(100% - 32px);height:calc(100% - 32px)}}
@@ -83,8 +84,8 @@ function onBackdropClick(event:MouseEvent) {
 .reading-stage .document-preview:not(.is-fullscreen) .preview-text {border:0;border-radius:0;background:var(--reader-desk);padding:clamp(10px,2vw,28px);box-sizing:border-box}
 .reading-stage .document-preview:not(.is-fullscreen) .preview-markdown .markdown-body,
 .reading-stage .document-preview:not(.is-fullscreen) .preview-text .code-preview {
-  flex:none;box-sizing:border-box;width:min(100%,920px);min-height:100%;margin:0 auto;
-  padding:clamp(24px,5vw,72px);border:1px solid var(--reader-line);border-radius:0;background:var(--reader-surface);color:inherit
+  flex:none;box-sizing:border-box;width:min(100%,calc(var(--app-reading-max) + 128px));min-height:100%;margin:0 auto;
+  padding:clamp(24px,4vw,64px);border:1px solid var(--reader-line);border-radius:0;background:var(--reader-surface);color:inherit
 }
 .reading-stage .document-preview:not(.is-fullscreen) .preview-text {overflow:auto}
 .reading-stage .document-preview:not(.is-fullscreen) .preview-text .code-preview {overflow:visible;height:auto;white-space:pre-wrap;word-break:break-word}

@@ -2841,6 +2841,25 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 }
 
 
+
+/* ── 页头精修：说明和提示退到次级，只有动作链接用强调色。 */
+.knowledge-layout .document-header p.document-subtitle { color: var(--app-ink-2); line-height: 22px; }
+.knowledge-layout .document-header p.parser-hint,
+.knowledge-layout .document-header p.storage-engine-warning {
+  align-self: flex-start;
+  gap: var(--app-space-2);
+  margin-top: var(--app-space-1);
+  padding: var(--app-space-1) var(--app-space-2);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-sidebar);
+  color: var(--app-ink-2);
+}
+.knowledge-layout .document-header p.parser-hint:hover,
+.knowledge-layout .document-header p.storage-engine-warning:hover { color: var(--app-ink); }
+.knowledge-layout .document-header p.parser-hint .parser-hint-icon { color: var(--td-warning-color); }
+.knowledge-layout .document-header p.parser-hint .parser-hint-link { display: inline-flex; align-items: center; gap: 2px; color: var(--app-on-selected); }
+.knowledge-layout .document-header .breadcrumb-link:hover:not(:disabled) { color: var(--app-ink); background: var(--app-hover); }
+.knowledge-layout .kb-view-tab.active { color: var(--app-on-selected); }
 </style>
 <style scoped lang="less">
 .knowledge-layout {
