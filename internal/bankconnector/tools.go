@@ -23,6 +23,7 @@ type args struct {
 	Content     string `json:"content"`
 	Revision    int    `json:"expected_revision"`
 	Page        int    `json:"page"`
+	KB          string `json:"kb_id"`
 }
 type passage struct {
 	ID      string `json:"document_id"`

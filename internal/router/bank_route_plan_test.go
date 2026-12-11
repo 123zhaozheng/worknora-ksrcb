@@ -14,6 +14,8 @@ func TestBankInteractiveRouteAdmissionUsesExactMethodAndTemplate(t *testing.T) {
 		{http.MethodGet, "/api/v1/bank/connector-grants", bankInteractive},
 		{http.MethodPost, "/api/v1/bank/connector-grants", bankInteractive},
 		{http.MethodDelete, "/api/v1/bank/connector-grants/:id", bankInteractive},
+		{http.MethodPost, "/api/v1/bank/connector-grants/connections", bankInteractive},
+		{http.MethodDelete, "/api/v1/bank/connector-grants/connections/:id", bankInteractive},
 		{http.MethodPut, "/api/v1/bank/connector-grants/:id", bankLegacyScoped},
 		{http.MethodPost, "/mcp/:endpoint_id", bankUnprovenDeploymentWide},
 		{http.MethodPost, "/bank-mcp/:id", bankLegacyScoped},

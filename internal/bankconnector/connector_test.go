@@ -78,6 +78,13 @@ func fixture(t *testing.T, pg bool) (*Store, owner, string, string) {
 	second, e := os.ReadFile("../../migrations/" + next + "_bank_connector_published.up.sql")
 	require.NoError(t, e)
 	require.NoError(t, db.Exec(string(second)).Error)
+	third := "sqlite/000061"
+	if pg {
+		third = "versioned/000145"
+	}
+	conns, e := os.ReadFile("../../migrations/" + third + "_bank_connector_connections.up.sql")
+	require.NoError(t, e)
+	require.NoError(t, db.Exec(string(conns)).Error)
 
 	o := owner{1, uuid.NewString()}
 	kb := uuid.NewString()

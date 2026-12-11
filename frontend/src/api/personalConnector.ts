@@ -17,3 +17,20 @@ export async function revokePersonalGrant(id:string){const r=await del(path+'/'+
 export async function eligiblePublishedLibraries():Promise<{kb_id:string;title:string}[]> {
  const r=await get(path+'/eligible-libraries');if(!r.success||!Array.isArray(r.data))throw Error('可授权的发布资料暂不可用');return r.data
 }
+
+// ── 连接：一个应用一个地址和令牌，覆盖多个可见知识库 ─────────────────────────
+export type LibraryKind='personal'|'published'
+export type ConnectorLibrary={kb_id:string;title:string;kind:LibraryKind}
+export type Connection={id:string;app_name:string;tools:PersonalTool[];libraries:ConnectorLibrary[];expires_at:string;revoked_at?:string;legacy?:boolean}
+export async function listConnectorLibraries():Promise<ConnectorLibrary[]> {
+ const r=await get(path+'/libraries');if(!r.success||!Array.isArray(r.data))throw Error('可见知识库暂不可用');return r.data
+}
+export async function listConnections():Promise<Connection[]> {
+ const r=await get(path+'/connections');if(!r.success||!Array.isArray(r.data))throw Error('连接列表暂不可用');return r.data
+}
+export async function createConnection(app_name:string,kb_ids:string[],tools:PersonalTool[]):Promise<{connection:Connection;path:string;token:string}> {
+ const r=await post(path+'/connections',{app_name,kb_ids,tools})
+ if(!r.success||!r.data?.connection?.id||r.data.path!=='/bank-mcp/'+r.data.connection.id||!r.data.token)throw Error('未取得连接信息')
+ return {connection:r.data.connection,path:r.data.path,token:r.data.token}
+}
+export async function revokeConnection(id:string){const r=await del(path+'/connections/'+encodeURIComponent(id));if(!r.success)throw Error('撤销未确认')}

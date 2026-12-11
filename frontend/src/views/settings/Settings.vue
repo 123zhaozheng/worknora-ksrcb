@@ -17,7 +17,6 @@
         <BankDirectory v-if="section==='bank-departments'" />
         <ModelSettings v-else-if="section==='models'" />
         <ParserEngineSettings v-else-if="section==='parser'" />
-        <section v-else-if="section==='integration-mcpserver'"><h2>原生工具端点</h2><p>部署包含受管知识库时，原生端点停用。个人知识库授权请到左侧「连接器」。</p><McpServerIntegrationSettings /></section>
         <SystemAuditLog v-else-if="section==='system-audit-log'" />
       </template>
     </div>
@@ -37,7 +36,6 @@ import BankDirectory from './BankDirectory.vue'
 import ModelSettings from './ModelSettings.vue'
 import ParserEngineSettings from './ParserEngineSettings.vue'
 import SystemAuditLog from '../system/SystemAuditLog.vue'
-import McpServerIntegrationSettings from '../integrations/McpServerIntegrationSettings.vue'
 const route=useRoute(), router=useRouter(), ui=useUIStore(), auth=useAuthStore()
 const visible=computed(()=>route.path==='/platform/settings'||ui.showSettingsModal)
 const checked=ref(false), checking=ref(false)
@@ -58,6 +56,8 @@ const local=ref<unknown>('userprofile')
 const items=computed(()=>bankSections(isAdmin.value))
 const section=computed(()=>bankSection(route.path==='/platform/settings'?route.query.section:local.value,isAdmin.value))
 function select(key:unknown) {
+  // MCP 只有一个入口：旧的「连接授权」书签转到连接器。
+  if(key==='integration-mcpserver'){ ui.closeSettings(); void router.replace('/platform/connectors'); return }
   local.value=bankSection(key,isAdmin.value)
   if(route.path==='/platform/settings' && !checking.value) {
     if(Object.keys(route.query).length!==1 || route.query.section!==local.value)

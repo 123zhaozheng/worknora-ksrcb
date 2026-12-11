@@ -22,6 +22,10 @@ import (
 type binding struct {
 	credential credential
 	tools      string
+	// Set for a multi-library connection: the presented token (to derive each
+	// library's credential for this request only) and the kinds it covers.
+	secret string
+	kinds  []string
 }
 type key struct{}
 
@@ -62,6 +66,57 @@ func (s *Store) RegisterManagement(v1 *gin.RouterGroup) {
 			out = append(out, map[string]string{"kb_id": x.KBID, "title": x.Name})
 		}
 		c.JSON(200, gin.H{"success": true, "data": out})
+	})
+	g.GET("/libraries", func(c *gin.Context) {
+		o, _ := web(c)
+		rows, e := s.libraries(c.Request.Context(), o)
+		if e != nil {
+			failure(c, e)
+			return
+		}
+		c.JSON(200, gin.H{"success": true, "data": rows})
+	})
+	g.GET("/connections", func(c *gin.Context) {
+		o, _ := web(c)
+		rows, e := s.connections(c.Request.Context(), o)
+		if e != nil {
+			failure(c, e)
+			return
+		}
+		c.JSON(200, gin.H{"success": true, "data": rows})
+	})
+	g.POST("/connections", func(c *gin.Context) {
+		var req struct {
+			App   string   `json:"app_name"`
+			KBs   []string `json:"kb_ids"`
+			Tools []string `json:"tools"`
+		}
+		dec := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 8192))
+		dec.DisallowUnknownFields()
+		if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF {
+			failure(c, invalid)
+			return
+		}
+		o, _ := web(c)
+		r, token, e := s.connect(c.Request.Context(), o, req.App, req.KBs, req.Tools)
+		if e != nil {
+			failure(c, e)
+			return
+		}
+		c.JSON(201, gin.H{"success": true, "data": gin.H{"connection": r, "token": token, "path": "/bank-mcp/" + r.ID}})
+	})
+	g.DELETE("/connections/:id", func(c *gin.Context) {
+		o, _ := web(c)
+		id := c.Param("id")
+		if !canonical(id) {
+			failure(c, denied)
+			return
+		}
+		if e := s.disconnect(c.Request.Context(), o, id); e != nil {
+			failure(c, e)
+			return
+		}
+		c.JSON(200, gin.H{"success": true})
 	})
 	g.GET("", func(c *gin.Context) {
 		o, _ := web(c)
@@ -124,14 +179,14 @@ var definitions = map[string]struct {
 	"delete_document":          {"Discard only an unchanged private draft created by this connection. Never deletes a published document.", []string{"document_id", "expected_revision"}},
 }
 
-func decode(req mcp.CallToolRequest, fields []string) (args, error) {
+func decode(req mcp.CallToolRequest, fields []string, optional ...string) (args, error) {
 	var a args
 	values := req.GetArguments()
 	if req.GetRawArguments() != nil && values == nil {
 		return a, invalid
 	}
 	for k, v := range values {
-		if v == nil || !slices.Contains(fields, k) {
+		if v == nil || (!slices.Contains(fields, k) && !slices.Contains(optional, k)) {
 			return a, invalid
 		}
 	}
@@ -153,14 +208,29 @@ func decode(req mcp.CallToolRequest, fields []string) (args, error) {
 	}
 	return a, nil
 }
-func (s *Store) transport() http.Handler {
-	ms := server.NewMCPServer("kunxiaozhi-personal-library", "1.0.0", server.WithToolCapabilities(false), server.WithRecovery(), server.WithToolFilter(func(ctx context.Context, tools []mcp.Tool) []mcp.Tool {
+func (s *Store) transport() http.Handler { return s.mcpHandler(false) }
+
+// mcpHandler serves the legacy single-library grants, or (multi) a connection
+// whose tools accept an optional kb_id and are routed per library.
+func (s *Store) mcpHandler(multi bool) http.Handler {
+	serverName := "kunxiaozhi-personal-library"
+	if multi {
+		serverName = "kunxiaozhi-connector"
+	}
+	ms := server.NewMCPServer(serverName, "1.0.0", server.WithToolCapabilities(false), server.WithRecovery(), server.WithToolFilter(func(ctx context.Context, tools []mcp.Tool) []mcp.Tool {
 		b, ok := ctx.Value(key{}).(binding)
 		out := []mcp.Tool{}
 		if !ok {
 			return out
 		}
 		for _, t := range tools {
+			if multi {
+				// list_knowledge_bases is how a client learns the kb_id values.
+				if t.Name == "list_knowledge_bases" || (slices.Contains(strings.Split(b.tools, ","), t.Name) && slices.Contains(b.kinds, toolKind(t.Name))) {
+					out = append(out, t)
+				}
+				continue
+			}
 			if slices.Contains(strings.Split(b.tools, ","), t.Name) {
 				out = append(out, t)
 			}
@@ -169,8 +239,14 @@ func (s *Store) transport() http.Handler {
 	}))
 	for _, name := range slices.Concat(catalog, publishedTools) {
 		def := definitions[name]
+		if multi && name == "list_knowledge_bases" {
+			def.desc = "List the knowledge bases this connection may use (personal and published department libraries) with their kb_id."
+		}
 		write := strings.HasSuffix(name, "_document") && name != "read_document"
 		opts := []mcp.ToolOption{mcp.WithDescription(def.desc), mcp.WithReadOnlyHintAnnotation(!write), mcp.WithDestructiveHintAnnotation(name == "delete_document" || name == "update_document"), mcp.WithOpenWorldHintAnnotation(false), mcp.WithSchemaAdditionalProperties(false)}
+		if multi {
+			opts = append(opts, mcp.WithString("kb_id", mcp.Description("Optional kb_id from list_knowledge_bases. Omit to cover every authorized library of this kind; required for add_document when several personal libraries are authorized.")))
+		}
 		for _, f := range def.keys {
 			switch f {
 			case "page":
@@ -183,14 +259,25 @@ func (s *Store) transport() http.Handler {
 		}
 		ms.AddTool(mcp.NewTool(name, opts...), func(ctx context.Context, req mcp.CallToolRequest) (*mcp.CallToolResult, error) {
 			b, ok := ctx.Value(key{}).(binding)
-			if !ok || !slices.Contains(strings.Split(b.tools, ","), name) {
+			if !ok || (!slices.Contains(strings.Split(b.tools, ","), name) && !(multi && name == "list_knowledge_bases")) {
 				return mcp.NewToolResultError("tool not enabled on this connection"), nil
 			}
-			a, e := decode(req, def.keys)
+			var a args
+			var e error
+			if multi {
+				a, e = decode(req, def.keys, "kb_id")
+			} else {
+				a, e = decode(req, def.keys)
+			}
 			if e != nil {
 				return mcp.NewToolResultError("invalid tool arguments"), nil
 			}
-			out, e := s.call(ctx, b.credential, name, a)
+			var out any
+			if multi {
+				out, e = s.callConnection(ctx, b, name, a)
+			} else {
+				out, e = s.call(ctx, b.credential, name, a)
+			}
 			if e != nil {
 				msg := "knowledge operation unavailable"
 				if errors.Is(e, invalid) {
@@ -212,6 +299,7 @@ func (s *Store) transport() http.Handler {
 }
 func (s *Store) RegisterPublic(r *gin.Engine, redisClient *redis.Client) {
 	h := s.transport()
+	hc := s.mcpHandler(true)
 	limit := ratelimit.New(redisClient, "bank:connector:", time.Minute, "")
 	go limit.StartCleanup(make(chan struct{}))
 	// Stateless POST returns JSON/SSE for requests; this endpoint offers no standalone SSE stream.
@@ -228,6 +316,24 @@ func (s *Store) RegisterPublic(r *gin.Engine, redisClient *redis.Client) {
 			return
 		}
 		cred := credential{id, hash(token)}
+		if conn, kids, ce := s.proveConnection(c.Request.Context(), cred, token); ce == nil {
+			if !limit.Allow(c.Request.Context(), id, 60) {
+				c.AbortWithStatus(429)
+				return
+			}
+			kinds := []string{}
+			for _, k := range kids {
+				if !slices.Contains(kinds, k.g.ScopeKind) {
+					kinds = append(kinds, k.g.ScopeKind)
+				}
+			}
+			c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 100<<10)
+			hc.ServeHTTP(c.Writer, c.Request.WithContext(context.WithValue(c.Request.Context(), key{}, binding{cred, conn.Tools, token, kinds})))
+			return
+		} else if !errors.Is(ce, denied) {
+			c.AbortWithStatus(503)
+			return
+		}
 		g, e := prove(s.db.WithContext(c.Request.Context()), cred, "", false)
 		if e != nil {
 			if errors.Is(e, denied) {
@@ -242,6 +348,6 @@ func (s *Store) RegisterPublic(r *gin.Engine, redisClient *redis.Client) {
 			return
 		}
 		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 100<<10)
-		h.ServeHTTP(c.Writer, c.Request.WithContext(context.WithValue(c.Request.Context(), key{}, binding{cred, g.Tools})))
+		h.ServeHTTP(c.Writer, c.Request.WithContext(context.WithValue(c.Request.Context(), key{}, binding{credential: cred, tools: g.Tools})))
 	})
 }

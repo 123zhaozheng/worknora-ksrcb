@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"slices"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/bankaccess"
@@ -155,6 +156,27 @@ func TestPublishedConnector(t *testing.T) {
 			set(5)
 			_, e = s.call(bare, cred, "list_published_documents", args{})
 			require.NoError(t, e)
+			libs, e := s.libraries(web, o)
+			require.NoError(t, e)
+			require.Equal(t, []Library{{kb, got[0].Name, "published"}}, libs)
+			_, _, e = s.connect(web, o, "只选写入", []string{kb}, []string{"add_document"})
+			require.ErrorIs(t, e, invalid)
+			conn, ctok, e := s.connect(web, o, "部门连接", []string{kb}, slices.Concat(publishedTools, []string{"grep_chunks"}))
+			require.NoError(t, e)
+			cb := binding{credential: credential{conn.ID, hash(ctok)}, secret: ctok}
+			listed, e := s.callConnection(bare, cb, "list_knowledge_bases", args{})
+			require.NoError(t, e)
+			require.Contains(t, fmt.Sprint(listed), "published")
+			again := doc("连接可读", "", "published")
+			found, e := s.callConnection(bare, cb, "search_published", args{Query: "连接可读"})
+			require.NoError(t, e)
+			require.Contains(t, fmt.Sprint(found), again)
+			page, e := s.callConnection(bare, cb, "read_published_excerpt", args{ID: again, Policy: 5, Publication: 1, Page: 1})
+			require.NoError(t, e)
+			require.Contains(t, fmt.Sprint(page), "derived_text")
+			_, e = s.callConnection(bare, cb, "grep_chunks", args{Query: "合成回单"})
+			require.ErrorIs(t, e, denied) // no personal library in this connection
+			require.NoError(t, s.disconnect(web, o, conn.ID))
 			run("DELETE FROM bank_enrolled_readers WHERE kb_id=? AND user_id=?", kb, employeeID)
 			_, e = s.call(bare, cred, "list_published_documents", args{})
 			require.Error(t, e)

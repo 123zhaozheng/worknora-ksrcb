@@ -38,6 +38,8 @@ type grant struct {
 	UserID, KBID, AppName, Tools, TokenHash string
 	ExpiresAt                               time.Time
 	RevokedAt                               *time.Time
+	// Set for a library that belongs to a multi-library connection.
+	ConnectionID *string
 }
 
 func (grant) TableName() string { return "bank_connector_grants" }
@@ -92,11 +94,16 @@ func event(tx *gorm.DB, id, action string) error {
 // Even an administrator cannot delegate a coworker's documents. Unknown or
 // inactive statuses fail closed; governed marks are global by authoritative KB ID.
 func personal(tx *gorm.DB, o owner, kb string) *gorm.DB {
+	return personalLibraries(tx, o).Where("b.id=?", kb)
+}
+
+// personalLibraries lists every library the owner may delegate as a personal library.
+func personalLibraries(tx *gorm.DB, o owner) *gorm.DB {
 	return tx.Table("knowledge_bases b").
 		Joins("JOIN users u ON u.id=b.creator_id AND u.tenant_id=b.tenant_id AND u.is_active=TRUE AND u.deleted_at IS NULL").
 		Joins("JOIN tenants t ON t.id=b.tenant_id AND t.status='active' AND t.deleted_at IS NULL").
 		Joins("JOIN tenant_members m ON m.tenant_id=b.tenant_id AND m.user_id=u.id AND m.status='active' AND m.deleted_at IS NULL AND m.role IN ('owner','admin','contributor')").
-		Where("b.id=? AND b.tenant_id=? AND b.creator_id=? AND b.deleted_at IS NULL AND b.is_temporary=FALSE AND b.type='document'", kb, o.tenant, o.user).
+		Where("b.tenant_id=? AND b.creator_id=? AND b.deleted_at IS NULL AND b.is_temporary=FALSE AND b.type='document'", o.tenant, o.user).
 		Where("NOT EXISTS (SELECT 1 FROM bank_access_libraries g WHERE g.kb_id=b.id)")
 }
 func permitted(tx *gorm.DB, o owner, kb string) (bool, error) {
@@ -184,7 +191,7 @@ func (s *Store) issueScoped(ctx context.Context, o owner, kb, name string, names
 }
 func (s *Store) list(ctx context.Context, o owner) ([]Receipt, error) {
 	var rows []grant
-	err := s.db.WithContext(ctx).Where("tenant_id=? AND user_id=?", o.tenant, o.user).Order("CASE WHEN revoked_at IS NULL THEN 0 ELSE 1 END, expires_at DESC").Limit(200).Find(&rows).Error
+	err := s.db.WithContext(ctx).Where("tenant_id=? AND user_id=? AND connection_id IS NULL", o.tenant, o.user).Order("CASE WHEN revoked_at IS NULL THEN 0 ELSE 1 END, expires_at DESC").Limit(200).Find(&rows).Error
 	if err != nil {
 		return nil, err
 	}
@@ -196,7 +203,7 @@ func (s *Store) list(ctx context.Context, o owner) ([]Receipt, error) {
 }
 func (s *Store) revoke(ctx context.Context, o owner, id string) error {
 	return s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		x := tx.Model(&grant{}).Where("id=? AND tenant_id=? AND user_id=? AND revoked_at IS NULL", id, o.tenant, o.user).Update("revoked_at", time.Now().UTC())
+		x := tx.Model(&grant{}).Where("id=? AND tenant_id=? AND user_id=? AND revoked_at IS NULL AND connection_id IS NULL", id, o.tenant, o.user).Update("revoked_at", time.Now().UTC())
 		if x.Error != nil {
 			return x.Error
 		}

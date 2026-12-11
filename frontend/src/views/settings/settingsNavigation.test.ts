@@ -5,7 +5,7 @@ test('all admin routes, old integrations and unknown keys resolve to account for
   for (const key of [...bankSections(true).map(s=>s.key),'settings','assistant','sandbox','claw','general','tenant','members','weknoracloud','integration-api','__proto__',null, ['models']]) assert.equal(bankSection(key,false),'userprofile')
 })
 test('system administrator still only gets bank settings',()=>{
-  const explicit=['userprofile','bank-departments','models','parser','integration-mcpserver','system-audit-log']
+  const explicit=['userprofile','bank-departments','models','parser','system-audit-log']
   assert.deepEqual(bankSections(true).map(x=>x.key),explicit)
   for(const id of explicit)assert.equal(bankSection(id,true),id)
   for(const id of ['system-global','ollama','sandbox','skills','integration-im','integration-claw','members','memory'])assert.equal(bankSection(id,true),'userprofile')

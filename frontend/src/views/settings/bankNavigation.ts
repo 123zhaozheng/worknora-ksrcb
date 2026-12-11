@@ -3,7 +3,6 @@ const administrative = [
   { key: 'bank-departments', label: '部门与员工', icon: 'usergroup' },
   { key: 'models', label: '知识处理模型', icon: 'control-platform' },
   { key: 'parser', label: '文档解析', icon: 'file-search' },
-  { key: 'integration-mcpserver', label: '连接授权', icon: 'link' },
   { key: 'system-audit-log', label: '操作日志', icon: 'history' },
 ] as const
 export type BankSettingsKey = typeof account.key | (typeof administrative)[number]['key']
