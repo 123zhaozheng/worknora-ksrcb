@@ -102,7 +102,7 @@ func KBIDFromKnowledgeIDParam(param string, kgService KnowledgeLookup) KBIDResol
 		if k == nil {
 			return "", apperrors.NewNotFoundError("Knowledge not found")
 		}
-		c.Set("knowledge.documentControl", k.DocumentControl)
+		c.Set("knowledge.documentControl", k)
 		return k.KnowledgeBaseID, nil
 	}
 }
@@ -147,7 +147,7 @@ func KBIDFromChunkIDParam(param string, chunkService ChunkLookup, parents ...Kno
 			if err != nil || k == nil || k.KnowledgeBaseID != ch.KnowledgeBaseID || k.TenantID != ch.TenantID {
 				return "", apperrors.NewNotFoundError("Chunk not found")
 			}
-			c.Set("knowledge.documentControl", k.DocumentControl)
+			c.Set("knowledge.documentControl", k)
 		}
 		return ch.KnowledgeBaseID, nil
 	}
@@ -254,9 +254,12 @@ func RequireKBAccess(
 			return
 		}
 		if value, exists := c.Get("knowledge.documentControl"); exists {
-			doc := value.(types.DocumentControl)
-			editor := grant.Permission.HasPermission(types.OrgRoleEditor) && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb
-			if !doc.Current(types.Today()) && !editor {
+			doc := value.(*types.Knowledge)
+			web := types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb
+			editor := grant.Permission.HasPermission(types.OrgRoleEditor) && web
+			_, readerPolicy := kbShareService.(types.ReaderFieldPolicy)
+			today := types.Today()
+			if !editor && (!doc.Current(today) || (web && readerPolicy && !doc.ReaderVisible(today))) {
 				_ = c.Error(apperrors.NewNotFoundError("文档未发布或已失效"))
 				c.Abort()
 				return

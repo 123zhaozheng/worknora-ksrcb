@@ -44,6 +44,11 @@ test('one connection covers every visible library by default and maps capabiliti
   assert.equal(f.vm.canSave,false)
   f.vm.togglePickAll();assert.equal(f.vm.allPicked,true)
   f.vm.togglePickAll();assert.deepEqual(Array.from(f.vm.picked),[])
+  f.vm.libraries = [{ ...libraries[0], read_only: true }]
+  f.vm.picked = ['mine']
+  f.vm.caps = ['read','draft','discard']
+  assert.deepEqual(Array.from(f.vm.offeredCaps,(cap:any)=>cap.key),['browse','search','read'])
+  assert.deepEqual(Array.from(f.vm.tools),['read_document'])
 })
 
 test('connector selection follows the server limit and keeps existing connections accessible after a catalog failure', async t => {

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"testing"
 	"time"
 
@@ -29,10 +30,11 @@ import (
 const bankSearchTerm = "跨行清算"
 
 type bankSearchFixture struct {
-	db     *gorm.DB
-	space  *bankspace.Service
-	router *gin.Engine
-	seq    int
+	db         *gorm.DB
+	space      *bankspace.Service
+	router     *gin.Engine
+	seq        int
+	vectorOnly bool
 }
 
 func runBankSearch(t *testing.T, test func(*testing.T, *bankSearchFixture)) {
@@ -44,6 +46,14 @@ func runBankSearch(t *testing.T, test func(*testing.T, *bankSearchFixture)) {
 				&types.KnowledgeTag{}, &types.KnowledgeTagRelation{}, &types.Organization{},
 				&types.OrganizationTenantMember{}, &types.KnowledgeBaseShare{}))
 			migrate()
+			require.NoError(t, db.AutoMigrate(&types.AuditLog{}))
+			dir := "sqlite/000064"
+			if engine == "postgres" {
+				dir = "versioned/000148"
+			}
+			sql, err := os.ReadFile("../../migrations/" + dir + "_answer_audits.up.sql")
+			require.NoError(t, err)
+			require.NoError(t, db.Exec(string(sql)).Error)
 			require.NoError(t, db.Exec(`CREATE TABLE user_kb_pins
 				(tenant_id bigint, user_id varchar(36), kb_id varchar(36), pinned_at timestamp)`).Error)
 			test(t, &bankSearchFixture{db: db, space: bankspace.New(db, bankspace.Options{})})
@@ -68,12 +78,16 @@ func (fixture *bankSearchFixture) routes(t *testing.T, models interfaces.ModelSe
 	require.NoError(t, err)
 	baseHandler := handler.NewKnowledgeBaseHandler(cfg, bases, knowledge, shares, nil, nil, nil, nil, nil, nil)
 	docHandler := handler.NewKnowledgeHandler(cfg, knowledge, bases, shares, nil, nil, nil, nil, nil, nil)
-	guards := newRBACGuards(cfg, baseHandler, docHandler, nil, nil, bases, knowledge, nil, shares)
+	chunkService := service.NewChunkService(chunks, docs, libraries, models, engines, nil, nil, nil)
+	chunkHandler := handler.NewChunkHandler(chunkService, knowledge)
+	guards := newRBACGuards(cfg, baseHandler, docHandler, chunkHandler, nil, bases, knowledge, chunkService, shares)
 	guards.installBankSpace(fixture.space)
 	fixture.router = gin.New()
 	fixture.router.Use(middleware.ErrorHandler())
 	api := fixture.router.Group("/api/v1")
+	fixture.space.RegisterSearch(api, bases, knowledge, bankSearchAudit)
 	RegisterKnowledgeRoutes(api, docHandler, guards)
+	RegisterChunkRoutes(api, chunkHandler, guards)
 	RegisterKnowledgeBaseRoutes(api, baseHandler, guards)
 	fixture.space.Register(api)
 }
@@ -95,7 +109,7 @@ func (fixture *bankSearchFixture) library(t *testing.T, owner bankspace.Actor, n
 	t.Helper()
 	base := &types.KnowledgeBase{ID: uuid.NewString(), TenantID: owner.TenantID, CreatorID: owner.UserID,
 		Name: name, Type: types.KnowledgeBaseTypeDocument, EmbeddingModelID: "synthetic-embedding",
-		IndexingStrategy: types.IndexingStrategy{VectorEnabled: true, KeywordEnabled: true}}
+		IndexingStrategy: types.IndexingStrategy{VectorEnabled: true, KeywordEnabled: !fixture.vectorOnly}}
 	require.NoError(t, fixture.db.Create(base).Error)
 	return base
 }
@@ -196,6 +210,8 @@ func TestBankRegressionTitleSearch(t *testing.T) {
 		second := fixture.document(t, base, bankSearchTerm+"复核规程", types.DocumentControl{
 			DocumentFeatures: types.RequireReview, DocumentState: types.DocApproved,
 		})
+		draft := fixture.document(t, base, bankSearchTerm+"应用草稿", types.DocumentControl{})
+		require.NoError(t, fixture.db.Model(draft).Updates(map[string]any{"parse_status": "draft", "enable_status": "disabled"}).Error)
 		fixture.document(t, base, "假日值班表", types.DocumentControl{})
 		fixture.document(t, base, bankSearchTerm+"待复核版", types.DocumentControl{
 			DocumentFeatures: types.RequireReview, DocumentState: types.DocReview,
@@ -260,6 +276,61 @@ func TestBankRegressionTitleSearch(t *testing.T) {
 				}
 			})
 		}
+	})
+}
+
+func TestBankRegressionReaderFields(t *testing.T) {
+	runBankSearch(t, func(t *testing.T, fixture *bankSearchFixture) {
+		fixture.routes(t, nil, nil)
+		owner := fixture.user(t, "owner", false)
+		searcher := fixture.user(t, "searcher", false)
+		base := fixture.library(t, owner, "清算操作")
+		doc := fixture.document(t, base, bankSearchTerm+"须知", types.DocumentControl{})
+		draft := fixture.document(t, base, bankSearchTerm+"未定稿", types.DocumentControl{})
+		for _, item := range []*types.Knowledge{doc, draft} {
+			item.Type = types.KnowledgeTypeManual
+			item.FilePath = "private-path"
+			item.Description = "private-description"
+			status := types.ManualKnowledgeStatusPublish
+			if item.ID == draft.ID {
+				status = types.ManualKnowledgeStatusDraft
+				item.FolderPath = "private-folder"
+			}
+			require.NoError(t, item.SetManualMetadata(types.NewManualKnowledgeMetadata("private-body", status, 1)))
+			require.NoError(t, fixture.db.Save(item).Error)
+		}
+		fixture.grant(t, owner, base, bankspace.SubjectUser, searcher.UserID, bankspace.LevelSearchOnly)
+		list := "/knowledge-bases/" + base.ID + "/knowledge"
+		batch := "/knowledge/batch?ids=" + doc.ID + "&ids=" + draft.ID
+		for _, path := range []string{list, batch, batch + "&kb_id=" + base.ID, "/knowledge/search?query=" + url.QueryEscape(bankSearchTerm)} {
+			raw := string(fixture.request(t, searcher, path, nil, http.StatusOK))
+			require.Contains(t, raw, doc.Title, path)
+			require.NotContains(t, raw, draft.Title, path)
+			require.NotContains(t, raw, "private-", path)
+		}
+		raw := string(fixture.request(t, searcher, list+"/folders", nil, http.StatusOK))
+		require.Contains(t, raw, `"total_document_count":1`)
+		require.NotContains(t, raw, "private-folder")
+		require.Contains(t, string(fixture.request(t, owner, list+"/folders", nil, http.StatusOK)), `"total_document_count":2`)
+		require.Contains(t, string(fixture.request(t, owner, list, nil, http.StatusOK)), "private-body")
+		reader := fixture.user(t, "reader", false)
+		fixture.grant(t, owner, base, bankspace.SubjectUser, reader.UserID, bankspace.LevelRead)
+		block := &types.Chunk{ID: uuid.NewString(), KnowledgeID: draft.ID, KnowledgeBaseID: base.ID,
+			TenantID: base.TenantID, ChunkType: types.ChunkTypeText, Content: "private-body", IsEnabled: true, IndexStatus: "ready"}
+		require.NoError(t, fixture.db.Create(block).Error)
+		for _, path := range []string{"/knowledge/" + draft.ID, "/chunks/" + draft.ID, "/chunks/by-id/" + block.ID} {
+			raw := fixture.request(t, reader, path, nil, http.StatusNotFound)
+			require.NotContains(t, string(raw), "private-body", path)
+		}
+		var events []types.AuditLog
+		require.NoError(t, fixture.db.Where("action = ? AND actor_user_id = ?", "bank.search", searcher.UserID).Find(&events).Error)
+		require.Len(t, events, 1)
+		require.Equal(t, "/api/v1/knowledge/search", events[0].RequestPath)
+		require.Equal(t, types.AuditOutcomeSuccess, events[0].Outcome)
+		payload, err := json.Marshal(events)
+		require.NoError(t, err)
+		require.NotContains(t, string(payload), bankSearchTerm)
+		require.NotContains(t, string(payload), "private-")
 	})
 }
 

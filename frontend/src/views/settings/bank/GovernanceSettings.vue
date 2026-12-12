@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { bankSpace, atLeast, type DocumentTasks, type Grant, type LibrarySummary, type Space } from '@/api/bankSpace'
 import { listKnowledgeFiles } from '@/api/knowledge-base'
@@ -9,8 +9,9 @@ import StatusBadge from '@/components/bank/StatusBadge.vue'
 import PreviewWatermark from '@/components/bank/PreviewWatermark.vue'
 import { bankDate } from '@/views/knowledge/documentPolicy'
 import { visibleLibrary } from '@/views/spaces/libraryDisplay'
-import { answerHistory } from '@/views/home/answerHistory'
-import type { SourceDocument } from '@/views/home/evidence'
+import type { Answer } from '@/api/bankSpace'
+import { useAuthStore } from '@/stores/auth'
+import { citedSentences, type SourceDocument } from '@/views/home/evidence'
 import { documentConcerns, grantConcern } from './governance'
 
 type GrantRow = { kb: LibrarySummary; grant: Grant; reason: string }
@@ -28,6 +29,27 @@ const failures = ref(0)
 const queueFailed = ref(false)
 const inspected = ref(0)
 const historyVisible = ref(false)
+const auth = useAuthStore()
+const answerHistory = shallowRef<Answer[]>([])
+const historyLoading = ref(false)
+const historyFailed = ref(false)
+const historyRefresh = ref(0)
+watch([historyVisible, historyRefresh, () => auth.currentUserId, () => auth.effectiveTenantId], async (_, __, cleanup) => {
+  answerHistory.value = []
+  if (!historyVisible.value) return
+  const request = new AbortController()
+  cleanup(() => request.abort())
+  historyLoading.value = true
+  historyFailed.value = false
+  try {
+    const items = await bankSpace.answerHistory(request.signal)
+    if (!request.signal.aborted) answerHistory.value = items
+  } catch {
+    if (!request.signal.aborted) historyFailed.value = true
+  } finally {
+    if (!request.signal.aborted) historyLoading.value = false
+  }
+}, { flush: 'sync' })
 let controller: AbortController | undefined
 
 async function collectLibraries(space: Space, signal: AbortSignal) {
@@ -121,24 +143,29 @@ function openSpace() {
   <section class="governance">
     <header>
       <h2>知识治理</h2>
-      <t-button size="small" variant="outline" :loading="busy" @click="load">刷新队列</t-button>
+      <t-button v-if="historyVisible" size="small" variant="outline" :loading="historyLoading" @click="historyRefresh++">刷新记录</t-button>
+      <t-button v-else size="small" variant="outline" :loading="busy" @click="load">刷新队列</t-button>
     </header>
     <div class="switcher" role="group" aria-label="治理视图">
       <button :aria-pressed="!historyVisible" @click="historyVisible = false">复核与筛查</button>
       <button :aria-pressed="historyVisible" @click="historyVisible = true">问答审计</button>
     </div>
     <template v-if="historyVisible">
-      <p>仅保留当前账号在本标签页最近 50 条问答。刷新、退出或切换账号后清空，尚未接入服务端审计。</p>
-      <div v-if="!answerHistory.length" class="empty">
-        <t-icon name="history" /> 本次会话暂无问答记录。
+      <p>显示本人最近 20 次提问中仍可查看的记录。来源权限或版本变更后，相关记录可能隐藏。</p>
+      <p v-if="historyLoading" role="status">正在核对来源权限…</p>
+      <p v-else-if="historyFailed" role="alert">问答记录暂时不可用，请刷新重试。</p>
+      <div v-else-if="!answerHistory.length" class="empty">
+        <t-icon name="history" /> 暂无可查看的问答记录。
         <button @click="ui.closeSettings(); router.push({name:'home'})">前往提问</button>
       </div>
       <details v-for="entry in answerHistory" :key="entry.id" class="record">
-        <summary>{{ entry.question }} <time>{{ entry.time }}</time></summary>
+        <summary>{{ entry.question }} <time>{{ new Date(entry.time).toLocaleString('zh-CN', { hour12: false }) }}</time></summary>
         <dl>
-          <dt>检索文档</dt><dd><div v-for="doc in entry.documents" :key="doc.id">{{ doc.title }} · {{ doc.library }}</div><span v-if="!entry.documents.length">未命中</span></dd>
-          <dt>答案</dt><dd>{{ entry.answer || '未生成有依据的答案' }}</dd>
-          <dt>引用</dt><dd><div v-for="(source, index) in entry.citations" :key="source.documentId">[{{ index + 1 }}] {{ source.file }} <code>{{ source.chunk }}</code></div><span v-if="!entry.citations.length">无</span></dd>
+          <dt>检索候选</dt><dd><div v-for="doc in entry.retrieved" :key="doc.id">{{ doc.title }} · {{ doc.library }} {{ doc.version }}</div><span v-if="!entry.retrieved?.length">未命中</span></dd>
+          <dt>原文摘答</dt><dd><div v-for="(item, index) in citedSentences(entry)" :key="item.citation.chunk_id">{{ item.citation.sentence }} [{{ index + 1 }}]</div>
+            <span v-if="!entry.citations.length">{{ entry.outcome === 'unavailable' ? '检索暂时不可用' : entry.outcome === 'related' ? '仅找到相关文档' : '未找到依据' }}</span>
+          </dd>
+          <dt>引用</dt><dd><div v-for="(item, index) in citedSentences(entry)" :key="item.citation.chunk_id">[{{ index + 1 }}] {{ item.document.title }} {{ item.document.version }} <code>{{ item.citation.chunk_id }}</code></div><span v-if="!entry.citations.length">无</span></dd>
           <dt>用户反馈</dt><dd>{{ entry.feedback || '未反馈' }}</dd>
         </dl>
         <PreviewWatermark v-if="entry.watermarked" />

@@ -20,7 +20,7 @@ export async function eligiblePublishedLibraries():Promise<{kb_id:string;title:s
 
 // ── 连接：一个应用一个地址和令牌，覆盖多个可见知识库 ─────────────────────────
 export type LibraryKind='personal'|'published'
-export type ConnectorLibrary={kb_id:string;title:string;kind:LibraryKind}
+export type ConnectorLibrary={kb_id:string;title:string;kind:LibraryKind;read_only?:boolean}
 export type Connection={id:string;app_name:string;tools:PersonalTool[];libraries:ConnectorLibrary[];expires_at:string;revoked_at?:string;legacy?:boolean}
 export async function listConnectorLibraries():Promise<ConnectorLibrary[]> {
  const r=await get(path+'/libraries');if(!r.success||!Array.isArray(r.data))throw Error('可见知识库暂不可用');return r.data

@@ -11,6 +11,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 var ErrKnowledgeNotFound = errors.New("knowledge not found")
@@ -122,12 +123,20 @@ func (r *knowledgeRepository) ListKnowledgeProfileRows(
 	return rows, nil
 }
 
+func currentKnowledge(query *gorm.DB) *gorm.DB {
+	if types.ReaderVisibility(query.Statement.Context) {
+		predicate, args := types.ReaderDocumentSQL("knowledges.", types.Today())
+		return query.Session(&gorm.Session{Logger: gormlogger.Discard}).Where(predicate, args...)
+	}
+	return types.CurrentDocuments("knowledges.", types.Today())(query)
+}
+
 // applyKnowledgeListFilter applies the optional filter dimensions of
 // KnowledgeListFilter to a GORM query. Tenant / knowledge base scoping must be
 // applied by the caller before invoking this helper.
 func applyKnowledgeListFilter(query *gorm.DB, filter types.KnowledgeListFilter) *gorm.DB {
 	if filter.CurrentOnly || filter.Keyword != "" {
-		query = types.CurrentDocuments("knowledges.", types.Today())(query)
+		query = currentKnowledge(query)
 	}
 	if len(filter.TagIDs) > 0 {
 		query = query.Where(
@@ -265,13 +274,15 @@ func (r *knowledgeRepository) ListKnowledgeFolderCounts(
 	kbID string,
 ) ([]*types.KnowledgeFolderCount, error) {
 	var counts []*types.KnowledgeFolderCount
-	if err := r.db.WithContext(ctx).
+	query := r.db.WithContext(ctx).
 		Model(&types.Knowledge{}).
 		Select("folder_path AS folder_path, COUNT(*) AS count").
 		Where("tenant_id = ? AND knowledge_base_id = ? AND parse_status <> ?",
-			tenantID, kbID, types.ParseStatusDeleting).
-		Group("folder_path").
-		Find(&counts).Error; err != nil {
+			tenantID, kbID, types.ParseStatusDeleting)
+	if types.ReaderVisibility(ctx) {
+		query = currentKnowledge(query)
+	}
+	if err := query.Group("folder_path").Find(&counts).Error; err != nil {
 		return nil, err
 	}
 	return counts, nil
@@ -1013,7 +1024,7 @@ func (r *knowledgeRepository) SearchKnowledge(
 		Where("knowledge_bases.type = ?", types.KnowledgeBaseTypeDocument).
 		Where("knowledges.deleted_at IS NULL")
 
-	query = types.CurrentDocuments("knowledges.", types.Today())(query)
+	query = currentKnowledge(query)
 	// If keyword is provided, filter by file_name or title (case-insensitive).
 	if keyword != "" {
 		escaped := strings.ToLower(escapeLikeKeyword(keyword))
@@ -1136,7 +1147,7 @@ func (r *knowledgeRepository) SearchKnowledgeInScopes(
 		Where(scopeCondition, args...).
 		Where("knowledge_bases.type = ?", types.KnowledgeBaseTypeDocument).
 		Where("knowledges.deleted_at IS NULL")
-	query = types.CurrentDocuments("knowledges.", types.Today())(query)
+	query = currentKnowledge(query)
 
 	if keyword != "" {
 		escaped := strings.ToLower(escapeLikeKeyword(keyword))

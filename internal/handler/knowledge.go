@@ -202,7 +202,7 @@ func (h *KnowledgeHandler) resolveKnowledgeAndValidateKBAccess(
 		return nil, ctx, err
 	}
 	visible := func(role types.OrgMemberRole) bool {
-		return knowledge.Current(types.Today()) || (role.HasPermission(types.OrgRoleEditor) && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb)
+		return h.visibleDocument(ctx, knowledge, types.Today()) || (role.HasPermission(types.OrgRoleEditor) && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb)
 	}
 	if grant, ok := resolvedKBAccess(c, knowledge.KnowledgeBaseID, requiredPermission); ok {
 		if !visible(grant.Permission) {
@@ -680,8 +680,7 @@ func (h *KnowledgeHandler) GetKnowledge(c *gin.Context) {
 		return
 	}
 
-	logger.Infof(ctx, "Knowledge retrieved successfully, ID: %s, title: %s",
-		secutils.SanitizeForLog(knowledge.ID), secutils.SanitizeForLog(knowledge.Title))
+	logger.Infof(ctx, "Knowledge retrieved successfully, ID: %s", secutils.SanitizeForLog(knowledge.ID))
 	// Only reader-facing attributes belong in this response. Audit comments
 	// and the identities of the uploader and reviewers stay private.
 	d := knowledge.DocumentDetails
@@ -1168,12 +1167,11 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 
 	logger.Infof(
 		ctx,
-		"Retrieving knowledge list under knowledge base, kb_id=%s tag_ids=%s keyword=%s file_type=%s "+
+		"Retrieving knowledge list under knowledge base, kb_id=%s tag_ids=%s file_type=%s "+
 			"parse_status=%s source=%s start_time=%s end_time=%s folder_path=%s folder_scope=%s "+
 			"sort_by=%s sort_order=%s page=%d page_size=%d effectiveTenantID=%d",
 		secutils.SanitizeForLog(kbID),
 		secutils.SanitizeForLog(strings.Join(filter.TagIDs, ",")),
-		secutils.SanitizeForLog(filter.Keyword),
 		secutils.SanitizeForLog(filter.FileType),
 		secutils.SanitizeForLog(filter.ParseStatus),
 		secutils.SanitizeForLog(filter.Source),
@@ -1189,13 +1187,16 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 	)
 
 	// Retrieve paginated knowledge entries
-	result, err := h.kgService.ListPagedKnowledgeByKnowledgeBaseID(ctx, kbID, &pagination, filter)
+	result, err := h.kgService.ListPagedKnowledgeByKnowledgeBaseID(h.readerContext(ctx), kbID, &pagination, filter)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
 		c.Error(errors.NewInternalServerError(err.Error()))
 		return
 	}
 
+	if !h.limitReaderFields(c, result.Data) {
+		return
+	}
 	logger.Infof(
 		ctx,
 		"Knowledge list retrieved successfully, knowledge base ID: %s, total: %d",
@@ -1579,13 +1580,16 @@ func (h *KnowledgeHandler) ListKnowledgeFolders(c *gin.Context) {
 
 	// Read access mirrors ListKnowledge so the sidebar tree is available to
 	// every viewer of a shared knowledge base.
-	_, kbID, effectiveTenantID, _, err := h.validateKnowledgeBaseAccess(c)
+	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseAccess(c)
 	if err != nil {
 		c.Error(err)
 		return
 	}
 	ctx = types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
 
+	if !permission.HasPermission(types.OrgRoleEditor) {
+		ctx = h.readerContext(ctx)
+	}
 	tree, err := h.kgService.ListKnowledgeFolderTree(ctx, kbID)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
@@ -2236,13 +2240,16 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 		visible := make([]*types.Knowledge, 0, len(knowledges))
 		today := types.Today()
 		for _, k := range knowledges {
-			if k != nil && k.Current(today) {
+			if k != nil && h.visibleDocument(ctx, k, today) {
 				visible = append(visible, k)
 			}
 		}
 		knowledges = visible
 	}
 	h.attachLastActivity(ctx, knowledges)
+	if !h.limitReaderFields(c, knowledges) {
+		return
+	}
 
 	logger.Infof(ctx, "Batch knowledge retrieval successful, requested count: %d, returned count: %d",
 		len(req.IDs), len(knowledges))
@@ -2941,19 +2948,54 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 	}
 
 	// Default: own + shared KBs
-	knowledges, hasMore, total, err := h.kgService.SearchKnowledge(ctx, keyword, offset, limit, fileTypes)
+	knowledges, hasMore, total, err := h.kgService.SearchKnowledge(h.readerContext(ctx), keyword, offset, limit, fileTypes)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, nil)
 		c.Error(errors.NewInternalServerError("Failed to search knowledge").WithDetails(err.Error()))
 		return
 	}
 
+	if !h.limitReaderFields(c, knowledges) {
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{
 		"success":  true,
 		"data":     knowledges,
 		"has_more": hasMore,
 		"total":    total,
 	})
+}
+
+func (h *KnowledgeHandler) readerContext(ctx context.Context) context.Context {
+	if _, ok := h.kbShareService.(types.ReaderFieldPolicy); ok && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb {
+		return types.WithReaderVisibility(ctx)
+	}
+	return ctx
+}
+
+func (h *KnowledgeHandler) visibleDocument(ctx context.Context, doc *types.Knowledge, today string) bool {
+	if types.ReaderVisibility(h.readerContext(ctx)) {
+		return doc.ReaderVisible(today)
+	}
+	return doc.Current(today)
+}
+
+func (h *KnowledgeHandler) limitReaderFields(c *gin.Context, rows any) bool {
+	ctx := c.Request.Context()
+	policy, ok := h.kbShareService.(types.ReaderFieldPolicy)
+	if !ok || types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceWeb || rows == nil {
+		return true
+	}
+	docs, ok := rows.([]*types.Knowledge)
+	if !ok {
+		c.Error(errors.NewInternalServerError("Unexpected document list"))
+		return false
+	}
+	if err := policy.LimitReaderFields(ctx, docs); err != nil {
+		c.Error(err)
+		return false
+	}
+	return true
 }
 
 // MoveKnowledgeRequest defines the request for moving knowledge items

@@ -8,8 +8,8 @@ export const capabilities: readonly Capability[] = [
   { key: 'browse', label: '浏览目录', desc: '列出知识库和其中的文档', icon: 'view-list', tools: ['list_documents', 'list_published_documents'], read: true },
   { key: 'search', label: '检索', desc: '按关键词查找段落或已发布摘录', icon: 'search', tools: ['grep_chunks', 'search_published'], read: true },
   { key: 'read', label: '阅读', desc: '分页读取解析后的文字，不含原件和下载', icon: 'book-open', tools: ['read_document', 'read_published_excerpt'], read: true },
-  { key: 'draft', label: '写入草稿', desc: '仅个人库：新建、修改应用自己的草稿，不会发布', icon: 'edit', tools: ['add_document', 'update_document'], read: false },
-  { key: 'discard', label: '删除草稿', desc: '仅个人库：删除应用自己创建且未被改动的草稿', icon: 'delete', tools: ['delete_document'], read: false },
+  { key: 'draft', label: '写入草稿', desc: '仅在本人未共享的个人库中新建或修改本连接的草稿，不发布', icon: 'edit', tools: ['add_document', 'update_document'], read: false },
+  { key: 'discard', label: '删除草稿', desc: '仅删除本人未共享个人库中由本连接创建、未经人工改动的草稿', icon: 'delete', tools: ['delete_document'], read: false },
 ]
 export const defaultCapabilities: CapabilityKey[] = ['browse', 'search', 'read']
 

@@ -37,15 +37,18 @@ const pickedKinds = computed<LibraryKind[]>(() => {
   for (const l of libraries.value) if (picked.value.includes(l.kb_id)) kinds.add(l.kind)
   return [...kinds]
 })
+const writable = (lib: ConnectorLibrary) => lib.kind === 'personal' && !lib.read_only
+const libraryName = (lib: ConnectorLibrary) => (lib.title || '未命名知识库') + (lib.read_only ? '（已共享，只读）' : '')
+const canDraft = computed(() => libraries.value.some(lib => picked.value.includes(lib.kb_id) && writable(lib)))
 const libraryOptions = computed(() => {
   const group = (kind: LibraryKind, label: string) => {
-    const children = libraries.value.filter((l) => l.kind === kind).map((l) => ({ label: l.title || '未命名知识库', value: l.kb_id }))
+    const children = libraries.value.filter((l) => l.kind === kind).map((l) => ({ label: libraryName(l), value: l.kb_id }))
     return children.length ? [{ group: label, children }] : []
   }
   return [...group('personal', '个人知识库'), ...group('published', '共享知识库（只读）')]
 })
 // Draft capabilities only make sense for personal libraries.
-const offeredCaps = computed(() => capabilities.filter((c) => c.read || pickedKinds.value.includes('personal')))
+const offeredCaps = computed(() => capabilities.filter((c) => c.read || canDraft.value))
 const tools = computed(() => toolsFor(caps.value.filter((k) => offeredCaps.value.some((c) => c.key === k)), pickedKinds.value) as PersonalTool[])
 const nameOk = computed(() => app.value.trim().length > 0 && Array.from(app.value.trim()).length <= 40)
 const readOk = computed(() => caps.value.some((k) => capabilities.find((c) => c.key === k)?.read))
@@ -120,7 +123,7 @@ async function copy(value: string, caption: string) {
 const inactive = (c: Connection) => !!c.revoked_at || new Date(c.expires_at).getTime() <= Date.now()
 const day = (s: string) => new Date(s).toLocaleDateString('zh-CN')
 function scopeText(c: Connection) {
-  const names = c.libraries.map((l) => l.title || '未命名知识库')
+  const names = c.libraries.map(libraryName)
   if (!names.length) return '无知识库'
   return names.length <= 2 ? names.join('、') : names.slice(0, 2).join('、') + ` 等 ${names.length} 个知识库`
 }
@@ -168,10 +171,10 @@ defineExpose({ open, issue, picked, caps, app, tools, offeredCaps, canSave, libr
             <span class="cx-glyph" aria-hidden="true"><t-icon name="app" size="18px" /></span>
             <div class="cx-copy">
               <strong>{{ c.app_name }}</strong>
-              <small :title="c.libraries.map(l => l.title).join('、')">{{ scopeText(c) }}</small>
+              <small :title="c.libraries.map(libraryName).join('、')">{{ scopeText(c) }}</small>
             </div>
             <span class="cx-caps" aria-label="应用权限">
-              <span v-for="cap in capabilitiesOf(c.tools)" :key="cap.key" class="cx-tag">{{ cap.label }}</span>
+              <span v-for="cap in capabilitiesOf(c.tools).filter(item => item.read || c.libraries.some(writable))" :key="cap.key" class="cx-tag">{{ cap.label }}</span>
             </span>
             <span class="cx-state" :class="{ 'is-off': inactive(c) }">{{ stateText(c) }}</span>
             <AppIconButton v-if="!inactive(c)" class="cx-icon" icon="link-unlink" size="16px" placement="top"

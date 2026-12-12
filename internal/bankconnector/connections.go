@@ -34,9 +34,10 @@ const maxConnectionLibraries = 50
 
 // Library is one library a connection may cover.
 type Library struct {
-	KBID  string `json:"kb_id"`
-	Title string `json:"title"`
-	Kind  string `json:"kind"` // personal | published
+	KBID     string `json:"kb_id"`
+	Title    string `json:"title"`
+	Kind     string `json:"kind"` // personal | published
+	ReadOnly bool   `json:"read_only,omitempty"`
 }
 
 // ConnectionReceipt describes a connection (or an older single-library grant,
@@ -64,7 +65,10 @@ func toolKind(tool string) string {
 	if slices.Contains(publishedTools, tool) {
 		return "published"
 	}
-	return "personal"
+	if slices.Contains(catalog, tool) {
+		return "personal"
+	}
+	return ""
 }
 
 func split(tools []string, kind string) []string {
@@ -77,23 +81,18 @@ func split(tools []string, kind string) []string {
 	return out
 }
 
-// libraries lists what the signed-in employee may cover right now: their own
-// ordinary libraries and published department libraries whose policy allows
-// Share. An administrator gets exactly the same rule.
 func (s *Store) libraries(ctx context.Context, o owner) ([]Library, error) {
-	var own []struct{ ID, Name string }
-	if err := personalLibraries(s.db.WithContext(ctx), o).Select("b.id AS id, b.name AS name").Order("b.name").Scan(&own).Error; err != nil {
+	var own []Library
+	if err := personalLibraries(s.db.WithContext(ctx), o).
+		Select("b.id AS kb_id, b.name AS title, 'personal' AS kind, (" + sharedPersonalSQL + ") AS read_only").
+		Order("b.name").Scan(&own).Error; err != nil {
 		return nil, err
-	}
-	out := make([]Library, 0, len(own))
-	for _, x := range own {
-		out = append(out, Library{x.ID, x.Name, "personal"})
 	}
 	shared, err := s.sharedLibraries(ctx, o)
 	if err != nil {
 		return nil, err
 	}
-	return append(out, shared...), nil
+	return append(own, shared...), nil
 }
 
 func (s *Store) connect(ctx context.Context, o owner, name string, kbs, names []string) (ConnectionReceipt, string, error) {
@@ -143,6 +142,7 @@ func (s *Store) connect(ctx context.Context, o owner, name string, kbs, names []
 		if err := tx.Create(&c).Error; err != nil {
 			return err
 		}
+		writable := false
 		for _, kb := range kbs {
 			kind, title := "", ""
 			ok, err := permitted(tx, o, kb)
@@ -168,6 +168,18 @@ func (s *Store) connect(ctx context.Context, o owner, name string, kbs, names []
 				}
 			}
 			own := split(tools, kind)
+			readOnly := false
+			if kind == "personal" {
+				readOnly, err = personalReadOnly(tx, kb)
+				if err != nil {
+					return err
+				}
+				if readOnly {
+					own = slices.DeleteFunc(own, writesDraft)
+				} else {
+					writable = true
+				}
+			}
 			if kind == "personal" && !slices.Contains(own, "list_knowledge_bases") {
 				own = append([]string{"list_knowledge_bases"}, own...)
 			}
@@ -186,7 +198,10 @@ func (s *Store) connect(ctx context.Context, o owner, name string, kbs, names []
 			if err := tx.Create(&g).Error; err != nil {
 				return err
 			}
-			receipt.Libraries = append(receipt.Libraries, Library{kb, title, kind})
+			receipt.Libraries = append(receipt.Libraries, Library{KBID: kb, Title: title, Kind: kind, ReadOnly: readOnly})
+		}
+		if slices.ContainsFunc(tools, writesDraft) && !writable {
+			return denied
 		}
 		return event(tx, c.ID, "issue")
 	})
@@ -234,15 +249,18 @@ func (s *Store) connections(ctx context.Context, o owner) ([]ConnectionReceipt, 
 		ids = append(ids, c.ID)
 	}
 	if len(ids) > 0 {
-		var kids []struct{ ConnectionID, KBID, ScopeKind, Name string }
+		var kids []struct {
+			ConnectionID, KBID, ScopeKind, Name string
+			ReadOnly                            bool
+		}
 		if err := db.Table("bank_connector_grants g").Joins("LEFT JOIN knowledge_bases b ON b.id=g.kb_id").
-			Where("g.connection_id IN ?", ids).Select("g.connection_id AS connection_id, g.kb_id AS kb_id, g.scope_kind AS scope_kind, COALESCE(b.name,'') AS name").
+			Where("g.connection_id IN ?", ids).Select("g.connection_id, g.kb_id, g.scope_kind, COALESCE(b.name,'') AS name, (g.scope_kind='personal' AND (" + sharedPersonalSQL + ")) AS read_only").
 			Order("g.kb_id").Scan(&kids).Error; err != nil {
 			return nil, err
 		}
 		for _, k := range kids {
 			if i, ok := index[k.ConnectionID]; ok {
-				out[i].Libraries = append(out[i].Libraries, Library{k.KBID, k.Name, k.ScopeKind})
+				out[i].Libraries = append(out[i].Libraries, Library{KBID: k.KBID, Title: k.Name, Kind: k.ScopeKind, ReadOnly: k.ReadOnly})
 			}
 		}
 	}
@@ -251,13 +269,18 @@ func (s *Store) connections(ctx context.Context, o owner) ([]ConnectionReceipt, 
 		return nil, err
 	}
 	for _, g := range legacy {
-		var title string
-		_ = db.Table("knowledge_bases").Where("id=?", g.KBID).Select("name").Row().Scan(&title)
 		kind := g.ScopeKind
 		if kind == "" {
 			kind = "personal"
 		}
-		out = append(out, ConnectionReceipt{ID: g.ID, AppName: g.AppName, Tools: g.Tools, Libraries: []Library{{g.KBID, title, kind}}, ExpiresAt: g.ExpiresAt, RevokedAt: g.RevokedAt, Legacy: true})
+		var lib Library
+		if err := db.Table("knowledge_bases b").Where("b.id=?", g.KBID).
+			Select("b.name AS title, (" + sharedPersonalSQL + ") AS read_only").Scan(&lib).Error; err != nil {
+			return nil, err
+		}
+		lib.KBID, lib.Kind = g.KBID, kind
+		lib.ReadOnly = kind == "personal" && lib.ReadOnly
+		out = append(out, ConnectionReceipt{ID: g.ID, AppName: g.AppName, Tools: g.Tools, Libraries: []Library{lib}, ExpiresAt: g.ExpiresAt, RevokedAt: g.RevokedAt, Legacy: true})
 	}
 	return out, nil
 }
@@ -292,10 +315,13 @@ type member struct {
 }
 
 // proveConnection checks the connection token and returns its live libraries.
-func (s *Store) proveConnection(ctx context.Context, c credential, secret string) (connection, []member, error) {
+func (s *Store) proveConnection(db *gorm.DB, c credential, secret string, lock bool) (connection, []member, error) {
 	var conn connection
-	db := s.db.WithContext(ctx)
-	err := db.Where("id=? AND token_hash=? AND revoked_at IS NULL AND expires_at>?", c.id, c.digest, time.Now().UTC()).Take(&conn).Error
+	query := db.Where("id=? AND token_hash=? AND revoked_at IS NULL AND expires_at>?", c.id, c.digest, time.Now().UTC())
+	if lock {
+		query = query.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	err := query.Take(&conn).Error
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		return conn, nil, denied
 	}
@@ -309,7 +335,7 @@ func (s *Store) proveConnection(ctx context.Context, c credential, secret string
 	out := make([]member, 0, len(kids))
 	for _, g := range kids {
 		digest := hash(childToken(secret, g.ID))
-		if !hmac.Equal([]byte(digest), []byte(g.TokenHash)) {
+		if !hmac.Equal([]byte(digest), []byte(g.TokenHash)) || g.TenantID != conn.TenantID || g.UserID != conn.UserID || g.AppName != conn.AppName {
 			return conn, nil, denied
 		}
 		out = append(out, member{g, credential{g.ID, digest}})
@@ -330,7 +356,13 @@ type perLibrary struct {
 // cover every library of the matching kind; reading tries each until one owns
 // the document. Libraries whose access has since been withdrawn are skipped.
 func (s *Store) callConnection(ctx context.Context, b binding, tool string, a args) (any, error) {
-	conn, kids, err := s.proveConnection(ctx, b.credential, b.secret)
+	return s.auditedCall(ctx, b.credential, tool, func(tx *gorm.DB) (any, error) {
+		return s.routeConnection(tx, b, tool, a)
+	})
+}
+
+func (s *Store) routeConnection(tx *gorm.DB, b binding, tool string, a args) (any, error) {
+	conn, kids, err := s.proveConnection(tx, b.credential, b.secret, true)
 	if err != nil {
 		return nil, err
 	}
@@ -340,13 +372,13 @@ func (s *Store) callConnection(ctx context.Context, b binding, tool string, a ar
 	if a.KB != "" && !canonical(a.KB) {
 		return nil, invalid
 	}
-	if tool == "list_knowledge_bases" {
-		return s.connectionLibraries(ctx, kids)
-	}
 	kind := toolKind(tool)
+	if kind == "" {
+		return nil, denied
+	}
 	targets := []member{}
 	for _, k := range kids {
-		if k.g.ScopeKind == kind && (a.KB == "" || k.g.KBID == a.KB) {
+		if (tool == "list_knowledge_bases" || k.g.ScopeKind == kind) && (a.KB == "" || k.g.KBID == a.KB) {
 			targets = append(targets, k)
 		}
 	}
@@ -354,18 +386,36 @@ func (s *Store) callConnection(ctx context.Context, b binding, tool string, a ar
 		return nil, denied
 	}
 	switch tool {
-	case "add_document":
+	case "list_knowledge_bases":
+		return s.connectionLibraries(tx, targets)
+	case "add_document", "update_document", "delete_document":
+		target := targets[0]
 		if len(targets) > 1 {
-			return nil, invalid
+			if tool == "add_document" || !a.validDraftRef() {
+				return nil, invalid
+			}
+			var witness draftWitness
+			err := tx.Table("bank_connector_drafts d").Select("d.grant_id").
+				Joins("JOIN bank_connector_grants g ON g.id=d.grant_id").
+				Where("d.document_id=? AND d.revision=? AND g.connection_id=?", a.ID, a.Revision, conn.ID).
+				Scan(&witness).Error
+			if err != nil {
+				return nil, err
+			}
+			index := slices.IndexFunc(targets, func(child member) bool { return child.g.ID == witness.GrantID })
+			if index < 0 {
+				return nil, denied
+			}
+			target = targets[index]
 		}
-		out, err := s.call(ctx, targets[0].cred, tool, a)
+		out, err := s.callGrant(tx, target.cred, tool, a)
 		if err != nil {
 			return nil, err
 		}
-		return perLibrary{targets[0].g.KBID, out}, nil
-	case "read_document", "update_document", "delete_document", "read_published_excerpt":
+		return perLibrary{target.g.KBID, out}, nil
+	case "read_document", "read_published_excerpt":
 		for _, t := range targets {
-			out, err := s.call(ctx, t.cred, tool, a)
+			out, err := s.callGrant(tx, t.cred, tool, a)
 			if err == nil {
 				return perLibrary{t.g.KBID, out}, nil
 			}
@@ -377,7 +427,7 @@ func (s *Store) callConnection(ctx context.Context, b binding, tool string, a ar
 	default:
 		results := []perLibrary{}
 		for _, t := range targets {
-			out, err := s.call(ctx, t.cred, tool, a)
+			out, err := s.callGrant(tx, t.cred, tool, a)
 			if errors.Is(err, denied) {
 				continue
 			}
@@ -393,39 +443,24 @@ func (s *Store) callConnection(ctx context.Context, b binding, tool string, a ar
 	}
 }
 
-func (s *Store) connectionLibraries(ctx context.Context, kids []member) (any, error) {
+func (s *Store) connectionLibraries(tx *gorm.DB, kids []member) (any, error) {
 	out := []Library{}
 	for _, k := range kids {
-		var title string
-		switch k.g.ScopeKind {
-		case "personal":
-			got, err := s.call(ctx, k.cred, "list_knowledge_bases", args{})
-			if errors.Is(err, denied) {
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			if rows, ok := got.([]map[string]string); ok && len(rows) == 1 {
-				title = rows[0]["title"]
-			}
-		case "published":
-			err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-				if _, e := s.prove(tx, k.cred, "", false); e != nil {
-					return denied
-				}
-				return tx.Table("knowledge_bases").Where("id=?", k.g.KBID).Select("COALESCE(name,'')").Row().Scan(&title)
-			})
-			if errors.Is(err, denied) {
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-		default:
+		got, err := s.callGrant(tx, k.cred, "list_knowledge_bases", args{})
+		if errors.Is(err, denied) {
 			continue
 		}
-		out = append(out, Library{k.g.KBID, title, k.g.ScopeKind})
+		if err != nil {
+			return nil, err
+		}
+		lib, ok := got.(Library)
+		if !ok || lib.KBID != k.g.KBID || lib.Kind != k.g.ScopeKind {
+			return nil, denied
+		}
+		out = append(out, lib)
+	}
+	if len(out) == 0 {
+		return nil, denied
 	}
 	return out, nil
 }

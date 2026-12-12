@@ -117,3 +117,36 @@ func CurrentDocuments(alias string, day string) func(*gorm.DB) *gorm.DB {
 	predicate, args := CurrentDocumentSQL(alias, day)
 	return func(db *gorm.DB) *gorm.DB { return db.Where(predicate, args...) }
 }
+
+func (doc *Knowledge) ReaderVisible(day string) bool {
+	if doc.Type == KnowledgeTypeManual {
+		meta, err := doc.ManualMetadata()
+		if err != nil || meta == nil || meta.Status != ManualKnowledgeStatusPublish {
+			return false
+		}
+	}
+	return doc.Current(day) && doc.EnableStatus != "disabled" && doc.ParseStatus != "draft" &&
+		doc.ParseStatus != ParseStatusDeleting && doc.ParseStatus != ParseStatusCancelled
+}
+
+func ReaderDocumentSQL(alias, day string) (string, []any) {
+	predicate, args := CurrentDocumentSQL(alias, day)
+	predicate += " AND COALESCE(" + alias + "enable_status, '') <> 'disabled' AND COALESCE(" + alias + "parse_status, '') NOT IN (?, ?, ?)"
+	predicate += " AND (COALESCE(" + alias + "type, '') <> ? OR " + alias + "metadata ->> 'status' = ?)"
+	return "(" + predicate + ")", append(args, "draft", ParseStatusDeleting, ParseStatusCancelled, KnowledgeTypeManual, ManualKnowledgeStatusPublish)
+}
+
+type ReaderFieldPolicy interface {
+	LimitReaderFields(context.Context, []*Knowledge) error
+}
+
+type readerVisibilityKey struct{}
+
+func WithReaderVisibility(ctx context.Context) context.Context {
+	return context.WithValue(ctx, readerVisibilityKey{}, true)
+}
+
+func ReaderVisibility(ctx context.Context) bool {
+	enabled, _ := ctx.Value(readerVisibilityKey{}).(bool)
+	return enabled
+}

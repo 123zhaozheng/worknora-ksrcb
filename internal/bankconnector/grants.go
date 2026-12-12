@@ -1,6 +1,3 @@
-// Package bankconnector issues independent, bounded application credentials for
-// one explicitly selected ordinary personal library. An application never
-// becomes a web employee. Governed department libraries require another policy.
 package bankconnector
 
 import (
@@ -33,7 +30,8 @@ type Store struct {
 }
 
 func New(db *gorm.DB) *Store {
-	return &Store{db: db.Session(&gorm.Session{Logger: logger.Discard}), space: bankspace.New(db, bankspace.Options{})}
+	db = db.Session(&gorm.Session{Logger: logger.Discard})
+	return &Store{db: db, space: bankspace.New(db, bankspace.Options{})}
 }
 
 type grant struct {
@@ -91,24 +89,44 @@ func normalize(names, available []string) (string, error) {
 	return strings.Join(out, ","), nil
 }
 func hash(token string) string { h := sha256.Sum256([]byte(token)); return hex.EncodeToString(h[:]) }
-func event(tx *gorm.DB, id, action string) error {
-	return tx.Table("bank_connector_events").Create(map[string]any{"id": uuid.NewString(), "grant_id": id, "action": action, "occurred_at": time.Now().UTC()}).Error
+
+func writesDraft(tool string) bool {
+	switch tool {
+	case "add_document", "update_document", "delete_document":
+		return true
+	}
+	return false
 }
 
-// Visibility is determined by live storage, not submitted department or user.
-// Even an administrator cannot delegate a coworker's documents. Unknown or
-// inactive statuses fail closed; governed marks are global by authoritative KB ID.
+const sharedPersonalSQL = `EXISTS (SELECT 1 FROM bank_kb_grants grants WHERE grants.kb_id=b.id)
+	OR EXISTS (SELECT 1 FROM kb_shares share
+		JOIN organizations org ON org.id=share.organization_id AND org.deleted_at IS NULL
+		JOIN organization_tenant_members member ON member.organization_id=share.organization_id
+			AND member.tenant_id=share.source_tenant_id
+		WHERE share.knowledge_base_id=b.id AND share.deleted_at IS NULL)`
+
+func personalReadOnly(tx *gorm.DB, kb string) (bool, error) {
+	var shared bool
+	err := tx.Table("knowledge_bases b").Where("b.id=?", kb).Select(sharedPersonalSQL).Row().Scan(&shared)
+	return shared, err
+}
+
 func personal(tx *gorm.DB, o owner, kb string) *gorm.DB {
 	return personalLibraries(tx, o).Where("b.id=?", kb)
 }
 
+func activeMember(tx *gorm.DB, employee owner) *gorm.DB {
+	return tx.Table("users u").
+		Joins("JOIN tenants t ON t.id=u.tenant_id AND t.status='active' AND t.deleted_at IS NULL").
+		Joins("JOIN tenant_members m ON m.tenant_id=u.tenant_id AND m.user_id=u.id AND m.status='active' AND m.deleted_at IS NULL").
+		Where("u.id=? AND u.tenant_id=? AND u.is_active=TRUE AND u.deleted_at IS NULL", employee.user, employee.tenant)
+}
+
 // personalLibraries lists every library the owner may delegate as a personal library.
 func personalLibraries(tx *gorm.DB, o owner) *gorm.DB {
-	return tx.Table("knowledge_bases b").
-		Joins("JOIN users u ON u.id=b.creator_id AND u.tenant_id=b.tenant_id AND u.is_active=TRUE AND u.deleted_at IS NULL").
-		Joins("JOIN tenants t ON t.id=b.tenant_id AND t.status='active' AND t.deleted_at IS NULL").
-		Joins("JOIN tenant_members m ON m.tenant_id=b.tenant_id AND m.user_id=u.id AND m.status='active' AND m.deleted_at IS NULL AND m.role IN ('owner','admin','contributor')").
-		Where("b.tenant_id=? AND b.creator_id=? AND b.deleted_at IS NULL AND b.is_temporary=FALSE AND b.type='document'", o.tenant, o.user)
+	return activeMember(tx, o).
+		Joins("JOIN knowledge_bases b ON b.tenant_id=u.tenant_id AND b.creator_id=u.id").
+		Where("m.role IN ('owner','admin','contributor') AND b.deleted_at IS NULL AND b.is_temporary=FALSE AND b.type='document'")
 }
 func permitted(tx *gorm.DB, o owner, kb string) (bool, error) {
 	var n int64
@@ -167,6 +185,15 @@ func (s *Store) issueScoped(ctx context.Context, o owner, kb, name string, names
 		if err = tx.Table("users").Clauses(clause.Locking{Strength: "UPDATE"}).Select("id").Where("id=? AND tenant_id=?", o.user, o.tenant).Row().Scan(&userID); err != nil {
 			return err
 		}
+		if slices.ContainsFunc(names, writesDraft) {
+			shared, err := personalReadOnly(tx, kb)
+			if err != nil {
+				return err
+			}
+			if shared {
+				return denied
+			}
+		}
 		var active int64
 		if err = tx.Model(&grant{}).Where("tenant_id=? AND user_id=? AND revoked_at IS NULL AND expires_at>?", o.tenant, o.user, time.Now().UTC()).Count(&active).Error; err != nil {
 			return err
@@ -223,8 +250,27 @@ func (s *Store) prove(tx *gorm.DB, c credential, tool string, lock bool) (grant,
 		}
 		return g, err
 	}
+	if g.ConnectionID != nil {
+		var parent connection
+		err := tx.Where("id=? AND tenant_id=? AND user_id=? AND revoked_at IS NULL AND expires_at>?",
+			*g.ConnectionID, g.TenantID, g.UserID, time.Now().UTC()).Take(&parent).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return g, denied
+		}
+		if err != nil {
+			return g, err
+		}
+		if tool != "" && tool != "list_knowledge_bases" && !slices.Contains(splitTools(parent.Tools), tool) {
+			return g, denied
+		}
+	}
+	return s.authorize(tx, g, tool)
+}
+
+func (s *Store) authorize(tx *gorm.DB, g grant, tool string) (grant, error) {
 	if g.ScopeKind == "published" {
-		if tool != "" && (!slices.Contains(publishedTools, tool) || !slices.Contains(strings.Split(g.Tools, ","), tool)) {
+		listing := g.ConnectionID != nil && tool == "list_knowledge_bases"
+		if tool != "" && !listing && (!slices.Contains(publishedTools, tool) || !slices.Contains(splitTools(g.Tools), tool)) {
 			return g, denied
 		}
 		allowed, err := s.shared(tx, owner{g.TenantID, g.UserID}, g.KBID)
@@ -249,6 +295,18 @@ func (s *Store) prove(tx *gorm.DB, c credential, tool string, lock bool) (grant,
 	if !allowed {
 		return g, denied
 	}
+	if writesDraft(tool) || (tool == "" && slices.ContainsFunc(splitTools(g.Tools), writesDraft)) {
+		shared, err := personalReadOnly(tx, g.KBID)
+		if err != nil {
+			return g, err
+		}
+		if shared {
+			if writesDraft(tool) {
+				return g, denied
+			}
+			g.Tools = strings.Join(slices.DeleteFunc(splitTools(g.Tools), writesDraft), ",")
+		}
+	}
 	return g, nil
 }
 
@@ -268,7 +326,7 @@ func (s *Store) shared(tx *gorm.DB, o owner, kb string) (bool, error) {
 		return false, nil
 	}
 	var home int64
-	if err := tx.Table("users").Where("id=? AND tenant_id=? AND is_active=? AND deleted_at IS NULL", o.user, o.tenant, true).Count(&home).Error; err != nil {
+	if err := activeMember(tx, o).Count(&home).Error; err != nil {
 		return false, err
 	}
 	if home != 1 {
@@ -283,6 +341,13 @@ func (s *Store) shared(tx *gorm.DB, o owner, kb string) (bool, error) {
 
 // sharedLibraries lists the libraries the owner may offer as "published".
 func (s *Store) sharedLibraries(ctx context.Context, o owner) ([]Library, error) {
+	var home int64
+	if err := activeMember(s.db.WithContext(ctx), o).Count(&home).Error; err != nil {
+		return nil, err
+	}
+	if home != 1 {
+		return []Library{}, nil
+	}
 	rows, err := s.space.ForeignLibraries(ctx, o.user, bankspace.LevelRead)
 	if err != nil {
 		return nil, err
@@ -290,7 +355,7 @@ func (s *Store) sharedLibraries(ctx context.Context, o owner) ([]Library, error)
 	out := []Library{}
 	for _, x := range rows {
 		if x.KB.Type == "document" && !x.KB.IsTemporary && x.KB.TenantID != o.tenant {
-			out = append(out, Library{x.KB.ID, x.KB.Name, "published"})
+			out = append(out, Library{KBID: x.KB.ID, Title: x.KB.Name, Kind: "published"})
 		}
 	}
 	return out, nil

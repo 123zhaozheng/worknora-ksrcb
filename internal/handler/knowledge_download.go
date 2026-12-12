@@ -89,7 +89,7 @@ func (h *KnowledgeHandler) BatchDownloadKnowledge(c *gin.Context) {
 	allowHistory := grant.Permission.HasPermission(types.OrgRoleEditor) && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb
 	today := types.Today()
 	for _, item := range items {
-		if item != nil && item.KnowledgeBaseID == kbID && item.TenantID == tenantID && (allowHistory || item.Current(today)) {
+		if item != nil && item.KnowledgeBaseID == kbID && item.TenantID == tenantID && (allowHistory || h.visibleDocument(ctx, item, today)) {
 			byID[item.ID] = item
 		}
 	}

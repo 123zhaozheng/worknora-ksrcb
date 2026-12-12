@@ -15,6 +15,7 @@ import (
 	"github.com/pgvector/pgvector-go"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 // pgRepository implements PostgreSQL-based retrieval operations
@@ -238,11 +239,16 @@ func (g *pgRepository) Retrieve(ctx context.Context, params types.RetrieveParams
 	return nil, err
 }
 
+type keywordQueryError struct{ cause error }
+
+func (err keywordQueryError) Error() string { return "PostgreSQL keyword retrieval failed" }
+func (err keywordQueryError) Unwrap() error { return err.cause }
+
 // KeywordsRetrieve performs keyword-based search using PostgreSQL full-text search
 func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 	params types.RetrieveParams,
 ) ([]*types.RetrieveResult, error) {
-	logger.GetLogger(ctx).Infof("[Postgres] Keywords retrieval: query=%s, topK=%d", params.Query, params.TopK)
+	logger.GetLogger(ctx).Infof("[Postgres] Keywords retrieval: topK=%d", params.TopK)
 	scoreFunction, err := g.resolveKeywordScoreFunction(ctx)
 	if err != nil {
 		return nil, err
@@ -295,7 +301,7 @@ func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 	}})
 
 	var embeddingDBList []pgVectorWithScore
-	err = g.db.WithContext(ctx).Clauses(conds...).
+	err = g.db.Session(&gorm.Session{Context: ctx, Logger: gormlogger.Discard}).Clauses(conds...).
 		Select([]string{
 			scoreFunction + "(id) as score",
 			"id",
@@ -311,12 +317,12 @@ func (g *pgRepository) KeywordsRetrieve(ctx context.Context,
 		Find(&embeddingDBList).Error
 
 	if err == gorm.ErrRecordNotFound {
-		logger.GetLogger(ctx).Warnf("[Postgres] No records found for keywords query: %s", params.Query)
+		logger.GetLogger(ctx).Warn("[Postgres] No records found for keyword retrieval")
 		return nil, nil
 	}
 	if err != nil {
-		logger.GetLogger(ctx).Errorf("[Postgres] Keywords retrieval failed: %v", err)
-		return nil, err
+		logger.GetLogger(ctx).Errorf("[Postgres] Keywords retrieval failed (%T)", err)
+		return nil, keywordQueryError{cause: err}
 	}
 
 	logger.GetLogger(ctx).Infof("[Postgres] Keywords retrieval found %d results", len(embeddingDBList))
@@ -820,7 +826,7 @@ func generatedQuestionExclusionClause(kbIDs []string) clause.Expression {
 	}
 	return clause.Expr{
 		SQL: fmt.Sprintf(
-			"NOT (knowledge_base_id IN (%s) AND %s)",
+			"(knowledge_base_id IN (%s) AND %s) IS FALSE",
 			strings.Join(placeholders, ", "),
 			types.GeneratedQuestionRowPredicate(""),
 		),

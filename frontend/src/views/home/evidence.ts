@@ -1,4 +1,4 @@
-import type { LibrarySummary } from '@/api/bankSpace'
+import type { Answer } from '@/api/bankSpace'
 import type { Controlled } from '@/views/knowledge/documentPolicy'
 
 export type SourceDocument = Controlled & {
@@ -9,17 +9,12 @@ export type SourceDocument = Controlled & {
   updated_at?: string
   custom_metadata?: Record<string, string>
 }
-export type Passage = { knowledge_id: string; knowledge_title?: string; chunk_index: number; content: string; id: string }
-export type Citation = {
-  kb: LibrarySummary
-  document: SourceDocument
-  passage: Passage
-  sentence: string
-}
 
-export function sourceSentence(content: string, query: string) {
-  const sentences = content.split(/(?<=[。？！?!])|\r?\n/)
-    .map(text => text.replace(/^(?:#{1,6}|[-*]|\d+[.、])\s+/, '').trim())
-    .filter(text => text.length >= 5 && text.length <= 240 && !/[<>|`]/.test(text) && /[。？！?!.”]$/.test(text))
-  return sentences.find(text => text.includes(query)) || sentences[0]
+export function citedSentences(answer?: Answer) {
+  if (answer?.outcome !== 'answer') return []
+  return answer.citations.flatMap(citation => {
+    const document = answer.documents.find(doc => doc.id === citation.document_id)
+    return document && citation.chunk_id && citation.sentence.trim()
+      ? [{ document, citation }] : []
+  })
 }

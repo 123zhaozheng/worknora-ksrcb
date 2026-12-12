@@ -58,6 +58,8 @@ type storeGroup struct {
 	// TopK is filled in at retrieve time via paramsWithTopK.
 	BaseParams []types.RetrieveParams
 
+	RequireComplete bool
+
 	// TopK is the requested over-retrieval count. The iterative FAQ path
 	// (knowledgebase_search_faq.go) updates this between calls to
 	// retrieveFromStores. Single-shot HybridSearch sets it once.

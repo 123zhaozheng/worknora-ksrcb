@@ -24,6 +24,15 @@ func WrapShares(native interfaces.KBShareService, space *Service) interfaces.KBS
 	return &shareLookup{KBShareService: native, space: space}
 }
 
+func (d *shareLookup) HybridSearchScope(ctx context.Context, libraries []*types.KnowledgeBase, requested []string) (
+	map[string][]string, func([]*types.SearchResult, bool) ([]*types.SearchResult, error), error,
+) {
+	if types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceWeb {
+		return nil, nil, nil
+	}
+	return d.retrievalScope(ctx, libraries, requested)
+}
+
 func (d *shareLookup) ReaderDocumentCount(ctx context.Context, id string) (int64, error) {
 	counts, err := documentCounts(d.space.db.WithContext(ctx), []string{id}, nil, types.BankDay(d.space.now()))
 	return counts[id], err

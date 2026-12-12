@@ -11,7 +11,6 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/imageprep"
 	"github.com/Tencent/WeKnora/internal/tracing/langfuse"
 	"github.com/Tencent/WeKnora/internal/types"
-	secutils "github.com/Tencent/WeKnora/internal/utils"
 )
 
 // maxRetrievalPoolSize bounds every retrieval depth derived from MatchCount:
@@ -188,7 +187,11 @@ func (s *knowledgeBaseService) HybridSearch(ctx context.Context,
 	// copy, so this stays local to the call.
 	params.MatchCount = normalizedMatchCount(params.MatchCount)
 
-	chunks, err := s.hybridSearchCandidates(ctx, id, params)
+	plan, err := s.prepareHybridSearch(ctx, id, params)
+	if err != nil || plan == nil {
+		return nil, err
+	}
+	chunks, err := s.hybridSearchCandidates(ctx, plan, params)
 	if err != nil || len(chunks) == 0 {
 		return nil, err
 	}
@@ -196,29 +199,40 @@ func (s *knowledgeBaseService) HybridSearch(ctx context.Context,
 	recordImageRecallDecision(ctx, "fusion.candidate_selection", "",
 		summarizeImageCandidateCut(chunks, params.MatchCount))
 
-	return s.processSearchResults(ctx, chunks, params.MatchCount, params.SkipContextEnrichment)
+	results, err := s.processSearchResults(ctx, chunks, params.MatchCount, params.SkipContextEnrichment)
+	if err != nil {
+		return nil, err
+	}
+	return plan.reviewResults(results, true)
 }
 
-// hybridSearchCandidates runs retrieval, fusion and FAQ post-processing for
-// HybridSearch and returns the fused chunks, best first, before the
-// MatchCount cut. params.MatchCount must already be normalized.
-func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
-	id string,
-	params types.SearchParams,
-) ([]*types.IndexWithScore, error) {
+type hybridScopeProvider interface {
+	HybridSearchScope(context.Context, []*types.KnowledgeBase, []string) (
+		map[string][]string, func([]*types.SearchResult, bool) ([]*types.SearchResult, error), error,
+	)
+}
+
+type hybridSearchPlan struct {
+	primary   *types.KnowledgeBase
+	kbs       []*types.KnowledgeBase
+	kbIDs     []string
+	documents map[string][]string
+	review    func([]*types.SearchResult, bool) ([]*types.SearchResult, error)
+}
+
+func (plan *hybridSearchPlan) reviewResults(results []*types.SearchResult, final bool) ([]*types.SearchResult, error) {
+	if plan.review == nil || len(results) == 0 {
+		return results, nil
+	}
+	return plan.review(results, final)
+}
+
+func (s *knowledgeBaseService) prepareHybridSearch(ctx context.Context, id string, params types.SearchParams) (*hybridSearchPlan, error) {
 	// Determine the set of KB IDs to search.
 	searchKBIDs := params.KnowledgeBaseIDs
 	if len(searchKBIDs) == 0 {
 		searchKBIDs = []string{id}
 	}
-
-	// QueryText is user-controlled; sanitize before logging to prevent
-	// CR/LF/tab log injection. Matches the handler-layer sanitization at
-	// handler/knowledgebase.go.
-	logger.Infof(ctx, "Hybrid search parameters, knowledge base IDs: %v, query text: %s",
-		searchKBIDs, secutils.SanitizeForLog(params.QueryText))
-
-	tenantInfo, _ := types.TenantInfoFromContext(ctx)
 
 	// Batch-load every KB in scope. Required for store grouping,
 	// embedding-model consistency validation, and FAQ type detection.
@@ -247,21 +261,79 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 		return nil, err
 	}
 
-	// Explicit embedding-model consistency check. Multi-KB searches that
-	// span different embedding spaces would otherwise silently produce
-	// meaningless cross-model scores. Same-model wiki/graph KBs are
-	// tolerated — see validateSameEmbeddingModel for the carve-out.
-	if err := s.validateSameEmbeddingModel(ctx, kbs); err != nil {
+	plan := &hybridSearchPlan{kbs: kbs, kbIDs: searchKBIDs}
+	if provider, ok := s.kbShareService.(hybridScopeProvider); ok {
+		plan.documents, plan.review, err = provider.HybridSearchScope(ctx, kbs, params.KnowledgeIDs)
+		if err != nil {
+			return nil, err
+		}
+	}
+	if plan.documents != nil {
+		if pickPrimary(kbs, id) == nil {
+			return nil, apperrors.NewNotFoundError("knowledge base not found")
+		}
+		plan.kbs, plan.kbIDs = nil, nil
+		for _, kb := range kbs {
+			if len(plan.documents[kb.ID]) != 0 {
+				plan.kbs = append(plan.kbs, kb)
+				plan.kbIDs = append(plan.kbIDs, kb.ID)
+			}
+		}
+		if len(plan.kbs) == 0 {
+			return nil, nil
+		}
+		if len(plan.documents[id]) == 0 {
+			id = plan.kbIDs[0]
+		}
+	}
+	if err := s.validateSameEmbeddingModel(ctx, plan.kbs); err != nil {
 		return nil, err
 	}
-
-	// Resolve the primary KB — embedding model + FAQ type come from this
-	// one. Miss → 404 (no kbs[0] fallback; a silent pivot to an arbitrary
-	// KB would hide caller bugs and reveal foreign KB metadata).
-	kb := pickPrimary(kbs, id)
-	if kb == nil {
+	plan.primary = pickPrimary(plan.kbs, id)
+	if plan.primary == nil {
 		return nil, apperrors.NewNotFoundError("knowledge base not found")
 	}
+	return plan, nil
+}
+
+func (plan *hybridSearchPlan) restrictStores(groups []*storeGroup) error {
+	if plan.documents == nil {
+		return nil
+	}
+	for position, group := range groups {
+		legs := make([]types.RetrieveParams, 0, len(group.BaseParams))
+		for _, leg := range group.BaseParams {
+			switch group.Engine.EngineTypeFor(leg.RetrieverType) {
+			case types.SQLiteRetrieverEngineType, types.PostgresRetrieverEngineType:
+			default:
+				return apperrors.NewVectorStoreBindingInvalidError("当前检索存储不支持可靠的文档范围过滤").
+					WithDetails(map[string]string{"reason": "retrieval_scope_unsupported"})
+			}
+			leg.KnowledgeIDs = nil
+			for _, kbID := range leg.KnowledgeBaseIDs {
+				leg.KnowledgeIDs = append(leg.KnowledgeIDs, plan.documents[kbID]...)
+			}
+			if len(leg.KnowledgeIDs) > 0 {
+				legs = append(legs, leg)
+			}
+		}
+		scoped := *group
+		scoped.BaseParams = legs
+		scoped.RequireComplete = true
+		groups[position] = &scoped
+	}
+	return nil
+}
+
+// hybridSearchCandidates runs retrieval, fusion and FAQ post-processing for
+// HybridSearch and returns the fused chunks, best first, before the
+// MatchCount cut. params.MatchCount must already be normalized.
+func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
+	plan *hybridSearchPlan,
+	params types.SearchParams,
+) ([]*types.IndexWithScore, error) {
+	kb, kbs, searchKBIDs := plan.primary, plan.kbs, plan.kbIDs
+	tenantInfo, _ := types.TenantInfoFromContext(ctx)
 
 	// Over-retrieval (existing rule, preserved): 5x per-KB matchCount,
 	// floored at DefaultRetrievalTopK, capped at maxRetrievalPoolSize across
@@ -303,6 +375,9 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
+	if err := plan.restrictStores(groups); err != nil {
+		return nil, err
+	}
 	if len(groups) == 0 || allBaseParamsEmpty(groups) {
 		// Wiki-only / graph-only fan-out: every KB is non-retrievable.
 		// Preserve the existing "return empty rather than error" contract
@@ -320,7 +395,6 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 	retrieveCtx, retrieveSpan := langfuse.GetManager().StartSpan(ctx, langfuse.SpanOptions{
 		Name: "retrieve",
 		Input: map[string]interface{}{
-			"query_text":             params.QueryText,
 			"kb_ids":                 searchKBIDs,
 			"knowledge_ids":          params.KnowledgeIDs,
 			"tag_ids":                params.TagIDs,
@@ -344,7 +418,6 @@ func (s *knowledgeBaseService) hybridSearchCandidates(ctx context.Context,
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{
 			"knowledge_base_ids": searchKBIDs,
-			"query_text":         params.QueryText,
 		})
 		return nil, err
 	}
@@ -634,7 +707,7 @@ func (s *knowledgeBaseService) resolveQueryEmbedding(
 	logger.Info(ctx, "Starting to generate query embedding")
 	queryEmbedding, err := embeddingModel.Embed(types.WithEmbedQuery(ctx), params.QueryText)
 	if err != nil {
-		logger.Errorf(ctx, "Failed to embed query text, query text: %s, error: %v", params.QueryText, err)
+		logger.Error(ctx, "Failed to embed search query")
 		return nil, err
 	}
 	if err := validateQueryEmbeddingDimension(embeddingModel, len(queryEmbedding)); err != nil {

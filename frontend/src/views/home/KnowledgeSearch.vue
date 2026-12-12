@@ -6,7 +6,6 @@ import { atLeast } from '@/api/bankSpace'
 import AccessLevelTag from '@/components/bank/AccessLevelTag.vue'
 import { visibleLibrary } from '@/views/spaces/libraryDisplay'
 import AnswerCard from './AnswerCard.vue'
-import { clearAnswers } from './answerHistory'
 import { useAuthStore } from '@/stores/auth'
 import { restoreDialogFocus, trapDialogTab } from '@/composables/useCompactViewport'
 import { useLibraryActions } from '@/views/platform/libraryActions'
@@ -18,9 +17,18 @@ const route = useRoute(), router = useRouter(), auth = useAuthStore()
 const { libraryRevision } = useLibraryActions()
 const { visible, draft, keyword, scope, searching, failed, docsUnavailable, scopeLibraries, libraries: libraryHits, files: fileHits, run } = useKnowledgeSearch()
 const suggestion = ref('')
+const submitted = ref('')
+const submission = ref(0)
+function ask() {
+  submitted.value = question.value.trim()
+  submission.value++
+  selected.value = -1
+  if (list.value) list.value.scrollTop = 0
+}
 const question = computed({
   get: () => suggestion.value || draft.value,
   set(value: string) {
+    submitted.value = ''
     suggestion.value = ''
     draft.value = value
   },
@@ -80,6 +88,7 @@ function open(q = '', sc: Scope = 'all', prompt = '') {
     draft.value = q
     place()
     visible.value = true
+    if (q) ask()
     el.showModal()
   }
   input.value?.focus({ preventScroll: true })
@@ -125,9 +134,9 @@ function onInputKey(e: KeyboardEvent) {
   if (e.isComposing || e.keyCode === 229) return
   if (e.key === 'Enter') {
     e.preventDefault()
-    const hit = hits.value[Math.max(0, selected.value)]
+    const hit = hits.value[selected.value]
     if (hit) void router.push(detail(hit)).then(() => close(false))
-    else if (keyword.value && searching.value) void run()
+    else if (keyword.value) ask()
   } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
     move(e.key === 'ArrowDown' ? 1 : -1)
@@ -161,8 +170,8 @@ watch([searching, hits], async () => {
   })
 })
 watch(searchFocusRequest, ({ query, scope, question }) => open(query, scope, question))
-watch([() => auth.currentUserId, () => auth.effectiveTenantId], () => { clearAnswers(); close(false) }, { flush: 'sync' })
-watch(libraryRevision, () => { clearAnswers(); close() })
+watch([() => auth.currentUserId, () => auth.effectiveTenantId], () => close(false), { flush: 'sync' })
+watch(libraryRevision, () => close())
 watch([() => route.path, () => route.name === 'home' ? route.fullPath : ''], () => {
   close(false)
   // Legacy /knowledge-search?q=... links land on the home route. Page-local
@@ -181,7 +190,6 @@ onMounted(() => {
   window.visualViewport?.addEventListener('resize', resize)
 })
 onBeforeUnmount(() => {
-  clearAnswers()
   window.removeEventListener('keydown', shortcut)
   window.removeEventListener('resize', resize)
   window.visualViewport?.removeEventListener('resize', resize)
@@ -201,14 +209,15 @@ onBeforeUnmount(() => {
       <button v-if="draft" type="button" class="clear" :aria-label="t('bankHome.search.clear')" @click="question = ''; input?.focus()">
         <t-icon name="close-circle" size="17px" />
       </button>
+      <button v-if="keyword" type="button" class="submit" @click="ask">提问</button>
       <button type="button" class="dismiss" :aria-label="t('bankHome.search.close')" @click="close()">
         <kbd>Esc</kbd><span>{{ t('common.cancel') }}</span>
       </button>
     </div>
 
     <div ref="list" class="results">
-      <AnswerCard v-if="visible && keyword" :query="question.trim()" :libraries="catalog" :files="files" :loading="searching"
-        :unavailable="failed || docsUnavailable" @navigate="close(false)" @reset="question = ''; input?.focus()" />
+      <AnswerCard v-if="visible && submitted" :query="submitted" :scope="scope" :submission="submission"
+        @navigate="close(false)" @retry="ask" @reset="question = ''; input?.focus()" />
       <div class="scopes" role="group" :aria-label="t('bankHome.search.scopeLabel')">
         <button v-for="space in scopes" :key="space" type="button" :aria-pressed="scope === space" @click="selectScope(space)">
           {{ t(`bankHome.search.scope.${space}`) }}
@@ -238,7 +247,7 @@ onBeforeUnmount(() => {
           {{ t(failed ? 'bankHome.search.failed' : 'bankHome.search.documentsUnavailable') }}
           <button type="button" @click="run">{{ t('bankHome.state.retry') }}</button>
         </p>
-        <p v-else-if="!hits.length" class="notice">{{ t(keyword ? 'bankHome.search.noResults' : 'bankHome.search.emptyScope') }}
+        <p v-else-if="!hits.length && !submitted" class="notice">{{ t(keyword ? 'bankHome.search.noResults' : 'bankHome.search.emptyScope') }}
           <button v-if="scope !== 'all'" type="button" @click="selectScope('all')">搜索全部有权限的知识库</button>
           <button v-else-if="!keyword" type="button" @click="close(); router.push({ name: 'plaza' })">浏览共享广场</button>
         </p>
@@ -247,7 +256,7 @@ onBeforeUnmount(() => {
 
     <footer v-if="hits.length" aria-hidden="true">
       <span><kbd>↑</kbd><kbd>↓</kbd>{{ t('bankHome.search.navigate') }}</span>
-      <span><kbd>↵</kbd>{{ t('bankHome.search.open') }}</span>
+      <span><kbd>↵</kbd>{{ selected >= 0 ? t('bankHome.search.open') : '提问' }}</span>
     </footer>
   </dialog>
 </template>
@@ -273,6 +282,7 @@ onBeforeUnmount(() => {
 .field input::placeholder{color:var(--app-ink-2)}
 .field button{padding:0;height:32px;min-width:32px;border-radius:var(--app-radius-sm)}
 .field button:hover{background:var(--app-hover);color:var(--app-ink)}
+.field .submit{padding-inline:var(--app-space-2);background:var(--app-selected);color:var(--app-ink);font-weight:500}
 .dismiss span{display:none}
 .palette kbd{display:inline-grid;place-items:center;min-width:18px;height:20px;padding:0 var(--app-space-1);border-radius:var(--app-radius-xs);background:var(--app-sidebar);font:500 var(--app-text-sm)/1 var(--app-font-family);box-sizing:border-box}
 .dismiss kbd{height:24px;padding-inline:var(--app-space-2)}

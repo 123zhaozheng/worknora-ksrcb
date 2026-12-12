@@ -126,6 +126,15 @@ func (c *CompositeRetrieveEngine) SupportRetriever(r types.RetrieverType) bool {
 	return false
 }
 
+func (c *CompositeRetrieveEngine) EngineTypeFor(kind types.RetrieverType) types.RetrieverEngineType {
+	for _, info := range c.engineInfos {
+		if info != nil && slices.Contains(info.retrieverType, kind) {
+			return info.retrieveEngine.EngineType()
+		}
+	}
+	return ""
+}
+
 // BatchUpdateChunkEnabledStatus updates the enabled status of chunks in batch
 func (c *CompositeRetrieveEngine) BatchUpdateChunkEnabledStatus(
 	ctx context.Context,

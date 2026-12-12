@@ -99,6 +99,19 @@ func (s *knowledgeBaseService) HybridSearchWithRerank(ctx context.Context,
 	if caller := types.CallerFromContext(ctx); caller.TenantID != 0 {
 		modelCtx = types.WithExecutionTenant(ctx, caller.TenantID)
 	}
+	var plan *hybridSearchPlan
+	if _, scoped := s.kbShareService.(hybridScopeProvider); scoped {
+		var err error
+		plan, err = s.prepareHybridSearch(ctx, id, params)
+		if err != nil {
+			return nil, err
+		}
+		if plan == nil {
+			return &types.RetrievalResult{Meta: types.RetrievalMeta{Rerank: &types.RerankDiagnostics{
+				Outcome: types.RerankOutcomeNoCandidates,
+			}}}, nil
+		}
+	}
 	// Resolve before retrieving so a bad model_id costs nothing.
 	modelID, modelSource, err := resolveRerankModelID(modelCtx, s.modelService, opts.ModelID, rc)
 	if err != nil {
@@ -119,7 +132,13 @@ func (s *knowledgeBaseService) HybridSearchWithRerank(ctx context.Context,
 	// Recall at least as deep as the rerank asks for: with match_count=5 and
 	// rerank.top_k=200 the pool used to stop at the 50-hit floor.
 	params.MatchCount = max(params.MatchCount, topK)
-	chunks, err := s.hybridSearchCandidates(ctx, id, params)
+	if plan == nil {
+		plan, err = s.prepareHybridSearch(ctx, id, params)
+		if err != nil {
+			return nil, err
+		}
+	}
+	chunks, err := s.hybridSearchCandidates(ctx, plan, params)
 	if err != nil {
 		return nil, err
 	}
@@ -132,6 +151,10 @@ func (s *knowledgeBaseService) HybridSearchWithRerank(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
+	candidates, err = plan.reviewResults(candidates, false)
+	if err != nil {
+		return nil, err
+	}
 	diag.CandidateCount = len(candidates)
 
 	final := s.rerankCandidates(modelCtx, modelID, params.QueryText, candidates, threshold, topK,
@@ -140,13 +163,18 @@ func (s *knowledgeBaseService) HybridSearchWithRerank(ctx context.Context,
 	logger.Infof(ctx, "Hybrid search rerank: kb=%s model=%s(%s) outcome=%s candidates=%d results=%d",
 		secutils.SanitizeForLog(id), modelID, modelSource, diag.Outcome, len(candidates), len(final))
 
-	if params.SkipContextEnrichment || len(final) == 0 {
-		out.Results = final
-		return out, nil
+	if !params.SkipContextEnrichment && len(final) != 0 {
+		final, err = s.enrichRerankedResults(ctx, pool, final)
+		if err != nil {
+			return nil, err
+		}
 	}
-	out.Results, err = s.enrichRerankedResults(ctx, pool, final)
+	out.Results, err = plan.reviewResults(final, true)
 	if err != nil {
 		return nil, err
+	}
+	if plan.review != nil {
+		diag.ResultCount = len(out.Results)
 	}
 	return out, nil
 }

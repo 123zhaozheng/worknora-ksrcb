@@ -66,6 +66,7 @@ func newPublicationFixture(t *testing.T, dialect string) publicationFixture {
 	fixture.exec(t, `CREATE TABLE users(id TEXT PRIMARY KEY, tenant_id BIGINT, is_active BOOLEAN, deleted_at TIMESTAMP);
 		CREATE TABLE tenant_members(user_id TEXT, tenant_id BIGINT, status TEXT, deleted_at TIMESTAMP);
 		CREATE TABLE knowledge_bases(id TEXT PRIMARY KEY);
+		CREATE TABLE audit_logs(id BIGINT PRIMARY KEY);
 		CREATE TABLE knowledges(id TEXT PRIMARY KEY, tenant_id BIGINT, knowledge_base_id TEXT, channel TEXT, deleted_at TIMESTAMP);
 		CREATE TABLE chunks(id TEXT PRIMARY KEY, knowledge_id TEXT, content TEXT);
 		CREATE TABLE schema_migrations(version BIGINT PRIMARY KEY, dirty BOOLEAN NOT NULL);`)
@@ -209,7 +210,9 @@ func TestLegacyPublication(t *testing.T) {
 				require.NoError(t, fixture.db.QueryRow(`SELECT document_state FROM knowledges WHERE id='ordinary'`).Scan(&state))
 				require.Empty(t, state)
 				fixture.exec(t, native)
-				fixture.blocked(t, fixture.boundary+1, false)
+				current, dirty := sqliteMigrationState(t, fixture.db)
+				require.False(t, dirty)
+				fixture.blocked(t, current, false)
 			})
 
 			t.Run("dirtyWithoutNative", func(t *testing.T) {

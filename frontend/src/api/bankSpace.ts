@@ -4,6 +4,21 @@ import { ref } from 'vue'
 import { del, get, patch, post, put } from '@/utils/request'
 
 export type Space = 'personal' | 'department' | 'plaza'
+export type AnswerDocument = {
+  id: string; kb_id: string; title: string; library: string; readable: boolean
+  department?: string; version?: string; number?: string; revision: number; updated_at: string
+}
+export type AnswerCitation = {
+  document_id: string; chunk_id: string; chunk_index: number; revision: number
+  start: number; end: number; sentence: string
+}
+export type Feedback = '有帮助' | '需改进'
+export type Answer = {
+  id: string; question: string; scope: Space | 'all'; time: string
+  outcome: 'answer' | 'related' | 'none' | 'unavailable'
+  documents: AnswerDocument[]; retrieved?: AnswerDocument[]; citations: AnswerCitation[]; feedback?: Feedback
+  partial: boolean; degraded: boolean; watermarked: boolean
+}
 export type GrantLevel = 'search_only' | 'read' | 'download' | 'edit'
 export type AccessLevel = GrantLevel | 'manage'
 export type SubjectType = 'user' | 'group' | 'department' | 'plaza'
@@ -135,6 +150,10 @@ const pu = async <T>(url: string, body: object) => unpack(await put<Envelope<T>>
 const d = async <T = null>(url: string) => unpack(await del<Envelope<T>>(url))
 
 export const bankSpace = {
+  ask: async (query: string, scope: Space | 'all', signal: AbortSignal) =>
+    unpack(await post<Envelope<Answer>>(`${BASE}/answers`, { query, scope }, { signal })),
+  answerHistory: (signal?: AbortSignal) => g<Answer[]>(`${BASE}/answers`, signal),
+  feedback: (id: string, value: Feedback) => p<{ value: Feedback }>(`${BASE}/answers/${enc(id)}/feedback`, { value }),
   documentTasks: (signal?: AbortSignal) => g<DocumentTasks[]>(`${BASE}/document-tasks`, signal),
   me: (signal?: AbortSignal) => g<Me>(`${BASE}/me`, signal),
   overview: (signal?: AbortSignal) => g<Overview>(`${BASE}/libraries/overview`, signal),

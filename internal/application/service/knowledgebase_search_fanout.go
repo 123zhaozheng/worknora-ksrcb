@@ -96,6 +96,10 @@ func (s *knowledgeBaseService) retrieveFromStores(
 		if isParentCancelled(ctx) {
 			return nil, ctx.Err()
 		}
+		var scopedErr *apperrors.AppError
+		if groups[0].RequireComplete && errors.As(err, &scopedErr) {
+			return nil, scopedErr
+		}
 		// Any retrieve failure (per-group timeout, transport error,
 		// upstream rejection) is collapsed into a single typed
 		// unavailable error. The underlying cause is recorded in
@@ -138,6 +142,10 @@ func (s *knowledgeBaseService) retrieveFromStores(
 func retrieveGroup(ctx context.Context, g *storeGroup) ([]*types.RetrieveResult, error) {
 	params := paramsWithTopK(g)
 	res, err := retrieveObservedImagePool(ctx, g, params, "initial")
+	if err != nil && g.RequireComplete {
+		return nil, apperrors.NewServiceUnavailableError("检索存储未能完成限定范围的召回").
+			WithDetails(map[string]string{"reason": "retrieval_scope_unavailable"})
+	}
 	res, err = retainPartialResults(ctx, g, res, err)
 	if err != nil {
 		return nil, err

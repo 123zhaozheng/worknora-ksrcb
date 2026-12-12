@@ -1,42 +1,71 @@
-# 昆小知：只授权一个个人知识库给一个应用
+# 昆小知应用连接器
 
-员工在连接器中选择自己创建的非临时普通文档库、输入应用名称、勾选工具。每条授权是一个新的应用凭据，而不是员工登录态、部门账号或已有的原生 MCP 密钥。有效期 7 天；凭据只显示一次，列表只返回授权记录。工具访问始终同时受**本次勾选项、当前有效员工/成员身份、当前所有权和库类型**约束。撤销、成员降级、账号停用、知识库被删除后，新请求不再放行。
+员工通过 Web 登录后，选择一个或多个普通文档库和允许应用使用的工具。每个连接有独立凭据，有效期 7 天。应用名称供员工辨认，持有凭据的进程才能调用。令牌只在发放时显示一次，服务端保存摘要。请使用 HTTPS，避免将令牌写入 URL、日志或工单。
 
-| 个人应用工具 | 实际边界 |
+## 每次调用的边界
+
+| 库 | 可以授权的操作 |
 |---|---|
-| list_knowledge_bases | 只返回这次授权的一个库 |
-| list_documents | 已启用且有已就绪文本块的文件/已发布笔记；不含草稿、禁用或解析失败记录 |
-| grep_chunks | 字面关键词匹配；不是语义检索，不用外部模型 |
-| read_document | 分页读取已就绪文本片段，不返回原始文件地址或完整原始附件 |
-| add_document | 新建本次连接自己的纯文本 Markdown 草稿；不索引、不发布，不接受链接、资源或附件 |
-| update_document | 须提交当前版本号；仅能改本连接创建、尚未被人工修改或发布的草稿内容 |
-| delete_document | 须提交当前版本号；仅能撤掉上行同范围的草稿，不能删除员工或其他应用的资料 |
+| 本人创建、未共享的个人库 `personal` | 已勾选的个人库读工具及应用草稿工具 |
+| 本人创建、已共享的个人库 `personal` | 已勾选的个人库读工具，库信息带 `read_only: true` |
+| 其他租户共享给我的库 `published` | 知识空间当前有效权限至少为 `read` 时，可用已勾选的共享库读工具 |
 
-“应用名称”只是显示文字，持有授权密钥的一方才是此连接的实际进程。不要共享密钥。此功能不是企业 SSO、应用签名认证或委托员工访问全库。公开网络须启用 HTTPS。普通应用连接不提供部门受控库、原件、下载、Wiki/FAQ、策略配置、上传或公开发布。专用路径与旧的原生 16 项工具并存；对旧 /mcp 的部署级保护未移除。没有在真实昆小智或银行环境测试。
+**个人库只要有一项有效共享就禁止应用写入。** `bank_kb_grants` 中该库的用户、组、部门、广场授权都计入，包括 `search_only`。部门或广场申请本身不生效，以落地的授权为准。原生组织共享还要求 `kb_shares` 和组织均未删除，来源租户仍在组织中。原生组织共享在此用于限制写入，不增加可读取的外部库。
 
-## 接口
+发放时，若没有可写的个人库却申请了写工具，服务端会拒绝。混合连接逐库分配工具，只给未共享的个人库发放申请的写工具。每个库至少需要一项适用的业务工具。后续共享会立即阻止下一次写入。全部共享解除后，只有原来已经获准的子授权才可能恢复写入。管理回执的 `tools` 记录发放范围，`read_only` 标记当前共享中的个人库，实际可用工具以实时检查为准。
 
-- 仅 Web 登录员工：GET/POST /api/v1/bank/connector-grants；DELETE /api/v1/bank/connector-grants/:id。
-- 创建 JSON：kb_id、app_name（1–40 字）、tools（至少一项，无默认授权）。响应 data 包含 grant、path、一次性 token。撤销记录可查但不能继续使用。每名员工同时最多持有 100 条生效授权。
-- 外部工具进程用标准 Streamable HTTP POST /bank-mcp/:id；凭据仅通过 Authorization: Bearer 请求头。URL 参数、浏览器跨域及旧密钥不接受。无服务端 SSE 订阅、无持久协议会话。60 次/分钟/授权。
-- 除创建草稿外，修改/删除需要 document_id 和 expected_revision；人类可从原生知识库页面查看或发布。所有成功发放、撤销与工具调用通过同一个事务落最小审计记录；不持久化查询、正文或明文密钥到这些记录。失败不返回先前读到的资料。已被外部应用读取的数据不会被撤回。
-- 测试：go test ./internal/bankconnector；同时提供 KXZ_CONNECTOR_TEST_PG_DSN（测试 PostgreSQL URL，仅一次性环境并允许创建/清理独立 schema）可运行同一 PostgreSQL 矩阵。使用真实 GORM、Gin、MCP SDK，合成数据，不需要模型 Key。一体化浏览器及 Windows Docker 验证另计。
+`tools/list` 只展示目前至少有一个库允许使用的工具。执行时仍逐库核验连接、子授权、员工、租户、成员状态和库权限。个人库要求本人所属租户、本人创建、有效成员角色为 `owner`、`admin` 或 `contributor`。临时库、已删除库和非普通文档库均不开放。外部库按知识空间当前权限计算，退组、降级或撤权后若低于 `read`，该库立即退出可用范围。其他库仍可用。已被应用读走的数据无法追回。
 
-## 共享给我的知识库（只读授权，scope_kind = published）
+## 工具与文档
 
-可选库为：不在本人租户、且本人在知识空间（docs/bank/space-sharing-contract.md）中的有效级别 ≥ `read` 的普通文档库
-（GET /api/v1/bank/connector-grants/eligible-libraries）。创建时发送 `scope_kind: "published"` 与下列只读工具；每次调用都重新核验当前有效级别，
-授权被撤销、降为「仅检索」、账号停用或库被删除后，后续调用即被拒绝。
-- `list_published_documents`：列出已就绪文本的文档标题（分页）。
-- `search_published`：字面关键词检索派生文本片段。
-- `read_published_excerpt`：按 document_id 与 page 读取派生文本片段。
-- 不提供附件、原文件地址、下载与任何写操作。迁移 000146/000062 会撤销旧「已发布部门资料」授权（它们绑定已退役的已登记读者）。
+| 个人库 | 外部共享库 | 行为 |
+|---|---|---|
+| `list_knowledge_bases` | 多库连接共用 | 多库连接可列出当前可用的已选库。旧单库授权只返回本库，须单独勾选 |
+| `list_documents` | `list_published_documents` | 每页至多 30 条标题及文档 ID |
+| `grep_chunks` | `search_published` | 用 `query` 在文本块中做字面检索，`%`、`_`、`!` 均按原字符匹配。每库每页至多 15 条，每条至多 1,000 字符 |
+| `read_document` | `read_published_excerpt` | 按 `document_id` 读取派生文本，每页至多 5 段，每段至多 4,000 字符 |
+| `add_document` | 无 | 用 `title` 和 `content` 新建纯文本 Markdown 草稿，初始版本为 1。草稿禁用，尚未索引或发布 |
+| `update_document` | 无 | 提交 `document_id`、`expected_revision`、`title` 和 `content`，成功后版本加一 |
+| `delete_document` | 无 | 提交 `document_id`、`expected_revision`，软删除草稿并移除归属记录 |
 
-## 多库连接（连接器页面使用）
+列文档、检索和阅读共用 `types.CurrentDocuments`，按上海日期在分页前过滤生效、失效、撤回和替代状态。只返回已启用、解析完成且有就绪文本块的文件和明确发布的手写文档。`page` 默认 1，最多 100。检索不调用模型。工具不提供原件、下载地址、附件、Wiki、FAQ、上传或发布。
 
-一个连接对应一个应用、一个地址和一个令牌，可覆盖多个知识库（个人库与获准转授的已发布资料可混选）。每个所选库在库内仍是一条独立的子授权，沿用上面两种授权各自的校验；连接本身只保存共享的地址与令牌哈希，子授权的凭据由连接令牌派生，从不单独显示。
+修改和删除只允许操作本用户、本库、本次授权创建的草稿。相同应用名的另一条授权也不能接管。服务端用 `bank_connector_drafts` 核对授权 ID、版本和记录的修改时间，同时核对原生文档渠道、状态、版本及转移标记。人工修改、发布、转移或版本冲突后拒绝操作。草稿正文不接受链接、嵌入资源或 HTML。
 
-- 接口：GET /api/v1/bank/connector-grants/libraries（当前可见、可开放的库）；GET/POST /api/v1/bank/connector-grants/connections；DELETE /api/v1/bank/connector-grants/connections/:id（也可撤销旧的单库授权）。
-- 创建 JSON：app_name、kb_ids（1–50 个）、tools（各类库只取适用的工具；每个库至少要有一项可读工具）。
-- 调用：同样是 POST /bank-mcp/:id。每个工具多一个可选参数 kb_id；不填时，列表与检索覆盖全部同类库并按库分组返回，阅读与修改会找到文档所在的库；add_document 在有多个个人库时必须指定 kb_id。list_knowledge_bases 列出当前仍可用的库。
-- 之后新建的库不会自动加入连接；某个库失去权限只影响该库，其余库照常可用。
+## 接口与选库
+
+管理接口前缀为 `/api/v1/bank/connector-grants`，仅接受员工 Web 身份。
+
+- `GET /libraries` 返回可选库。`GET /eligible-libraries` 保留旧版外部共享库列表。
+- `GET /connections` 包含多库连接和旧单库授权。`POST /connections` 接受 `app_name`、`kb_ids`（1 至 50 个不同的库）和 `tools`。`DELETE /connections/:id` 可撤销两种授权。
+- 旧单库接口仍在前缀根路径提供 `GET` 和 `POST`。创建参数为 `app_name`、`kb_id`、`tools` 和可选的 `scope_kind`，默认 `personal`。`DELETE /:id` 撤销单库授权。
+- 应用用 Streamable HTTP `POST /bank-mcp/:id`，凭据仅放在 `Authorization: Bearer` 请求头。拒绝带 `Origin` 或 URL 查询参数的请求。每个授权每分钟限 60 次，不提供独立 SSE 订阅或持久会话。
+
+多库连接只发放一个令牌，每库有独立子授权。工具可指定 `kb_id` 限定目标，未指定时列表和检索按同类库分组，阅读按文档定位，修改和删除按草稿归属定位。有多个个人库时，`add_document` 必须指定 `kb_id`，即使当前只有一个可写库也一样。新建的库不会自动加入已有连接。
+
+## 服务端审计
+
+`bank_connector_events` 沿用原表结构。管理发放、撤销、MCP 工具发现和调用使用服务端生成的 `X-Connector-Request-ID`。为容纳同一请求逐库产生的事件，事件 ID 的前 32 个字符与请求 ID 相同，末 4 位为十六进制序号。请按前缀核对，回滚后写入的失败事件序号可能不为零。
+
+成功的发放、撤销和工具操作与审计同事务提交。多库请求按实际访问的子授权记录成功事件，包含结果为空的检索。任一成功事件写入异常或影响行数不为 1，整次操作回滚，不返回已读内容。工具发现无法记录时返回空清单。
+
+失败后单独尝试写入一条 `failed:` 开头的最小事件，关联单库授权或父连接。只记录受控动作名，未知工具统一为 `unknown`。只有能匹配凭据摘要的请求才能归到该应用。伪造令牌不会给其他用户记账。数据库或事件表本身不可写时，失败记录也可能无法保存。事件不存请求参数、查询词、正文、令牌、摘要或异常原文。连接器关闭 SQL 和 MCP 传输日志，宿主私密路由跳过请求与响应正文。
+
+将下面的示例 UUID 换成响应头里的请求 ID，即可在 SQLite 或 PostgreSQL 核对用户、应用、连接和实际访问库。父连接级事件的 `kb_id` 为空。排查时保留授权和连接记录，避免丢失关联。
+
+```sql
+SELECT e.id, e.occurred_at, e.action, e.grant_id,
+       COALESCE(g.tenant_id, p.tenant_id) AS tenant_id,
+       COALESCE(g.user_id, p.user_id) AS user_id,
+       COALESCE(g.app_name, p.app_name) AS app_name,
+       COALESCE(g.connection_id, p.id) AS connection_id, g.kb_id
+FROM bank_connector_events e
+LEFT JOIN bank_connector_grants g ON g.id = e.grant_id
+LEFT JOIN bank_connector_connections p ON p.id = e.grant_id
+WHERE substr(e.id, 1, 32) = substr('11111111-1111-4111-8111-111111110000', 1, 32)
+ORDER BY e.id;
+```
+
+## 验证
+
+在仓库根目录执行 `go test -tags sqlite_fts5 -count=1 -v ./internal/bankconnector`。SQLite 使用临时文件。设置 `KXZ_CONNECTOR_TEST_PG_DSN` 指向允许创建和清理随机 schema 的隔离 PostgreSQL 测试库即可同时跑双库，未设置时跳过 PostgreSQL。测试使用合成资料、GORM、Gin 和 MCP SDK，无需外部模型或生产凭据。

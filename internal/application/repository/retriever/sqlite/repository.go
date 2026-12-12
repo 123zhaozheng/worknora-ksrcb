@@ -16,6 +16,7 @@ import (
 	sqlite_vec "github.com/asg017/sqlite-vec-go-bindings/cgo"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 // sqliteEmbedding stores metadata alongside the vec0 virtual table rows
@@ -604,11 +605,11 @@ func (r *sqliteRepository) keywordsRetrieve(ctx context.Context, params types.Re
 	}
 
 	var rows []ftsResult
-	if err := r.db.WithContext(ctx).Raw(sql, args...).Scan(&rows).Error; err != nil {
+	if err := r.db.Session(&gorm.Session{Context: ctx, Logger: gormlogger.Discard}).Raw(sql, args...).Scan(&rows).Error; err != nil {
 		return nil, fmt.Errorf("FTS5 query failed: %w", err)
 	}
 
-	logger.GetLogger(ctx).Infof("[SQLite] keywordsRetrieve: query=%q, ftsQuery=%q, matched=%d rows", params.Query, ftsQuery, len(rows))
+	logger.GetLogger(ctx).Infof("[SQLite] keywordsRetrieve: matched=%d rows", len(rows))
 
 	items := make([]*types.IndexWithScore, len(rows))
 	for i, row := range rows {
@@ -616,9 +617,6 @@ func (r *sqliteRepository) keywordsRetrieve(ctx context.Context, params types.Re
 		// bm25 is originally negative and very small, we multiplied it by -1000000.0 in SQL
 		// to make it positive and human-readable.
 		score := row.Score
-
-		logger.GetLogger(ctx).Infof("[SQLite] keywordsRetrieve: #%d chunk_id=%s, score=%.4f, content_preview=%.60s",
-			i+1, row.ChunkID, score, row.Content)
 
 		items[i] = &types.IndexWithScore{
 			ID:              fmt.Sprintf("%d", row.ID),
@@ -711,15 +709,12 @@ func (r *sqliteRepository) vectorRetrieve(ctx context.Context, params types.Retr
 
 	items := make([]*types.IndexWithScore, 0, len(rows))
 
-	for i, v := range rows {
+	for _, v := range rows {
 		// cosine distance = 1 - cosine_similarity
 		score := 1 - v.Distance
 		if params.Threshold > 0 && score < params.Threshold {
 			continue
 		}
-
-		logger.GetLogger(ctx).Infof("[SQLite] vectorRetrieve: #%d chunk_id=%s, distance=%.4f, score=%.4f, content_preview=%.60s",
-			i+1, v.ChunkID, v.Distance, score, v.Content)
 
 		items = append(items, &types.IndexWithScore{
 			ID:              fmt.Sprintf("%d", v.Rowid),

@@ -37,6 +37,7 @@ type Service struct {
 	enrollment func(context.Context) *bankenrollment.Store
 	now        func() time.Time
 	scans      documentScans
+	search     *searchServices
 }
 
 // New builds a Service on the native database.

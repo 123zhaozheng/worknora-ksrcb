@@ -4,11 +4,15 @@ import (
 	"context"
 	"strings"
 
+	"github.com/Tencent/WeKnora/internal/application/repository"
+	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/bankenrollment"
 	"github.com/Tencent/WeKnora/internal/bankspace"
 	"github.com/Tencent/WeKnora/internal/middleware"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
 )
 
 // newBankSpace builds the knowledge-space service of
@@ -31,6 +35,7 @@ func newBankSpace(params RouterParams) *bankspace.Service {
 // registerBankSpace mounts /api/v1/bank/space and the public registration
 // status routes, and wires the space levels into the native route guards.
 func registerBankSpace(v1 *gin.RouterGroup, params RouterParams, space *bankspace.Service) {
+	space.RegisterSearch(v1, params.KBService, params.KnowledgeService, bankSearchAudit)
 	space.Register(v1)
 	public := v1.Group("", middleware.PublicAuthRateLimit())
 	bankspace.RegisterPublic(public, func(c *gin.Context) *bankenrollment.Store {
@@ -39,6 +44,10 @@ func registerBankSpace(v1 *gin.RouterGroup, params RouterParams, space *bankspac
 		}
 		return params.AuthHandler.BankEnrollment(c.Request.Context())
 	})
+}
+
+func bankSearchAudit(db *gorm.DB) interfaces.AuditLogService {
+	return service.NewAuditLogService(repository.NewAuditLogRepository(db))
 }
 
 // SpaceLevel gates original content of libraries outside the caller's tenant

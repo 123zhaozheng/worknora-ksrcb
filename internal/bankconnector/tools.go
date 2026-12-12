@@ -21,6 +21,11 @@ type args struct {
 	Page     int    `json:"page"`
 	KB       string `json:"kb_id"`
 }
+
+func (input args) validDraftRef() bool {
+	return canonical(input.ID) && input.Revision > 0 && input.Revision < 2147483647
+}
+
 type passage struct {
 	ID      string `json:"document_id"`
 	Title   string `json:"title"`
@@ -35,45 +40,56 @@ type draftWitness struct {
 func (draftWitness) TableName() string { return "bank_connector_drafts" }
 
 func (s *Store) call(ctx context.Context, c credential, tool string, a args) (any, error) {
-	var result any
-	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		g, e := s.prove(tx, c, tool, true)
-		if e != nil {
-			return e
-		}
-		switch tool {
-		case "list_published_documents", "search_published", "read_published_excerpt":
-			if g.ScopeKind != "published" {
-				return denied
-			}
-			// A shared library is read in its own tenant, read-only.
-			var tenant uint64
-			if e = tx.Table("knowledge_bases").Select("tenant_id").Where("id=?", g.KBID).Row().Scan(&tenant); e != nil {
-				return denied
-			}
-			shared := g
-			shared.TenantID = tenant
-			result, e = read(tx, shared, sharedTool[tool], a)
-		case "list_knowledge_bases":
-			var title string
-			e = personal(tx, owner{g.TenantID, g.UserID}, g.KBID).Select("b.name").Row().Scan(&title)
-			result = []map[string]string{{"kb_id": g.KBID, "title": title}}
-		case "list_documents", "grep_chunks", "read_document":
-			result, e = read(tx, g, tool, a)
-		case "add_document", "update_document", "delete_document":
-			result, e = write(tx, g, tool, a)
-		default:
-			return denied
-		}
-		if e != nil {
-			return e
-		}
-		if _, e = s.prove(tx, c, tool, false); e != nil {
-			return e
-		}
-		return event(tx, g.ID, tool)
+	return s.auditedCall(ctx, c, tool, func(tx *gorm.DB) (any, error) {
+		return s.callGrant(tx, c, tool, a)
 	})
+}
+
+func (s *Store) callGrant(tx *gorm.DB, cred credential, tool string, input args) (any, error) {
+	child, err := s.prove(tx, cred, tool, true)
 	if err != nil {
+		return nil, err
+	}
+	if input.KB != "" && input.KB != child.KBID {
+		return nil, denied
+	}
+	var result any
+	switch tool {
+	case "list_published_documents", "search_published", "read_published_excerpt":
+		if err := tx.Table("knowledge_bases").Select("tenant_id").Where("id=?", child.KBID).Row().Scan(&child.TenantID); err != nil {
+			return nil, err
+		}
+		result, err = read(tx, child, sharedTool[tool], input)
+	case "list_knowledge_bases":
+		lib := Library{KBID: child.KBID, Kind: child.ScopeKind}
+		if err := tx.Table("knowledge_bases b").Where("b.id=?", child.KBID).
+			Select("COALESCE(b.name,''), ("+sharedPersonalSQL+")").Row().Scan(&lib.Title, &lib.ReadOnly); err != nil {
+			return nil, err
+		}
+		lib.ReadOnly = child.ScopeKind == "personal" && lib.ReadOnly
+		if child.ConnectionID == nil {
+			entry := map[string]any{"kb_id": lib.KBID, "title": lib.Title}
+			if lib.ReadOnly {
+				entry["read_only"] = true
+			}
+			result = []map[string]any{entry}
+		} else {
+			result = lib
+		}
+	case "list_documents", "grep_chunks", "read_document":
+		result, err = read(tx, child, tool, input)
+	case "add_document", "update_document", "delete_document":
+		result, err = write(tx, child, tool, input)
+	default:
+		return nil, denied
+	}
+	if err != nil {
+		return nil, err
+	}
+	if _, err = s.prove(tx, cred, tool, false); err != nil {
+		return nil, err
+	}
+	if err := event(tx, child.ID, tool); err != nil {
 		return nil, err
 	}
 	return result, nil
@@ -155,7 +171,7 @@ func write(tx *gorm.DB, g grant, tool string, a args) (any, error) {
 		}
 		return map[string]any{"document_id": row.ID, "revision": 1, "status": "draft"}, nil
 	}
-	if !canonical(a.ID) || a.Revision < 1 || a.Revision >= 2147483647 {
+	if !a.validDraftRef() {
 		return nil, invalid
 	}
 	var w draftWitness

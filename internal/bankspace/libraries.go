@@ -259,7 +259,7 @@ func documentCounts(db *gorm.DB, ids, editable []string, day string) (map[string
 	if len(ids) == 0 {
 		return out, nil
 	}
-	predicate, args := types.CurrentDocumentSQL("", day)
+	predicate, args := types.ReaderDocumentSQL("", day)
 	if len(editable) > 0 {
 		predicate = "(" + predicate + " OR knowledge_base_id IN ?)"
 		args = append(args, editable)
