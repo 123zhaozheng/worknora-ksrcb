@@ -22,12 +22,6 @@ type KBAccess = access.KBAccess
 // KBAccessContextKey is the gin.Context key under which a successful
 // KB access resolution is stored.
 const KBAccessContextKey = "rbac.kb_access"
-const bankAdmittedRouteKey = "bank.interactive_admitted"
-
-// AdmitBankNativeBoundary is only a marker that the exact interactive path
-// is attached after native auth. It is neither a positive native resource grant
-// nor a positive bank policy grant.
-func AdmitBankNativeBoundary(c *gin.Context) { c.Set(bankAdmittedRouteKey, true) }
 
 // KBAccessFromContext returns the KBAccess stashed by the guard, if
 // any. Handlers that don't care can just rely on the rewritten
@@ -108,17 +102,16 @@ func KBIDFromKnowledgeIDParam(param string, kgService KnowledgeLookup) KBIDResol
 		if k == nil {
 			return "", apperrors.NewNotFoundError("Knowledge not found")
 		}
+		c.Set("knowledge.documentControl", k.DocumentControl)
 		return k.KnowledgeBaseID, nil
 	}
 }
 
 // KBIDFromChunkIDParam walks chunk_id -> knowledge_id -> kb_id.
-// Used by /chunks/by-id/:id routes that address a chunk directly. The
-// chunk's KnowledgeBaseID is denormalised on the row, so a single
-// lookup is enough — no need to chain through GetKnowledgeByIDOnly.
+// Direct chunk access must enforce the same visibility as its parent document.
 //
 // Not-found / transient split mirrors KBIDFromKnowledgeIDParam.
-func KBIDFromChunkIDParam(param string, chunkService ChunkLookup) KBIDResolver {
+func KBIDFromChunkIDParam(param string, chunkService ChunkLookup, parents ...KnowledgeLookup) KBIDResolver {
 	return func(c *gin.Context) (string, error) {
 		v := c.Param(param)
 		if v == "" {
@@ -142,6 +135,19 @@ func KBIDFromChunkIDParam(param string, chunkService ChunkLookup) KBIDResolver {
 			logger.Warnf(c.Request.Context(),
 				"[kb_access] chunk %s has empty knowledge_base_id; treating as not-found", v)
 			return "", apperrors.NewNotFoundError("Chunk not found")
+		}
+		if len(parents) > 0 {
+			if parents[0] == nil || ch.KnowledgeID == "" {
+				return "", apperrors.NewNotFoundError("Chunk not found")
+			}
+			k, err := parents[0].GetKnowledgeByIDOnly(c.Request.Context(), ch.KnowledgeID)
+			if err != nil && !isResourceNotFound(err) {
+				return "", err
+			}
+			if err != nil || k == nil || k.KnowledgeBaseID != ch.KnowledgeBaseID || k.TenantID != ch.TenantID {
+				return "", apperrors.NewNotFoundError("Chunk not found")
+			}
+			c.Set("knowledge.documentControl", k.DocumentControl)
 		}
 		return ch.KnowledgeBaseID, nil
 	}
@@ -247,17 +253,19 @@ func RequireKBAccess(
 			c.Abort()
 			return
 		}
-		kb := grant.KnowledgeBase
-		controlled, markerErr := access.IsControlledKnowledgeBase(ctx, kb.TenantID, kb.ID)
-		if markerErr != nil {
-			_ = c.Error(apperrors.NewServiceUnavailableError("cannot verify KB access right now"))
-			c.Abort()
-			return
-		}
-		if controlled && (!c.GetBool(bankAdmittedRouteKey) || grant.Caller.TenantID != kb.TenantID) {
-			_ = c.Error(apperrors.NewNotFoundError("knowledge base not found"))
-			c.Abort()
-			return
+		if value, exists := c.Get("knowledge.documentControl"); exists {
+			doc := value.(types.DocumentControl)
+			editor := grant.Permission.HasPermission(types.OrgRoleEditor) && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb
+			if !doc.Current(types.Today()) && !editor {
+				_ = c.Error(apperrors.NewNotFoundError("文档未发布或已失效"))
+				c.Abort()
+				return
+			}
+			if requiredPermission == types.OrgRoleEditor && doc.Locked() {
+				_ = c.Error(apperrors.NewForbiddenError("已提交的版本不可直接修改，请上传新版本"))
+				c.Abort()
+				return
+			}
 		}
 		c.Set(KBAccessContextKey, grant)
 		newCtx := grant.Context(ctx)

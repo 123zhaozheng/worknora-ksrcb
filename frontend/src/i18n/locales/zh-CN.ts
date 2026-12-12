@@ -7,6 +7,10 @@ import datasource from './zh-CN/datasource.ts'
 import model from './zh-CN/model.ts'
 import settings from './zh-CN/settings.ts'
 import system from './zh-CN/system.ts'
+import bankSpace from './zh-CN/bankSpace.ts'
+import bankHome from './zh-CN/bankHome.ts'
+import bankShare from './zh-CN/bankShare.ts'
+import bankAdmin from './zh-CN/bankAdmin.ts'
 
 export default {
   ...common,
@@ -18,4 +22,8 @@ export default {
   ...model,
   ...settings,
   ...system,
+  ...bankSpace,
+  ...bankHome,
+  ...bankShare,
+  ...bankAdmin,
 }

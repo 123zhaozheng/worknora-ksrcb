@@ -4,6 +4,21 @@ import test from 'node:test'
 
 const source = readFileSync(new URL('./KnowledgeBaseEditorModal.vue', import.meta.url), 'utf8')
 
+test('knowledge-only settings never mount external sync and resolve old section links against visible items', () => {
+  assert.doesNotMatch(source, /DataSourceSettings|['"]datasource['"]|@\/api\/datasource/i)
+  const body = source.match(/function focusVisibleSection\(section: string\) \{([\s\S]+?)\n\}/)?.[1]
+  assert.ok(body)
+  const focus = new Function('section', 'navItems', 'currentSection', body)
+  const current = { value: 'models' }
+  const items = { value: ['basic', 'models', 'parser', 'storage', 'activity'].map(key => ({ key })) }
+  for (const [section, expected] of [['parser', 'parser'], ['storage', 'storage'], ['activity', 'activity'], ['datasource', 'basic'], ['faq', 'basic']]) {
+    focus(section, items, current)
+    assert.equal(current.value, expected)
+  }
+  assert.match(source, /if \(section\) focusVisibleSection\(section\)/)
+  assert.match(source, /focusVisibleSection\(initialSection\)/)
+})
+
 test('editing a knowledge base closes the editor after a successful save', () => {
   assert.match(source, /emit\('success', kbId\)\s*handleClose\(\)/)
 })

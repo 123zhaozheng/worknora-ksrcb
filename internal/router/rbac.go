@@ -1,6 +1,7 @@
 package router
 
 import (
+	"github.com/Tencent/WeKnora/internal/bankspace"
 	"net/http"
 	"path"
 	"strings"
@@ -139,6 +140,9 @@ type rbacGuards struct {
 	knowledgeService middleware.KnowledgeLookup
 	chunkService     middleware.ChunkLookup
 	kbShareService   interfaces.KBShareService
+
+	// space adds the bank knowledge-space level gates (nil: none).
+	space *bankspace.Service
 
 	// apiKeyAuthorizer is the single source of truth for which routes an
 	// X-API-Key principal may call. Routes opt in via the apiKeyGroup
@@ -513,7 +517,7 @@ func (g *rbacGuards) KBAccessWriteFromKnowledgeIDParam(param string) gin.Handler
 // /chunks/by-id/:id read routes.
 func (g *rbacGuards) KBAccessReadFromChunkIDParam(param string) gin.HandlerFunc {
 	return middleware.RequireKBAccess(
-		middleware.KBIDFromChunkIDParam(param, g.chunkService),
+		middleware.KBIDFromChunkIDParam(param, g.chunkService, g.knowledgeService),
 		types.OrgRoleViewer,
 		g.kbService,
 		g.kbShareService,
@@ -527,7 +531,7 @@ func (g *rbacGuards) KBAccessReadFromChunkIDParam(param string) gin.HandlerFunc 
 // address the chunk via /chunks/by-id/:id.
 func (g *rbacGuards) KBAccessWriteFromChunkIDParam(param string) gin.HandlerFunc {
 	return middleware.RequireKBAccess(
-		middleware.KBIDFromChunkIDParam(param, g.chunkService),
+		middleware.KBIDFromChunkIDParam(param, g.chunkService, g.knowledgeService),
 		types.OrgRoleEditor,
 		g.kbService,
 		g.kbShareService,

@@ -97,11 +97,14 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 	logger.Infof(ctx, "Starting database migration...")
 
 	migrationsPath := "file://migrations/versioned"
-	if strings.HasPrefix(dsn, "sqlite3://") {
+	dialect := "postgres"
+	if opts.SQLiteDBPath != "" || strings.HasPrefix(dsn, "sqlite3://") {
 		migrationsPath = "file://migrations/sqlite"
+		dialect = "sqlite3"
 	}
 
 	var m *migrate.Migrate
+	var sqliteDB *sql.DB
 	if opts.SQLiteDBPath != "" {
 		sqlDB, err := sql.Open("sqlite3", opts.SQLiteDBPath)
 		if err != nil {
@@ -120,11 +123,13 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 		}
 		m, err = migrate.NewWithDatabaseInstance(migrationsPath, "sqlite3", driver)
 		if err != nil {
+			sqlDB.Close()
 			logger.Errorf(ctx, "Failed to create migrate instance: %v", err)
 			wrapped := fmt.Errorf("failed to create migrate instance: %w", err)
 			setMigrationState(0, false, wrapped.Error(), false)
 			return wrapped
 		}
+		sqliteDB = sqlDB
 	} else {
 		var err error
 		m, err = migrate.New(migrationsPath, dsn)
@@ -150,8 +155,21 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 		logger.Infof(ctx, "Current migration version: %d, dirty: %v", oldVersion, oldDirty)
 	}
 
+	var preflightErr error
+	if sqliteDB != nil {
+		preflightErr = CheckLegacyPublications(ctx, sqliteDB, dialect)
+	} else {
+		preflightErr = checkPublicationDSN(ctx, dsn, dialect)
+	}
+	if preflightErr != nil {
+		return captureMigrationFailure(m, preflightErr)
+	}
+
 	// If database is in dirty state, try to recover or return error
 	if oldDirty {
+		if err := publicationDirtyError(dialect, oldVersion); err != nil {
+			return captureMigrationFailure(m, err)
+		}
 		logger.Warnf(ctx, "Database is in dirty state at version %d", oldVersion)
 		if opts.AutoRecoverDirty {
 			logger.Infof(ctx, "AutoRecoverDirty is enabled, attempting recovery...")
@@ -190,6 +208,9 @@ func RunMigrationsWithOptions(dsn string, opts MigrationOptions) error {
 		// Check if error is due to dirty state (in case it became dirty during migration)
 		currentVersion, currentDirty, versionCheckErr := m.Version()
 		if versionCheckErr == nil && currentDirty {
+			if blocked := publicationDirtyError(dialect, currentVersion); blocked != nil {
+				return captureMigrationFailure(m, fmt.Errorf("%w: %w", blocked, err))
+			}
 			logger.Warnf(ctx, "Migration caused dirty state at version %d", currentVersion)
 			if opts.AutoRecoverDirty {
 				logger.Infof(ctx, "Attempting to recover from dirty state...")

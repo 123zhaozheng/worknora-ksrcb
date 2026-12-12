@@ -11,6 +11,7 @@ import zhCN from '../../../i18n/locales/zh-CN'
 import * as files from '../../../utils/files.ts'
 import * as referenceSources from '../../../utils/referenceSources.ts'
 import * as processingStall from '../../../utils/knowledgeProcessingStall.ts'
+import * as policy from '../documentPolicy.ts'
 
 /**
  * The document list and card grid are rendered for real here: the SFC is
@@ -75,6 +76,9 @@ function loadView(file: URL, extraDependencies: Record<string, unknown> = {}): a
     '@/utils/files': files,
     '@/utils/referenceSources': referenceSources,
     '@/utils/knowledgeProcessingStall': processingStall,
+    '../documentPolicy': policy,
+    '@/components/bank/StatusBadge.vue': file.pathname.endsWith('/StatusBadge.vue')
+      ? noopComponent : loadView(new URL('../../../components/bank/StatusBadge.vue', import.meta.url)),
     './KnowledgeTagPopover.vue': noopComponent,
     './DocumentFileIcon.vue': noopComponent,
     './DocumentActionMenu.vue': noopComponent,
@@ -249,6 +253,12 @@ test('the list renders folder tiles above the document table', () => {
   } finally {
     view.unmount()
   }
+})
+
+test('card grid shows managed document status', () => {
+  const view=mountCards({items:[{...documents[0],document_state:'review'}]})
+  try {assert.match(textOf(view.root), /待复核/)}
+  finally {view.unmount()}
 })
 
 test('the card grid renders one folder tile above the document cards', () => {

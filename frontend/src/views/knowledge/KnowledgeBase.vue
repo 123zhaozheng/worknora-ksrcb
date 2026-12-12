@@ -8,6 +8,8 @@ import { useRoute, useRouter } from 'vue-router';
 import EmptyKnowledge from '@/components/empty-knowledge.vue';
 import ContextualGuide from '@/components/ContextualGuide.vue';
 import KBInfoPopover from '@/components/KBInfoPopover.vue';
+import { toolbarPopupOptions } from './toolbarPopup'
+import AppIconButton from '@/components/AppIconButton.vue';
 import KBSwitcherDropdown from '@/components/KBSwitcherDropdown.vue';
 import { useUIStore } from '@/stores/ui';
 import { useOrganizationStore } from '@/stores/organization';
@@ -16,6 +18,10 @@ import { permissionCanEditKB, permissionCanManageKB } from '@/utils/kbPermission
 import { useChatResourcesStore } from '@/stores/chatResources';
 import { useEditorResourcesStore } from '@/stores/editorResources';
 import BankLibraryEditor from './BankLibraryEditor.vue';
+import KnowledgeAccessPanel from './access/KnowledgeAccessPanel.vue';
+import DocumentManagement from './DocumentManagement.vue';
+import ShareDialog from '@/components/bank/ShareDialog.vue';
+import type { MyAccess } from '@/api/bankSpace';
 const uiStore = useUIStore();
 const orgStore = useOrganizationStore();
 const authStore = useAuthStore();
@@ -50,6 +56,7 @@ import DocumentCardView from './components/DocumentCardView.vue';
 import DocumentBatchBar from './components/DocumentBatchBar.vue';
 import KbUploadSourceDropdown from './components/KbUploadSourceDropdown.vue';
 import KbFolderTree from './components/KbFolderTree.vue';
+import KbNameButton from './components/KbNameButton.vue';
 import BatchTagDialog from './components/BatchTagDialog.vue';
 import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess';
 import { useUploadConfirmStore, type UploadConfirmResult } from '@/stores/uploadConfirm';
@@ -85,7 +92,6 @@ import {
 } from './documentSorting';
 import { useI18n } from 'vue-i18n';
 import { useMarqueeSelect } from '@/hooks/useMarqueeSelect';
-import { useAssistantPageContext } from '@/composables/useAssistantPageContext';
 import type { ParserEngineInfo } from '@/api/system';
 const route = useRoute();
 const { t } = useI18n();
@@ -96,7 +102,7 @@ const kbLoading = ref(false);
 const docListLoading = ref(true);
 const isFAQ = computed(() => (kbInfo.value?.type || '') === 'faq');
 const isWiki = computed(() => !!kbInfo.value?.indexing_strategy?.wiki_enabled);
-const validTabs = ['documents', 'wiki', 'graph', 'gallery'] as const
+const validTabs = ['documents', 'wiki', 'graph', 'gallery', 'access', 'management'] as const
 type KbTab = typeof validTabs[number]
 const initTab = validTabs.includes(route.query.tab as any) ? (route.query.tab as KbTab) : 'documents'
 const activeKbTab = ref<KbTab>(initTab);
@@ -113,26 +119,31 @@ const wikiIndexingTip = computed(() => {
   if (!wikiIsIndexing.value) return ''
   return t('knowledgeEditor.wikiBrowser.queueStatus', { count: wikiStatus.value.pendingTasks || 0 })
 })
-// The views of this knowledge base, in header order. Wiki and graph only
-// exist on wiki KBs; a stale wiki/graph tab on another KB renders documents,
-// so the header marks documents active then too.
+// Access is a separate destination reached from the sharing control.
 const kbViewTabs = computed(() => {
   const w = 'knowledgeEditor.wikiBrowser'
-  const tabs: Array<{ key: KbTab; icon: string; label: string; tip: string; indexing?: boolean }> = [
-    { key: 'documents', icon: 'file', label: t(`${w}.tabDocuments`), tip: t(`${w}.tabDocumentsTip`) },
+  const tabs: Array<{ key: Exclude<KbTab, 'access'>; icon: string; label: string; indexing?: boolean }> = [
+    { key: 'documents', icon: 'file-1', label: t(`${w}.tabDocuments`) },
   ]
   if (isWiki.value) {
     const indexing = wikiIsIndexing.value
     tabs.push(
-      { key: 'wiki', icon: 'book-open', label: 'Wiki', tip: indexing ? wikiIndexingTip.value : t(`${w}.tabWikiTip`), indexing },
-      { key: 'graph', icon: 'relation', label: t(`${w}.tabGraph`), tip: indexing ? wikiIndexingTip.value : t(`${w}.tabGraphTip`), indexing },
+      { key: 'wiki', icon: 'book-open', label: t(`${w}.tabWiki`), indexing },
+      { key: 'graph', icon: 'relation', label: t(`${w}.tabGraph`), indexing },
     )
   }
-  tabs.push({ key: 'gallery', icon: 'image', label: t(`${w}.tabGallery`), tip: t(`${w}.tabGalleryTip`) })
+  tabs.push({ key: 'gallery', icon: 'image', label: t(`${w}.tabGallery`) })
+  // Managers use the same entry before and after configuring advanced features.
+  const access = bankAccess.value
+  if (!isFAQ.value && access?.can_edit &&
+      (access.can_manage || kbInfo.value?.document_policy || access.has_managed || activeKbTab.value === 'management')) {
+    tabs.push({ key: 'management', icon: 'file-setting', label: t('knowledgeBase.documentManagement') })
+  }
   return tabs
 })
 const shownKbTab = computed<KbTab>(() =>
-  kbViewTabs.value.some((tab) => tab.key === activeKbTab.value) ? activeKbTab.value : 'documents',
+  activeKbTab.value === 'access' || kbViewTabs.value.some(tab => tab.key === activeKbTab.value)
+    ? activeKbTab.value : 'documents',
 )
 const onWikiStatusChange = (payload: { pendingTasks: number; isActive: boolean; pendingIssues: number }) => {
   wikiStatus.value = payload
@@ -262,6 +273,11 @@ const unsupportedFileTypes = computed<string[]>(() => {
   return [...allTypes].filter(ft => !supported.has(ft)).sort()
 })
 
+const parserHint = computed(() =>
+  t('knowledgeBase.unsupportedTypesHint', { types: unsupportedFileTypes.value.length }) + ' · ' + t('knowledgeBase.goToParserSettings'),
+)
+const parserExtensions = computed(() => unsupportedFileTypes.value.map(ext => '.' + ext).join('、'))
+
 const goToParserSettings = () => {
   if (kbId.value) {
     uiStore.openKBSettings(kbId.value, 'parser')
@@ -307,6 +323,47 @@ const currentSharedKb = computed(() =>
 // in the share list is the authoritative signal.
 const isViaShare = computed(() => !!currentSharedKb.value);
 
+// Bank space-sharing access (docs/bank/space-sharing-contract.md §3.4). Until it
+// loads (or when the endpoint is unavailable) the native gates below decide.
+const bankAccess = ref<MyAccess | null>(null);
+const bankCanReshare = ref(false);
+const bankAccessRefresh = ref(0);
+const shareDialogVisible = ref(false);
+let bankAccessGeneration = 0;
+const loadBankAccess = async (targetKbId: string) => {
+  const generation = ++bankAccessGeneration;
+  bankAccess.value = null;
+  bankCanReshare.value = false;
+  if (!targetKbId) return;
+  try {
+    const { bankSpace } = await import('@/api/bankSpace');
+    const access = await bankSpace.myAccess(targetKbId);
+    if (generation !== bankAccessGeneration) return;
+    bankAccess.value = access;
+    if (!access.can_manage) {
+      const full = await bankSpace.access(targetKbId).catch(() => null);
+      if (generation === bankAccessGeneration) bankCanReshare.value = !!full?.can_reshare;
+    }
+  } catch {
+    // Keep the native permission gates.
+  }
+};
+const canShareLibrary = computed(() => !!bankAccess.value?.can_manage || bankCanReshare.value);
+const shareLabel = computed(() => canShareLibrary.value ? t('bankShare.tab') : t('bankShare.readonly.title'))
+const openAccess = () => {
+  shareDialogVisible.value = false
+  activeKbTab.value = 'access'
+}
+const handleShare = () => {
+  if (canShareLibrary.value) shareDialogVisible.value = true
+  else openAccess()
+}
+const bankPreviewBlocked = computed(() => !!bankAccess.value && !bankAccess.value.can_preview);
+const onBankAccessChanged = () => {
+  bankAccessRefresh.value++;
+  void loadBankAccess(kbId.value);
+};
+
 // Effective permission: from direct org share list or from GET /knowledge-bases/:id (e.g. agent-visible KB).
 // Declared first: the canEdit / canManage gates below treat an explicit
 // cross-tenant grant as the single source of truth.
@@ -328,6 +385,7 @@ const effectiveKBPermission = computed(() => orgStore.getKBPermission(kbId.value
 // hasRole('contributor') is intentionally NOT here — being a Contributor
 // in a tenant does not by itself grant edit on someone else's KB.
 const canEdit = computed(() => {
+  if (bankAccess.value && !bankAccess.value.can_edit) return false;
   const permission = effectiveKBPermission.value;
   if (permission) return permissionCanEditKB(permission);
   if (isViaShare.value) return orgStore.canEditKB(kbId.value, false);
@@ -340,6 +398,7 @@ const canEdit = computed(() => {
 // shared KBs only an 'admin' share grant qualifies — editor/viewer (and
 // even being the creator viewed via share) never grant delete/settings.
 const canManage = computed(() => {
+  if (bankAccess.value && !bankAccess.value.can_manage) return false;
   const permission = effectiveKBPermission.value;
   if (permission) return permissionCanManageKB(permission);
   if (isViaShare.value) return orgStore.canManageKB(kbId.value, false);
@@ -371,6 +430,8 @@ const canMutateKnowledge = computed(() => {
 // Viewer can never download; for cross-tenant KBs the effective share
 // permission must additionally be Editor or Admin.
 const canDownloadKnowledge = computed(() => {
+  // A bank grant decides download on its own: `download` maps to a native viewer share.
+  if (bankAccess.value) return bankAccess.value.can_download;
   if (!authStore.hasRole('contributor')) return false;
   const permission = effectiveKBPermission.value;
   return !permission || permission === 'owner' || permission === 'admin' || permission === 'editor';
@@ -438,19 +499,6 @@ const onCardMoreVisibleChange = (visible: boolean, item: KnowledgeCard) => {
   }
 };
 let isCardDetails = ref(false);
-useAssistantPageContext(() => {
-  if (!kbId.value) return null;
-  const docOpen = isCardDetails.value && !!details.id;
-  return {
-    page: 'knowledge_base',
-    section: kbInfo.value?.id === kbId.value && isFAQ.value ? 'faq' : undefined,
-    knowledgeBaseId: kbId.value,
-    knowledgeBaseName: kbInfo.value?.id === kbId.value ? kbInfo.value?.name : undefined,
-    chatModelId: kbInfo.value?.id === kbId.value ? kbInfo.value?.summary_model_id || undefined : undefined,
-    knowledgeId: docOpen ? details.id : undefined,
-    knowledgeTitle: docOpen ? details.title : undefined,
-  };
-});
 const STATUS_POLL_INTERVAL_MS = 1500;
 // UUID 放在 GET 查询串中，限制单次长度，避免大批量重建触发代理的请求行上限。
 const STATUS_QUERY_BATCH_SIZE = 100;
@@ -794,7 +842,7 @@ const documentSortGroups = computed(() => [
 const activeDocumentSortLabel = computed(() => {
   const option = getDocumentSortOption(selectedDocumentSort.value);
   const group = documentSortGroups.value.find((item) => item.key === option.sortBy);
-  return `${group?.label || ''} · ${documentSortOptionLabel(option)}`;
+  return [t('knowledgeBase.sort.title'), group?.label, documentSortOptionLabel(option)].filter(Boolean).join(' · ');
 });
 
 // ── Folder tree (documents uploaded as a folder keep their relative path) ──
@@ -821,7 +869,7 @@ const folderTreeLoading = ref(false);
 // level, a real node of the tree rather than a separate mode.
 const selectedFolderPath = ref<string>(ROOT_FOLDER_PATH);
 watch([kbId, selectedFolderPath], resetStatusPolling, { flush: 'sync' });
-const folderTreeCollapsed = ref(readStoredFlag(FOLDER_TREE_COLLAPSED_KEY, true));
+const folderTreeCollapsed = ref(readStoredFlag(FOLDER_TREE_COLLAPSED_KEY, window.innerWidth < 960));
 const hasFolders = computed(() => (folderTree.value?.folders?.length ?? 0) > 0);
 // The folder column only earns its space once the knowledge base actually has
 // folders, so knowledge bases filled with single-file uploads look unchanged.
@@ -1146,20 +1194,16 @@ const loadKnowledgeBaseInfo = async (targetKbId: string, force = false) => {
     if (!isCurrentKb(targetKbId)) return;
 
     kbInfo.value = data;
-    selectedTagIds.value = [];
-    selectedTagNames.value = {};
-    uiStore.clearSelectedTagIds();
-    // 重置store中的标签选择状态，避免上传文档时自动带上之前选择的标签
-    uiStore.clearSelectedTagIds();
+
     if (!isFAQ.value) {
       loadKnowledgeFiles(targetKbId);
       void loadFolderTree(targetKbId);
+      void loadTags(targetKbId, true);
     } else {
       cardList.value = [];
       total.value = 0;
       folderTree.value = null;
     }
-    loadTags(targetKbId, true);
   } catch (error) {
     if (!isCurrentKb(targetKbId)) return;
 
@@ -1196,7 +1240,7 @@ const loadKnowledgeList = async () => {
     const myKbIds = new Set(myKbs.map(kb => kb.id));
     const uniqueSharedKbs = sharedKbs.filter(kb => !myKbIds.has(kb.id));
 
-    knowledgeList.value = [...myKbs, ...uniqueSharedKbs];
+    knowledgeList.value = [...myKbs, ...uniqueSharedKbs].filter(item => !/^x{4,}$/i.test(item.name.trim()));
   } catch (error) {
     console.error('Failed to load knowledge list:', error);
   }
@@ -1206,6 +1250,7 @@ const loadKnowledgeList = async () => {
 // Sync activeKbTab to URL query so it survives page refresh
 watch(activeKbTab, (tab) => {
   const query = { ...route.query }
+  if (tab !== 'management') delete query.docFilter
   if (tab === 'documents') {
     delete query.tab
   } else {
@@ -1213,6 +1258,12 @@ watch(activeKbTab, (tab) => {
   }
   router.replace({ query })
 })
+// `?tab=access` deep links (e.g. from 用户组) also work while the page is open.
+watch(() => route.query.tab, (tab) => {
+  if (tab === 'access' && activeKbTab.value !== 'access') activeKbTab.value = 'access'
+  if (tab === 'management') activeKbTab.value = 'management'
+})
+watch(() => kbId.value, (id) => { void loadBankAccess(id) }, { immediate: true })
 
 watch(() => kbId.value, (newKbId, oldKbId) => {
   if (!newKbId) {
@@ -1225,6 +1276,14 @@ watch(() => kbId.value, (newKbId, oldKbId) => {
 
   if (newKbId !== oldKbId) {
     clearTraceAvailabilityCache();
+    kbInfo.value = null;
+    filtersExpanded.value = false;
+    documentSortPanelVisible.value = false;
+    if (oldKbId) {
+      activeKbTab.value = validTabs.includes(route.query.tab as KbTab) ? route.query.tab as KbTab : 'documents';
+      docSearchKeyword.value = '';
+      clearDocumentFilters();
+    }
     cardList.value = [];
     total.value = 0;
     docListLoading.value = true;
@@ -1238,15 +1297,8 @@ watch(() => kbId.value, (newKbId, oldKbId) => {
   loadKnowledgeBaseInfo(newKbId);
 }, { immediate: true });
 
-watch(selectedTagIds, (newVal, oldVal) => {
-  if (oldVal === undefined) return;
-  if (kbId.value) {
-    loadKnowledgeFiles(kbId.value);
-  }
-}, { deep: true });
-
 watch(tagSearchQuery, (newVal, oldVal) => {
-  if (newVal === oldVal) return;
+  if (newVal === oldVal || !kbInfo.value || isFAQ.value) return;
   if (tagSearchDebounce) {
     window.clearTimeout(tagSearchDebounce);
   }
@@ -1257,41 +1309,29 @@ watch(tagSearchQuery, (newVal, oldVal) => {
   }, 300);
 });
 
-// 监听文档搜索关键词变化
-watch(docSearchKeyword, (newVal, oldVal) => {
-  if (newVal === oldVal) return;
-  if (docSearchDebounce) {
+const submitDocumentSearch = () => {
+  if (docSearchDebounce !== null) {
     window.clearTimeout(docSearchDebounce);
+    docSearchDebounce = null;
   }
-  docSearchDebounce = window.setTimeout(() => {
-    if (kbId.value) {
-      resetPage();
-      loadKnowledgeFiles(kbId.value);
-    }
-  }, 300);
+  if (!kbInfo.value || !kbId.value || isFAQ.value) return;
+  resetPage();
+  void loadKnowledgeFiles(kbId.value);
+};
+
+watch(docSearchKeyword, () => {
+  if (docSearchDebounce !== null) window.clearTimeout(docSearchDebounce);
+  docSearchDebounce = kbInfo.value && !isFAQ.value ? window.setTimeout(submitDocumentSearch, 300) : null;
 });
 
-// 监听文件类型筛选变化
-watch(selectedFileType, (newVal, oldVal) => {
-  if (newVal === oldVal) return;
-  if (kbId.value) {
-    resetPage();
-    loadKnowledgeFiles(kbId.value);
-  }
-});
-
-// 监听解析状态/来源/更新时间范围筛选变化（与文件类型行为一致）
-watch([selectedParseStatus, selectedSource, updatedTimeRange], () => {
-  if (kbId.value) {
-    resetPage();
-    loadKnowledgeFiles(kbId.value);
-  }
-}, { deep: true });
+// Clearing several fields at once should make one list request.
+watch([selectedTagIds, selectedFileType, selectedParseStatus, selectedSource, updatedTimeRange],
+  submitDocumentSearch, { deep: true });
 
 // 切换目录只改变列表范围，行为与其他筛选一致。浏览态与筛选态之间的切换由各筛选项
 // 自身的 watcher 触发刷新，这里不重复请求。
 watch(selectedFolderPath, () => {
-  if (!kbId.value || isFAQ.value) return;
+  if (!kbId.value || !kbInfo.value || isFAQ.value) return;
   clearSelection();
   resetPage();
   loadKnowledgeFiles(kbId.value);
@@ -1416,6 +1456,8 @@ onMounted(() => {
 });
 
 onUnmounted(() => {
+  if (docSearchDebounce !== null) window.clearTimeout(docSearchDebounce);
+  if (tagSearchDebounce !== null) window.clearTimeout(tagSearchDebounce);
   window.removeEventListener('knowledgeFileUploaded', handleFileUploaded as EventListener);
   window.removeEventListener('openURLImportDialog', handleOpenURLImportDialog as EventListener);
   window.removeEventListener('weknora:knowledge-file-drop', handleKnowledgeFileDrop as EventListener);
@@ -1670,13 +1712,21 @@ const settleThenReload = async (
   reload();
 };
 
+const blockSearchOnlyPreview = () => {
+  if (!bankPreviewBlocked.value) return false;
+  MessagePlugin.info(t('bankSpace.searchOnlyBlocked'));
+  return true;
+};
+
 const openCardDetails = (item: KnowledgeCard) => {
+  if (blockSearchOnlyPreview()) return;
   isCardDetails.value = true;
   getCardDetails(item);
 };
 
 // Open source document preview from WikiBrowser
 const openSourceDoc = (knowledgeId: string) => {
+  if (blockSearchOnlyPreview()) return;
   isCardDetails.value = true;
   getCardDetails({ id: knowledgeId });
 };
@@ -1813,19 +1863,14 @@ const ensureDocumentKbReady = () => {
     MessagePlugin.warning(t('knowledgeEditor.messages.missingId'));
     return false;
   }
-  if (!kbInfo.value || !kbInfo.value.summary_model_id) {
-    MessagePlugin.warning(t('knowledgeBase.notInitialized'));
-    return false;
-  }
-  // Embedding model only required when RAG indexing is enabled
-  const strategy = (kbInfo.value as any).indexing_strategy
+  const strategy = kbInfo.value?.indexing_strategy
   const needsEmbedding = !strategy || strategy.vector_enabled || strategy.keyword_enabled
-  if (needsEmbedding && !kbInfo.value.embedding_model_id) {
-    MessagePlugin.warning(t('knowledgeBase.notInitialized'));
+  if (!kbInfo.value?.summary_model_id || (needsEmbedding && !kbInfo.value.embedding_model_id)) {
+    MessagePlugin.warning(t(authStore.isSystemAdmin ? 'knowledgeBase.notInitialized' : 'knowledgeBase.modelSetupRequired'));
     return false;
   }
   if (missingStorageEngine.value) {
-    MessagePlugin.warning(t('knowledgeBase.missingStorageEngineUpload'));
+    MessagePlugin.warning(t(authStore.isSystemAdmin ? 'knowledgeBase.missingStorageEngineUpload' : 'knowledgeBase.storageSetupRequired'));
     return false;
   }
   return true;
@@ -1842,6 +1887,7 @@ const enqueueUploads = (
   options: {
     processConfig?: KnowledgeProcessOverrides;
     tagIds?: string[];
+    manageDocument?: boolean;
     /** Destination folder confirmed in the upload dialog; '' is the root. */
     targetFolder?: string;
   } = {},
@@ -1854,6 +1900,7 @@ const enqueueUploads = (
     kbName: kbInfo.value?.name || '',
     targetFolder,
     tagIds: options.tagIds,
+    manageDocument: options.manageDocument,
     processConfig: options.processConfig,
     uploads: files.map(file => ({ file, fileName: buildUploadFileName(file, targetFolder) })),
   });
@@ -1863,6 +1910,7 @@ const executeUrlImport = async (
   url: string,
   processConfig?: KnowledgeProcessOverrides,
   tagIds?: string[],
+  manageDocument?: boolean,
 ) => {
   const targetKbId = kbId.value;
   if (!targetKbId) {
@@ -1874,6 +1922,7 @@ const executeUrlImport = async (
   try {
     const responseData: any = await createKnowledgeFromURL(targetKbId, {
       url,
+      manage_document: manageDocument || undefined,
       tag_ids: tagIdsToUpload,
       process_config: processConfig,
     });
@@ -1916,6 +1965,7 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
 
   if (files.length > 0) {
     enqueueUploads(files, {
+      manageDocument: result.manageDocument,
       processConfig,
       tagIds,
       targetFolder: result.targetFolder || ROOT_FOLDER_PATH,
@@ -1923,7 +1973,7 @@ const handleUploadConfirmResult = async (result: UploadConfirmResult) => {
   }
 
   for (const url of urls) {
-    await executeUrlImport(url, processConfig, tagIds);
+    await executeUrlImport(url, processConfig, tagIds, result.manageDocument);
   }
 };
 
@@ -2418,9 +2468,7 @@ const handleListAction = (
 // Clear selection on filter/tag/kb change to avoid acting on hidden items.
 watch(
   [selectedTagIds, docSearchKeyword, selectedFileType, selectedParseStatus, selectedSource, updatedTimeRange, kbId],
-  () => {
-    clearSelection();
-  },
+  handleBatchCancel,
 );
 
 // After cardList reloads: stable keys rely on correct indices for shift-range; clamp anchor index.
@@ -2454,70 +2502,53 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 <template>
   <template v-if="!isFAQ">
     <div class="knowledge-layout">
-      <div class="document-header">
-        <div class="document-header-title">
-          <div class="document-title-row">
-            <div class="library-document-heading">
-              <button type="button" class="library-parent-link" @click="handleNavigateToKbList"><t-icon name="chevron-left" size="15px" />{{ $t('menu.knowledgeBase') }}</button>
-              <h1 class="document-breadcrumb">
-              <KBSwitcherDropdown v-if="knowledgeList.length" :kb-list="knowledgeList" :current-kb-id="kbId"
-                @select="(id) => handleKnowledgeDropdownSelect({ value: id })">
-                <button type="button" class="breadcrumb-link dropdown" :disabled="!kbId">
-                  <template v-if="!kbInfo">
-                    <t-skeleton animation="gradient" :row-col="[{ width: '120px', height: '20px' }]" />
-                  </template>
-                  <template v-else>
-                    <span>{{ kbInfo.name }}</span>
-                    <t-icon name="chevron-down" />
-                  </template>
-                </button>
-              </KBSwitcherDropdown>
-              <button v-else type="button" class="breadcrumb-link" :disabled="!kbId" @click="handleNavigateToCurrentKB">
-                <template v-if="!kbInfo">
-                  <t-skeleton animation="gradient" :row-col="[{ width: '120px', height: '20px' }]" />
-                </template>
-                <template v-else>
-                  {{ kbInfo.name }}
-                </template>
-              </button>
-              </h1>
-            </div>
-            <!-- 标题行右侧的动作锚点：聚拢"信息"和"设置"两个圆形按钮。 -->
-            <div class="kb-title-actions">
-              <KBInfoPopover v-if="kbInfo && !authStore.isLiteMode" :kb-info="kbInfo"
-                :supported-file-types="[...supportedFileTypes]" />
-              <t-tooltip v-if="canManage" :content="$t('knowledgeBase.settings')" placement="top">
-                <button type="button" class="kb-settings-button" :aria-label="$t('knowledgeBase.settings')" :disabled="!kbId" @click="handleOpenKBSettings">
-                  <t-icon name="setting" size="16px" />
-                </button>
-              </t-tooltip>
-            </div>
-          </div>
-          <div class="kb-view-tabs" role="tablist" :aria-label="$t('knowledgeEditor.wikiBrowser.viewTabs')">
-                <t-tooltip v-for="tab in kbViewTabs" :key="tab.key" :content="tab.tip" placement="bottom">
-                  <button type="button" role="tab" class="kb-view-tab"
-                    :class="{ active: shownKbTab === tab.key, indexing: tab.indexing }"
-                    :aria-selected="shownKbTab === tab.key" @click="activeKbTab = tab.key">
-                    <t-loading v-if="tab.indexing" size="small" class="kb-view-tab__indicator" />
-                    <t-icon v-else :name="tab.icon" size="16px" />
-                    <span>{{ tab.label }}</span>
-                  </button>
-                </t-tooltip>
-              </div>
-          <p v-if="kbInfo?.description" class="document-subtitle">{{ kbInfo.description }}</p>
-          <p v-if="authStore.isSystemAdmin && canEdit && unsupportedFileTypes.length" class="parser-hint" @click="goToParserSettings"
-            :title="unsupportedFileTypes.map(t => '.' + t).join('、')">
-            <t-icon name="error-circle" class="parser-hint-icon" />
-            <span>{{ $t('knowledgeBase.unsupportedTypesHint', { types: unsupportedFileTypes.length }) }}</span>
-            <span class="parser-hint-link"><t-icon name="setting" size="14px" aria-hidden="true" />{{ $t('knowledgeBase.goToParserSettings') }}</span>
-          </p>
-          <p v-if="authStore.isSystemAdmin && missingStorageEngine" class="storage-engine-warning" @click="handleOpenKBSettings">
-            <t-icon name="info-circle" class="warning-icon" />
-            <span>{{ $t('knowledgeBase.missingStorageEngine') }}</span>
-            <span class="warning-link">{{ $t('knowledgeBase.goToStorageSettings') }} →</span>
+      <header class="document-header">
+        <div class="library-document-heading">
+          <AppIconButton icon="arrow-left" :label="$t('knowledgeBase.backToLibraries')" @click="handleNavigateToKbList" />
+          <h1 class="document-breadcrumb">
+            <t-skeleton v-if="!kbInfo" animation="gradient" :row-col="[{ width: '120px', height: '20px' }]" />
+            <KBSwitcherDropdown v-else-if="knowledgeList.length" v-slot="{ expanded }" :kb-list="knowledgeList" :current-kb-id="kbId"
+              @select="(id) => handleKnowledgeDropdownSelect({ value: id })">
+              <KbNameButton :name="kbInfo.name" :disabled="!kbId" :aria-expanded="expanded" switchable />
+            </KBSwitcherDropdown>
+            <KbNameButton v-else :name="kbInfo.name" :disabled="!kbId" @click="handleNavigateToCurrentKB" />
+          </h1>
+        </div>
+
+        <div class="kb-view-tabs" role="group" :aria-label="$t('knowledgeEditor.wikiBrowser.viewTabs')">
+          <AppIconButton v-for="tab in kbViewTabs" :key="tab.key" class="kb-view-tab" :icon="tab.icon"
+            :label="tab.label" :tip="tab.indexing ? tab.label + ' · ' + wikiIndexingTip : undefined"
+            :aria-pressed="shownKbTab === tab.key" @click="activeKbTab = tab.key">
+            <t-loading v-if="tab.indexing" size="10px" class="kb-view-tab__indicator" />
+          </AppIconButton>
+        </div>
+
+        <div class="kb-status">
+          <p v-if="shownKbTab==='documents' && authStore.isSystemAdmin && canEdit && unsupportedFileTypes.length" class="parser-hint">
+            <AppIconButton icon="error-circle" size="16px" class="kb-parser-button" placement="bottom-right"
+              :label="parserHint" :aria-description="parserExtensions"
+              :tip="parserHint + '\n' + parserExtensions" @click="goToParserSettings">
+              <span>{{ $t('knowledgeBase.parserPending', { types: unsupportedFileTypes.length }) }}</span>
+            </AppIconButton>
           </p>
         </div>
-      </div>
+
+        <div class="kb-title-actions">
+          <AppIconButton class="kb-share-button" :label="shareLabel" :icon="canShareLibrary ? 'share' : 'usergroup'"
+            :aria-current="shownKbTab === 'access' ? 'page' : undefined"
+            :aria-haspopup="canShareLibrary ? 'dialog' : undefined" :disabled="!kbId" @click="handleShare" />
+          <KBInfoPopover v-if="kbInfo && !authStore.isLiteMode" :kb-info="kbInfo"
+            :supported-file-types="[...supportedFileTypes]" />
+          <AppIconButton v-if="canManage" icon="setting-1" :label="$t('knowledgeEditor.titleEdit')"
+            :disabled="!kbId" @click="handleOpenKBSettings" />
+        </div>
+        <p v-if="kbInfo?.description" class="document-subtitle" :title="kbInfo.description">{{ kbInfo.description }}</p>
+        <button v-if="authStore.isSystemAdmin && missingStorageEngine" type="button" class="storage-engine-warning" @click="handleOpenKBSettings">
+          <t-icon name="info-circle" size="16px" />
+          <span>{{ $t('knowledgeBase.missingStorageEngine') }}</span>
+          <span class="warning-link">{{ $t('knowledgeBase.goToStorageSettings') }} →</span>
+        </button>
+      </header>
 
       <!-- Wiki Browser / Graph (shown when wiki or graph tab is active) -->
       <div v-if="isWiki && (activeKbTab === 'wiki' || activeKbTab === 'graph')" class="wiki-main-area">
@@ -2529,9 +2560,14 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
       <!-- Image Gallery (4th tab) -->
       <ImageGallery v-if="activeKbTab === 'gallery' && kbId" :knowledge-base-id="kbId" :can-edit="canEdit" @open-source-doc="openSourceDoc" />
 
+      <KnowledgeAccessPanel v-if="activeKbTab === 'access' && kbId" :kb-id="kbId" :kb-name="kbInfo?.name"
+        :refresh-key="bankAccessRefresh" @changed="onBankAccessChanged" />
+
       <!-- wiki/graph tabs only exist on wiki KBs; a stale tab (?tab= or one
            carried over from a previous KB) falls back to documents. -->
-      <template v-if="activeKbTab === 'documents' || (!isWiki && activeKbTab !== 'gallery')">
+      <DocumentManagement v-if="shownKbTab==='management' && kbId" :key="kbId" :kb-id="kbId" :manager="!!bankAccess?.can_manage"
+        :initial-filter="String(route.query.docFilter || '')" @changed="loadKnowledgeBaseInfo(kbId,true)" />
+      <template v-if="shownKbTab === 'documents'">
         <div class="knowledge-main">
           <KbFolderTree v-if="showFolderTree && !folderTreeCollapsed" :tree="folderTree" :selected-path="selectedFolderPath"
             :loading="folderTreeLoading" :can-edit="canEdit" :root-label="kbInfo?.name"
@@ -2559,6 +2595,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   <span v-if="!docListLoading" class="doc-folder-path__count">
                     <template v-if="isFiltering">{{ $t('knowledgeBase.folderTree.filteredCount', { count: folderContentsCount.documents }) }}</template>
                     <template v-else-if="showFolderContentsCount">{{ $t('knowledgeBase.folderTree.folderContentsCount', folderContentsMessage) }}</template>
+                    <span v-else-if="!folderBreadcrumbs.length" class="doc-folder-path__total">{{ folderContentsCount.documents }}</span>
                     <template v-else>{{ $t('knowledgeBase.documentCount', { count: folderContentsCount.documents }) }}</template>
                   </span>
                   <t-tooltip v-if="showFolderTree && isFiltering" :content="$t('knowledgeBase.folderTree.searchingSubtree')">
@@ -2569,18 +2606,20 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   <label class="doc-search-input library-doc-search">
                     <t-icon name="search" size="16px" aria-hidden="true" />
                     <input v-model.trim="docSearchKeyword" type="search" :aria-label="$t('knowledgeBase.docSearchPlaceholder')"
-                      :placeholder="$t('knowledgeBase.docSearchPlaceholder')" @keydown.enter.prevent="loadKnowledgeFiles(kbId)" />
+                      :placeholder="$t('knowledgeBase.docSearchPlaceholder')" @keydown.enter.prevent="submitDocumentSearch" />
                   </label>
                   <t-popup v-model:visible="filtersExpanded" trigger="click" placement="bottom-right"
-                    overlay-class-name="document-filter-popup" :overlay-inner-style="{ padding: 0 }">
-                    <button type="button" class="doc-filter-toggle" :class="{ active: filtersExpanded || activeFilterCount > 0 }"
-                      :aria-expanded="filtersExpanded" aria-controls="document-filters">
-                      <t-icon name="filter" size="16px" />
-                      {{ $t('knowledgeBase.filters') }}
+                    overlay-class-name="document-filter-popup" :popper-options="toolbarPopupOptions" :overlay-inner-style="{ padding: 0 }">
+                    <AppIconButton class="doc-filter-toggle" icon="filter" placement="top"
+                      :class="{ active: filtersExpanded || activeFilterCount > 0 }"
+                      :label="activeFilterCount ? $t('bankShare.filter.active', { name: $t('knowledgeBase.filters'), count: activeFilterCount }) : $t('knowledgeBase.filters')"
+                      :aria-expanded="filtersExpanded" aria-controls="document-filters"
+                      @keydown.esc="filtersExpanded = false">
                       <span v-if="activeFilterCount" class="doc-filter-count">{{ activeFilterCount }}</span>
-                    </button>
+                    </AppIconButton>
                     <template #content>
-                      <section id="document-filters" class="doc-filter-panel" :aria-label="$t('knowledgeBase.filters')">
+                      <section id="document-filters" class="doc-filter-panel" :aria-label="$t('knowledgeBase.filters')"
+                        @keydown.esc="filtersExpanded = false">
                         <header class="doc-filter-panel__header">
                           <strong>{{ $t('knowledgeBase.filters') }}</strong>
                           <button type="button" :disabled="!activeFilterCount" @click="clearDocumentFilters">{{ $t('knowledgeBase.clearFilters') }}</button>
@@ -2626,17 +2665,14 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                       </section>
                     </template>
                   </t-popup>
-                  <button v-if="viewMode === 'grid' && (canDownloadKnowledge || canMutateKnowledge) && cardList.length"
-                    type="button" class="doc-filter-toggle doc-batch-toggle" :class="{ active: batchMode }" :aria-pressed="batchMode"
-                    :disabled="batchDeleting || batchReparsing || batchTagging || batchDownloading"
-                    @click="toggleBatchMode">
-                    <t-icon :name="batchMode ? 'close' : 'check-rectangle'" size="16px" />
-                    {{ $t(batchMode ? 'common.cancel' : 'menu.batchManage') }}
-                  </button>
+                  <AppIconButton v-if="viewMode === 'grid' && (canDownloadKnowledge || canMutateKnowledge) && cardList.length"
+                    class="doc-batch-toggle" :class="{ active: batchMode }" :aria-pressed="batchMode" placement="top"
+                    :icon="batchMode ? 'close' : 'check-rectangle'" :label="$t(batchMode ? 'common.cancel' : 'menu.batchManage')"
+                    :disabled="batchDeleting || batchReparsing || batchTagging || batchDownloading" @click="toggleBatchMode" />
                   <t-popup v-model:visible="documentSortPanelVisible" trigger="click" placement="bottom-right"
-                    overlay-class-name="document-sort-popup" :overlay-inner-style="{ padding: 0 }">
+                    overlay-class-name="document-sort-popup" :popper-options="toolbarPopupOptions" :overlay-inner-style="{ padding: 0 }">
                     <template #content>
-                      <div class="document-sort-panel" role="menu" :aria-label="$t('knowledgeBase.sort.title')">
+                      <div class="document-sort-panel" @keydown.esc="documentSortPanelVisible = false" role="menu" :aria-label="$t('knowledgeBase.sort.title')">
                         <section v-for="group in documentSortGroups" :key="group.key" class="document-sort-group">
                           <div class="document-sort-group__heading">
                             <div class="document-sort-group__label">{{ group.label }}</div>
@@ -2655,30 +2691,17 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                         </section>
                       </div>
                     </template>
-                    <button type="button" class="doc-sort-trigger" :class="{ active: documentSortPanelVisible }"
-                      :title="`${$t('knowledgeBase.sort.title')}: ${activeDocumentSortLabel}`"
-                      :aria-label="`${$t('knowledgeBase.sort.title')}: ${activeDocumentSortLabel}`">
-                      <t-icon name="filter-sort" size="16px" />
-                      <span class="doc-sort-trigger__label">{{ activeDocumentSortLabel }}</span>
-                      <t-icon name="chevron-down" size="14px" class="doc-sort-trigger__caret"
-                        :class="{ open: documentSortPanelVisible }" />
-                      </button>
-                    </t-popup>
+                    <AppIconButton icon="arrow-up-down-1" class="doc-sort-trigger" :label="activeDocumentSortLabel" placement="top"
+                      :class="{ active: documentSortPanelVisible || selectedDocumentSort !== DEFAULT_DOCUMENT_SORT }"
+                      :aria-expanded="documentSortPanelVisible" aria-haspopup="menu" @keydown.esc="documentSortPanelVisible = false" />
+                  </t-popup>
                   <div class="doc-view-toggle" role="group" :aria-label="$t('knowledgeBase.viewModeToggle')">
-                    <t-tooltip :content="$t('knowledgeBase.viewModeGrid')" placement="top">
-                      <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode === 'grid' }"
-                        :aria-label="$t('knowledgeBase.viewModeGrid')" @click="viewMode = 'grid'" :aria-pressed="viewMode === 'grid'">
-                        <t-icon name="view-module" size="16px" />
-                      </button>
-                    </t-tooltip>
-                    <t-tooltip :content="$t('knowledgeBase.viewModeList')" placement="top">
-                      <button type="button" class="doc-view-toggle-btn" :class="{ active: viewMode === 'list' }"
-                        :aria-label="$t('knowledgeBase.viewModeList')" @click="viewMode = 'list'" :aria-pressed="viewMode === 'list'">
-                        <t-icon name="view-list" size="16px" />
-                      </button>
-                    </t-tooltip>
+                    <AppIconButton icon="view-module" class="doc-view-toggle-btn" placement="top" size="16px"
+                      :label="$t('knowledgeBase.viewModeGrid')" :aria-pressed="viewMode === 'grid'" @click="viewMode = 'grid'" />
+                    <AppIconButton icon="view-list" class="doc-view-toggle-btn" placement="top" size="16px"
+                      :label="$t('knowledgeBase.viewModeList')" :aria-pressed="viewMode === 'list'" @click="viewMode = 'list'" />
                   </div>
-                  <div v-if="canEdit" class="doc-filter-actions">
+                  <div v-if="canEdit && (cardList.length || visibleSubFolders.length || folderEmptyState !== 'none' || docListLoading)" class="doc-filter-actions">
                     <KbUploadSourceDropdown ref="uploadSourceRef" :accept-file-types="acceptFileTypes"
                       :supported-file-types="[...supportedFileTypes]" include-manual trigger-icon="add" :trigger-label="t('knowledgeBase.addDocument')"
                       trigger-class="content-bar-icon-btn" data-guide="kb-detail-add-doc"
@@ -2688,10 +2711,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                 </div>
               </div>
               <div class="doc-scroll-container"
-                :class="{
-                  'is-empty': !cardList.length && !visibleSubFolders.length && !docListLoading,
-                  'is-marquee-active': docMarqueeVisible,
-                }"
+                :class="{ 'is-marquee-active': docMarqueeVisible }"
                 ref="knowledgeScroll" @scroll="handleScroll" @mousedown="onDocMarqueeMouseDown">
                 <div v-if="docMarqueeVisible" class="doc-marquee-box"
                   :class="{ 'is-add': docMarqueeMode === 'add', 'is-subtract': docMarqueeMode === 'subtract' }"
@@ -2777,6 +2797,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                   <div class="doc-empty-state">
                     <p v-if="folderEmptyState === 'search'" class="doc-empty-folder">
                       {{ $t('knowledgeBase.folderTree.emptySearch') }}
+                      <t-button variant="outline" @click="docSearchKeyword = ''; clearDocumentFilters(); submitDocumentSearch()">清除筛选</t-button>
                     </p>
                     <p v-else-if="folderEmptyState === 'subfolders'" class="doc-empty-folder">
                       {{ $t('knowledgeBase.folderTree.emptyFolderWithSubfolders', { count: folderSubfolderDocumentCount }) }}
@@ -2784,7 +2805,14 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
                     <p v-else-if="folderEmptyState === 'folder'" class="doc-empty-folder">
                       {{ $t('knowledgeBase.folderTree.emptyFolder') }}
                     </p>
-                    <EmptyKnowledge v-else />
+                    <EmptyKnowledge v-else :can-edit="canEdit">
+                      <KbUploadSourceDropdown v-if="canEdit" ref="uploadSourceRef" :accept-file-types="acceptFileTypes"
+                        :supported-file-types="[...supportedFileTypes]" include-manual trigger-icon="add" :trigger-label="t('knowledgeBase.addDocument')"
+                        trigger-class="content-bar-icon-btn" data-guide="kb-detail-add-doc"
+                        :tooltip="t('knowledgeBase.addDocument')" placement="bottom-right" @files="handleUploadSourceFiles"
+                        @url="handleUploadSourceUrl" @manual="handleManualCreate" />
+                      <t-button v-else variant="outline" @click="handleNavigateToKbList">返回知识库</t-button>
+                    </EmptyKnowledge>
                   </div>
                 </template>
               </div>
@@ -2806,14 +2834,25 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 
       <!-- DocContent drawer (shared by documents tab and wiki source refs) -->
       <DocContent ref="docContentRef" :visible="isCardDetails" :details="details" :canEditKB="canEdit"
-        :canDownloadKB="canDownloadKnowledge" :kbId="kbId"
+        :documents="cardList" :library-name="kbInfo?.name" @select-document="openKnowledgeItem"
+        :canDownloadKB="canDownloadKnowledge" :kbId="kbId" :watermark="!!bankAccess?.watermark"
         @closeDoc="closeDoc" @getDoc="getDoc" @summaryStateChange="syncDocumentSummaryState">
       </DocContent>
     </div>
   </template>
   <template v-else>
-    <div class="faq-manager-wrapper">
-      <FAQEntryManager v-if="kbId" :kb-id="kbId" />
+    <div v-if="activeKbTab === 'access' && kbId" class="faq-manager-wrapper">
+      <KnowledgeAccessPanel :kb-id="kbId" :kb-name="kbInfo?.name" :refresh-key="bankAccessRefresh"
+        :back-label="kbInfo?.name || $t('bankShare.tab')" @back="activeKbTab = 'documents'" @changed="onBankAccessChanged" />
+    </div>
+    <div v-else class="faq-manager-wrapper">
+      <FAQEntryManager v-if="kbId" :key="kbId" :kb-id="kbId" :kb-info="kbInfo" :knowledge-list="knowledgeList"
+        :can-edit="canEdit" :can-manage="canManage" :can-download="canDownloadKnowledge">
+        <template #share>
+          <AppIconButton class="kb-share-button" :label="shareLabel" :icon="canShareLibrary ? 'share' : 'usergroup'"
+            :aria-haspopup="canShareLibrary ? 'dialog' : undefined" @click="handleShare" />
+        </template>
+      </FAQEntryManager>
     </div>
   </template>
 
@@ -2821,6 +2860,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   <BankLibraryEditor :visible="uiStore.showKBEditorModal" :mode="uiStore.kbEditorMode"
     :kb-id="uiStore.currentKBId || undefined" :initial-type="uiStore.kbEditorType"
     @update:visible="(val) => val ? null : uiStore.closeKBEditor()" @success="handleKBEditorSuccess" />
+
+  <ShareDialog v-if="kbId && canShareLibrary" v-model:visible="shareDialogVisible" :kb-id="kbId" :kb-name="kbInfo?.name"
+    :show-access-link="shownKbTab !== 'access'" @access="openAccess" @done="onBankAccessChanged" />
 
   <ContextualGuide tour="kbDetail" :when="showKbDetailContextualGuide" />
 
@@ -2839,93 +2881,137 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   border-radius: var(--app-radius-xl);
   box-shadow: 0 8px 32px rgb(0 0 0 / 10%);
 }
-
-
-
-/* ── 页头精修：说明和提示退到次级，只有动作链接用强调色。 */
-.knowledge-layout .document-header p.document-subtitle { color: var(--app-ink-2); line-height: 22px; }
-.knowledge-layout .document-header p.parser-hint,
-.knowledge-layout .document-header p.storage-engine-warning {
-  align-self: flex-start;
-  gap: var(--app-space-2);
-  margin-top: var(--app-space-1);
-  padding: var(--app-space-1) var(--app-space-2);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-sidebar);
-  color: var(--app-ink-2);
-}
-.knowledge-layout .document-header p.parser-hint:hover,
-.knowledge-layout .document-header p.storage-engine-warning:hover { color: var(--app-ink); }
-.knowledge-layout .document-header p.parser-hint .parser-hint-icon { color: var(--td-warning-color); }
-.knowledge-layout .document-header p.parser-hint .parser-hint-link { display: inline-flex; align-items: center; gap: 2px; color: var(--app-on-selected); }
-.knowledge-layout .document-header .breadcrumb-link:hover:not(:disabled) { color: var(--app-ink); background: var(--app-hover); }
-.knowledge-layout .kb-view-tab.active { color: var(--app-on-selected); }
 </style>
 <style scoped lang="less">
 .knowledge-layout {
   display: flex;
   flex-direction: column;
-  margin:0 var(--app-space-4) 0 0;
-  gap:var(--app-space-4);
-  height: 100%;
   flex: 1;
   width: 100%;
+  height: 100%;
   min-width: 0;
-  padding:var(--app-space-5) var(--app-space-8) 0;
   box-sizing: border-box;
+  padding: var(--app-page-pad) var(--app-page-pad) 0;
+  gap: var(--app-space-5);
+  background: var(--library-paper);
+  container: kb-page / inline-size;
 }
 
-// View switch (文档 / Wiki / 图谱 / 画廊): a segmented control after the
-// breadcrumb, drawn like the documents tab's view toggle so the four views
-// read as siblings rather than as another breadcrumb level.
+.document-header {
+  --app-icon-button: 34px;
+  display: grid;
+  grid-template-areas: "heading views status actions" "description description description description";
+  grid-template-columns: minmax(0, max-content) max-content 1fr max-content;
+  align-items: center;
+  column-gap: var(--app-space-3);
+  flex: none;
+  color: var(--app-ink);
+}
+
+.library-document-heading,
+.kb-view-tabs,
+.kb-title-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+}
+
+.library-document-heading {
+  grid-area: heading;
+  min-width: 0;
+  margin-left: calc((18px - var(--app-icon-button)) / 2);
+}
+
+.document-breadcrumb {
+  min-width: 0;
+  max-width: 320px;
+  margin: 0;
+  font-size: var(--app-text-3xl);
+  font-weight: 600;
+  letter-spacing: -.02em;
+  line-height: 1.3;
+}
+
 .kb-view-tabs {
-  display: inline-flex;
-  align-items: center;
-  gap:2px;
-  margin-left:2px;
-  padding:3px;
-  border-radius: var(--app-radius-lg);
-  background: var(--td-bg-color-secondarycontainer);
+  --app-icon-button-width: 38px;
+  --app-icon-button-height: 30px;
+  grid-area: views;
+  justify-self: start;
+  padding: 3px;
+  gap: 2px;
+  background: var(--app-sidebar);
+  border-radius: var(--app-radius-md);
 }
 
-.kb-view-tab {
-  display: inline-flex;
+.kb-view-tab__indicator {
+  position: absolute;
+  right: 0;
+  top: 0;
+  background: var(--app-surface);
+  border-radius: var(--app-radius-pill);
+}
+
+.kb-title-actions { grid-area: actions; }
+
+.kb-status {
+  grid-area: status;
+  justify-self: end;
+  .parser-hint { margin: 0; }
+  :deep(.kb-parser-button) {
+    padding: 0 var(--app-space-2);
+    font-size: var(--app-text-sm);
+    white-space: nowrap;
+  }
+  :deep(.t-icon) { color: var(--app-status-pending); }
+}
+
+.document-subtitle {
+  grid-area: description;
+  margin: var(--app-space-1) 0 0 calc(var(--app-icon-button) / 2 + 25px);
+  font-size: var(--app-text-md);
+  line-height: 1.6;
+  color: var(--app-ink-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.storage-engine-warning {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: flex;
   align-items: center;
-  gap:var(--app-space-2);
-  height: 28px;
-  padding:0 var(--app-space-3);
+  gap: var(--app-space-2);
+  margin-top: var(--app-space-2);
+  padding: var(--app-space-2);
+  background: var(--app-sidebar);
   border: 0;
   border-radius: var(--app-radius-md);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-base);
-  font-weight: 500;
-  line-height: 1;
-  white-space: nowrap;
+  color: var(--app-ink-2);
+  font: inherit;
+  font-size: var(--app-text-md);
+  text-align: left;
   cursor: pointer;
-  transition: color var(--app-motion-fast) ease, background-color var(--app-motion-fast) ease;
+  :deep(.t-icon) { flex: none; color: var(--app-status-pending); }
+  .warning-link { white-space: nowrap; color: var(--app-ink); }
+  &:hover .warning-link { text-decoration: underline; }
+}
 
-  &:hover {
-    color: var(--td-text-color-primary);
+@container kb-page (max-width: 720px) {
+  .document-header {
+    --app-icon-button: 44px;
+    grid-template-columns: minmax(0, 1fr) max-content;
+    grid-template-areas: "heading actions" "description description" "views status";
+    column-gap: var(--app-space-1);
   }
-
-  &.active {
-    background: var(--td-bg-color-container);
-    color: var(--td-brand-color);
-    font-weight: 600;
-    box-shadow: 0 1px 3px rgb(0 0 0 / 8%);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--app-focus-border);
-    outline-offset: 1px;
-  }
-
-  &__indicator {
-    display: inline-flex;
-    color: var(--td-brand-color);
-  }
+  .kb-title-actions { gap: 0; }
+  .document-breadcrumb { font-size: var(--app-text-2xl); }
+  .document-subtitle { margin: 0; }
+  .kb-view-tabs, .kb-status { margin-top: var(--app-space-2); }
+  .kb-view-tabs { --app-icon-button-width: 44px; --app-icon-button-height: 44px; }
+}
+@container kb-page (max-width: 350px) {
+  .kb-status span { display: none; }
 }
 
 .wiki-main-area {
@@ -2985,6 +3071,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 
 // Wrap by content as well as pane width: long paths must not squeeze out actions.
 .doc-filter-bar {
+  --app-icon-button: 34px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3064,58 +3151,44 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
     &:is(button):hover { color: var(--td-brand-color); }
     &.is-current { color: var(--td-text-color-primary); font-weight: 600; cursor: default; }
   }
-  &__count { padding:var(--app-space-2) 0; line-height: 20px; margin-left:var(--app-space-2); color: var(--td-text-color-placeholder); font-size: var(--app-text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  &__total {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: var(--app-radius-pill);
+    background: var(--app-sidebar);
+    font-weight: 500;
+  }
+  &__count { padding:var(--app-space-2) 0; line-height: 20px; color: var(--td-text-color-placeholder); font-size: var(--app-text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
   &__sep, &__scope { align-self: center; flex-shrink: 0; color: var(--td-text-color-placeholder); font-size: var(--app-text-sm); }
 }
-.doc-filter-toggle {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap:var(--app-space-2);
-  height: 32px;
-  padding:0 var(--app-space-3);
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font: inherit;
-  font-size: var(--app-text-md);
-  white-space: nowrap;
-  cursor: pointer;
-  &:hover, &.active { background: var(--td-bg-color-secondarycontainer); color: var(--td-text-color-primary); }
-}
 .doc-filter-count {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 17px; height: 17px;
-  padding:0 2px; color: var(--td-brand-color); font-weight: 600;
-  font-size: var(--app-text-xs); font-variant-numeric: tabular-nums;
+  position: absolute;
+  top: 0;
+  right: -2px;
+  padding: 0 var(--app-space-1);
+  min-width: 16px;
+  box-sizing: border-box;
+  border-radius: var(--app-radius-pill);
+  background: var(--app-ink);
+  color: var(--app-surface);
+  font-size: var(--app-text-2xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 16px;
 }
 .doc-view-toggle {
+  --app-icon-button-width: 32px;
+  --app-icon-button-height: 28px;
   display: inline-flex;
   align-items: center;
-  background: var(--td-bg-color-secondarycontainer);
-  border: 1px solid transparent;
-  border-radius: var(--app-radius-md);
-  padding:2px;
-  .doc-view-toggle-btn {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 26px;
-    padding:0;
-    border: 0;
-    border-radius: var(--app-radius-xs);
-    background: transparent;
-    color: var(--td-text-color-placeholder);
-    cursor: pointer;
-    &:hover { color: var(--td-text-color-primary); }
-    &.active { background: var(--td-bg-color-container); color: var(--td-brand-color); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
-  }
+  background: var(--app-sidebar);
+  border-radius: var(--app-radius-pill);
+  padding: 3px;
 }
 .doc-filter-panel {
   width: 340px;
   max-width: calc(100vw - 32px);
-  max-height: min(600px, 80vh);
+  max-height: min(600px, 60dvh);
   overflow-y: auto;
   padding:var(--app-space-4);
   box-sizing: border-box;
@@ -3219,60 +3292,31 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   :deep(.t-checkbox__label) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   :deep(.t-checkbox__input) { flex-shrink: 0; }
 }
-.doc-batch-toggle {
-  &:disabled { cursor: not-allowed; opacity: 0.5; }
-  &.active { color: var(--app-selection-text); border-color: var(--td-component-border); background: var(--app-selection-bg); }
-}
 .doc-filter-bar button:focus-visible, .doc-filter-panel button:focus-visible {
   outline: 2px solid var(--app-focus-border); outline-offset: 2px;
 }
 .doc-list-skeleton-row { padding:var(--app-space-4) var(--app-space-10); }
-@container doc-card-area (max-width: 780px) {
+@container doc-card-area (max-width: 680px) {
   .doc-filter-bar { flex-wrap: wrap; gap:var(--app-space-3); }
   .doc-filter-bar__trailing { width: 100%; }
   .doc-filter-bar .doc-search-input { flex: 1; width: auto; }
 }
 
-.doc-sort-trigger {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap:var(--app-space-2);
-  max-width: 220px;
-  height: 32px;
-  padding:0 var(--app-space-3);
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font: inherit;
-  font-size: var(--app-text-md);
-  cursor: pointer;
-
-  &:hover,
-  &.active {
-    color: var(--td-text-color-primary);
-    background: var(--td-bg-color-secondarycontainer);
-  }
-
-  &__label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  &__caret {
-    flex-shrink: 0;
-    transition: transform 0.2s ease;
-
-    &.open { transform: rotate(180deg); }
-  }
+@container doc-card-area (max-width: 470px) {
+  .doc-filter-bar { gap: var(--app-space-2); padding-bottom: var(--app-space-3); }
+  .doc-filter-bar__trailing { gap: var(--app-space-1); justify-content: flex-start; }
+  .doc-filter-actions { margin-left: auto; }
+  .doc-filter-bar .doc-search-input { flex: 1 0 100%; }
 }
 
-@container doc-card-area (max-width: 540px) {
-  .doc-filter-bar__trailing { flex-wrap: wrap; }
-  .doc-filter-bar .doc-search-input { flex: 1 0 100%; }
+@container doc-card-area (max-width: 345px) {
+  .doc-filter-bar__trailing { gap: 2px; }
+  .doc-filter-bar:has(.doc-batch-toggle) .doc-filter-actions :deep(.content-bar-icon-btn) {
+    width: 44px;
+    padding: 0;
+    .t-button__text { display: none; }
+    .t-icon { margin: 0; }
+  }
 }
 
 .doc-scroll-container {
@@ -3282,13 +3326,6 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   overflow-y: auto;
   overflow-x: hidden;
   padding-right:var(--app-space-1);
-
-  &.is-empty {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow-y: hidden;
-  }
 
   &.is-marquee-active {
     cursor: crosshair;
@@ -3329,218 +3366,12 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   }
 }
 
-// Header 样式（无底部分割线，留更多机构给下方内容区）
-.document-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap:var(--app-space-3);
-  flex-shrink: 0;
-
-  .document-header-title {
-    display: flex;
-    flex-direction: column;
-    gap:var(--app-space-1);
-  }
-
-  .document-title-row {
-    display: flex;
-    align-items: center;
-    gap:var(--app-space-2);
-    flex-wrap: wrap;
-  }
-
-  .kb-title-actions {
-    display: inline-flex;
-    align-items: center;
-    gap:var(--app-space-2);
-    flex-shrink: 0;
-    margin-left:var(--app-space-1);
-  }
-
-  .document-breadcrumb {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap:var(--app-space-2);
-    row-gap:var(--app-space-2);
-    margin:0;
-    font-size: var(--app-text-3xl);
-    font-weight: 600;
-    color: var(--td-text-color-primary);
-  }
-
-  .breadcrumb-link {
-    border: none;
-    background: transparent;
-    padding:var(--app-space-1) var(--app-space-2);
-    margin:-4px -8px;
-    font: inherit;
-    color: var(--td-text-color-secondary);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap:var(--app-space-1);
-    white-space: nowrap;
-    border-radius: var(--app-radius-sm);
-    transition: all var(--app-motion-instant) ease;
-
-    &:hover:not(:disabled) {
-      color: var(--td-success-color);
-      background: var(--td-bg-color-container);
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      color: var(--td-text-color-placeholder);
-    }
-
-    &.dropdown {
-      padding-right:var(--app-space-2);
-
-      :deep(.t-icon) {
-        font-size: var(--app-text-base);
-        transition: transform var(--app-motion-instant) ease;
-      }
-
-      &:hover:not(:disabled) {
-        :deep(.t-icon) {
-          transform: translateY(1px);
-        }
-      }
-    }
-  }
-
-  .breadcrumb-separator {
-    font-size: var(--app-text-base);
-    color: var(--td-text-color-placeholder);
-  }
-
-  .breadcrumb-current {
-    color: var(--td-text-color-primary);
-    font-weight: 600;
-  }
-
-  h2 {
-    margin:0;
-    color: var(--td-text-color-primary);
-    font-family: var(--app-font-family);
-    font-size: var(--app-text-4xl);
-    font-weight: 600;
-    line-height: 32px;
-  }
-
-  .document-subtitle {
-    margin:0;
-    color: var(--td-text-color-placeholder);
-    font-family: var(--app-font-family);
-    font-size: var(--app-text-base);
-    font-weight: 400;
-    line-height: 20px;
-  }
-
-  .parser-hint {
-    display: flex;
-    align-items: center;
-    gap:var(--app-space-1);
-    margin:2px 0 0;
-    color: var(--td-warning-color);
-    font-size: var(--app-text-sm);
-    line-height: 1.4;
-    cursor: pointer;
-    transition: color var(--app-motion-fast) ease;
-
-    &:hover {
-      color: var(--td-warning-color-active);
-
-      .parser-hint-link {
-        text-decoration: underline;
-      }
-    }
-
-    .parser-hint-icon {
-      font-size: var(--app-text-sm);
-      flex-shrink: 0;
-    }
-
-    .parser-hint-link {
-      color: var(--td-brand-color);
-      margin-left:2px;
-      white-space: nowrap;
-    }
-  }
-
-  .storage-engine-warning {
-    display: flex;
-    align-items: center;
-    gap:var(--app-space-1);
-    margin:2px 0 0;
-    color: var(--td-warning-color);
-    font-size: var(--app-text-sm);
-    line-height: 1.4;
-    cursor: pointer;
-    transition: color var(--app-motion-fast) ease;
-
-    &:hover {
-      color: var(--td-warning-color-active);
-
-      .warning-link {
-        text-decoration: underline;
-      }
-    }
-
-    .warning-icon {
-      font-size: var(--app-text-sm);
-      flex-shrink: 0;
-    }
-
-    .warning-link {
-      color: var(--td-brand-color);
-      margin-left:2px;
-      white-space: nowrap;
-    }
-  }
-}
-
-
-
-.kb-settings-button {
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: 50%;
-  background: var(--td-bg-color-secondarycontainer);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-  transition: all var(--app-motion-base) ease;
-  padding:0;
-
-  &:hover:not(:disabled) {
-    background: var(--td-success-color-light);
-    color: var(--td-brand-color);
-    box-shadow: none;
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.4;
-  }
-
-  :deep(.t-icon) {
-    font-size: var(--app-text-2xl);
-  }
-}
-
 .faq-manager-wrapper {
   flex: 1;
   min-height: 0;
-  padding:var(--app-space-6) var(--app-space-8);
+  padding: var(--app-space-6) var(--app-page-pad);
   overflow-y: auto;
-  margin:0 var(--app-space-4) 0 var(--app-space-1);
+  @media (max-width: 720px) { padding-block: var(--app-space-3); }
 }
 
 @keyframes contentFadeIn {
@@ -3599,13 +3430,12 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 }
 
 .doc-empty-state {
-  flex: 1;
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding:var(--app-space-10) var(--app-space-5);
-  min-height: 100%;
+  min-height: min(52vh, 420px);
+  :deep(.content-bar-icon-btn) {background:var(--app-ink);color:var(--app-bg);padding-inline:var(--app-space-4);height:36px}
 }
 
 .knowledge-card {
@@ -3659,27 +3489,17 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   background: var(--td-bg-color-container-hover);
 }
 
-.knowledge-layout {margin:0;padding:var(--app-page-pad) var(--app-page-pad) 0;background:var(--library-paper);gap:var(--app-space-3)}
-.document-header .document-header-title {width:100%;min-width:0;gap:var(--app-space-2)}
-.document-header .document-title-row {justify-content:space-between;flex-wrap:nowrap}
-.library-document-heading {min-width:0;flex:1}
-.library-parent-link {display:inline-flex;align-items:center;gap:2px;padding:2px 0;margin:0 0 var(--app-space-2);background:transparent;border:0;color:var(--library-muted);font:inherit;font-size:var(--app-text-sm);cursor:pointer}
-.document-header .document-breadcrumb {width:100%;min-width:0;margin:0;font-size:var(--app-page-title);line-height:1.25;letter-spacing:-.02em}
-.document-header .document-breadcrumb .breadcrumb-link {padding:0;margin:0;max-width:100%;color:var(--library-ink);font:inherit;font-weight:620}
-.document-header .breadcrumb-link span {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-.kb-view-tabs {align-self:flex-start;max-width:100%;overflow-x:auto;margin:0;padding:0;gap:var(--app-space-1);border-radius:0;background:none}
-.kb-view-tabs .kb-view-tab {border-radius: var(--app-radius-xs);color:var(--library-muted)}
-.kb-view-tabs .kb-view-tab.active {background:var(--library-active);color:var(--library-on-active);box-shadow:none}
-.document-header .document-subtitle {color:var(--library-muted);margin:0;max-width:70ch}
 .library-doc-search {display:inline-flex;box-sizing:border-box;align-items:center;gap:var(--app-space-2);padding:0 var(--app-space-3);border:1px solid var(--library-line);background:var(--library-paper);border-radius:var(--app-radius-sm);color:var(--library-muted)}
 .library-doc-search input {font:inherit;min-width:0;width:100%;height:32px;background:transparent;color:var(--library-ink);border:0;outline:0}
 .library-doc-search input::placeholder{color:var(--library-muted)}
 .library-doc-search:focus-within {outline:2px solid var(--library-on-active);outline-offset:1px}
 .knowledge-layout :is(button,a):focus-visible {outline:2px solid var(--library-on-active);outline-offset:-2px}
 @media(max-width:720px) {
- .knowledge-layout{padding:var(--app-space-3) var(--app-space-4) 0;gap:var(--app-space-2)}.library-parent-link{min-height:36px;margin:0}
- .kb-view-tabs .kb-view-tab,:deep(.kb-info-button),.kb-settings-button,.doc-view-toggle-btn,.doc-folder-path__tree-toggle {min-width:44px;min-height:44px}
- .document-header .document-header-title{gap:var(--app-space-2)}.library-doc-search input{height:42px}
+ .knowledge-layout{padding:var(--app-space-3) var(--app-space-4) 0;gap:var(--app-space-3)}
+ .doc-filter-bar { --app-icon-button: 44px; }
+ .doc-view-toggle { --app-icon-button-width: 44px; --app-icon-button-height: 44px; }
+ .doc-folder-path__tree-toggle {min-width:44px;min-height:44px}
+ .library-doc-search input{height:42px}
 }
 .doc-folder-path .doc-folder-path__count {color:var(--library-muted)}
 .doc-filter-bar .doc-filter-actions :deep(.content-bar-icon-btn) {
@@ -3687,6 +3507,6 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   &:hover {background:var(--library-on-active);filter:brightness(.94)}
 }
 @media(max-width:720px) {
-  .doc-filter-bar .doc-filter-actions :deep(.content-bar-icon-btn),.doc-sort-trigger {min-height:44px}
+  .doc-filter-bar .doc-filter-actions :deep(.content-bar-icon-btn) {min-height:44px}
 }
 </style>

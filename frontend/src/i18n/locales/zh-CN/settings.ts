@@ -74,7 +74,7 @@ export default {
   },
   graphSettings: {
     title: '知识图谱配置',
-    description: '配置实体-关系提取功能，自动从文本中抽取实体和关系构建知识图谱（注意：这与 Wiki 知识库中的「页面链接图谱」是两回事——前者是基于 LLM 的实体-关系图，后者是 Wiki 页面之间的引用关系图）',
+    description: '从文档中提取实体和关系。Wiki 页面之间的引用请在页面链接图谱中查看。',
     enableLabel: '启用实体关系提取',
     enableDescription: '开启后将自动从文本中提取实体和关系',
     tagsLabel: '关系类型',
@@ -96,6 +96,9 @@ export default {
     manageEntitiesLabel: '管理实体',
     manageEntitiesDescription: '添加或删除实体节点',
     addEntity: '添加实体',
+    removeEntity: '删除实体',
+    removeAttribute: '移除属性',
+    removeRelation: '删除关系',
     relationListLabel: '关系列表',
     relationListDescription: '定义实体之间的关系连接',
     selectEntity: '选择实体',

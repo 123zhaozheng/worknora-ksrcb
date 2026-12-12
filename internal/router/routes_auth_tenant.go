@@ -20,13 +20,6 @@ func RegisterAuthRoutes(r *gin.RouterGroup, handler *handler.AuthHandler, g *rba
 	{
 		// Do not expose upstream email-linking/autoprovision, invite, or tenant switching aliases in the bank.
 		r.GET("/auth/oidc/config", func(c *gin.Context) { c.JSON(200, gin.H{"success": true, "enabled": false}) })
-		b := r.Group("/system/admin/bank", g.SystemAdmin())
-		b.GET("/departments", handler.BankDepartments)
-		b.POST("/departments", handler.AddBankDepartment)
-		b.PATCH("/departments/:id", handler.EnableBankDepartment)
-		b.GET("/enrollments", handler.PendingBankEnrollments)
-		b.POST("/enrollments/:id/approve", handler.DecideBankEnrollment(true))
-		b.POST("/enrollments/:id/reject", handler.DecideBankEnrollment(false))
 	}
 
 	r.POST("/auth/refresh", handler.RefreshToken)

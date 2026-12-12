@@ -7,7 +7,7 @@
 // 自身的 h4 小标题一起改掉。
 :deep(.doc-merged-content) {
     // 合并全文视图独占抽屉宽度：限制行宽（钉钉式窄栏）并居中。
-    max-width: 680px;
+    max-width: 780px;
     margin-inline: auto;
 }
 
@@ -41,7 +41,7 @@
     h5,
     h6 {
         margin: 20px 0 10px;
-        font-weight: 700;
+        font-weight: 600;
         line-height: 1.35;
         color: var(--td-text-color-primary);
         font-family: var(--app-font-family);
@@ -52,6 +52,7 @@
     // 而后面的 h2/h3 又把字号调小，导致 h4(20px) 反而比 h3(16px) 还大。
     h1 {
         font-size: var(--app-text-4xl);
+        font-family: var(--app-font-serif);
         margin-top: 24px;
     }
 
@@ -61,29 +62,30 @@
     }
 
     h3 {
-        font-size: var(--app-text-2xl);
+        font-size: var(--app-text-lg);
         font-weight: 600;
         margin-top: 18px;
         margin-bottom: 8px;
     }
 
     h4 {
-        font-size: var(--app-text-xl);
+        font-size: var(--app-text-base);
         font-weight: 600;
         margin-top: 16px;
         margin-bottom: 8px;
     }
 
     h5 {
-        font-size: var(--app-text-lg);
-        font-weight: 600;
+        font-size: var(--app-text-base);
+        font-weight: 500;
         margin-top: 14px;
         margin-bottom: 6px;
     }
 
     h6 {
         font-size: var(--app-text-base);
-        font-weight: 600;
+        font-weight: 500;
+        color: var(--app-ink-2);
         margin-top: 12px;
         margin-bottom: 6px;
     }
@@ -323,7 +325,7 @@
     }
 
     table tr th {
-        font-weight: bold;
+        font-weight: 600;
         border: 1px solid var(--td-component-stroke);
         border-bottom: 0;
         text-align: left;

@@ -129,6 +129,9 @@ func (s *knowledgeService) planKnowledgeDelete(ctx context.Context, ids []string
 			}
 			return nil, apperrors.NewNotFoundError("knowledge not found")
 		}
+		if !isCleanup && row.Locked() {
+			return nil, apperrors.NewForbiddenError("请保留历史版本，使用文档管理中的废止功能")
+		}
 		if isCleanup && cleanup.bindings[id] != row.KnowledgeBaseID {
 			return nil, apperrors.NewForbiddenError("cleanup resource binding changed")
 		}

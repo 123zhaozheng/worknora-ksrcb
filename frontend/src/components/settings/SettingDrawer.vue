@@ -10,13 +10,7 @@
   <t-drawer v-model:visible="drawerVisible" v-bind="drawerPassthroughAttrs" :size="effectiveWidth" :z-index="zIndex" placement="right"
     attach="body" destroy-on-close :footer="!hideFooter"
     :class="drawerClass" @before-close="blurActiveElementBeforeClose">
-    <!--
-      Custom header. We replace TDesign's default header so we can put a leading
-      icon badge and an optional subtitle (description) right next to the title,
-      keeping the body uncluttered. The close affordance is the slide-out drawer
-      itself + the underlying overlay click — TDesign already wires those up,
-      so we don't need a redundant X button.
-    -->
+    <!-- Full-width drawers cover their backdrop, so the header must provide a way out. -->
     <template #header>
       <div class="setting-drawer__header-block">
         <div class="setting-drawer__header">
@@ -44,6 +38,8 @@
                 <t-icon :name="maximized ? 'fullscreen-exit' : 'fullscreen'" />
               </button>
             </t-tooltip>
+            <AppIconButton v-if="maximized || drawerWidthPx >= viewportWidth - 40" icon="close"
+              :label="t('common.close')" :disabled="cancelDisabled" @click="handleCancel" />
           </div>
         </div>
         <div v-if="$slots['header-extra']" class="setting-drawer__header-extra">
@@ -89,6 +85,7 @@ export const SETTING_DRAWER_HEADER_ACTIONS_ID: InjectionKey<string> = Symbol('se
 <script setup lang="ts">
 import { ref, computed, provide, useAttrs, useId, onMounted, onUnmounted, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AppIconButton from '@/components/AppIconButton.vue'
 
 interface Props {
   visible: boolean
@@ -355,6 +352,7 @@ const handleCancel = () => {
 }
 
 .setting-drawer__header-tools {
+  --app-icon-button: var(--app-control-h);
   flex-shrink: 0;
   display: flex;
   align-items: center;

@@ -5,6 +5,7 @@ import * as vue from 'vue'
 import * as pinia from 'pinia'
 import { fixture, flush } from '../test-utils/vueFixture.ts'
 import * as knowledgeReadOptions from '../api/knowledge-base/knowledgeReadOptions.ts'
+import * as documentPolicy from '../views/knowledge/documentPolicy.ts'
 
 type Request = {
   url: string
@@ -38,6 +39,7 @@ function setup(t: TestContext) {
     vue, pinia,
     '../utils/index': { formatStringDate: (date: Date) => date.toISOString() },
     '@/api/knowledge-base/index': api,
+    '@/views/knowledge/documentPolicy': documentPolicy,
     '@/stores/knowledge': stores,
     'vue-router': { useRoute: () => ({ params: { kbId: 'kb' } }) },
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },

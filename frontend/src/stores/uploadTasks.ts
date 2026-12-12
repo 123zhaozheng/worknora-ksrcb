@@ -24,6 +24,7 @@ export const useUploadTasksStore = defineStore('uploadTasks', () => {
         file: payload.file,
         fileName: payload.fileName,
         tag_ids: batch.tagIds,
+        manage_document: batch.manageDocument || undefined,
         process_config: batch.processConfig,
       },
       (event: { loaded?: number; total?: number; progress?: number }) => {

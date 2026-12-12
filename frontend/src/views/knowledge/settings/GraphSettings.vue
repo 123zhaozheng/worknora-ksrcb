@@ -95,7 +95,7 @@
               creatable
               filterable
               @change="handleTagsChange"
-              style="flex: 1; min-width: 400px;"
+              style="flex: 1; min-width: min(400px, 100%);"
             />
           </div>
           <div v-if="!modelStatus.llm.available" class="control-tip">
@@ -158,13 +158,7 @@
                   @change="handleNodesChange"
                   class="node-name-input"
                 />
-                <t-button
-                  theme="default"
-                  size="small"
-                  @click="removeNode(nodeIndex)"
-                >
-                  <t-icon name="delete" />
-                </t-button>
+                <AppIconButton icon="delete" :label="t('graphSettings.removeEntity')" @click="removeNode(nodeIndex)" />
               </div>
               <div class="node-attributes">
                 <div v-for="(attribute, attrIndex) in node.attributes" :key="attrIndex" class="attribute-item">
@@ -174,13 +168,8 @@
                     @change="handleNodesChange"
                     class="attribute-input"
                   />
-                  <t-button
-                    theme="default"
-                    size="small"
-                    @click="removeAttribute(nodeIndex, attrIndex)"
-                  >
-                    <t-icon name="close" />
-                  </t-button>
+                  <AppIconButton icon="close" size="16px" :label="t('graphSettings.removeAttribute')"
+                    @click="removeAttribute(nodeIndex, attrIndex)" />
                 </div>
                 <t-button
                   theme="default"
@@ -265,13 +254,8 @@
                   :label="node.name"
                 />
               </t-select>
-              <t-button
-                theme="default"
-                size="small"
-                @click="removeRelation(index)"
-              >
-                <t-icon name="delete" />
-              </t-button>
+              <AppIconButton class="relation-remove" icon="delete" :label="t('graphSettings.removeRelation')"
+                @click="removeRelation(index)" />
             </div>
           </div>
         </div>
@@ -337,6 +321,7 @@ import { extractTextRelations, fabriText, fabriTag, type Node, type Relation } f
 import { useEditorResourcesStore } from '@/stores/editorResources'
 import { useAuthStore } from '@/stores/auth'
 import { docsUrl } from '@/utils/docsUrl'
+import AppIconButton from '@/components/AppIconButton.vue'
 
 const { t } = useI18n()
 const authStore = useAuthStore()
@@ -592,11 +577,10 @@ const loadSystemInfo = async (force = false) => {
   const request = ++systemInfoRequest
   graphAvailability.value = 'loading'
   try {
-    await editorResources.ensureSystemInfo(force)
+    await editorResources.ensureGraphAvailability(force)
     if (request !== systemInfoRequest) return
-    const engine = editorResources.systemInfo?.graph_database_engine
-    const name = typeof engine === 'string' ? engine.trim() : ''
-    graphAvailability.value = !name ? 'error' : name === 'Not Enabled' ? 'disabled' : 'enabled'
+    const enabled = editorResources.graphEnabled
+    graphAvailability.value = typeof enabled !== 'boolean' ? 'error' : enabled ? 'enabled' : 'disabled'
   } catch (error: any) {
     if (request !== systemInfoRequest) return
     graphAvailability.value = 'error'
@@ -822,6 +806,7 @@ onMounted(async () => {
 }
 
 .relation-list {
+  container: relations / inline-size;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -839,12 +824,23 @@ onMounted(async () => {
 
   .relation-select {
     flex: 1;
-    min-width: 150px;
+    min-width: 0;
   }
 
   .relation-arrow {
     color: var(--td-text-color-secondary);
     font-size: var(--app-text-xl);
+  }
+}
+
+@container relations (max-width: 530px) {
+  .relation-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--app-space-1) var(--app-space-2);
+    .relation-select, .relation-arrow { grid-column: 1; }
+    .relation-arrow { justify-self: center; transform: rotate(90deg); }
+    :deep(.relation-remove) { grid-area: 1 / 2; }
   }
 }
 

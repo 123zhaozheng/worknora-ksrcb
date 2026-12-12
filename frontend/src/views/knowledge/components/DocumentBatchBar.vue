@@ -56,9 +56,10 @@ const folderPickerVisible = ref(false);
             <span class="batch-download-trigger">
               <t-button theme="primary" size="small" :loading="downloadLoading"
                 :disabled="count === 0 || count > 200 || deleteLoading || reparseLoading || tagLoading || downloadLoading"
-                @click="emit('download')">
+                @click="emit('download')"
+                :aria-label="t(downloadLoading ? 'knowledgeBase.batchDownloading' : 'knowledgeBase.batchDownload')">
                 <template #icon><t-icon name="download" size="14px" /></template>
-                {{ t(downloadLoading ? 'knowledgeBase.batchDownloading' : 'knowledgeBase.batchDownload') }}
+                <span class="batch-action-label">{{ t(downloadLoading ? 'knowledgeBase.batchDownloading' : 'knowledgeBase.batchDownload') }}</span>
               </t-button>
             </span>
           </t-tooltip>
@@ -67,25 +68,28 @@ const folderPickerVisible = ref(false);
             :confirm-btn="{ content: t('knowledgeBase.confirmBatchReparse'), theme: 'warning' }"
             :cancel-btn="{ content: t('common.cancel') }" placement="top" @confirm="emit('reparse')">
             <t-button theme="default" variant="outline" size="small"
-              :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="reparseLoading" @click.stop>
+              :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="reparseLoading" @click.stop
+              :aria-label="t('knowledgeBase.rebuildDocument')" :title="t('knowledgeBase.rebuildDocument')">
               <template #icon><t-icon name="refresh" size="14px" /></template>
-              {{ t('knowledgeBase.rebuildDocument') }}
+              <span class="batch-action-label">{{ t('knowledgeBase.rebuildDocument') }}</span>
             </t-button>
           </t-popconfirm>
 
           <t-button v-if="canMutate" theme="default" variant="outline" size="small"
             :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="tagLoading"
-            @click="emit('batchTag')">
+            @click="emit('batchTag')"
+            :aria-label="t('knowledgeBase.batchTag')" :title="t('knowledgeBase.batchTag')">
             <template #icon><t-icon name="tag" size="14px" /></template>
-            {{ t('knowledgeBase.batchTag') }}
+            <span class="batch-action-label">{{ t('knowledgeBase.batchTag') }}</span>
           </t-button>
 
           <t-popup v-if="canMutate && showMoveToFolder" v-model:visible="folderPickerVisible" trigger="click"
             placement="top" overlay-class-name="card-more" destroy-on-close>
             <t-button theme="default" variant="outline" size="small"
-              :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading">
+              :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading"
+              :aria-label="t('knowledgeBase.moveToFolder.action')" :title="t('knowledgeBase.moveToFolder.action')">
               <template #icon><t-icon name="folder" size="14px" /></template>
-              {{ t('knowledgeBase.moveToFolder.action') }}
+              <span class="batch-action-label">{{ t('knowledgeBase.moveToFolder.action') }}</span>
             </t-button>
             <template #content>
               <div class="card-menu">
@@ -99,9 +103,10 @@ const folderPickerVisible = ref(false);
             :confirm-btn="{ content: t('knowledgeBase.confirmDelete'), theme: 'danger' }"
             :cancel-btn="{ content: t('common.cancel') }" placement="top" @confirm="emit('delete')">
             <t-button theme="danger" variant="outline" size="small"
-              :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="deleteLoading" @click.stop>
+              :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="deleteLoading" @click.stop
+              :aria-label="t('knowledgeBase.batchDelete')" :title="t('knowledgeBase.batchDelete')">
               <template #icon><t-icon name="delete" size="14px" /></template>
-              {{ t('knowledgeBase.batchDelete') }}
+              <span class="batch-action-label">{{ t('knowledgeBase.batchDelete') }}</span>
             </t-button>
           </t-popconfirm>
         </div>
@@ -176,6 +181,21 @@ const folderPickerVisible = ref(false);
 
 .batch-download-trigger {
   display: inline-flex;
+}
+
+@container doc-card-area (max-width: 720px) {
+  .batch-bar-inner { gap: 4px; padding: 6px 8px; }
+  .batch-bar-left { flex-wrap: wrap; }
+  .batch-bar-actions { gap: 6px; }
+  .batch-bar-actions :deep(.t-button) { width: 38px; height: 38px; padding: 0; }
+  .batch-bar-actions :deep(.t-button__text),
+  .batch-action-label { display: none; }
+  .batch-bar-actions :deep(.t-icon) { margin: 0; }
+}
+
+@container doc-card-area (max-width: 485px) {
+  .batch-bar-inner { justify-content: center; }
+  .batch-bar-actions { flex-basis: 100%; justify-content: center; }
 }
 
 .batch-bar-fade-enter-active,

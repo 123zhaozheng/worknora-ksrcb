@@ -225,7 +225,9 @@ func (s *chunkService) ListImagesByKnowledgeBaseID(
 ) (*types.PageResult, error) {
 	tenantID := types.MustTenantIDFromContext(ctx)
 
-	rows, total, err := s.chunkRepository.ListImageAssets(ctx, tenantID, kbID, buildImageAssetQuery(filter, page))
+	query := buildImageAssetQuery(filter, page)
+	query.CurrentOnly = true
+	rows, total, err := s.chunkRepository.ListImageAssets(ctx, tenantID, kbID, query)
 	if err != nil {
 		logger.ErrorWithFields(ctx, err, map[string]interface{}{"kb_id": kbID, "tenant_id": tenantID})
 		return nil, err

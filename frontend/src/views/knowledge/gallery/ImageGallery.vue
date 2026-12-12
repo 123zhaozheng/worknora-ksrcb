@@ -10,6 +10,8 @@ import {
   type ImageListParams,
 } from '@/api/image-gallery'
 import { updateMyPreferences } from '@/api/auth'
+import { toolbarPopupOptions } from '../toolbarPopup'
+import AppIconButton from '@/components/AppIconButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import { galleryImageRequest } from './galleryImageSrc'
 import GalleryViewer, { type GalleryAttrRow } from './GalleryViewer.vue'
@@ -720,19 +722,13 @@ watch(
           v-model:visible="sourcePickerVisible"
           trigger="click"
           placement="bottom-right"
-          overlay-class-name="gallery-toolbar-popup"
+          overlay-class-name="gallery-toolbar-popup" :popper-options="toolbarPopupOptions"
           :overlay-inner-style="{ padding: 0 }"
         >
-          <button
-            type="button"
-            class="ig-tool-btn"
-            :class="{ active: sourcePickerVisible || sourceDocIds.length > 0 }"
-            :aria-expanded="sourcePickerVisible"
-          >
-            <t-icon name="file" size="16px" />
-            {{ t(`${NS}.sourceFilter`) }}
-            <span v-if="sourceDocIds.length" class="ig-tool-btn__count">{{ sourceDocIds.length }}</span>
-          </button>
+          <AppIconButton class="ig-source-trigger" icon="file" placement="top" :label="t(`${NS}.sourceFilter`)"
+            :class="{ active: sourcePickerVisible || sourceDocIds.length > 0 }" :aria-expanded="sourcePickerVisible">
+            <span v-if="sourceDocIds.length" class="ig-count">{{ sourceDocIds.length }}</span>
+          </AppIconButton>
           <template #content>
             <GallerySourcePicker
               :kb-id="props.knowledgeBaseId"
@@ -747,19 +743,13 @@ watch(
           v-model:visible="filterPanelVisible"
           trigger="click"
           placement="bottom-right"
-          overlay-class-name="gallery-toolbar-popup"
+          overlay-class-name="gallery-toolbar-popup" :popper-options="toolbarPopupOptions"
           :overlay-inner-style="{ padding: 0 }"
         >
-          <button
-            type="button"
-            class="ig-tool-btn"
-            :class="{ active: filterPanelVisible || activeFilterCount > 0 }"
-            :aria-expanded="filterPanelVisible"
-          >
-            <t-icon name="filter" size="16px" />
-            {{ t(`${NS}.filters`) }}
-            <span v-if="activeFilterCount" class="ig-tool-btn__count">{{ activeFilterCount }}</span>
-          </button>
+          <AppIconButton class="ig-filter-trigger" icon="filter" placement="top" :label="t(`${NS}.filters`)"
+            :class="{ active: filterPanelVisible || activeFilterCount > 0 }" :aria-expanded="filterPanelVisible">
+            <span v-if="activeFilterCount" class="ig-count">{{ activeFilterCount }}</span>
+          </AppIconButton>
           <template #content>
             <section class="ig-filter-panel" :aria-label="t(`${NS}.filters`)">
               <header class="ig-filter-panel__header">
@@ -843,19 +833,12 @@ watch(
           v-model:visible="sortPanelVisible"
           trigger="click"
           placement="bottom-right"
-          overlay-class-name="gallery-toolbar-popup"
+          overlay-class-name="gallery-toolbar-popup" :popper-options="toolbarPopupOptions"
           :overlay-inner-style="{ padding: 0 }"
         >
-          <button
-            type="button"
-            class="ig-tool-btn ig-sort-trigger"
-            :class="{ active: sortPanelVisible }"
-            :aria-label="`${t(`${NS}.sort`)}: ${sortFieldLabel}`"
-          >
-            <t-icon name="filter-sort" size="16px" />
-            <span class="ig-sort-trigger__label">{{ t(`${NS}.sort`) }} · {{ sortFieldLabel }}</span>
-            <t-icon :name="sortOrder === 'asc' ? 'arrow-up' : 'arrow-down'" size="14px" />
-          </button>
+          <AppIconButton class="ig-sort-trigger" icon="arrow-up-down-1" placement="top"
+            :label="[t(`${NS}.sort`), sortFieldLabel, t(sortOrder === 'asc' ? `${NS}.orderAsc` : `${NS}.orderDesc`)].join(' · ')"
+            :class="{ active: sortPanelVisible }" :aria-expanded="sortPanelVisible" />
           <template #content>
             <div class="ig-sort-panel" role="menu" :aria-label="t(`${NS}.sort`)">
               <section class="ig-sort-group">
@@ -992,6 +975,8 @@ watch(
 /* Popups render outside the component, so their shell is styled unscoped;
    same frame as the documents tab's filter popup. */
 .gallery-toolbar-popup .t-popup__content {
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-xl);
   box-shadow: 0 8px 32px rgb(0 0 0 / 10%);
@@ -1063,62 +1048,23 @@ watch(
   }
 }
 
-.ig-tool-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  height: 32px;
-  padding: 0 10px;
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font: inherit;
-  font-size: var(--app-text-md);
-  white-space: nowrap;
-  cursor: pointer;
-
-  &:hover,
-  &.active {
-    background: var(--td-bg-color-secondarycontainer);
-    color: var(--td-text-color-primary);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--app-focus-border);
-    outline-offset: 2px;
-  }
-
-  &__count {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    min-width: 17px;
-    height: 17px;
-    padding: 0 2px;
-    color: var(--td-brand-color);
-    font-weight: 600;
-    font-size: var(--app-text-xs);
-    font-variant-numeric: tabular-nums;
-  }
-}
-
-.ig-sort-trigger {
-  max-width: 220px;
-
-  &__label {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
+.ig-toolbar__trailing { --app-icon-button: var(--app-control-h); }
+.ig-count {
+  position: absolute;
+  top: 0;
+  right: 0;
+  padding: 0 var(--app-space-1);
+  border-radius: var(--app-radius-pill);
+  background: var(--app-ink);
+  color: var(--app-surface);
+  font-size: var(--app-text-xs);
 }
 
 // Filter panel — same frame and type scale as .doc-filter-panel.
 .ig-filter-panel {
   width: 360px;
   max-width: calc(100vw - 32px);
-  max-height: min(600px, 80vh);
+  max-height: min(600px, 60dvh);
   overflow-y: auto;
   padding: 16px;
   box-sizing: border-box;
@@ -1474,9 +1420,10 @@ watch(
   font-size: var(--app-text-sm);
 }
 
-@container image-gallery (max-width: 780px) {
+@container image-gallery (max-width: 580px) {
   .ig-toolbar { flex-wrap: wrap; gap: 12px; }
   .ig-toolbar__trailing { width: 100%; }
-  .ig-search { flex: 1; width: auto; }
+  .ig-search { flex: 1; width: auto; min-width: 0; }
+  .ig-toolbar__trailing { --app-icon-button: 44px; gap: var(--app-space-1); }
 }
 </style>

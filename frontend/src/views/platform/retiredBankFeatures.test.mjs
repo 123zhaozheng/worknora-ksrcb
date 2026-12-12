@@ -5,13 +5,14 @@ import assert from 'node:assert/strict'
 const src = new URL('../../', import.meta.url)
 const read = path => readFileSync(new URL(path, src), 'utf8')
 
-test('the bank app mounts libraries, departments and outbound connectors rather than unrelated product screens', () => {
+test('the bank app mounts the knowledge spaces, plaza and outbound connectors rather than unrelated product screens', () => {
   const router = read('router/index.ts')
   const routedViews = [...router.matchAll(/import\(['"]\.\.\/views\/([^'"]+)['"]\)/g)].map(m => m[1])
-  for (const required of ['knowledge/KnowledgeBaseList.vue','department/DepartmentWorkspace.vue','connectors/Connectors.vue']) {
+  for (const required of ['home/HomeDashboard.vue','spaces/SpaceLibraries.vue','plaza/KnowledgePlaza.vue','knowledge/KnowledgeBase.vue','connectors/Connectors.vue']) {
     assert.ok(routedViews.includes(required), required)
   }
-  assert.ok(!routedViews.some(view => /^(chat|creatChat|agent|artifacts|automation|embed|toolbox)\//.test(view)))
+  assert.ok(!routedViews.some(view => /^(chat|creatChat|agent|artifacts|automation|embed|toolbox|department)\//.test(view)))
+  assert.ok(!routedViews.some(view => view.startsWith('knowledge/controlled/')))
 })
 
 test('the knowledge file row has its own shared icon without loading a chat view', () => {

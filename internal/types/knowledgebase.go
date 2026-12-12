@@ -57,6 +57,7 @@ const (
 
 // KnowledgeBase represents a knowledge base entity
 type KnowledgeBase struct {
+	DocumentPolicy DocumentPolicy `json:"document_policy" gorm:"<-:create;not null;default:0"`
 	// Unique identifier of the knowledge base
 	ID string `yaml:"id"                      json:"id"                      gorm:"type:varchar(36);primaryKey" extensions:"x-agent=knowledge_base_id,x-agent-response"`
 	// Name of the knowledge base

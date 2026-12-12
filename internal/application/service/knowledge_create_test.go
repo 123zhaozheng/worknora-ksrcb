@@ -156,6 +156,30 @@ func TestCreateKnowledgeFromFileDoesNotPersistWhenStorageSaveFails(t *testing.T)
 	require.Zero(t, repo.createCalls)
 }
 
+func TestCreateKnowledgeFromFileDocumentPolicy(t *testing.T) {
+	for _, tc := range []struct {
+		policy types.DocumentPolicy
+		optIn  bool
+		want   string
+	}{
+		{0, true, ""}, {7, false, ""}, {7, true, types.DocPending}, {15, false, types.DocPending},
+	} {
+		repo := &createKnowledgeFileRepoStub{}
+		svc := &knowledgeService{repo: repo, kbService: &createKnowledgeFileKBServiceStub{kb: &types.KnowledgeBase{ID: "kb-1", DocumentPolicy: tc.policy}}, fileSvc: &createKnowledgeFileServiceStub{}, task: &createKnowledgeTaskEnqueuerStub{}}
+		ctx := types.WithCaller(newCreateKnowledgeFileContext(), types.Caller{UserID: "actor", TenantID: 1})
+		if tc.optIn {
+			ctx = types.WithDocumentOptIn(ctx)
+		}
+		_, err := svc.CreateKnowledgeFromFile(ctx, "kb-1", newMultipartFileHeader(t, "doc.txt", "hello"), nil, nil, "", nil, "", nil)
+		require.NoError(t, err)
+		require.Equal(t, tc.want, repo.createdKnowledge.DocumentState)
+		require.Equal(t, "actor", repo.createdKnowledge.DocumentDetails.UploadedBy)
+		if tc.want != "" {
+			require.EqualValues(t, 7, repo.createdKnowledge.DocumentFeatures)
+		}
+	}
+}
+
 func TestCreateKnowledgeFromFilePersistsStoredFilePathOnCreate(t *testing.T) {
 	t.Parallel()
 

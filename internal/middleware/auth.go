@@ -46,10 +46,13 @@ var noAuthAPI = map[string][]string{
 	"/api/v1/auth/invitations/lookup": {"POST"},
 	"/api/v1/auth/register-by-invite": {"POST"},
 	"/api/v1/auth/config":             {"GET"},
-	"/api/v1/auth/oidc/config":        {"GET"},
-	"/api/v1/auth/oidc/url":           {"GET"},
-	"/api/v1/auth/oidc/start":         {"GET"},
-	"/api/v1/auth/oidc/callback":      {"GET"},
+	// Bank registration form state and the applicant's own (unguessable) receipt.
+	"/api/v1/bank/registration/options":        {"GET"},
+	"/api/v1/bank/registration/applications/*": {"GET"},
+	"/api/v1/auth/oidc/config":                 {"GET"},
+	"/api/v1/auth/oidc/url":                    {"GET"},
+	"/api/v1/auth/oidc/start":                  {"GET"},
+	"/api/v1/auth/oidc/callback":               {"GET"},
 	// MCP OAuth provider redirect: the third-party authorization server
 	// redirects the browser here without a WeKnora bearer token. The request
 	// is authenticated by the opaque, single-use `state` parameter instead.

@@ -5,7 +5,8 @@
             <button ref="compactNavTrigger" type="button" class="platform-nav-trigger"
                 :aria-label="t('menu.expandSidebar')" aria-haspopup="dialog" :aria-expanded="compactNavOpen"
                 aria-controls="platform-knowledge-navigation" @click="openCompactNav"><t-icon name="menu" size="20px" /></button>
-            <span>{{ t('libraryFrame.home') }}</span>
+            <span class="library-mobile-brand"><BrandMark width="24" height="24" />{{ t('bankHome.brand') }}</span>
+            <AppTopBar compact />
         </header>
         <div v-if="compactKnowledge && compactNavOpen" class="platform-nav-mask" aria-hidden="true"
             @click="closeCompactNav()" />
@@ -20,7 +21,7 @@
                 <button type="button" ref="compactNavClose" :aria-label="t('common.close')" :title="t('common.close')"
                     @click="closeCompactNav()"><t-icon name="close" size="20px" /></button>
             </div>
-            <KnowledgeWorkspaceNav :compact="compactKnowledge" @navigate="closeCompactNav()" />
+            <AppSidebar :compact="compactKnowledge" @navigate="closeCompactNav()" />
         </div>
         <div v-if="isRouterAlive" class="platform-route-outlet" :inert="compactKnowledge && compactNavOpen">
             <RouterView />
@@ -30,18 +31,32 @@
         </div>
         <!-- 全局设置模态框，供所有 platform 子路由使用 -->
         <Settings v-if="uiStore.showSettingsModal || route.name === 'settings'" />
+        <!-- 新建个人知识库（原生创建流程）。详情页自己挂载同一编辑器，这里避开以免出现两份 -->
+        <BankLibraryEditor v-if="route.name !== 'knowledgeBaseDetail'" :visible="uiStore.showKBEditorModal"
+            :mode="uiStore.kbEditorMode" :kb-id="uiStore.currentKBId || undefined" :initial-type="uiStore.kbEditorType"
+            @update:visible="(v: boolean) => { if (!v) uiStore.closeKBEditor() }" @success="onLibrarySaved" />
+        <KnowledgeSearch />
+        <DepartmentLibraryDialog />
         <!-- 知识库文件上传进度浮层：上传队列放在 store 里，切换页面不中断 -->
         <UploadTasksPanel />
     </div>
 </template>
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, nextTick, provide, watch } from 'vue';
-import { useRoute } from 'vue-router'
-import KnowledgeWorkspaceNav from './KnowledgeWorkspaceNav.vue'
+import { useRoute, useRouter } from 'vue-router'
+import AppSidebar from './AppSidebar.vue'
+import BrandMark from '@/components/BrandMark.vue'
+import AppTopBar from './AppTopBar.vue'
+import KnowledgeSearch from '@/views/home/KnowledgeSearch.vue'
+import DepartmentLibraryDialog from './DepartmentLibraryDialog.vue'
+import BankLibraryEditor from '@/views/knowledge/BankLibraryEditor.vue'
+import { useLibraryActions } from './libraryActions'
+import { useChatResourcesStore } from '@/stores/chatResources'
 import UploadMask from '@/components/upload-mask.vue'
 const Settings = defineAsyncComponent(() => import('@/views/settings/Settings.vue'))
 import UploadTasksPanel from '@/components/upload-tasks/UploadTasksPanel.vue'
 import { useUIStore } from '@/stores/ui'
+import { useAuthStore } from '@/stores/auth'
 import { getKnowledgeBaseById } from '@/api/knowledge-base/index'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -49,7 +64,21 @@ import { collectDroppedFiles } from './collectDroppedFiles'
 import { restoreDialogFocus, trapDialogTab, useCompactViewport } from '@/composables/useCompactViewport'
 
 const route = useRoute();
+const router = useRouter();
 const uiStore = useUIStore();
+const authStore = useAuthStore();
+const resources = useChatResourcesStore();
+const { librariesChanged } = useLibraryActions();
+
+// A personal library was created or renamed from the shell: refresh caches and
+// list pages, and open a newly created library.
+async function onLibrarySaved(id: string) {
+    const created = uiStore.kbEditorMode === 'create'
+    if (id) resources.invalidateKnowledgeBaseDetail(id)
+    librariesChanged()
+    void resources.ensureKnowledgeBases(true).catch(() => {})
+    if (id && created) await router.push({ name: 'knowledgeBaseDetail', params: { kbId: id } })
+}
 let ismask = ref(false)
 const { t } = useI18n();
 
@@ -129,14 +158,10 @@ const checkKnowledgeBaseInitialization = async (): Promise<boolean> => {
         const kbResponse = await getKnowledgeBaseById(currentKbId);
         const kb = kbResponse.data;
         
-        if (!kb.summary_model_id) {
-            MessagePlugin.warning(t('knowledgeBase.notInitialized'));
-            return false;
-        }
         const strategy = kb.indexing_strategy;
         const needsEmbedding = !strategy || strategy.vector_enabled || strategy.keyword_enabled;
-        if (needsEmbedding && !kb.embedding_model_id) {
-            MessagePlugin.warning(t('knowledgeBase.notInitialized'));
+        if (!kb.summary_model_id || (needsEmbedding && !kb.embedding_model_id)) {
+            MessagePlugin.warning(t(authStore.isSystemAdmin ? 'knowledgeBase.notInitialized' : 'knowledgeBase.modelSetupRequired'));
             return false;
         }
         return true;
@@ -272,7 +297,7 @@ onUnmounted(() => {
     --library-hover: var(--app-hover);
     --library-ink: var(--app-ink);
     --library-muted: var(--app-ink-2);
-    --library-paper: var(--app-surface);
+    --library-paper: var(--app-bg);
     background: var(--library-paper);
     min-width: 0;
 }
@@ -307,7 +332,8 @@ onUnmounted(() => {
     }
     .library-mobile-bar {display:flex;align-items:center;gap:var(--app-space-2);min-height:48px;padding:0 var(--app-space-3);box-sizing:border-box;
         border-bottom:1px solid var(--library-line);background:var(--library-shelf);color:var(--library-ink);font-weight:600}
-    .library-mobile-bar .platform-nav-trigger {align-self:center;min-width:44px;margin:0;padding:0;border:0;background:transparent}
+    .library-mobile-bar .platform-nav-trigger {align-self:center;min-width:44px;margin:0 0 0 calc(-1 * var(--app-space-2));padding:0;border:0;background:transparent;color:var(--app-ink-2)}
+    .library-mobile-brand {display:inline-flex;align-items:center;gap:var(--app-space-2);font-size:var(--app-text-base)}
     .platform-nav-mask {
         position: fixed;
         inset: 0;
@@ -325,7 +351,7 @@ onUnmounted(() => {
         transform: translateX(-105%);
         visibility: hidden;
         pointer-events: none;
-        transition: transform var(--app-motion-base) ease, visibility 0s linear var(--app-motion-base);
+        transition: transform var(--app-motion-base) var(--app-ease-out), visibility 0s linear var(--app-motion-base);
     }
     .platform-compact-knowledge .platform-knowledge-navigation--open {
         transform: translateX(0);
@@ -333,7 +359,7 @@ onUnmounted(() => {
         pointer-events: auto;
         transition-delay: 0s;
     }
-    .platform-compact-knowledge .platform-knowledge-navigation > .aside_box {
+    .platform-compact-knowledge .platform-knowledge-navigation > .app-sidebar {
         flex: 1;
         width: 100%;
         min-height: 0;
@@ -357,6 +383,7 @@ onUnmounted(() => {
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    background: var(--app-bg);
 }
 
 .upload-mask {

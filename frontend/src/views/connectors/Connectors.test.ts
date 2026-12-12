@@ -45,3 +45,56 @@ test('one connection covers every visible library by default and maps capabiliti
   f.vm.togglePickAll();assert.equal(f.vm.allPicked,true)
   f.vm.togglePickAll();assert.deepEqual(Array.from(f.vm.picked),[])
 })
+
+test('connector selection follows the server limit and keeps existing connections accessible after a catalog failure', async t => {
+  const auth = reactive({ currentUserId: 'viewer', effectiveTenantId: 1, hasRole: () => true })
+  const catalog = Array.from({ length: 50 }, (_, i) => ({ ...libraries[0], kb_id: `kb-${i}` }))
+  let offline = false
+  const f = fixture(t).component(new URL('./Connectors.vue', import.meta.url), {
+    '@/stores/auth': { useAuthStore: () => auth }, './capabilities': capabilities,
+    '@/api/personalConnector': {
+      listConnections: async () => [{ id: 'existing' }],
+      listConnectorLibraries: async () => { if (offline) throw new Error('offline'); return [...catalog] },
+    },
+  })
+  await flush()
+  const vm = f.vm.$.setupState
+  vm.open()
+  vm.app = '本地测试'
+  assert.equal(vm.picked.length, 50)
+  assert.equal(vm.canSave, true)
+  catalog.push({ ...libraries[0], kb_id: 'kb-50' })
+  await vm.refresh()
+  vm.open()
+  vm.app = '本地测试'
+  assert.equal(vm.picked.length, 0)
+  vm.picked = catalog.map(item => item.kb_id)
+  assert.equal(vm.canSave, false)
+  vm.picked = vm.picked.slice(0, 50)
+  assert.equal(vm.canSave, true)
+  offline = true
+  auth.effectiveTenantId++
+  await flush()
+  assert.equal(vm.dialog, 'none')
+  assert.equal(vm.libraryError, true)
+  assert.equal(vm.connections[0].id, 'existing')
+  assert.equal(vm.libraries.length, 0)
+})
+
+test('connector receipt masks both copies together and clears the receipt when changing users', async t => {
+  const auth = reactive({ currentUserId: 'viewer', effectiveTenantId: 1, hasRole: () => true })
+  const { vm } = fixture(t).component(new URL('./Connectors.vue', import.meta.url), {
+    '@/stores/auth': { useAuthStore: () => auth }, './capabilities': capabilities,
+    '@/api/personalConnector': { listConnections: async () => [], listConnectorLibraries: async () => libraries },
+  })
+  await flush()
+  const state = vm.$.setupState
+  state.issued = { url: '/demo', token: 'test-value', name: '本地测试' }
+  for (const visible of [false, true, false]) {
+    state.showToken = visible
+    assert.equal(state.configuration(state.displayToken).includes('test-value'), visible)
+  }
+  auth.currentUserId = 'next'
+  assert.equal(state.issued, null)
+  assert.equal(state.configuration(state.displayToken), '')
+})

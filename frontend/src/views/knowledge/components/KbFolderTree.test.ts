@@ -31,8 +31,9 @@ test('the row only handles a space pressed on the row itself', () => {
   assert.doesNotMatch(tree, /@keydown\.space\.prevent\.self/)
 })
 
-test('deep folders stop indenting so the name stays visible', () => {
-  assert.match(tree, /--kb-folder-indent-max:\s*4/)
+test('deep folders display their path within three visible levels', () => {
+  assert.match(tree, /--kb-folder-indent-max:\s*2\b/)
+  assert.match(tree, /row\.depth > 2 \? row\.path\.split\('\/'\)\.slice\(1\)\.join\(' \/ '\)/)
   assert.match(tree, /min\(var\(--kb-folder-depth/)
   assert.doesNotMatch(tree, /kb-folder-row__more-placeholder/)
 })

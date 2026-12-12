@@ -1,163 +1,123 @@
 <template>
   <main class="auth-layout">
-    <header class="brand"><span class="brand-mark" aria-hidden="true"><t-icon name="book-open" size="18px" /></span>昆小知</header>
-    <section class="auth-card" aria-labelledby="auth-title">
-      <h1 id="auth-title">{{ !isRegistration ? '登录' : policy?.stage === 'first_admin' ? '创建首位管理员' : '注册账号' }}</h1>
-
-      <template v-if="!isRegistration">
-        <p class="lede">行内知识库，按部门管理与授权</p>
-        <p v-if="receipt" role="status" class="receipt">{{ receipt }}</p>
+    <AuthBrandPanel class="auth-layout__brand" />
+    <section class="auth-layout__main" aria-labelledby="auth-title">
+      <p v-if="registrationOpen && stage !== 'setup_locked'" class="switch">{{ stage === 'first_admin' ? '' : t('bankAdmin.login.noAccount') }}<router-link class="secondary" :to="{ name: 'register' }">{{ stage === 'first_admin' ? t('bankAdmin.login.firstAdmin') : t('bankAdmin.login.register') }}</router-link></p>
+      <div class="auth-card app-enter">
+        <h1 id="auth-title">{{ t('bankAdmin.login.title') }}</h1>
+        <p v-if="receipt" role="status" class="receipt"><t-icon name="check-circle" size="16px" aria-hidden="true" />{{ receipt }}</p>
         <form @submit.prevent="signIn">
-          <label for="login-email">工作邮箱</label>
-          <input id="login-email" v-model.trim="email" type="email" autocomplete="username" required maxlength="255" />
-          <label for="login-password">密码</label>
-          <input id="login-password" v-model="password" type="password" autocomplete="current-password" required />
-          <p v-if="error" role="alert">{{ error }}</p>
-          <button class="primary" :disabled="busy"><t-icon :name="busy ? 'loading' : 'login'" size="18px" aria-hidden="true" />{{ busy ? '登录中…' : '登录' }}</button>
+          <label for="login-email">{{ t('bankAdmin.login.email') }}</label>
+          <input id="login-email" v-model.trim="email" type="email" autocomplete="username" required maxlength="255" :placeholder="t('bankAdmin.login.emailPlaceholder')" />
+          <label for="login-password">{{ t('bankAdmin.login.password') }}</label>
+          <span class="password">
+            <input id="login-password" v-model="password" :type="reveal ? 'text' : 'password'" autocomplete="current-password" required />
+            <button type="button" class="password__toggle" :aria-label="reveal ? t('bankAdmin.login.hidePassword') : t('bankAdmin.login.showPassword')" :aria-pressed="reveal" @click="reveal = !reveal">
+              <t-icon :name="reveal ? 'browse-off' : 'browse'" size="16px" aria-hidden="true" />
+            </button>
+          </span>
+          <p v-if="error" role="alert"><t-icon name="error-circle" size="16px" aria-hidden="true" />{{ error }}</p>
+          <button class="primary" :disabled="busy"><t-icon v-if="busy" name="loading" size="16px" aria-hidden="true" />{{ busy ? t('bankAdmin.login.submitting') : t('bankAdmin.login.submit') }}</button>
         </form>
-        <router-link v-if="registrationOpen" class="secondary" to="/register"><t-icon name="user-add" size="18px" aria-hidden="true" />注册账号</router-link>
-        <p v-else-if="policy?.stage === 'setup_locked'" class="hint">首次设置尚未开放，请联系部署管理员。</p>
-        <button v-else-if="!config && !checking" class="text-button" @click="loadPolicy">重新检查注册状态</button>
-      </template>
-
-      <template v-else>
-        <p v-if="checking && !config" class="hint" role="status">正在查看注册状态…</p>
-        <template v-else-if="!config || !policy">
-          <p class="hint" role="status">暂时无法获取注册信息。</p>
-          <button class="secondary" @click="loadPolicy">重试</button>
-        </template>
-        <p v-else-if="!registrationOpen" class="hint">{{ policy.stage === 'setup_locked' ? '首次设置尚未开放，请联系部署管理员。' : '当前未开放注册，请联系管理员。' }}</p>
-        <template v-else-if="policy.stage === 'employee' && !policy.departments.length">
-          <p class="hint">暂无可选部门，请联系管理员添加部门后再注册。</p>
-          <button class="secondary" :disabled="checking" @click="loadPolicy">刷新部门</button>
-        </template>
-        <template v-else>
-          <p class="intro">{{ policy.stage === 'first_admin' ? '此账号用于管理部门和核验员工注册。' : '选择所属部门，核验后即可登录。' }}</p>
-          <form @submit.prevent="signUp">
-            <label for="reg-name">姓名或用户名</label>
-            <input id="reg-name" v-model.trim="name" autocomplete="name" minlength="2" maxlength="50" required />
-            <template v-if="policy.stage === 'employee'">
-              <label for="reg-department">所属部门</label>
-              <select id="reg-department" v-model="departmentID" required>
-                <option disabled value="">请选择部门</option>
-                <option v-for="d in policy.departments" :key="d.id" :value="d.id">{{ d.name }}</option>
-              </select>
-            </template>
-            <label for="reg-email">工作邮箱</label>
-            <input id="reg-email" v-model.trim="email" type="email" autocomplete="email" maxlength="255" required />
-            <label for="reg-password">设置密码</label>
-            <input id="reg-password" v-model="password" type="password" autocomplete="new-password" minlength="8" maxlength="32" required aria-describedby="password-rule" />
-            <small id="password-rule">{{ config.complex_password_enabled ? '8–32 位，含大小写字母、数字和特殊字符' : '8–32 位，含字母和数字' }}</small>
-            <label for="reg-confirm">确认密码</label>
-            <input id="reg-confirm" v-model="confirmation" type="password" autocomplete="new-password" required />
-            <p v-if="error" role="alert">{{ error }}</p>
-            <button class="primary" :disabled="busy || checking">{{ busy ? '正在提交…' : policy.stage === 'first_admin' ? '创建管理员账号' : '提交注册申请' }}</button>
-          </form>
-        </template>
-        <router-link class="back" to="/login">返回登录</router-link>
-      </template>
+        <p v-if="stage === 'setup_locked'" class="hint">{{ t('bankAdmin.login.setupLocked') }}</p>
+        <button v-else-if="!registrationOpen && !config && !checking" type="button" class="text-button" @click="loadPolicy">{{ t('bankAdmin.login.recheck') }}</button>
+        <p v-if="accessText" class="access"><t-icon name="secured" size="14px" aria-hidden="true" />{{ accessText }}</p>
+      </div>
+      <p class="auth-help">{{ t('bankAdmin.login.help') }}</p>
     </section>
   </main>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getAuthConfig, login, register, userInfoFromApi, type AuthConfigResponse } from '@/api/auth'
-import { useAuthStore } from '@/stores/auth'
-import { PASSWORD_SPECIAL_CHAR_REGEX } from '@/utils/passwordPolicy'
+import { useI18n } from 'vue-i18n'
+import { getAuthConfig, type AuthConfigResponse } from '@/api/auth'
+import { bankRegistration, type RegistrationOptions } from '@/api/bankSpace'
+import AuthBrandPanel from './AuthBrandPanel.vue'
+import { HOME_PATH, signInWithPassword } from './signIn'
 
-const route = useRoute(), router = useRouter(), auth = useAuthStore()
-const isRegistration = computed(() => route.path === '/register')
+// Login only; registration lives in Register.vue (route `register`).
+const { t } = useI18n()
+const route = useRoute(), router = useRouter()
 const config = ref<AuthConfigResponse | null>(null)
-const policy = computed(() => config.value?.bank_registration)
-const registrationOpen = computed(() => config.value?.registration_mode === 'self_serve' &&
-  (policy.value?.stage === 'employee' || policy.value?.stage === 'first_admin'))
-const checking = ref(false), busy = ref(false), error = ref(''), receipt = ref('')
-const name = ref(''), email = ref(''), password = ref(''), confirmation = ref(''), departmentID = ref('')
-let version = 0
+const stage = ref<RegistrationOptions['stage'] | null>(null)
+const registrationOpen = computed(() => config.value?.registration_mode === 'self_serve')
+const requiresApproval = ref<boolean | null>(null)
+// One factual line about how accounts get opened; nothing until the policy is known.
+const accessText = computed(() => {
+  if (!config.value || stage.value === 'setup_locked' || stage.value === 'first_admin') return ''
+  if (!registrationOpen.value) return t('bankAdmin.login.accessManaged')
+  return requiresApproval.value === false ? t('bankAdmin.login.accessInstant') : requiresApproval.value ? t('bankAdmin.login.accessApproval') : ''
+})
+const checking = ref(false), busy = ref(false), error = ref(''), reveal = ref(false)
+const receipt = ref(route.query.registered === '1' ? t('bankAdmin.login.registered') : '')
+const email = ref(typeof route.query.email === 'string' ? route.query.email : ''), password = ref('')
 async function loadPolicy() {
-  const current = ++version
   checking.value = true
   try {
-    const response = await getAuthConfig()
-    if (current !== version) return
+    const [response, options] = await Promise.all([getAuthConfig(), bankRegistration.options().catch(() => null)])
     config.value = response.success ? response : null
-    if (!policy.value?.departments.some(d => d.id === departmentID.value)) departmentID.value = ''
-  } finally { if (current === version) checking.value = false }
+    stage.value = options?.stage ?? null
+    requiresApproval.value = options ? options.requires_approval : null
+  } finally { checking.value = false }
 }
-watch(isRegistration, () => {
-  error.value = ''; password.value = ''; confirmation.value = ''
-  if (isRegistration.value) receipt.value = ''
-  void loadPolicy()
-}, { immediate:true })
+onMounted(loadPolicy)
 
 async function signIn() {
   if (busy.value) return
   busy.value = true; error.value = ''
   try {
-    const res = await login({ email:email.value, password:password.value })
-    if (!res.success || !res.user || !res.token) { error.value = '邮箱或密码不正确，或账号尚未开通。'; return }
-    const tenant = res.active_tenant ?? res.tenant
-    auth.setUser(userInfoFromApi(res.user, tenant?.id)); auth.setToken(res.token)
-    if (res.refresh_token) auth.setRefreshToken(res.refresh_token)
-    auth.setMemberships(res.memberships ?? [])
-    auth.setSelectedTenant(null, null)
-    if (tenant) {
-      auth.setTenant({ id:String(tenant.id), name:tenant.name, owner_id:res.user.id, created_at:tenant.created_at || '', updated_at:tenant.updated_at || '' })
-    } else auth.setTenant(null)
-    if (!await auth.refreshFromAuthMe()) { auth.logout(); error.value = '未能确认登录状态，请重试。'; return }
-    await router.replace('/platform/knowledge-bases')
-  } finally { busy.value = false }
-}
-
-async function signUp() {
-  if (busy.value || checking.value || !registrationOpen.value || !policy.value) return
-  const employee = policy.value.stage === 'employee'
-  if (employee && !policy.value.departments.some(d => d.id === departmentID.value)) { error.value = '请选择当前在用的部门。'; return }
-  if (password.value !== confirmation.value) { error.value = '两次输入的密码不一致。'; return }
-  if (!/[a-zA-Z]/.test(password.value) || !/\d/.test(password.value) || (config.value?.complex_password_enabled &&
-    (!/[a-z]/.test(password.value) || !/[A-Z]/.test(password.value) || !PASSWORD_SPECIAL_CHAR_REGEX.test(password.value)))) {
-    error.value = '密码不符合要求，请按上方提示修改。'; return
-  }
-  busy.value = true; error.value = ''
-  try {
-    const res = await register({ username:name.value, email:email.value, password:password.value, ...(employee ? { department_id:departmentID.value } : {}) })
-    if (!res.success) { error.value = res.message || '提交失败，请确认注册信息。'; await loadPolicy(); return }
-    receipt.value = res.registration_status === 'first_admin' ? '管理员账号已创建，请登录。' : '申请已提交。管理员核验部门后，即可登录。'
-    password.value = ''; confirmation.value = ''; departmentID.value = ''; name.value = ''
-    await router.replace('/login')
-  } finally { busy.value = false }
+    if (!await signInWithPassword(email.value, password.value)) { error.value = t('bankAdmin.login.errInvalid'); return }
+    const redirect = typeof route.query.redirect === 'string' && route.query.redirect.startsWith('/platform/') ? route.query.redirect : HOME_PATH
+    await router.replace(redirect)
+  } catch { error.value = t('bankAdmin.login.errFailed') }
+  finally { busy.value = false }
 }
 </script>
 
 <style scoped>
-/* 登录：浅底上一张 400px 的表单面，品牌在左上，字段与主按钮同高同宽。 */
-.auth-layout{min-height:100vh;box-sizing:border-box;display:flex;flex-direction:column;padding:0 var(--app-space-6) var(--app-space-10);background:var(--app-bg);color:var(--app-ink)}
-.brand{display:flex;align-items:center;gap:var(--app-space-2);height:64px;font-size:var(--app-text-xl);font-weight:600}
-.brand-mark{display:grid;place-items:center;width:32px;height:32px;border-radius:var(--app-radius-md);color:var(--td-text-color-anti);background:var(--td-brand-color)}
-.auth-card{box-sizing:border-box;width:min(100%,400px);margin:auto;padding:var(--app-space-8);border:1px solid var(--app-line);border-radius:var(--app-radius-xl);background:var(--app-surface);box-shadow:0 1px 2px color-mix(in srgb,var(--app-ink) 5%,transparent),0 8px 24px color-mix(in srgb,var(--app-ink) 6%,transparent)}
-h1{margin:0 0 var(--app-space-1);font-size:var(--app-page-title);font-weight:600;line-height:1.3}
-.lede{margin:0 0 var(--app-space-2);color:var(--app-ink-2);font-size:var(--app-text-base);line-height:22px}
+/* 登录：与注册同一套左右分栏——左侧品牌栏（AuthBrandPanel），右侧 400px 的安静表单。 */
+.auth-layout{box-sizing:border-box;display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);min-height:100vh;background:var(--app-bg);color:var(--app-ink)}
+/* Right column mirrors the brand column: same top row (40px) and bottom line, form centred between. */
+.auth-layout__main{box-sizing:border-box;display:grid;grid-template-rows:40px minmax(0,1fr) auto;grid-template-areas:"top" "card" "foot";min-height:100vh;padding:var(--app-space-6) clamp(var(--app-space-8),4.4vw,calc(var(--app-space-10) * 2))}
+.auth-card{grid-area:card;align-self:center;justify-self:center;box-sizing:border-box;width:min(100%,400px);padding:var(--app-space-8) 0}
+h1{margin:0 0 var(--app-space-6);font:600 var(--app-text-4xl)/1.4 var(--app-font-serif);letter-spacing:.03em}
 form{display:flex;flex-direction:column}
-.intro,.hint,.receipt{margin:var(--app-space-2) 0 var(--app-space-4);color:var(--app-ink-2);line-height:1.6;font-size:var(--app-text-base)}
-.receipt{padding:var(--app-space-2) var(--app-space-3);border-radius:var(--app-radius-md);background:var(--app-selected);color:var(--app-on-selected)}
-label{margin:var(--app-space-4) 0 var(--app-space-1);font-size:var(--app-text-base);font-weight:500}
-input,select,button,.secondary{font:inherit;box-sizing:border-box;width:100%;min-height:40px;border-radius:var(--app-radius-md)}
-input,select{padding:0 var(--app-space-3);background:var(--app-surface);border:1px solid var(--app-line-strong);color:var(--app-ink);transition:border-color var(--app-motion-fast) ease,box-shadow var(--app-motion-fast) ease}
-input:hover,select:hover{border-color:var(--app-ink-3)}
-input:focus,select:focus{outline:0;border-color:var(--td-brand-color);box-shadow:0 0 0 3px var(--td-brand-color-focus)}
-small{margin:var(--app-space-1) 0 0;font-size:var(--app-text-sm);line-height:1.4;color:var(--app-ink-3)}
+.receipt{display:flex;align-items:center;gap:var(--app-space-2);margin:0 0 var(--app-space-4);padding:var(--app-space-2) var(--app-space-3);border:1px solid var(--app-line);border-radius:var(--app-radius-md);background:var(--app-surface);color:var(--app-ink);font-size:var(--app-text-base)}
+label{margin:0 0 var(--app-space-1);font-size:var(--app-text-base);font-weight:500}
+label~label{margin-top:var(--app-space-4)}
+input,button,.secondary{font:inherit;box-sizing:border-box}
+input{width:100%;height:40px;padding:0 var(--app-space-3);border-radius:var(--app-radius-md);background:var(--app-surface);border:1px solid var(--app-line-strong);color:var(--app-ink);transition:border-color var(--app-motion-fast) var(--app-ease-out),box-shadow var(--app-motion-fast) var(--app-ease-out)}
+input::placeholder{color:var(--app-ink-3)}
+input:hover{border-color:var(--app-ink-3)}
+input:focus{outline:0;border-color:var(--app-focus-border);box-shadow:0 0 0 3px color-mix(in srgb,var(--app-ink) 8%,transparent)}
+.password{position:relative;display:block}
+.password input{padding-right:44px}
+.password__toggle{position:absolute;top:2px;right:2px;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:var(--app-radius-sm);background:transparent;color:var(--app-ink-3);cursor:pointer;transition:color var(--app-motion-fast) var(--app-ease-out),background-color var(--app-motion-fast) var(--app-ease-out)}
+.password__toggle:hover{color:var(--app-ink);background:var(--app-hover)}
 button:focus-visible,a:focus-visible{outline:2px solid var(--td-brand-color);outline-offset:2px}
-button,.secondary{cursor:pointer;font-weight:500}
-.primary{display:inline-flex;align-items:center;justify-content:center;gap:var(--app-space-2);margin-top:var(--app-space-6);border:0;background:var(--td-brand-color);color:var(--td-text-color-anti);transition:background-color var(--app-motion-fast) ease}
-.primary:hover{background:var(--td-brand-color-hover)}
-button:disabled{opacity:.65;cursor:wait}
-.secondary{display:flex;align-items:center;justify-content:center;gap:var(--app-space-2);margin-top:var(--app-space-3);border:1px solid var(--app-line);background:var(--app-surface);color:var(--app-ink);text-decoration:none;transition:background-color var(--app-motion-fast) ease}
-.secondary:hover{background:var(--app-hover)}
-.back,.text-button{display:inline-block;margin-top:var(--app-space-4);color:var(--app-on-selected);font-size:var(--app-text-base)}
-.text-button{min-height:0;width:auto;padding:0;border:0;background:none;text-align:left;text-decoration:underline}
-[role=alert]{margin:var(--app-space-3) 0 0;color:var(--td-error-color);font-size:var(--app-text-base)}
-@media(min-width:768px){.brand{padding-left:2vw}}
-@media(max-width:480px){.auth-layout{padding:0 var(--app-space-4) var(--app-space-8)}.auth-card{padding:var(--app-space-6) var(--app-space-5)}}
+.primary{display:inline-flex;align-items:center;justify-content:center;gap:var(--app-space-2);width:100%;height:40px;margin-top:var(--app-space-6);border:0;border-radius:var(--app-radius-md);background:var(--app-ink);color:var(--app-surface);font-weight:500;cursor:pointer;box-shadow:var(--app-elev-1);transition:background-color var(--app-motion-fast) var(--app-ease-out),transform var(--app-motion-instant) var(--app-ease-out)}
+.primary:hover{background:color-mix(in srgb,var(--app-ink) 88%,var(--app-surface))}
+.primary:active{transform:scale(.99)}
+.primary:disabled{opacity:.65;cursor:wait}
+.switch{grid-area:top;align-self:center;justify-self:end;margin:0;color:var(--app-ink-2);font-size:var(--app-text-base)}
+.access{display:flex;align-items:center;justify-content:center;gap:6px;margin:var(--app-space-5) 0 0;color:var(--app-ink-3);font-size:var(--app-text-sm);line-height:18px}
+.access .t-icon{flex:none}
+.auth-help{grid-area:foot;justify-self:end;margin:0;color:var(--app-ink-3);font-size:var(--app-text-sm)}
+.secondary{margin-left:var(--app-space-1);color:var(--app-ink);font-weight:500;text-decoration:underline;text-decoration-color:var(--app-line-strong);text-underline-offset:3px;transition:text-decoration-color var(--app-motion-fast) var(--app-ease-out)}
+.secondary:hover{text-decoration-color:var(--app-ink)}
+.hint{margin:var(--app-space-6) 0 0;color:var(--app-ink-2);font-size:var(--app-text-base);line-height:1.6;text-align:center}
+.text-button{display:block;margin:var(--app-space-6) auto 0;padding:0;border:0;background:none;color:var(--app-ink-2);font-size:var(--app-text-base);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+[role=alert]{display:flex;align-items:center;gap:var(--app-space-1);margin:var(--app-space-3) 0 0;color:var(--td-error-color);font-size:var(--app-text-base)}
+@media(max-width:768px){
+  .auth-layout{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .auth-layout__main{min-height:0;grid-template-rows:auto auto auto;grid-template-areas:"card" "top" "foot";align-content:start;padding:var(--app-space-6) var(--app-space-4) var(--app-space-8)}
+  .auth-card{align-self:start;width:100%;padding:0}
+  h1{font-size:var(--app-text-4xl);margin-bottom:var(--app-space-6)}
+  .switch{justify-self:stretch;margin-top:var(--app-space-6);padding-top:var(--app-space-5);border-top:1px solid var(--app-line);text-align:center}
+  .auth-help{justify-self:center;margin-top:var(--app-space-6);text-align:center}
+  input,.primary{height:44px}
+  .password__toggle{width:40px;height:40px}
+}
 </style>

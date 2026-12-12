@@ -53,9 +53,10 @@ func (s *knowledgeBaseService) processSearchResultsAtRevisions(
 	// those hits before they can take a result slot or supply enrichment.
 	candidates := make([]*types.IndexWithScore, 0, len(chunks))
 	chunkIDs := make([]string, 0, len(chunks))
+	day := types.Today()
 	for _, chunk := range chunks {
 		knowledge := knowledgeMap[chunk.KnowledgeID]
-		if knowledge == nil || knowledge.ParseStatus == types.ParseStatusCancelled {
+		if knowledge == nil || !knowledge.Current(day) || knowledge.ParseStatus == types.ParseStatusCancelled {
 			continue
 		}
 		candidates = append(candidates, chunk)

@@ -14,7 +14,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/Tencent/WeKnora/internal/bankaccess"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -57,11 +56,17 @@ func fixture(t *testing.T, pg bool) (*Store, owner, string, string) {
 	require.NoError(t, e)
 	t.Cleanup(func() { con.Close() })
 	for _, sql := range []string{
-		"CREATE TABLE users(id varchar(36) PRIMARY KEY,tenant_id bigint,is_active boolean,deleted_at timestamp)",
+		"CREATE TABLE users(id varchar(36) PRIMARY KEY,tenant_id bigint,is_active boolean,deleted_at timestamp,username varchar(100) DEFAULT '',email varchar(255) DEFAULT '',is_system_admin boolean DEFAULT FALSE,created_at timestamp)",
 		"CREATE TABLE tenants(id bigint PRIMARY KEY,status varchar(16),deleted_at timestamp)",
 		"CREATE TABLE tenant_members(user_id varchar(36),tenant_id bigint,status varchar(16),role varchar(16),deleted_at timestamp)",
-		"CREATE TABLE knowledge_bases(id varchar(36) PRIMARY KEY,tenant_id bigint,creator_id varchar(36),name text,type text,is_temporary boolean,embedding_model_id varchar(36),deleted_at timestamp)",
-		"CREATE TABLE bank_access_libraries(tenant_id bigint,kb_id varchar(36) PRIMARY KEY)",
+		"CREATE TABLE knowledge_bases(id varchar(36) PRIMARY KEY,tenant_id bigint,creator_id varchar(36),name text,type text,is_temporary boolean,embedding_model_id varchar(36),deleted_at timestamp,description text DEFAULT '',updated_at timestamp,created_at timestamp)",
+		"CREATE TABLE bank_departments(id varchar(36) PRIMARY KEY,name varchar(80),enabled boolean,tenant_id bigint)",
+		"CREATE TABLE bank_settings(id integer PRIMARY KEY,registration_requires_approval boolean,approver_rule varchar(32),escalate_after_days int,plaza_max_level varchar(16),plaza_watermark boolean,department_default_level varchar(16),updated_at timestamp,updated_by varchar(36))",
+		"CREATE TABLE bank_members(user_id varchar(36) PRIMARY KEY,department_id varchar(36),joined_at timestamp)",
+		"CREATE TABLE bank_department_admins(department_id varchar(36),user_id varchar(36))",
+		"CREATE TABLE bank_user_groups(id varchar(36) PRIMARY KEY,owner_user_id varchar(36),name varchar(80),created_at timestamp,updated_at timestamp)",
+		"CREATE TABLE bank_user_group_members(group_id varchar(36),user_id varchar(36),role varchar(16))",
+		"CREATE TABLE bank_kb_grants(id varchar(36) PRIMARY KEY,kb_id varchar(36),owner_tenant_id bigint,subject_type varchar(16),subject_id varchar(36),level varchar(16),watermark boolean,reshare boolean,category varchar(40),created_by varchar(36),created_at timestamp)",
 		"CREATE TABLE chunks(id varchar(36) PRIMARY KEY,tenant_id bigint,knowledge_base_id varchar(36),knowledge_id varchar(36),is_enabled boolean,index_status text,chunk_type text,chunk_index int,content text,deleted_at timestamp)",
 	} {
 		require.NoError(t, db.Exec(sql).Error)
@@ -90,9 +95,9 @@ func fixture(t *testing.T, pg bool) (*Store, owner, string, string) {
 	kb := uuid.NewString()
 	other := uuid.NewString()
 	require.NoError(t, db.Exec("INSERT INTO tenants VALUES(1,'active',NULL),(2,'active',NULL)").Error)
-	require.NoError(t, db.Exec("INSERT INTO users VALUES(?,1,TRUE,NULL),(?,2,TRUE,NULL)", o.user, other).Error)
+	require.NoError(t, db.Exec("INSERT INTO users(id,tenant_id,is_active,deleted_at) VALUES(?,1,TRUE,NULL),(?,2,TRUE,NULL)", o.user, other).Error)
 	require.NoError(t, db.Exec("INSERT INTO tenant_members VALUES(?,1,'active','contributor',NULL),(?,2,'active','owner',NULL)", o.user, other).Error)
-	require.NoError(t, db.Exec("INSERT INTO knowledge_bases VALUES(?,1,?,'个人规则','document',FALSE,'',NULL)", kb, o.user).Error)
+	require.NoError(t, db.Exec("INSERT INTO knowledge_bases(id,tenant_id,creator_id,name,type,is_temporary,embedding_model_id,deleted_at) VALUES(?,1,?,'个人规则','document',FALSE,'',NULL)", kb, o.user).Error)
 	return New(db), o, kb, other
 }
 func exercise(t *testing.T, pg bool) {
@@ -100,7 +105,7 @@ func exercise(t *testing.T, pg bool) {
 	ctx := context.Background()
 	db := s.db
 	foreign := uuid.NewString()
-	require.NoError(t, db.Exec("INSERT INTO knowledge_bases VALUES(?,2,?,'another','document',FALSE,'',NULL)", foreign, other).Error)
+	require.NoError(t, db.Exec("INSERT INTO knowledge_bases(id,tenant_id,creator_id,name,type,is_temporary,embedding_model_id,deleted_at) VALUES(?,2,?,'another','document',FALSE,'',NULL)", foreign, other).Error)
 	add := func(ten int, lib, kind, status, enable, body string) *types.Knowledge {
 		r := types.Knowledge{TenantID: uint64(ten), KnowledgeBaseID: lib, Type: kind, Title: body, Source: kind, Channel: "web", ParseStatus: status, EnableStatus: enable}
 		require.NoError(t, db.Create(&r).Error)
@@ -191,20 +196,35 @@ func exercise(t *testing.T, pg bool) {
 	require.NoError(t, db.Model(&types.Knowledge{}).Where("id=?", renamedID).Update("title", "员工手动改名").Error)
 	_, e = s.call(ctx, c, "delete_document", args{ID: renamedID, Revision: 1})
 	require.ErrorIs(t, e, denied)
-	// Marker elsewhere does not cut off an already approved ordinary scope.
-	require.NoError(t, db.Exec("INSERT INTO bank_access_libraries VALUES(2,?)", foreign).Error)
-	_, e = s.call(ctx, c, "list_documents", args{})
+	// A library shared to the owner at read level is offered read-only
+	// ("published" tools over native derived text); withdrawing the bank
+	// grant cuts the application off on the next call.
+	_, _, e = s.issueScoped(ctx, o, foreign, "共享只读", publishedTools, "published")
+	require.ErrorIs(t, e, denied, "no Web actor and no grant")
+	web := types.WithCaller(ctx, types.Caller{TenantID: o.tenant, UserID: o.user, Role: types.TenantRoleContributor})
+	web = types.WithPrincipal(web, types.Principal{Type: types.PrincipalWebUser, ID: o.user})
+	web = types.WithPrincipalAuthSource(web, types.AuthSourceWeb)
+	_, _, e = s.issueScoped(web, o, foreign, "共享只读", publishedTools, "published")
+	require.ErrorIs(t, e, denied, "no bank grant yet")
+	require.NoError(t, db.Exec("INSERT INTO bank_kb_grants(id,kb_id,owner_tenant_id,subject_type,subject_id,level,watermark,reshare,created_by,created_at) VALUES(?,?,2,'user',?,'search_only',FALSE,FALSE,?,CURRENT_TIMESTAMP)", uuid.NewString(), foreign, o.user, other).Error)
+	_, _, e = s.issueScoped(web, o, foreign, "共享只读", publishedTools, "published")
+	require.ErrorIs(t, e, denied, "search_only is below read")
+	require.NoError(t, db.Exec("UPDATE bank_kb_grants SET level='read' WHERE kb_id=?", foreign).Error)
+	sr, stok, e := s.issueScoped(web, o, foreign, "共享只读", publishedTools, "published")
 	require.NoError(t, e)
-	require.NoError(t, db.Exec("INSERT INTO bank_access_libraries VALUES(1,?)", kb).Error)
-	_, e = s.call(ctx, c, "list_documents", args{})
+	sc := credential{sr.ID, hash(stok)}
+	got, e = s.call(ctx, sc, "search_published", args{Query: "隔离"})
+	require.NoError(t, e)
+	require.Contains(t, fmt.Sprint(got), otherDoc.ID)
+	_, e = s.call(ctx, sc, "add_document", args{Title: "x", Content: "y"})
 	require.ErrorIs(t, e, denied)
-	_, _, e = s.issue(ctx, o, kb, "新授权", catalog)
+	require.NoError(t, db.Exec("DELETE FROM bank_kb_grants WHERE kb_id=?", foreign).Error)
+	_, e = s.call(ctx, sc, "list_published_documents", args{})
 	require.ErrorIs(t, e, denied)
-	require.NoError(t, db.Exec("DELETE FROM bank_access_libraries WHERE kb_id=?", kb).Error)
 	for _, sql := range []string{"UPDATE tenant_members SET status='suspended' WHERE tenant_id=1", "UPDATE users SET is_active=FALSE WHERE tenant_id=1", "UPDATE tenants SET status='disabled' WHERE id=1", "UPDATE tenant_members SET role='viewer' WHERE tenant_id=1"} {
 		e = db.Transaction(func(tx *gorm.DB) error {
 			require.NoError(t, tx.Exec(sql).Error)
-			_, err := prove(tx, c, "list_documents", false)
+			_, err := s.prove(tx, c, "list_documents", false)
 			require.ErrorIs(t, err, denied)
 			return invalid
 		})
@@ -232,7 +252,7 @@ func exercise(t *testing.T, pg bool) {
 	_, e = s.call(ctx, c, "list_documents", args{})
 	require.ErrorIs(t, e, denied)
 	require.NoError(t, db.Exec("UPDATE bank_connector_grants SET expires_at='2000-01-01' WHERE id=?", rd.ID).Error)
-	_, e = prove(db, credential{rd.ID, hash(tok)}, "", false)
+	_, e = s.prove(db, credential{rd.ID, hash(tok)}, "", false)
 	require.ErrorIs(t, e, denied)
 	require.NoError(t, db.Exec("DROP TABLE bank_connector_events").Error)
 	_, e = s.call(ctx, credential{different.ID, hash(dt)}, "list_documents", args{})
@@ -261,7 +281,7 @@ func TestBankConnectorHTTP(t *testing.T) {
 			ctx := types.WithCaller(c.Request.Context(), types.Caller{TenantID: o.tenant, UserID: o.user, Role: types.TenantRoleContributor})
 			ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: o.user})
 			ctx = types.WithPrincipalAuthSource(ctx, types.AuthSourceWeb)
-			c.Request = c.Request.WithContext(bankaccess.BindInteractiveRequest(ctx))
+			c.Request = c.Request.WithContext(ctx)
 		}
 		c.Next()
 	})

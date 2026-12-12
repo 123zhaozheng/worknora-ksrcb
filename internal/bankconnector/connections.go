@@ -10,7 +10,7 @@ import (
 	"slices"
 	"time"
 
-	"github.com/Tencent/WeKnora/internal/bankaccess"
+	"github.com/Tencent/WeKnora/internal/bankspace"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -89,14 +89,11 @@ func (s *Store) libraries(ctx context.Context, o owner) ([]Library, error) {
 	for _, x := range own {
 		out = append(out, Library{x.ID, x.Name, "personal"})
 	}
-	published, err := bankaccess.New(s.db).ConnectorCandidates(ctx, "")
-	if err != nil && !errors.Is(err, bankaccess.ErrDenied) {
+	shared, err := s.sharedLibraries(ctx, o)
+	if err != nil {
 		return nil, err
 	}
-	for _, x := range published {
-		out = append(out, Library{x.KBID, x.Name, "published"})
-	}
-	return out, nil
+	return append(out, shared...), nil
 }
 
 func (s *Store) connect(ctx context.Context, o owner, name string, kbs, names []string) (ConnectionReceipt, string, error) {
@@ -125,7 +122,7 @@ func (s *Store) connect(ctx context.Context, o owner, name string, kbs, names []
 	c := connection{ID: uuid.NewString(), TenantID: o.tenant, UserID: o.user, AppName: name, Tools: joined, TokenHash: hash(token), ExpiresAt: now.Add(7 * 24 * time.Hour)}
 	receipt := ConnectionReceipt{ID: c.ID, AppName: name, Tools: tools, ExpiresAt: c.ExpiresAt}
 	err = s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		a, ok := bankaccess.ActorFromContext(ctx)
+		a, ok := bankspace.WebActor(ctx)
 		if !ok || a.UserID != o.user || a.TenantID != o.tenant {
 			return denied
 		}
@@ -158,14 +155,17 @@ func (s *Store) connect(ctx context.Context, o owner, name string, kbs, names []
 					return err
 				}
 			} else {
-				candidates, err := bankaccess.New(tx).ConnectorCandidates(ctx, kb)
+				ok, err := s.shared(tx, o, kb)
 				if err != nil {
 					return err
 				}
-				if len(candidates) != 1 || candidates[0].KBID != kb {
+				if !ok {
 					return denied
 				}
-				kind, title = "published", candidates[0].Name
+				kind = "published"
+				if err := tx.Table("knowledge_bases").Select("name").Where("id=?", kb).Row().Scan(&title); err != nil {
+					return err
+				}
 			}
 			own := split(tools, kind)
 			if kind == "personal" && !slices.Contains(own, "list_knowledge_bases") {
@@ -185,11 +185,6 @@ func (s *Store) connect(ctx context.Context, o owner, name string, kbs, names []
 				TokenHash: hash(childToken(token, id)), ExpiresAt: c.ExpiresAt, ConnectionID: &parent}
 			if err := tx.Create(&g).Error; err != nil {
 				return err
-			}
-			if kind == "published" {
-				if err := tx.Table("bank_connector_reader_bindings").Create(map[string]any{"grant_id": g.ID, "kb_id": kb, "user_id": o.user}).Error; err != nil {
-					return err
-				}
 			}
 			receipt.Libraries = append(receipt.Libraries, Library{kb, title, kind})
 		}
@@ -416,7 +411,7 @@ func (s *Store) connectionLibraries(ctx context.Context, kids []member) (any, er
 			}
 		case "published":
 			err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-				if _, e := bankaccess.AuthenticatePublishedApp(ctx, tx, k.cred.id, k.cred.digest, ""); e != nil {
+				if _, e := s.prove(tx, k.cred, "", false); e != nil {
 					return denied
 				}
 				return tx.Table("knowledge_bases").Where("id=?", k.g.KBID).Select("COALESCE(name,'')").Row().Scan(&title)

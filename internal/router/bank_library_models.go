@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"github.com/Tencent/WeKnora/internal/bankaccess"
+	"github.com/Tencent/WeKnora/internal/bankspace"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 )
@@ -18,11 +18,11 @@ var errNoLibraryEmbedding = errors.New("no embedding model available for departm
 // workspace would use by default. Department administrators create these
 // libraries without seeing model settings, so the choice cannot be left to them.
 type libraryModelPreparer struct {
-	base   bankaccess.NativeKBPreparer
+	base   bankspace.NativeKBPreparer
 	models interfaces.ModelService
 }
 
-func withLibraryEmbedding(base bankaccess.NativeKBPreparer, models interfaces.ModelService) bankaccess.NativeKBPreparer {
+func withLibraryEmbedding(base bankspace.NativeKBPreparer, models interfaces.ModelService) bankspace.NativeKBPreparer {
 	if base == nil || models == nil {
 		return base
 	}

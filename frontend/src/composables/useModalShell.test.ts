@@ -15,6 +15,11 @@ const renderer = vue.createRenderer<any, any>({
 })
 
 function fixture() {
+  const overlays: { getClientRects: () => unknown[]; visibility: string }[] = []
+  const document = {
+    querySelectorAll: () => overlays,
+    querySelector: () => overlays[0] || null,
+  }
   const dialogs: any[] = []
   const warnings: string[] = []
   const window = Object.assign(new EventTarget(), { setInterval, clearInterval })
@@ -63,7 +68,7 @@ function fixture() {
     runInNewContext(compiled, {
       exports, setTimeout, clearTimeout, CustomEvent,
       console: { ...console, error: (...args: unknown[]) => errors.push(args) },
-      window,
+      window, document, getComputedStyle: (node: { visibility: string }) => node,
       require(name: string) {
         if (modules[name]) return modules[name]
         if (name.endsWith('.vue')) return { default: {} }
@@ -88,8 +93,35 @@ function fixture() {
     app.mount({})
     return { vm: instance.value, unmount: () => { app.unmount(); assert.deepEqual(errors, []) } }
   }
-  return { mount, dialogs, resources, chat, ui, warnings, emit: modules['@/utils/assistantDataChange'].emitAssistantDataChange }
+  return { mount, window, overlays, useModalShell: modules['@/composables/useModalShell'].useModalShell, dialogs, resources, chat, ui, warnings, emit: modules['@/utils/assistantDataChange'].emitAssistantDataChange }
 }
+
+test('Escape leaves settings open while any child overlay is visible, even after a hidden dialog', () => {
+  const { useModalShell, window, overlays } = fixture()
+  let closed = 0
+  const app = renderer.createApp({
+    setup() {
+      useModalShell({ visible: () => true, close: () => closed++ })
+      return () => null
+    },
+  })
+  app.mount({})
+  const escape = () => window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Escape' }))
+  try {
+    overlays.push({ getClientRects: () => [], visibility: 'visible' })
+    const child = { getClientRects: () => [{}], visibility: 'visible' }
+    overlays.push(child)
+    escape()
+    assert.equal(closed, 0)
+    child.visibility = 'hidden'
+    escape()
+    assert.equal(closed, 1)
+  } finally {
+    app.unmount()
+  }
+  escape()
+  assert.equal(closed, 1)
+})
 
 async function settle() {
   // Drain asynchronous resource loading plus the Vue watchers it triggers.

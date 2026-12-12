@@ -61,10 +61,10 @@ function fixture(t: TestContext, embedded: boolean) {
   }
   const snapshot = structuredClone(graphExtract)
   const store = {
-    systemInfo: null as unknown,
-    ensureSystemInfo(force = false) {
+    graphEnabled: null as unknown,
+    ensureGraphAvailability(force = false) {
       return new Promise<unknown>((resolve, reject) => requests.push({ force, resolve, reject }))
-        .then(info => { store.systemInfo = info })
+        .then(enabled => { store.graphEnabled = enabled })
     },
   }
   const exports: { default?: vue.Component } = {}
@@ -74,6 +74,7 @@ function fixture(t: TestContext, embedded: boolean) {
     window: { open: (...args: unknown[]) => opened.push(args) },
     require(name: string) {
       if (name === 'vue') return vue
+      if (name === '@/components/AppIconButton.vue') return { __esModule: true, default: 'button' }
       if (name === 'vue-i18n') return { useI18n: () => ({ t: (key: string) => key }) }
       if (name === '@/stores/editorResources') return { useEditorResourcesStore: () => store }
       if (name === '@/stores/auth') return { useAuthStore: () => ({ hasRole: () => true }) }
@@ -157,18 +158,16 @@ for (const embedded of [false, true]) {
     f.expectState('loading')
   })
 
-  for (const engine of ['Neo4j', 'Memgraph', ' FutureEngine ']) {
-    test(`${mode}: ${engine.trim()} enables graph settings`, async t => {
-      const f = fixture(t, embedded)
-      f.requests[0]!.resolve({ graph_database_engine: engine })
-      await flush()
-      f.expectState('enabled')
-    })
-  }
+  test(`${mode}: graph availability enables graph settings`, async t => {
+    const f = fixture(t, embedded)
+    f.requests[0]!.resolve(true)
+    await flush()
+    f.expectState('enabled')
+  })
 
   test(`${mode}: only an explicit disabled engine shows the setup warning`, async t => {
     const f = fixture(t, embedded)
-    f.requests[0]!.resolve({ graph_database_engine: 'Not Enabled' })
+    f.requests[0]!.resolve(false)
     await flush()
     f.expectState('disabled')
     if (!embedded) {
@@ -189,12 +188,9 @@ for (const embedded of [false, true]) {
   const invalidResponses: Array<[string, unknown]> = [
     ['null response', null],
     ['undefined response', undefined],
-    ['missing engine', {}],
-    ['null engine', { graph_database_engine: null }],
-    ['empty engine', { graph_database_engine: '' }],
-    ['whitespace engine', { graph_database_engine: '  ' }],
-    ['boolean engine', { graph_database_engine: true }],
-    ['numeric engine', { graph_database_engine: 42 }],
+    ['empty object', {}],
+    ['string flag', 'false'],
+    ['numeric flag', 1],
   ]
   for (const [label, info] of invalidResponses) {
     test(`${mode}: ${label} is a retryable failure`, async t => {
@@ -214,7 +210,7 @@ for (const embedded of [false, true]) {
     await vue.nextTick()
     f.expectState('loading')
     assert.deepEqual(f.requests.map(request => request.force), [false, true])
-    f.requests[1]!.resolve({ graph_database_engine: 'Neo4j' })
+    f.requests[1]!.resolve(true)
     await flush()
     f.expectState('enabled')
   })
@@ -228,11 +224,11 @@ for (const embedded of [false, true]) {
       retry()
       retry()
       assert.deepEqual(f.requests.map(request => request.force), [false, true, true])
-      f.requests[2]!.resolve({ graph_database_engine: 'Neo4j' })
+      f.requests[2]!.resolve(true)
       await flush()
       f.expectState('enabled')
       if (staleOutcome === 'failure') f.requests[1]!.reject(new Error('Late HTTP 500'))
-      else f.requests[1]!.resolve({ graph_database_engine: 'Not Enabled' })
+      else f.requests[1]!.resolve(false)
       await flush()
       f.expectState('enabled')
     })

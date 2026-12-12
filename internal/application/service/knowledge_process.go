@@ -19,8 +19,8 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
-	"github.com/Tencent/WeKnora/internal/bankpublication"
 	"github.com/Tencent/WeKnora/internal/common"
+	"github.com/Tencent/WeKnora/internal/document"
 	werrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/infrastructure/chunker"
 	"github.com/Tencent/WeKnora/internal/infrastructure/docparser"
@@ -681,8 +681,9 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	}
 	logger.Infof(ctx, "[DocReader] 包含图片的Chunk数: %d, 总图片数: %d", chunksWithImages, totalImages)
 
-	if !isBankText(knowledge) {
-		// 打印每个Chunk的详细信息
+	// Managed files can contain internal clauses, scanned signatures and
+	// personal data. Keep the counts above but omit raw parser samples.
+	if knowledge.DocumentState == "" {
 		for idx, chunkData := range chunks {
 			contentPreview := chunkData.Content
 			contentPreview = cutLogPreview(contentPreview, 200)
@@ -1039,11 +1040,6 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 		knowledge.EmbeddingModelID = kb.EmbeddingModelID
 	}
 	enrichmentChunks := len(textChunks)
-	if isBankText(knowledge) {
-		// Controlled baseline uses only the native chunking/embedding store.
-		// Do not fan out approved text to summaries, wiki, graph or QA.
-		enrichmentChunks = 0
-	}
 	finalizeIndexedKnowledgeState(
 		knowledge,
 		totalStorageSize,
@@ -1090,10 +1086,8 @@ func (s *knowledgeService) processChunks(ctx context.Context,
 	} else {
 		s.skipStage(ctx, knowledge.ID, types.StageMultimodal, "skipped")
 		// The governed slice deliberately does not run optional enrichment.
-		if !isBankText(knowledge) {
-			if err := s.enqueueKnowledgePostProcessTask(ctx, knowledge); err != nil {
-				return err
-			}
+		if err := s.enqueueKnowledgePostProcessTask(ctx, knowledge); err != nil {
+			return err
 		}
 	}
 
@@ -3164,6 +3158,9 @@ func (s *knowledgeService) reparseKnowledge(
 		return nil, err
 	}
 
+	if existing.Locked() {
+		return nil, werrors.NewForbiddenError("已提交的版本不可重新解析，请上传新版本")
+	}
 	tenantID := existing.TenantID
 
 	// When the caller supplies new overrides (e.g. via the reparse confirm
@@ -3961,19 +3958,6 @@ func (s *knowledgeService) ProcessManualUpdate(ctx context.Context, t *asynq.Tas
 		return err
 	}
 
-	if isBankText(knowledge) {
-		text, ok, err := bankpublication.IndexableText(ctx, s.bankIngestionDB, knowledge.TenantID, knowledge.KnowledgeBaseID, knowledge.ID)
-		if err != nil {
-			return err
-		}
-		if !ok {
-			return nil // approval expired, was withdrawn, or was never present
-		}
-		payload.Content, payload.NeedCleanup = text, false
-	} else if err := s.requireOrdinaryIngestion(ctx, knowledge.KnowledgeBaseID, knowledge.Channel); err != nil {
-		return err
-	}
-
 	// Skip if already completed or being deleted
 	if knowledge.ParseStatus == types.ParseStatusCompleted {
 		logger.Infof(ctx, "ProcessManualUpdate: already completed, skipping: %s", payload.KnowledgeID)
@@ -4439,6 +4423,15 @@ func (s *knowledgeService) ProcessDocument(ctx context.Context, t *asynq.Task) e
 	normalizedBytes := 0
 	if convertResult != nil {
 		normalizedBytes = len(convertResult.MarkdownContent)
+		if knowledge.DocumentState == types.DocPending || knowledge.DocumentState == types.DocSuggested {
+			// Parse the original text before chunk overlap or image substitutions.
+			// Candidates are advisory only. Review can recover from stored chunks.
+			suggestion := document.Extract(knowledge.Title, convertResult.MarkdownContent)
+			data, _ := json.Marshal(suggestion)
+			if err := s.repo.UpdateKnowledgeColumn(ctx, knowledge.ID, "document_suggestion", string(data)); err != nil {
+				logger.Warnf(ctx, "Could not cache document suggestions for %s: %v", knowledge.ID, err)
+			}
+		}
 	}
 	logger.Infof(ctx, "Document text normalization completed in %s (knowledge=%s input_bytes=%d output_bytes=%d)",
 		time.Since(normalizeStarted), knowledge.ID, len(parsedMarkdown), normalizedBytes)

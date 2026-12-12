@@ -51,10 +51,12 @@ func TestKnowledgeProfileRouteTable(t *testing.T) {
 	for _, route := range []string{
 		"GET /api/v1/tenants/kv/:key", "PUT /api/v1/tenants/kv/:key",
 		"GET /api/v1/auth/config", "POST /api/v1/auth/register",
-		"POST /api/v1/system/admin/bank/departments",
-		"POST /api/v1/system/admin/bank/enrollments/:id/approve",
 	} {
 		require.True(t, served[route], route)
+	}
+	// Registration approval and departments moved to /api/v1/bank/space.
+	for _, route := range []string{"POST /api/v1/system/admin/bank/departments", "POST /api/v1/system/admin/bank/enrollments/:id/approve"} {
+		require.False(t, served[route], route)
 	}
 	caps := deploymentCapabilitiesFromRouter(p).Capabilities
 	require.True(t, caps["integrations.mcpserver"].Supported)

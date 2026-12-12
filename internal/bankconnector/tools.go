@@ -4,10 +4,8 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"unicode/utf8"
 
-	"github.com/Tencent/WeKnora/internal/bankaccess"
-	"github.com/Tencent/WeKnora/internal/bankpublication"
-	"github.com/Tencent/WeKnora/internal/bankread"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -15,15 +13,13 @@ import (
 )
 
 type args struct {
-	Publication int64  `json:"publication_version"`
-	Policy      int64  `json:"policy_version"`
-	ID          string `json:"document_id"`
-	Query       string `json:"query"`
-	Title       string `json:"title"`
-	Content     string `json:"content"`
-	Revision    int    `json:"expected_revision"`
-	Page        int    `json:"page"`
-	KB          string `json:"kb_id"`
+	ID       string `json:"document_id"`
+	Query    string `json:"query"`
+	Title    string `json:"title"`
+	Content  string `json:"content"`
+	Revision int    `json:"expected_revision"`
+	Page     int    `json:"page"`
+	KB       string `json:"kb_id"`
 }
 type passage struct {
 	ID      string `json:"document_id"`
@@ -41,7 +37,7 @@ func (draftWitness) TableName() string { return "bank_connector_drafts" }
 func (s *Store) call(ctx context.Context, c credential, tool string, a args) (any, error) {
 	var result any
 	err := s.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		g, e := prove(tx, c, tool, true)
+		g, e := s.prove(tx, c, tool, true)
 		if e != nil {
 			return e
 		}
@@ -50,14 +46,14 @@ func (s *Store) call(ctx context.Context, c credential, tool string, a args) (an
 			if g.ScopeKind != "published" {
 				return denied
 			}
-			app, err := bankaccess.AuthenticatePublishedApp(ctx, tx, c.id, c.digest, tool)
-			if err != nil {
+			// A shared library is read in its own tenant, read-only.
+			var tenant uint64
+			if e = tx.Table("knowledge_bases").Select("tenant_id").Where("id=?", g.KBID).Row().Scan(&tenant); e != nil {
 				return denied
 			}
-			if a.Page == 0 {
-				a.Page = 1
-			}
-			result, e = bankread.ApplicationProjection(ctx, tx, app, tool, a.ID, a.Query, a.Publication, a.Policy, a.Page)
+			shared := g
+			shared.TenantID = tenant
+			result, e = read(tx, shared, sharedTool[tool], a)
 		case "list_knowledge_bases":
 			var title string
 			e = personal(tx, owner{g.TenantID, g.UserID}, g.KBID).Select("b.name").Row().Scan(&title)
@@ -72,7 +68,7 @@ func (s *Store) call(ctx context.Context, c credential, tool string, a args) (an
 		if e != nil {
 			return e
 		}
-		if _, e = prove(tx, c, tool, false); e != nil {
+		if _, e = s.prove(tx, c, tool, false); e != nil {
 			return e
 		}
 		return event(tx, g.ID, tool)
@@ -88,6 +84,7 @@ func (s *Store) call(ctx context.Context, c credential, tool string, a args) (an
 // least one ready text chunk are eligible. Implied draft defaults never pass.
 func read(tx *gorm.DB, g grant, tool string, a args) (any, error) {
 	q := tx.Table("knowledges k").
+		Scopes(types.CurrentDocuments("k.", types.Today())).
 		Joins("JOIN chunks c ON c.tenant_id=k.tenant_id AND c.knowledge_base_id=k.knowledge_base_id AND c.knowledge_id=k.id AND c.deleted_at IS NULL AND c.is_enabled=TRUE AND c.index_status='ready' AND c.chunk_type='text'").
 		Where("k.tenant_id=? AND k.knowledge_base_id=? AND k.deleted_at IS NULL AND k.parse_status='completed' AND k.enable_status='enabled'", g.TenantID, g.KBID).
 		Where("(k.type='file' OR (k.type='manual' AND k.metadata ->> 'status'='publish'))")
@@ -133,7 +130,7 @@ func write(tx *gorm.DB, g grant, tool string, a args) (any, error) {
 			return nil, invalid
 		}
 		a.Content = strings.TrimSpace(strings.ReplaceAll(strings.TrimPrefix(a.Content, "\ufeff"), "\r\n", "\n"))
-		if _, err := bankpublication.ValidateTextFile("draft.md", "text/markdown", []byte(a.Content)); err != nil {
+		if !validDraft(a.Content) {
 			return nil, invalid
 		}
 	}
@@ -203,4 +200,32 @@ func write(tx *gorm.DB, g grant, tool string, a args) (any, error) {
 		return map[string]any{"document_id": a.ID, "status": "deleted"}, nil
 	}
 	return map[string]any{"document_id": a.ID, "revision": a.Revision + 1, "status": "draft"}, nil
+}
+
+// sharedTool maps the read-only tools of a shared ("published") library onto
+// the derived-text readers of personal libraries.
+var sharedTool = map[string]string{
+	"list_published_documents": "list_documents",
+	"search_published":         "grep_chunks",
+	"read_published_excerpt":   "read_document",
+}
+
+// validDraft accepts plain UTF-8 Markdown text up to 200 000 bytes: no
+// control characters, links, images, embedded HTML or resource URLs.
+func validDraft(content string) bool {
+	if content == "" || len(content) > 200000 || !utf8.ValidString(content) {
+		return false
+	}
+	for _, r := range content {
+		if r < 0x20 && r != '\n' && r != '\t' {
+			return false
+		}
+	}
+	lower := strings.ToLower(content)
+	for _, bad := range []string{"://", "](", "![", "<", "javascript:", "data:", "mailto:"} {
+		if strings.Contains(lower, bad) {
+			return false
+		}
+	}
+	return true
 }

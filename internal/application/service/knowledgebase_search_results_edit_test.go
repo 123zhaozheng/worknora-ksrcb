@@ -39,6 +39,40 @@ func TestSearchResultsSkipCancelledKnowledge(t *testing.T) {
 	}
 }
 
+func TestSearchResultsSkipNoncurrentPolicies(t *testing.T) {
+	svc, db := newKnowledgeSharedAccessService(t, nil)
+	require.NoError(t, db.AutoMigrate(&types.Chunk{}))
+	search := &knowledgeBaseService{kgRepo: svc.repo, chunkRepo: repository.NewChunkRepository(db)}
+	var hits []*types.IndexWithScore
+	for _, tc := range []struct {
+		id      string
+		control types.DocumentControl
+	}{
+		{"expired", types.DocumentControl{DocumentState: types.DocApproved, ValidThrough: "2000-01-01"}},
+		{"replaced", types.DocumentControl{DocumentState: types.DocApproved, ReplacedOn: "2000-01-02"}},
+		{"future", types.DocumentControl{DocumentState: types.DocApproved, EffectiveFrom: "2999-01-01"}},
+		{"pending", types.DocumentControl{DocumentState: types.DocPending}},
+		{"review", types.DocumentControl{DocumentState: types.DocReview}},
+		{"withdrawn", types.DocumentControl{DocumentState: types.DocWithdrawn}},
+		{"current", types.DocumentControl{DocumentState: types.DocApproved, ValidThrough: types.Today()}},
+	} {
+		seedKnowledge(t, db, &types.Knowledge{ID: tc.id, TenantID: 1, KnowledgeBaseID: "kb", Type: "file", ParseStatus: types.ParseStatusCompleted, DocumentControl: tc.control})
+		id := tc.id + "-chunk"
+		c := &types.Chunk{ID: id, TenantID: 1, KnowledgeBaseID: "kb", KnowledgeID: tc.id, Content: tc.id, ChunkType: types.ChunkTypeText, IsEnabled: true, IndexStatus: "ready"}
+		if tc.id == "current" {
+			c.NextChunkID = "expired-chunk"
+		}
+		require.NoError(t, db.Create(c).Error)
+		hits = append(hits, &types.IndexWithScore{ChunkID: id, KnowledgeID: tc.id})
+	}
+	for _, skip := range []bool{true, false} {
+		results, err := search.processSearchResults(newSharedAccessContext(), hits, 1, skip)
+		require.NoError(t, err)
+		require.Len(t, results, 1)
+		require.Equal(t, "current-chunk", results[0].ID)
+	}
+}
+
 func TestIsSearchableChunkSkipsUnsynchronizedEdits(t *testing.T) {
 	service := &knowledgeBaseService{}
 	for _, status := range []string{"processing", "failed"} {

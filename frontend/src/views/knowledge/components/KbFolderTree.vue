@@ -90,7 +90,7 @@
           />
           <template v-else>
             <span class="kb-folder-row__label">
-              {{ row.kind === 'root' ? (rootLabel || t('knowledgeBase.folderTree.rootRow')) : row.name }}
+              {{ row.kind === 'root' ? (rootLabel || t('knowledgeBase.folderTree.rootRow')) : row.depth > 2 ? row.path.split('/').slice(1).join(' / ') : row.name }}
             </span>
             <span class="kb-folder-row__trailing">
               <span class="kb-folder-row__count"
@@ -255,11 +255,11 @@ watch(
   /* Cap indent so a 8–10 level path still has room for the folder name.
      Past this depth the chevron already shows the parent/child relation. */
   --kb-folder-indent: 12px;
-  --kb-folder-indent-max: 4;
+  --kb-folder-indent-max: 2;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  width: 220px;
+  width: 240px;
   min-height: 0;
   padding-right:var(--app-space-3);
   margin-right:var(--app-space-4);

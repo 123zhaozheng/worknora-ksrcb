@@ -12,7 +12,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/config"
@@ -90,9 +89,6 @@ type knowledgeService struct {
 	memKBCloneProgress       sync.Map // taskID -> memProgressEntry[types.KBCloneProgress]
 	memKnowledgeMoveProgress sync.Map // taskID -> memProgressEntry[types.KnowledgeMoveProgress]
 
-	// Immutable after application construction; absent only in native-only test instances.
-	bankIngestionDB      *gorm.DB
-	bankIngestionControl func(context.Context, uint64, string) (bool, error)
 }
 
 const (
@@ -1210,12 +1206,8 @@ func (s *knowledgeService) SearchKnowledge(ctx context.Context, keyword string, 
 
 // SearchKnowledgeForScopes searches knowledge within the given scopes (e.g. for shared agent context).
 func (s *knowledgeService) SearchKnowledgeForScopes(ctx context.Context, scopes []types.KnowledgeSearchScope, keyword string, offset, limit int, fileTypes []string) ([]*types.Knowledge, bool, int64, error) {
-	allowed, err := access.OrdinarySearchScopes(ctx, scopes)
-	if err != nil {
-		return nil, false, 0, werrors.NewServiceUnavailableError("cannot verify knowledge search scope")
-	}
-	if len(allowed) == 0 {
+	if len(scopes) == 0 {
 		return nil, false, 0, nil
 	}
-	return s.repo.SearchKnowledgeInScopes(ctx, allowed, keyword, offset, limit, fileTypes)
+	return s.repo.SearchKnowledgeInScopes(ctx, scopes, keyword, offset, limit, fileTypes)
 }

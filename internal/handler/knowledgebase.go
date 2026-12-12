@@ -462,6 +462,10 @@ func (h *KnowledgeBaseHandler) CreateKnowledgeBase(c *gin.Context) {
 		c.Error(apperrors.NewForbiddenError("请使用管理员已配置的模型和文件存储"))
 		return
 	}
+	if !req.DocumentPolicy.Valid() || (req.DocumentPolicy != 0 && req.Type != "" && req.Type != types.KnowledgeBaseTypeDocument) {
+		_ = c.Error(apperrors.NewBadRequestError("文档管理只适用于文档库，请检查设置"))
+		return
+	}
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
 		_ = c.Error(apperrors.NewBadRequestError("name cannot be empty"))
@@ -555,7 +559,20 @@ func (h *KnowledgeBaseHandler) GetKnowledgeBase(c *gin.Context) {
 		return
 	}
 	// Fill counts (knowledge_count, chunk_count, is_processing) so hover/detail shows correct numbers
-	if fillErr := h.service.FillKnowledgeBaseCounts(c.Request.Context(), kb); fillErr != nil {
+	ctx := c.Request.Context()
+	reader, scoped := h.kbShareService.(interface {
+		ReaderDocumentCount(context.Context, string) (int64, error)
+	})
+	if scoped && kb.Type != types.KnowledgeBaseTypeFAQ && (!permission.HasPermission(types.OrgRoleEditor) || types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceWeb) {
+		count, countErr := reader.ReaderDocumentCount(ctx, kb.ID)
+		if countErr != nil {
+			c.Error(apperrors.NewInternalServerError("无法读取可见文档数"))
+			return
+		}
+		view := *kb
+		view.KnowledgeCount, view.ChunkCount, view.ProcessingCount, view.IsProcessing = count, 0, 0, false
+		kb = &view
+	} else if fillErr := h.service.FillKnowledgeBaseCounts(ctx, kb); fillErr != nil {
 		logger.Warnf(c.Request.Context(), "Failed to fill KB counts for %s: %v", kb.ID, fillErr)
 	}
 	tenantID := c.GetUint64(types.TenantIDContextKey.String())
@@ -622,14 +639,7 @@ func (h *KnowledgeBaseHandler) ListKnowledgeBases(c *gin.Context) {
 	}
 	kbs = filterKnowledgeBasesForAPIKeyScope(ctx, kbs)
 
-	// Controlled library titles, counts and descriptions are discoverable
-	// only through the dedicated governed catalog.
-	kbs, err = access.OrdinaryKnowledgeBases(ctx, kbs)
-	if err != nil {
-		c.Error(apperrors.NewServiceUnavailableError("cannot verify knowledge base catalog"))
-		return
-	}
-	// Get share counts for the remaining ordinary knowledge bases.
+	// Get share counts for the knowledge bases.
 	if len(kbs) > 0 && h.kbShareService != nil {
 		kbIDs := make([]string, len(kbs))
 		for i, kb := range kbs {
@@ -1491,10 +1501,6 @@ func (h *KnowledgeBaseHandler) CopyKnowledgeBase(c *gin.Context) {
 			return
 		}
 	}
-	if err := access.RequireOrdinaryKBCopy(ctx, tenantID, sourceKB.ID, targetKB.ID); err != nil {
-		_ = c.Error(err)
-		return
-	}
 	if !create {
 		tenant, _ := ctx.Value(types.TenantInfoContextKey).(*types.Tenant)
 		if err := access.ValidateKBTransferCompatibility(sourceKB,
@@ -1816,12 +1822,7 @@ func (h *KnowledgeBaseHandler) ListMoveTargets(c *gin.Context) {
 		return
 	}
 
-	allKBs, err = access.OrdinaryKnowledgeBases(ctx, allKBs)
-	if err != nil {
-		c.Error(apperrors.NewServiceUnavailableError("cannot verify move target catalog"))
-		return
-	}
-	// Filter eligible ordinary targets.
+	// Filter eligible targets.
 	targets := make([]*types.KnowledgeBase, 0)
 	for _, kb := range allKBs {
 		if kb.ID == sourceKBID {

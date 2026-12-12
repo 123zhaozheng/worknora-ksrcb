@@ -111,6 +111,7 @@ type ImageAssetValueSet struct {
 // compiles it into SQL, so de-duplication, filtering, sorting and paging all
 // run in the database and only the requested page leaves it.
 type ImageAssetQuery struct {
+	CurrentOnly bool
 	// Keyword is matched, lowercased, as a substring of the SearchFields'
 	// values joined by spaces. Empty disables the keyword match.
 	Keyword      string

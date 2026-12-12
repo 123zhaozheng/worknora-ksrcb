@@ -413,6 +413,8 @@ export default {
       similarQuestionsDesc: '添加与标准问意思相同但表述不同的问题，帮助系统更好地匹配用户查询。',
       negativeQuestions: '反例',
       negativeQuestionsDesc: '添加不应匹配此答案的问题，用于排除误匹配的情况。',
+      addItem: '添加{item}',
+      removeItem: '移除第 {index} 个{item}',
       editorCreate: '新增 FAQ 条目',
       editorEdit: '编辑 FAQ 条目',
       answerPlaceholder: '请输入答案内容，支持多行文本，按 Ctrl+Enter 或点击按钮添加',
@@ -420,7 +422,7 @@ export default {
       negativePlaceholder: '输入反例后点击加号添加',
       answerRequired: '请至少填写一个答案',
       emptyTitle: '暂无 FAQ 条目',
-      emptyDesc: '点击上方"新增 FAQ 条目"按钮开始创建',
+      emptyDesc: '点击上方的「＋」新建或导入问答',
       searchPlaceholder: '搜索问题和答案...',
       searchTest: '检索测试',
       createGroup: '新建',
@@ -500,8 +502,8 @@ export default {
     },
     postCreateHint: {
       title: '创建成功',
-      footer: '可继续调整配置，设置共享与数据源，完成后点击「保存并关闭」。',
-      followUpDesc: '可在左侧配置数据源，或在「共享管理」中发布到机构'
+      footer: '可继续调整配置，完成后点击「保存并关闭」。',
+      followUpDesc: '可继续配置模型和索引，或返回知识库添加内容。'
     },
     wikiBrowser: {
       editBtn: '编辑',
@@ -570,6 +572,7 @@ export default {
       editingBadge: '编辑中',
       pageActions: '页面操作',
       tabDocuments: '文档',
+      tabWiki: '知识百科',
       tabGallery: '画廊',
       tabDocumentsTip: '上传和管理原始文档',
       tabWikiTip: '由文档自动整理生成的 Wiki 页面',
@@ -657,6 +660,7 @@ export default {
       searchPlaceholder: '搜索 Wiki 页面...',
       searchNoResults: '没有找到匹配的页面',
       viewModeToggle: '切换目录视图',
+      backToDirectory: '返回目录',
       viewTree: '树形视图',
       viewList: '列表视图',
       newRootFolder: '新建目录',
@@ -787,9 +791,10 @@ export default {
       embeddingRequired: 'RAG 检索需要配置 Embedding 模型',
       lockedTip: '知识库已有内容，索引策略暂不支持调整。如需变更，请先清空知识库。',
       rebuildConfirmTitle: '重建索引',
-      rebuildConfirmBody: '索引策略已变更，是否对已有的 {count} 篇文档重新处理？这可能需要一些时间。',
+      rebuildConfirmBody: '索引策略已变更。要重新解析已有文档吗？已锁定的版本会跳过。',
       rebuildSuccess: '已提交重建任务，共 {count} 篇文档',
-      rebuildSkip: '稍后可在数据源中手动触发重建'
+      rebuildPartial: '已提交 {count} 篇文档，跳过 {skipped} 篇已锁定的文档',
+      rebuildSkip: '暂未重建索引，可稍后在文档列表中重新解析。'
     },
     wiki: {
       title: 'Wiki 设置',
@@ -857,14 +862,13 @@ export default {
       graph: '知识图谱',
       multimodal: '图像处理',
       asr: '音频处理',
-      datasource: '数据源',
       share: '共享管理',
       activity: '活动记录'
     },
     navGroups: {
       basic: '基础',
       processing: '索引与解析',
-      data: '存储与数据',
+      data: '存储',
       integration: '发布集成',
       management: '管理与审计'
     },
@@ -1366,6 +1370,8 @@ export default {
     }
   },
   knowledgeBase: {
+    backToLibraries: '返回知识库',
+    documentManagement: '文档管理',
     tagAddAction: '添加标签',
     documentCount: '{count} 个文档',
     filters: '筛选',
@@ -1462,7 +1468,8 @@ export default {
     tagPlaceholder: '请选择标签',
     noTags: '暂无标签',
     videosFilteredNoVLM: '已跳过 {count} 个视频文件（暂不支持视频上传）',
-    unsupportedTypesHint: '{types} 种格式暂无解析引擎，悬停查看',
+    parserPending: '{types} 种格式待配置',
+    unsupportedTypesHint: '{types} 种格式暂无解析引擎',
     goToParserSettings: '前往配置',
     importURL: '导入网页',
     addDocument: '添加文档',
@@ -1563,7 +1570,9 @@ export default {
     questionsRegenerated: '辅助召回问题已更新',
     staleGeneratedQuestions: '问题基于编辑前内容生成，可按需重新生成',
     noGeneratedQuestions: '暂无辅助召回问题',
-    notInitialized: '该知识库尚未完成初始化配置，请先前往设置页面配置模型信息后再上传文件',
+    notInitialized: '请先在「知识库设置 → 模型配置」中补全模型',
+    modelSetupRequired: '请联系系统管理员为此知识库配置模型，再添加文档',
+    storageSetupRequired: '请联系系统管理员为此知识库配置存储，再添加文档',
     missingStorageEngine: '该知识库尚未选择存储引擎，请先前往设置页面配置存储引擎后再上传内容。',
     missingStorageEngineUpload: '请先配置存储引擎后再上传内容',
     goToStorageSettings: '前往配置',
@@ -1658,7 +1667,9 @@ export default {
     statusCancelled: '已取消',
     statusDraft: '草稿',
     noDescription: '暂无描述',
-    emptyKnowledgeDragDrop: '知识为空，拖放上传',
+    emptyDocuments: '还没有文档',
+    emptyKnowledgeDragDrop: '点击「添加文档」或将文件拖到这里',
+    documentSizeLimit: '单个文件不超过 {size} MB',
     pdfDocFormat: 'pdf、doc 格式文件，不超过{size}M',
     textMarkdownFormat: 'text、markdown格式文件，不超过{size}M',
     dragFileNotText: '请拖拽文件而不是文本或链接',

@@ -41,6 +41,7 @@ func (r *graphSearchEvidenceRepository) GetGraphSourceChunks(
 			AND k.tenant_id = c.tenant_id AND k.knowledge_base_id = c.knowledge_base_id`).
 		Where("c.tenant_id = ? AND c.knowledge_base_id = ? AND c.id IN ?", tenantID, kbID, ids).
 		Where("c.deleted_at IS NULL AND k.deleted_at IS NULL AND c.is_enabled = ?", true).
+		Scopes(types.CurrentDocuments("k.", types.Today())).
 		Where("k.enable_status = ? AND k.parse_status <> ?", "enabled", types.ParseStatusDeleting).
 		Where("(c.index_status = ? OR c.index_status = ?)", "ready", "").
 		Order("c.id").Scan(&rows).Error

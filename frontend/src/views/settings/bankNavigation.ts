@@ -1,11 +1,22 @@
-const account = { key: 'userprofile', label: '我的账号', icon: 'user' } as const
+// Settings sections of the bank build. Labels are i18n keys (bankAdmin.settings.*);
+// every administrative section is hidden unless the signed-in user is a verified system admin.
+export type BankSettingsGroup = 'account' | 'system' | 'platform'
+const account = { key: 'userprofile', labelKey: 'bankAdmin.settings.navAccount', icon: 'user', group: 'account' } as const
 const administrative = [
-  { key: 'bank-departments', label: '部门与员工', icon: 'usergroup' },
-  { key: 'models', label: '知识处理模型', icon: 'control-platform' },
-  { key: 'parser', label: '文档解析', icon: 'file-search' },
-  { key: 'system-audit-log', label: '操作日志', icon: 'history' },
+  { key: 'bank-registration', labelKey: 'bankAdmin.settings.navRegistration', icon: 'user-checked', group: 'system' },
+  { key: 'bank-departments', labelKey: 'bankAdmin.settings.navDepartments', icon: 'usergroup', group: 'system' },
+  { key: 'bank-members', labelKey: 'bankAdmin.settings.navMembers', icon: 'user-setting', group: 'system' },
+  { key: 'bank-governance', labelKey: 'bankAdmin.settings.navGovernance', icon: 'task-checked', group: 'system' },
+  { key: 'system-audit-log', labelKey: 'bankAdmin.settings.navAudit', icon: 'history', group: 'system' },
+  { key: 'models', labelKey: 'bankAdmin.settings.navModels', icon: 'control-platform', group: 'platform' },
+  { key: 'parser', labelKey: 'bankAdmin.settings.navParser', icon: 'file-search', group: 'platform' },
 ] as const
 export type BankSettingsKey = typeof account.key | (typeof administrative)[number]['key']
+export const BANK_GROUP_LABEL: Record<BankSettingsGroup, string> = {
+  account: 'bankAdmin.settings.groupAccount',
+  system: 'bankAdmin.settings.groupSystem',
+  platform: 'bankAdmin.settings.groupPlatform',
+}
 export function bankSections(systemAdmin: boolean) {
   return systemAdmin ? [account, ...administrative] : [account]
 }

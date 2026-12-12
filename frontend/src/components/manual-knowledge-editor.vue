@@ -19,7 +19,6 @@ import type { KnowledgeProcessOverrides } from '@/types/knowledgeProcess'
 import { sanitizeHTML, safeMarkdownToHTML, hydrateProtectedFileImages } from '@/utils/security'
 import { continueListOnEnter, countContent, indentOnTab } from '@/utils/markdownEditing'
 import { useI18n } from 'vue-i18n'
-import AssistantActionsButton from '@/components/assistant/AssistantActionsButton.vue'
 
 interface KnowledgeBaseOption {
   label: string
@@ -62,13 +61,6 @@ const uploadConfirmStore = useUploadConfirmStore()
 const organizationStore = useOrganizationStore()
 const chatResources = useChatResourcesStore()
 const { t } = useI18n()
-// The assistant fills the open editor; the user saves the result.
-const assistantActions = computed(() => ['continue', 'outline', 'polish', 'summarize'].map(action => ({
-  key: action,
-  label: t(`manualEditor.assistant.${action}`),
-  query: t(`manualEditor.assistant.prompts.${action}`),
-})))
-
 const visible = computed({
   get: () => uiStore.manualEditorVisible,
   set: (val: boolean) => {
@@ -966,7 +958,7 @@ onBeforeUnmount(() => {
     :hide-footer="!initialLoaded"
     @update:visible="(v: boolean) => { visible = v }"
   >
-    <template #footer-left>
+    <template #[isNarrow?'footer-extra':'footer-left']>
       <div class="manual-editor-footer-meta">
         <t-tag size="small" theme="warning" variant="light" v-if="form.status === 'draft'">
           {{ $t('manualEditor.status.draftTag') }}
@@ -979,7 +971,7 @@ onBeforeUnmount(() => {
     </template>
 
     <template #footer-right>
-      <div class="manual-editor-footer-actions">
+      <div class="manual-editor-footer-actions" :class="{ 'is-narrow': isNarrow }">
         <t-button
           theme="default"
           variant="outline"
@@ -1085,8 +1077,6 @@ onBeforeUnmount(() => {
             </template>
           </div>
           <div class="editor-toolbar__view">
-            <AssistantActionsButton :label="$t('manualEditor.assistant.button')"
-              :title="$t('manualEditor.assistant.tooltip')" :actions="assistantActions" @mousedown.prevent />
             <t-tooltip placement="top-right" :show-arrow="false">
               <template #content>
                 <div class="shortcut-sheet">
@@ -1114,6 +1104,7 @@ onBeforeUnmount(() => {
                   type="button"
                   class="view-switch__btn"
                   :class="{ 'is-active': activeView === option.value, 'is-disabled': option.disabled }"
+                  :aria-label="option.tooltip"
                   :aria-disabled="option.disabled"
                   :aria-pressed="activeView === option.value"
                   @mousedown.prevent
@@ -1199,6 +1190,15 @@ onBeforeUnmount(() => {
 
   :deep(.t-button) {
     min-width: 88px;
+  }
+
+  &.is-narrow {
+    gap: var(--app-space-2);
+    :deep(.t-button) {
+      min-width: 0;
+      min-height: 40px;
+      padding-inline: var(--app-space-3);
+    }
   }
 }
 
@@ -1307,26 +1307,22 @@ onBeforeUnmount(() => {
   color: var(--td-text-color-placeholder);
 }
 
-/* 窄抽屉：与其让工具栏折行（视图切换会悬在第二行），不如把视图切换收成图标，
-   一行仍然装得下。文字含义由 tooltip 兜底。 */
+/* Keep view controls together and let the editing tools wrap by group. */
 .manual-editor--narrow {
-  .view-switch__btn {
-    padding: 0 6px;
+  .doc-head {
+    align-items: stretch;
+    flex-direction: column;
+    gap: var(--app-space-1);
   }
-
-  .view-switch__label {
-    display: none;
-  }
-
-  /* 极窄时的兜底：真放不下才换行，而不是把按钮藏进隐藏的滚动条里 */
-  .editor-toolbar {
-    flex-wrap: wrap;
-  }
-
-  .editor-toolbar__format {
-    flex-wrap: wrap;
-    overflow-x: visible;
-  }
+  .doc-meta { min-width: 0; }
+  .doc-meta__kb { max-width: calc(100% - 24px); }
+  .editor-toolbar { flex-wrap: wrap; gap: var(--app-space-1); }
+  .editor-toolbar__format { flex: 1 1 100%; flex-wrap: wrap; overflow: visible; }
+  .editor-toolbar__view { margin-left: auto; border-left: 0; padding-left: 0; }
+  .toolbar-divider { display: none; }
+  .view-switch__btn { justify-content: center; min-width: 36px; height: 32px; }
+  .toolbar-btn, .toolbar-shortcuts { width: 32px; height: 32px; }
+  .view-switch__label { display: none; }
 }
 
 /* ---------- 编辑区 ---------- */
@@ -1388,8 +1384,8 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: var(--app-radius-sm);
-  background: var(--td-bg-color-component-disabled);
+  border-radius: var(--app-radius-pill);
+  background: var(--app-sidebar);
   border: 1px solid var(--td-component-stroke);
 }
 
@@ -1397,10 +1393,10 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: 4px;
-  height: 24px;
-  padding: 0 8px;
+  height: 28px;
+  padding: 0 var(--app-space-2);
   border: none;
-  border-radius: var(--app-radius-xs);
+  border-radius: var(--app-radius-pill);
   background: transparent;
   color: var(--td-text-color-secondary);
   font-size: var(--app-text-sm);
@@ -1417,7 +1413,7 @@ onBeforeUnmount(() => {
   &.is-active {
     background: var(--td-bg-color-container);
     color: var(--td-text-color-primary);
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    box-shadow: var(--app-elev-1), 0 0 0 1px var(--app-line);
   }
 
   &.is-disabled {

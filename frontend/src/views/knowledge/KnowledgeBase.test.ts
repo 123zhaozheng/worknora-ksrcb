@@ -60,6 +60,49 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
   }
 }
 
+test('sharing opens one dialog with an access destination, while readers go straight to their permissions', async t => {
+  const { vm } = await setup(t)
+  vm.bankAccess = { can_manage: true, can_edit: true }
+  assert.equal(vm.kbViewTabs.some((tab: { key: string }) => tab.key === 'access'), false)
+  vm.handleShare()
+  assert.equal(vm.shareDialogVisible, true)
+  assert.equal(vm.shownKbTab, 'documents')
+  vm.openAccess()
+  assert.equal(vm.shareDialogVisible, false)
+  assert.equal(vm.shownKbTab, 'access')
+
+  vm.activeKbTab = 'gallery'
+  vm.bankAccess = { can_manage: false, can_edit: false }
+  vm.handleShare()
+  assert.equal(vm.shareDialogVisible, false)
+  assert.equal(vm.shownKbTab, 'access')
+
+  vm.activeKbTab = 'gallery'
+  vm.bankCanReshare = true
+  vm.handleShare()
+  assert.equal(vm.shareDialogVisible, true)
+  assert.equal(vm.shownKbTab, 'gallery')
+})
+
+test('management keeps a stable position for managers and respects editor and reader permissions', async t => {
+  const { vm } = await setup(t)
+  const keys = () => Array.from(vm.kbViewTabs, (tab: { key: string }) => tab.key)
+  vm.bankAccess = { can_manage: true, can_edit: true }
+  assert.deepEqual(keys(), ['documents', 'gallery', 'management'])
+  vm.kbInfo.document_policy = 1
+  assert.deepEqual(keys(), ['documents', 'gallery', 'management'])
+  vm.bankAccess = { can_manage: false, can_edit: true }
+  assert.deepEqual(keys(), ['documents', 'gallery', 'management'])
+  vm.kbInfo.document_policy = 0
+  assert.deepEqual(keys(), ['documents', 'gallery'])
+  vm.bankAccess.has_managed = true
+  assert.deepEqual(keys(), ['documents', 'gallery', 'management'])
+  vm.activeKbTab = 'management'
+  vm.bankAccess = { can_manage: false, can_edit: false, has_managed: true }
+  assert.equal(vm.shownKbTab, 'documents')
+  assert.deepEqual(keys(), ['documents', 'gallery'])
+})
+
 test('document batch selection stays local and does not offer contextual AI chat', async t => {
   const f = await setup(t)
   f.hook.cardList.value = ['selected-a', 'selected-b'].map(id => ({ id, parse_status: 'completed' }))

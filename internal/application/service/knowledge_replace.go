@@ -51,6 +51,9 @@ func (s *knowledgeService) ReplaceKnowledgeFile(ctx context.Context,
 	if kb != nil && kb.Type == types.KnowledgeBaseTypeFAQ {
 		return nil, werrors.NewBadRequestError("FAQ 知识库不支持文件上传，请使用 FAQ 导入功能")
 	}
+	if existing.DocumentState != "" || kb != nil && kb.DocumentPolicy.Has(types.ManageAll) {
+		return nil, werrors.NewBadRequestError("受管理文件不可覆盖，请上传新版本")
+	}
 	if existing.Type != "file" || existing.FilePath == "" {
 		return nil, werrors.NewBadRequestError("only file knowledge can have its file replaced")
 	}

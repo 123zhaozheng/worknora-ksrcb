@@ -19,9 +19,10 @@
       @change="(e) => handleFilesChange(e, true)"
     />
 
-    <t-tooltip :content="tooltipText" placement="top">
+    <t-tooltip :content="tooltipText" :disabled="!!triggerLabel || menuOpen || urlDialogVisible" placement="top">
       <t-dropdown
         :options="dropdownOptions"
+        :popup-props="{ onVisibleChange: setMenuOpen }"
         trigger="click"
         :placement="placement"
         @click="handleActionSelect"
@@ -43,18 +44,19 @@
       </t-dropdown>
     </t-tooltip>
 
-    <t-dialog
+    <t-dialog attach="body" placement="center" :z-index="dialogZIndex" destroy-on-close
       v-model:visible="urlDialogVisible"
       :header="t('knowledgeBase.importURLTitle')"
       :confirm-btn="{ content: t('common.confirm'), theme: 'primary' }"
       :cancel-btn="{ content: t('common.cancel') }"
-      width="500px"
+      width="min(500px, calc(100vw - 32px))"
       @confirm="handleUrlDialogConfirm"
       @cancel="handleUrlDialogCancel"
     >
       <div class="url-import-form">
         <div class="url-input-label">{{ t('knowledgeBase.urlLabel') }}</div>
         <t-input
+          :aria-label="t('knowledgeBase.urlLabel')"
           v-model="urlInputValue"
           :placeholder="t('knowledgeBase.urlPlaceholder')"
           clearable
@@ -83,6 +85,7 @@ const props = withDefaults(defineProps<{
   triggerClass?: string
   dataGuide?: string
   tooltip?: string
+  dialogZIndex?: number
   placement?: 'top' | 'bottom' | 'bottom-right' | 'bottom-left'
 }>(), {
   acceptFileTypes: '',
@@ -105,6 +108,10 @@ const { t } = useI18n()
 
 const fileInputRef = ref<HTMLInputElement | null>(null)
 const folderInputRef = ref<HTMLInputElement | null>(null)
+const menuOpen = ref(false)
+function setMenuOpen(visible: boolean) {
+  menuOpen.value = visible
+}
 const urlDialogVisible = ref(false)
 const urlInputValue = ref('')
 
@@ -210,7 +217,8 @@ const handleUrlDialogConfirm = () => {
     return
   }
   try {
-    new URL(url)
+    const address = new URL(url)
+    if (address.protocol !== 'https:' && address.protocol !== 'http:') throw new Error('Unsupported URL protocol')
   } catch {
     MessagePlugin.warning(t('knowledgeBase.invalidURL'))
     return

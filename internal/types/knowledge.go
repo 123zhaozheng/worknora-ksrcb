@@ -96,6 +96,7 @@ const (
 // KnowledgeListFilter aggregates optional filters for listing knowledge entries
 // under a knowledge base. Empty / zero fields mean "no filter on that dimension".
 type KnowledgeListFilter struct {
+	CurrentOnly bool
 	// TagIDs filters by multiple tags (OR semantics: match any of the given tags).
 	TagIDs []string
 	// Keyword performs a LIKE match on file_name / title when non-empty.
@@ -166,6 +167,9 @@ func (order KnowledgeListSortOrder) Valid() bool {
 // It contains metadata about the knowledge source, its processing status,
 // and references to the physical file if applicable.
 type Knowledge struct {
+	DocumentControl    `gorm:"embedded"`
+	DocumentSuggestion string `json:"-" gorm:"type:text"`
+	DocumentTerm       string `json:"document_term,omitempty" gorm:"-"`
 	// Unique identifier of the knowledge
 	ID string `json:"id"                 gorm:"type:varchar(36);primaryKey" extensions:"x-agent=knowledge_id"`
 	// Workspace ID
@@ -299,6 +303,12 @@ func (k *Knowledge) GetMetadata() map[string]string {
 		metadata[k] = fmt.Sprintf("%v", v)
 	}
 	return metadata
+}
+
+// Expose the term on list rows without disclosing the internal audit fields.
+func (k *Knowledge) AfterFind(*gorm.DB) error {
+	k.DocumentTerm = k.DocumentDetails.Term
+	return nil
 }
 
 // BeforeCreate initializes required defaults for new Knowledge entities.

@@ -322,6 +322,7 @@ export interface KnowledgeBaseStoreView {
 }
 
 export function createKnowledgeBase(data: {
+  document_policy?: number;
   name: string;
   description?: string;
   type?: 'document' | 'faq';
@@ -496,6 +497,7 @@ export function uploadKnowledgeFile(
   kbId: string,
   data: {
     file: File
+    manage_document?: boolean
     tag_ids?: string[]
     fileName?: string
     process_config?: KnowledgeProcessOverrides | string
@@ -523,7 +525,7 @@ export function uploadKnowledgeFile(
 // data.tag_ids: 可选，指定知识所属的多个标签 ID
 export function createKnowledgeFromURL(
   kbId: string,
-  data: { url: string; enable_multimodel?: boolean; tag_ids?: string[]; process_config?: KnowledgeProcessOverrides },
+  data: { url: string; manage_document?: boolean; enable_multimodel?: boolean; tag_ids?: string[]; process_config?: KnowledgeProcessOverrides },
 ) {
   return post(`/api/v1/knowledge-bases/${kbId}/knowledge/url`, data);
 }
@@ -899,7 +901,7 @@ export function searchKnowledge(
   offset = 0,
   limit = 20,
   fileTypes?: string[],
-  options?: { agent_id?: string; agent_source_tenant_id?: string; recent?: boolean }
+  options?: { agent_id?: string; agent_source_tenant_id?: string; recent?: boolean; signal?: AbortSignal }
 ) {
   const query = new URLSearchParams();
   if (keyword) {
@@ -913,7 +915,7 @@ export function searchKnowledge(
   if (options?.agent_id) query.set('agent_id', options.agent_id);
   if (options?.agent_source_tenant_id) query.set('agent_source_tenant_id', options.agent_source_tenant_id);
   if (options?.recent) query.set('recent', 'true');
-  return get(`/api/v1/knowledge/search?${query.toString()}`);
+  return get(`/api/v1/knowledge/search?${query.toString()}`, { signal: options?.signal });
 }
 
 export function knowledgeSemanticSearch(data: {

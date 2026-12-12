@@ -1,5 +1,5 @@
 <template>
-  <div class="wiki-browser">
+  <div class="wiki-browser" :class="{ 'show-reader': (selectedPage || activeSystemView) && !showDirectory }">
     <!-- Graph view (full screen) -->
     <template v-if="view === 'graph'">
       <div class="wiki-graph">
@@ -164,7 +164,7 @@
         </div>
 
         <!-- Graph page detail drawer -->
-        <t-drawer v-model:visible="graphDrawerVisible" :header="graphDrawerPage?.title || ''" size="480px"
+        <t-drawer v-model:visible="graphDrawerVisible" :header="graphDrawerPage?.title || ''" attach="body" size="min(480px, 100vw)"
           :footer="false" placement="right" :show-overlay="false" :close-btn="true" destroy-on-close
           class="wiki-graph-drawer">
           <template v-if="graphDrawerPage">
@@ -201,7 +201,7 @@
     <!-- Browser view (left list + right reader) -->
     <template v-else>
       <!-- Left Panel: Page List -->
-      <aside class="wiki-sidebar">
+      <aside class="wiki-sidebar" :class="{ 'wiki-sidebar--empty': !loading && !hasContentPages && !indexAvailable && !selectedPage && !activeSystemView }">
         <div class="wiki-sidebar-header">
           <div v-if="stats && (stats.pending_tasks > 0 || stats.is_active)" class="wiki-queue-status">
             <t-loading size="small" />
@@ -423,6 +423,9 @@
 
       <!-- Right Panel: Reader -->
       <div class="wiki-content">
+        <button type="button" class="wiki-directory-link" @click="showDirectory = true">
+          <t-icon name="chevron-left" size="16px" />{{ $t('knowledgeEditor.wikiBrowser.backToDirectory') }}
+        </button>
         <div class="wiki-reader">
           <div class="wiki-reader-inner">
             <template v-if="selectedPage">
@@ -459,8 +462,6 @@
                                 })
                                 }}</span>
                               </div>
-                              <AssistantButton v-if="props.canEdit"
-                                :label="$t('knowledgeEditor.wikiBrowser.issueFixBtn')" @click="triggerAutoFix" />
                             </div>
                             <div class="wiki-issue-popup-list">
                               <div v-for="issue in pageIssues" :key="issue.id" class="wiki-issue-popup-item">
@@ -491,8 +492,6 @@
                                         }) }}
                                     </span>
                                     <div v-if="props.canEdit" class="wiki-issue-popup-actions">
-                                      <AssistantButton :label="$t('knowledgeEditor.wikiBrowser.issueFixSingle')"
-                                        @click="triggerFixIssue(issue)" />
                                       <span class="wiki-issue-popup-action"
                                         style="color: var(--td-text-color-placeholder);"
                                         @click="handleIssueIgnore(issue.id)">{{
@@ -550,8 +549,6 @@
                         </t-button>
                       </template>
                       <template v-else>
-                        <AssistantActionsButton icon-only :label="$t('assistant.actions.readContent')"
-                          :actions="readingAssistantActions" />
                         <t-tooltip v-if="props.canEdit" :content="$t('knowledgeEditor.wikiBrowser.editBtn')"
                           placement="top">
                           <button type="button" class="wiki-action-btn"
@@ -703,7 +700,7 @@
 
     <!-- Global Issues Drawer -->
     <t-drawer v-model:visible="showGlobalIssuesDrawer" :header="$t('knowledgeEditor.wikiBrowser.globalIssuesTitle')"
-      size="480px" :footer="false" class="wiki-global-issues-drawer">
+      size="min(480px, 100vw)" attach="body" :close-btn="true" :footer="false" class="wiki-global-issues-drawer">
       <div class="wiki-issue-popup-list">
         <div v-for="issue in globalIssues" :key="issue.id" class="wiki-issue-popup-item">
           <div class="wiki-issue-popup-main">
@@ -757,9 +754,9 @@
       @reverted="onPageReverted" />
 
     <!-- Create page dialog -->
-    <t-dialog v-model:visible="showCreatePageDialog" :header="$t('knowledgeEditor.wikiBrowser.newPageTitle')"
+    <t-dialog attach="body" placement="center" v-model:visible="showCreatePageDialog" :header="$t('knowledgeEditor.wikiBrowser.newPageTitle')"
       :confirm-btn="{ content: $t('common.confirm'), loading: creatingPage }" :cancel-btn="$t('common.cancel')"
-      width="520px" @confirm="submitCreatePage">
+      width="min(520px, calc(100vw - 32px))" @confirm="submitCreatePage">
       <div class="wiki-create-page-form">
         <div class="wiki-create-page-field">
           <label>{{ $t('knowledgeEditor.wikiBrowser.newPageTitleLabel') }}</label>
@@ -838,10 +835,6 @@ import {
 import { resolveWikiBacklinkTitle } from './wikiBacklinkTitles'
 import { buildGraphLayout, graphNodeRadius, stepGraphLayout, visibleGraphLabels, graphPointBounds, initialGraphViewport, graphClusterOutline, graphLandmarkTitle, graphDetailSlugs, graphDetailLevelForSlug, GRAPH_DETAIL_MAX, type GraphBounds, type GraphCluster, type LayoutPlacement } from './wikiGraphLayout'
 import { getKnowledgeDetails } from '@/api/knowledge-base'
-import { useAssistantStore } from '@/stores/assistant'
-import AssistantButton from '@/components/assistant/AssistantButton.vue'
-import AssistantActionsButton from '@/components/assistant/AssistantActionsButton.vue'
-import { useAssistantPageContext } from '@/composables/useAssistantPageContext'
 import {
   listWikiPages,
   listWikiFolders,
@@ -870,7 +863,6 @@ import {
 
 const router = useRouter()
 const route = useRoute()
-const assistant = useAssistantStore()
 const settingsStore = useSettingsStore()
 
 ensureLiteralSingleTildeOnGlobalMarked()
@@ -1015,32 +1007,15 @@ const INDEX_SECTION_ORDER = [
 // virtual index overview. Entering the index clears the selected page, and
 // picking a page clears the system view flag.
 const activeSystemView = ref<'' | 'index'>('')
+const showDirectory = ref(false)
+watch([selectedPage, activeSystemView], () => { showDirectory.value = false })
 
 // When the user types into the search box we leave pagination mode and
 // show a flat result list instead. Bucketed state is preserved behind
 // the scenes so clearing the query can snap back without re-fetching.
 const searchResults = ref<WikiPage[] | null>(null)
 const pageIssues = ref<WikiPageIssue[]>([])
-const readingAssistantActions = computed(() => {
-  const source = JSON.stringify({ knowledge_base_id: props.knowledgeBaseId, wiki_slug: selectedPage.value?.slug });
-  return [
-    { key: 'summary', label: t('assistant.actions.readSummary'), query: t('assistant.prompts.readSummary', { source }) },
-    { key: 'steps', label: t('assistant.actions.readSteps'), query: t('assistant.prompts.readSteps', { source }) },
-    { key: 'faq', label: t('assistant.actions.extractFaq'), query: t('assistant.prompts.extractFaq', { source }) },
-  ];
-})
 const showIssuesBox = ref(false)
-useAssistantPageContext(() => {
-  const page = selectedPage.value
-  if (!page) return null
-  return {
-    page: 'wiki',
-    knowledgeBaseId: props.knowledgeBaseId,
-    wikiSlug: page.slug,
-    wikiTitle: page.title,
-    wikiIssueIds: pageIssues.value.map(issue => issue.id),
-  }
-})
 const showGlobalIssuesDrawer = ref(false)
 const globalIssues = ref<WikiPageIssue[]>([])
 const stats = ref<WikiStats | null>(null)
@@ -2796,6 +2771,7 @@ async function loadIndex() {
 // overview. Re-uses the intro already fetched during loadPages(); only
 // re-fetches on first ever open or if a prior attempt failed.
 async function openIndexView() {
+  showDirectory.value = false
   selectedPage.value = null
   activeSystemView.value = 'index'
   if (!indexMarkdown.value) {
@@ -3762,31 +3738,6 @@ async function handleIssueIgnore(issueId: string) {
     console.error('Failed to update issue status:', e)
   }
 }
-
-function triggerFixIssue(issue: WikiPageIssue) {
-  if (!selectedPage.value) return
-  showIssuesBox.value = false
-  assistant.open({
-    query: t('knowledgeEditor.wikiBrowser.issueFixPromptSingle', { description: issue.description }),
-    focus: { wikiIssueIds: [issue.id] },
-  })
-}
-
-function triggerAutoFix() {
-  if (!selectedPage.value || pageIssues.value.length === 0) return
-  showIssuesBox.value = false
-  assistant.open({
-    query: t('knowledgeEditor.wikiBrowser.issueFixPromptAll', { count: pageIssues.value.length }),
-    focus: { wikiIssueIds: pageIssues.value.map(issue => issue.id) },
-  })
-}
-
-// The assistant may have rewritten the page or resolved its issues.
-watch(() => assistant.visible, (visible, wasVisible) => {
-  if (!wasVisible || visible || editingPage.value) return
-  void refreshSelectedPage()
-  void loadStats()
-})
 
 async function doSearch() {
   if (!searchQuery.value.trim()) {
@@ -5817,6 +5768,37 @@ onUnmounted(() => {
 .wiki-reader-inner {
   width: 100%;
 }
+.wiki-directory-link { display: none; }
+.wiki-sidebar--empty {
+  width: 100%;
+  border: 0;
+  .wiki-sidebar-header { max-width: 360px; }
+  + .wiki-content { display: none; }
+}
+@container kb-page (max-width: 720px) {
+  .wiki-browser.show-reader .wiki-sidebar, .wiki-browser:not(.show-reader) .wiki-content {
+    display: none;
+  }
+  .wiki-browser .wiki-sidebar { width: 100%; min-width: 0; border: 0; }
+  .wiki-browser .wiki-reader { padding-inline: 0; }
+  .wiki-browser .wiki-reader-title-row { flex-wrap: wrap; gap: var(--app-space-2); }
+  .wiki-directory-link {
+    display: inline-flex;
+    align-items: center;
+    align-self: flex-start;
+    flex: none;
+    gap: var(--app-space-1);
+    padding: 0 var(--app-space-2);
+    min-height: 44px;
+    background: transparent;
+    border: 0;
+    border-radius: var(--app-radius-pill);
+    color: var(--app-ink-2);
+    font: inherit;
+    cursor: pointer;
+    &:hover { background: var(--app-hover); }
+  }
+}
 
 .wiki-reader-header {
   margin-bottom: 24px;
@@ -6649,6 +6631,7 @@ span.graph-focus-name {
 }
 
 .wiki-graph-empty {
+  box-sizing: border-box;
   position: absolute;
   top: 0;
   left: 0;

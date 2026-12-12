@@ -100,7 +100,8 @@
                   <t-dropdown :options="getModelOptions(model._modelType, model)" placement="bottom-right" attach="body"
                     trigger="click"
                     @click="(data: any) => handleMenuAction({ value: data.value }, model._modelType, model)">
-                    <t-button variant="text" shape="square" size="small" class="model-card__action-btn model-card__more">
+                    <t-button variant="text" shape="square" size="small" class="model-card__action-btn model-card__more"
+                      :aria-label="$t('bankHome.spaces.more')" :title="$t('bankHome.spaces.more')">
                       <t-icon name="ellipsis" />
                     </t-button>
                   </t-dropdown>
@@ -118,7 +119,7 @@
                         shape="square"
                         variant="text"
                         size="small"
-                        class="model-card__action-btn model-card__delete"
+                        class="model-card__action-btn model-card__delete" :aria-label="$t('common.delete')"
                         @click.stop
                       >
                         <template #icon><t-icon name="delete" /></template>
@@ -172,10 +173,11 @@
     </div>
 
     <t-dialog
+      attach="body" placement="center"
       v-model:visible="showUsageDialog"
       :header="$t('modelSettings.usage.title')"
       :footer="false"
-      width="680px"
+      width="min(680px, calc(100vw - 32px))"
       destroy-on-close
     >
       <div v-if="usageConflict" class="model-usage-dialog">
@@ -283,7 +285,7 @@
 
     <!-- 模型编辑器抽屉 -->
     <ModelEditorDialog v-model:visible="showDialog" :model-type="currentModelType" :model-data="editingModel"
-      :draft="modelDraft" :save-model="handleModelSave" />
+      :save-model="handleModelSave" />
     <ModelDebugDrawer v-model:visible="showDebugDrawer" :models="allModels" />
 
   </div>
@@ -295,8 +297,6 @@ import { MessagePlugin } from 'tdesign-vue-next'
 import { AddIcon, PlayCircleIcon } from 'tdesign-icons-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import { useAssistantPageContext } from '@/composables/useAssistantPageContext'
-import { useAssistantStore, type AssistantModelDraft } from '@/stores/assistant'
 import ModelEditorDialog from '@/components/ModelEditorDialog.vue'
 import ModelDebugDrawer from '@/components/ModelDebugDrawer.vue'
 import {
@@ -337,7 +337,6 @@ const chatResources = useChatResourcesStore()
 const providersStore = useModelProvidersStore()
 const router = useRouter()
 const route = useRoute()
-const assistant = useAssistantStore()
 type ModelType = 'chat' | 'embedding' | 'rerank' | 'vllm' | 'asr'
 type FilterType = 'all' | ModelType
 
@@ -348,7 +347,6 @@ const usageConflict = ref<ModelUsageDetails | null>(null)
 const usageConflictModelName = ref('')
 const currentModelType = ref<ModelType>('chat')
 const editingModel = ref<any>(null)
-const modelDraft = ref<Record<string, unknown> | null>(null)
 const loading = ref(true)
 const activeTypeFilter = ref<FilterType>('all')
 const modelQuery = ref('')
@@ -357,6 +355,8 @@ const MODEL_TAB_TYPES: ModelType[] = ['chat', 'embedding', 'rerank', 'vllm', 'as
 const KNOWLEDGE_BASE_EDITOR_HOST_ROUTES = new Set([
   'home',
   'knowledgeBaseList',
+  'spaceLibraries',
+  'plaza',
   'knowledgeBaseDetail',
   'globalCreatChat',
   'kbCreatChat',
@@ -507,14 +507,6 @@ const modelDisplayName = (model: any) => {
   const displayName = typeof model.displayName === 'string' ? model.displayName.trim() : ''
   return displayName || model.name
 }
-
-useAssistantPageContext(() => {
-  const model = showDialog.value ? editingModel.value : null
-  return {
-    page: 'settings_models',
-    ...(model?.id ? { modelId: model.id, modelName: modelDisplayName(model) } : {}),
-  }
-})
 
 const contextWindowTitle = (tokens?: number) => {
   if (isDefaultContextWindow(tokens)) {
@@ -905,8 +897,6 @@ function getModelType(type: ModelType): 'KnowledgeQA' | 'Embedding' | 'Rerank' |
   return typeMap[type]
 }
 
-// The assistant links here to edit a model (?model_id=) or to add one it
-// filled in; the user enters the key and saves.
 const openRequestedModel = () => {
   const id = typeof route.query.model_id === 'string' ? route.query.model_id : ''
   if (!id || loading.value) return
@@ -917,27 +907,6 @@ const openRequestedModel = () => {
   else MessagePlugin.warning(t('modelSettings.toasts.linkedModelMissing'))
 }
 
-const openModelDraft = (draft: AssistantModelDraft) => {
-  if (!authStore.hasRole('admin')) return
-  currentModelType.value = draft.type
-  editingModel.value = null
-  modelDraft.value = {
-    ...(draft.source ? { source: draft.source } : {}),
-    ...(draft.provider ? { provider: draft.provider } : {}),
-    ...(draft.model_name ? { modelName: draft.model_name } : {}),
-    ...(draft.display_name ? { displayName: draft.display_name } : {}),
-    ...(draft.base_url ? { baseUrl: draft.base_url } : {}),
-  }
-  showDialog.value = true
-}
-
-watch(() => assistant.pageDraft, () => {
-  const draft = assistant.takePageDraft('model')
-  if (draft) openModelDraft(draft)
-}, { immediate: true })
-watch(showDialog, (open) => {
-  if (!open) modelDraft.value = null
-})
 watch(() => route.query.model_id, openRequestedModel)
 
 onMounted(async () => {
@@ -1106,7 +1075,7 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
       color: var(--td-brand-color);
     }
   }
-  :deep(.t-tabs__operations) { display: none; }
+  :deep(.t-tabs__operations) { background: var(--app-surface); }
   :deep(.t-tabs__nav-scroll) {
     overflow-x: auto;
     scrollbar-width: none;
@@ -1357,14 +1326,18 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
 }
 
 .model-card__action-btn {
+  border-radius: var(--app-radius-pill);
   flex-shrink: 0;
   padding: 2px;
   opacity: 0;
   transition: opacity var(--app-motion-fast) ease;
 }
 
+@media (hover: none), (max-width: 720px) {
+  .model-card .model-card__action-btn { opacity: 1; width: var(--app-control-h); height: var(--app-control-h); }
+}
 .model-card__more {
-  color: var(--td-text-color-placeholder);
+  color: var(--app-ink-2);
 
   &:hover,
   &:focus-visible {

@@ -158,11 +158,27 @@ func (d imageAssetDialect) where(
 		clauses = append(clauses, "(("+on+") OR NOT ("+off+"))")
 		args = append(append(args, onArgs...), offArgs...)
 	}
+	// Filter both the listed copy and its competitors so a newer, unpublished
+	// copy of a shared image cannot hide the current copy.
+	var eligible string
+	var dates []any
+	if q.CurrentOnly {
+		var predicate string
+		predicate, dates = types.CurrentDocumentSQL("doc.", types.Today())
+		eligible = "EXISTS (SELECT 1 FROM knowledges doc WHERE doc.id=i.knowledge_id AND doc.tenant_id=i.tenant_id AND doc.knowledge_base_id=i.knowledge_base_id AND doc.deleted_at IS NULL AND " + predicate + ")"
+		clauses = append(clauses, eligible)
+		args = append(args, dates...)
+	}
 	filtered = len(clauses) > 2
 	winner := winnerClause
 	if len(q.KnowledgeIDs) > 0 {
 		winner = scopedWinnerClause
 		args = append(args, q.KnowledgeIDs)
+	}
+	if q.CurrentOnly {
+		other := strings.ReplaceAll(eligible, "=i.", "=o.")
+		winner = strings.Replace(winner, "AND (o.updated_at", "AND "+other+" AND (o.updated_at", 1)
+		args = append(args, dates...)
 	}
 	return strings.Join(append(clauses, winner), " AND "), args, filtered
 }

@@ -208,9 +208,19 @@ func (s *knowledgeService) planKnowledgeMove(
 	return result, nil
 }
 
+func requiresManagedImport(k *types.Knowledge, target *types.KnowledgeBase) bool {
+	if k.DocumentState != "" {
+		return true
+	}
+	return target != nil && target.DocumentPolicy.Has(types.ManageAll) && (k.Type == "url" || k.Type == "file" || k.Type == "file_url")
+}
+
 func validateMoveItem(ctx context.Context, k *types.Knowledge, source, target *types.KnowledgeBase, mode string) error {
 	if k == nil || k.TenantID != source.TenantID {
 		return access.ErrForbidden
+	}
+	if requiresManagedImport(k, target) {
+		return fmt.Errorf("跨库移动会丢失文档管理记录或绕过复核，请在目标库上传原文件")
 	}
 	state, err := transferState(k)
 	if err != nil {
@@ -274,6 +284,9 @@ func (s *knowledgeService) planKnowledgeClone(
 		kb   *types.KnowledgeBase
 	}{{src, source}, {dst, target}} {
 		for _, k := range pair.rows {
+			if k != nil && requiresManagedImport(k, target) {
+				return nil, fmt.Errorf("复制知识库会覆盖文档管理记录或绕过复核，请在目标库上传原文件")
+			}
 			if err := validateTransferKnowledge(k, pair.kb); err != nil {
 				return nil, err
 			}

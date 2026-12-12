@@ -1,0 +1,12 @@
+DROP TABLE document_control_events;
+DROP INDEX idx_knowledge_control;
+ALTER TABLE knowledges DROP COLUMN document_details;
+ALTER TABLE knowledges DROP COLUMN document_suggestion;
+ALTER TABLE knowledges DROP COLUMN withdrawn_on;
+ALTER TABLE knowledges DROP COLUMN document_revision;
+ALTER TABLE knowledges DROP COLUMN replaced_on;
+ALTER TABLE knowledges DROP COLUMN valid_through;
+ALTER TABLE knowledges DROP COLUMN effective_from;
+ALTER TABLE knowledges DROP COLUMN document_state;
+ALTER TABLE knowledges DROP COLUMN document_features;
+ALTER TABLE knowledge_bases DROP COLUMN document_policy;

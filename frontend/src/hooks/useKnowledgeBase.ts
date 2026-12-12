@@ -10,6 +10,7 @@ import {
 import { knowledgeStore } from "@/stores/knowledge";
 import { useRoute } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { documentStatus } from '@/views/knowledge/documentPolicy'
 
 export default function (knowledgeBaseId?: string) {
   const usemenuStore = knowledgeStore();
@@ -19,6 +20,8 @@ export default function (knowledgeBaseId?: string) {
   let moreIndex = ref(-1);
   const details = reactive({
     title: "",
+    documentLabel: "",
+    documentInfo: {} as Record<string, unknown>,
     time: "",
     md: [] as any[],
     id: "",
@@ -99,6 +102,8 @@ export default function (knowledgeBaseId?: string) {
     Object.assign(details, {
       detailLoading: true,
       detailLoadError: false,
+      documentLabel: "",
+      documentInfo: {},
       total: 0,
       title: "",
       time: "",
@@ -124,6 +129,22 @@ export default function (knowledgeBaseId?: string) {
           Object.assign(details, {
             title: data.file_name || data.title || data.source || t('knowledgeBase.untitledDocument'),
             time: formatStringDate(new Date(data.updated_at)),
+            documentInfo: {
+              ...data.custom_metadata,
+              document_state: data.document_state, document_features: data.document_features,
+              effective_from: data.effective_from, valid_through: data.valid_through,
+              document_term: data.document_term, replaced_on: data.replaced_on,
+              document_number: data.document_number || data.custom_metadata?.document_number,
+              document_version: data.document_version || data.custom_metadata?.document_version,
+              document_issuer: data.document_issuer || data.custom_metadata?.document_issuer,
+              classification: data.classification || data.custom_metadata?.classification,
+            },
+            documentLabel: data.document_state ? [
+              documentStatus(data), data.document_version, data.document_issuer, data.document_number,
+              data.effective_from && (data.effective_from + ' 生效'),
+              data.valid_through ? ('有效至 ' + data.valid_through) : data.document_term === 'long' ? '长期有效' : data.document_term === 'unknown' ? '有效期未明确' : '',
+              data.replaced_on && (data.replaced_on + ' 被替代'), data.withdrawn_on && (data.withdrawn_on + ' 废止'),
+            ].filter(Boolean).join(' · ') : '',
             id: data.id,
             type: data.type || 'file',
             source: data.source || '',

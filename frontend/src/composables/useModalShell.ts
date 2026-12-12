@@ -41,12 +41,9 @@ function serialize(value: unknown): string {
 /** 页面上是否有 TDesign 的弹窗 / 抽屉 / 弹层处于打开状态 */
 function hasOpenTDesignOverlay(): boolean {
   if (typeof document === 'undefined') return false
-  const dialogCtx = document.querySelector<HTMLElement>('.t-dialog__ctx')
-  if (dialogCtx && dialogCtx.style.display !== 'none') return true
-  if (document.querySelector('.t-drawer--open')) return true
-  const popups = document.querySelectorAll<HTMLElement>('.t-popup')
-  for (const popup of popups) {
-    if (popup.style.display !== 'none') return true
+  const overlays = document.querySelectorAll<HTMLElement>('.t-dialog__ctx, .t-drawer--open, .t-popup:not(.t-tooltip)')
+  for (const overlay of overlays) {
+    if (overlay.getClientRects().length && getComputedStyle(overlay).visibility !== 'hidden') return true
   }
   return false
 }

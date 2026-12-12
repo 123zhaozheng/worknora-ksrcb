@@ -86,8 +86,10 @@ func (h *KnowledgeHandler) BatchDownloadKnowledge(c *gin.Context) {
 		return
 	}
 	byID := make(map[string]*types.Knowledge, len(items))
+	allowHistory := grant.Permission.HasPermission(types.OrgRoleEditor) && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb
+	today := types.Today()
 	for _, item := range items {
-		if item != nil && item.KnowledgeBaseID == kbID && item.TenantID == tenantID {
+		if item != nil && item.KnowledgeBaseID == kbID && item.TenantID == tenantID && (allowHistory || item.Current(today)) {
 			byID[item.ID] = item
 		}
 	}

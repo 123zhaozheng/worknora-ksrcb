@@ -2,7 +2,8 @@
   <Teleport to="body">
     <Transition name="modal">
       <div v-if="dialogVisible" class="upload-confirm-overlay">
-        <div class="upload-confirm-modal" role="dialog" :aria-label="dialogTitle">
+        <div ref="modal" class="upload-confirm-modal" role="dialog" aria-modal="true" tabindex="-1"
+          :aria-label="dialogTitle" @keydown.esc="onEscape">
           <button class="close-btn" type="button" :aria-label="t('general.close')" @click="handleCancel">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
               <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
@@ -20,6 +21,7 @@
                       :accept-file-types="acceptFileTypes"
                       :supported-file-types="supportedFileTypes"
                       :tooltip="t('uploadConfirm.continueAdd')"
+                      :dialog-z-index="3200"
                       placement="bottom-left"
                       @files="appendFiles"
                       @url="appendUrl"
@@ -132,6 +134,7 @@
                   :key="item.key"
                   type="button"
                   class="nav-item"
+                  :aria-current="activeSection === item.key ? 'page' : undefined"
                   :class="{
                     active: activeSection === item.key,
                     'nav-item--issue': item.issue,
@@ -649,6 +652,11 @@
                 </div>
 
               <footer class="modal-footer">
+                <div v-if="mode==='file' && (localFiles.length || localUrls.length) && kbInfo?.document_policy" class="managed-upload">
+                  <t-checkbox v-model="manageDocument" :disabled="!!(kbInfo.document_policy & 8)">
+                    {{ kbInfo.document_policy & 8 ? '全库统一管理' : '本批文件启用文档管理' }}
+                  </t-checkbox>
+                </div>
                 <t-button theme="default" variant="outline" @click="handleCancel">
                   {{ t('uploadConfirm.cancel') }}
                 </t-button>
@@ -820,6 +828,7 @@ const embeddingTakesImages = computed(() => {
   // A shared model may be absent from the model list; the backend resolves it.
   return !model || !!model.capabilities?.input?.includes('image')
 })
+const manageDocument = ref(false)
 const localFiles = ref<File[]>([])
 const localUrls = ref<string[]>([])
 const availableTags = ref<Array<{ id: string; name: string }>>([])
@@ -828,6 +837,14 @@ const tagsLoading = ref(false)
 const tagsLoadFailed = ref(false)
 const chunkingMoreOpen = ref(false)
 const activeSection = ref<ConfigSectionKey>('tags')
+const modal = ref<HTMLElement>()
+
+watch(activeSection, () => {
+  const current = modal.value?.querySelector<HTMLElement>('.nav-item.active')
+  current?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+  const content = modal.value?.querySelector('.upload-confirm-content')
+  if (content) content.scrollTop = 0
+}, { flush: 'post' })
 const uiState = ref<UploadUIState>(createDefaultUIState())
 // Destination folder for this batch. Pre-filled from the sidebar tree, but
 // editable here so browsing a folder never silently decides where files land.
@@ -1023,13 +1040,8 @@ const hasAudio = computed(() => {
   return batchFileExts.value.some(ext => AUDIO_EXTENSIONS.includes(ext))
 })
 
-const isGraphDatabaseEnabled = computed(() => {
-  const engine = editorResources.systemInfo?.graph_database_engine
-  return !!engine && engine !== 'Not Enabled'
-})
-
 const isGraphSectionAvailable = computed(() => {
-  return isGraphDatabaseEnabled.value && uiState.value.graphEnabled
+  return editorResources.graphEnabled === true && uiState.value.graphEnabled
 })
 
 const showMultimodalModelError = computed(() => {
@@ -1486,7 +1498,7 @@ async function loadModels() {
 
 async function loadSystemInfo() {
   try {
-    await editorResources.ensureSystemInfo()
+    await editorResources.ensureGraphAvailability()
   } catch {
     // Graph section falls back to hidden when system info is unavailable.
   }
@@ -1517,6 +1529,7 @@ watch(
   () => props.visible,
   (visible) => {
     if (!visible) return
+    manageDocument.value = !!(props.kbInfo?.document_policy & 8)
     localFiles.value = props.mode === 'file' ? [...(props.files || [])] : []
     localUrls.value = props.mode === 'file' ? [...(props.urls || [])] : []
     selectedTagIds.value = props.mode === 'reparse' ? [] : [...(props.tagIds || [])]
@@ -1528,6 +1541,7 @@ watch(
       applyOverridesToState(props.reparsePreview?.processOverrides)
     }
     activeSection.value = getDefaultSection()
+    nextTick(() => modal.value?.focus({ preventScroll: true }))
     chunkingMoreOpen.value = false
     loadModels()
     loadSystemInfo()
@@ -1640,6 +1654,16 @@ const handleCancel = () => {
   emit('update:visible', false)
 }
 
+function onEscape(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.isComposing) return
+  if (destinationPickerVisible.value) {
+    destinationPickerVisible.value = false
+    return
+  }
+  if (modal.value?.querySelector('[aria-expanded="true"]')) return
+  handleCancel()
+}
+
 // 面板报上来的「选中的方案一个动作都没开」；多模态开启时阻止确认。
 const imagePipelineInvalid = ref(false)
 
@@ -1668,6 +1692,7 @@ const handleConfirm = () => {
     emit('confirm', {
       processConfig,
       mode: 'file',
+      manageDocument: manageDocument.value,
       tagIds: [...selectedTagIds.value],
       files: [...localFiles.value],
       urls: [...localUrls.value],
@@ -1806,6 +1831,8 @@ const handleConfirm = () => {
   color: var(--td-text-color-placeholder);
 }
 
+.modal-footer:has(.managed-upload) { flex-wrap:wrap;row-gap:var(--app-space-2); }
+.managed-upload { margin-right:auto; }
 .upload-confirm-overlay {
   position: fixed;
   inset: 0;
@@ -1823,8 +1850,9 @@ const handleConfirm = () => {
   flex-direction: column;
   width: 92vw;
   max-width: 1160px;
-  height: 85vh;
+  height: 85dvh;
   max-height: 750px;
+  outline: none;
   overflow: hidden;
   border-radius: var(--app-radius-xl);
   background: var(--td-bg-color-container);
@@ -2191,13 +2219,13 @@ const handleConfirm = () => {
   margin-bottom: 2px;
   padding: 9px 10px;
   border: none;
-  border-radius: var(--app-radius-sm);
+  border-radius: var(--app-radius-pill);
   background: transparent;
   font-size: var(--app-text-base);
   color: var(--td-text-color-primary);
   text-align: left;
   cursor: pointer;
-  transition: all var(--app-motion-base) ease;
+  transition: background-color var(--app-motion-base) ease, color var(--app-motion-base) ease;
   user-select: none;
 
   &:hover {
@@ -2206,7 +2234,8 @@ const handleConfirm = () => {
   }
 
   &.active {
-    background-color: var(--td-bg-color-secondarycontainer);
+    background: var(--app-surface);
+    box-shadow: var(--app-elev-1), 0 0 0 1px var(--app-line);
     color: var(--td-brand-color);
     font-weight: 500;
 
@@ -2518,13 +2547,30 @@ const handleConfirm = () => {
 }
 
 @media (max-width: 800px) {
+  .upload-confirm-modal {
+    width: 100%;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+  }
+  .close-btn {
+    top: var(--app-space-2);
+    right: var(--app-space-2);
+    background: transparent;
+    border-radius: var(--app-radius-pill);
+    width: 40px;
+    height: 40px;
+  }
+  .sidebar-header-row { box-sizing: border-box; padding-right: 44px; }
+  .sidebar-header-actions :deep(.kb-upload-source-trigger) { min-height: 32px; }
+  .settings-sidebar-header { display: none; }
   .upload-confirm-container {
     flex-direction: column;
   }
 
   .files-panel {
     width: auto;
-    max-height: 140px;
+    max-height: clamp(134px, 23dvh, 190px);
     border-right: none;
     border-bottom: 1px solid var(--td-component-stroke);
   }
@@ -2559,10 +2605,15 @@ const handleConfirm = () => {
     padding: 16px;
   }
 
-  .setting-info,
-  .setting-control {
+  .upload-confirm-content .setting-info,
+  .upload-confirm-content .setting-control {
     flex: 1 1 100%;
+    min-width: 0;
     max-width: none;
+  }
+  .modal-footer {
+    padding: var(--app-space-3) var(--app-space-4) max(var(--app-space-3), env(safe-area-inset-bottom));
+    gap: var(--app-space-2);
   }
 
   .setting-row {

@@ -20,7 +20,7 @@
       v-model:visible="open"
       :header="$t('knowledgeEditor.chunking.debug.toggle')"
       :footer="false"
-      size="720px"
+      size="min(720px, 100vw)" :close-btn="true"
       placement="right"
       :close-on-overlay-click="true"
       :destroy-on-close="false"

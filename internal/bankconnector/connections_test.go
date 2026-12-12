@@ -21,8 +21,8 @@ func TestConnectionCoversSeveralPersonalLibraries(t *testing.T) {
 			db := s.db
 			web := actor(o)
 			second, foreign := uuid.NewString(), uuid.NewString()
-			require.NoError(t, db.Exec("INSERT INTO knowledge_bases VALUES(?,1,?,'第二个库','document',FALSE,'',NULL)", second, o.user).Error)
-			require.NoError(t, db.Exec("INSERT INTO knowledge_bases VALUES(?,2,?,'别人的库','document',FALSE,'',NULL)", foreign, other).Error)
+			require.NoError(t, db.Exec("INSERT INTO knowledge_bases(id,tenant_id,creator_id,name,type,is_temporary,embedding_model_id,deleted_at) VALUES(?,1,?,'第二个库','document',FALSE,'',NULL)", second, o.user).Error)
+			require.NoError(t, db.Exec("INSERT INTO knowledge_bases(id,tenant_id,creator_id,name,type,is_temporary,embedding_model_id,deleted_at) VALUES(?,2,?,'别人的库','document',FALSE,'',NULL)", foreign, other).Error)
 			add := func(lib, body string) string {
 				r := types.Knowledge{TenantID: 1, KnowledgeBaseID: lib, Type: "file", Title: body, Source: "file", Channel: "web", ParseStatus: "completed", EnableStatus: "enabled"}
 				require.NoError(t, db.Create(&r).Error)
@@ -72,8 +72,8 @@ func TestConnectionCoversSeveralPersonalLibraries(t *testing.T) {
 			_, e = s.callConnection(bare(), binding{credential: credential{r.ID, hash(token + "x")}, secret: token + "x"}, "list_knowledge_bases", args{})
 			require.ErrorIs(t, e, denied)
 
-			// A library that later becomes governed drops out of the connection.
-			require.NoError(t, db.Exec("INSERT INTO bank_access_libraries VALUES(1,?)", second).Error)
+			// A library that is later deleted drops out of the connection.
+			require.NoError(t, db.Exec("UPDATE knowledge_bases SET deleted_at=CURRENT_TIMESTAMP WHERE id=?", second).Error)
 			got, e = s.callConnection(bare(), b, "list_knowledge_bases", args{})
 			require.NoError(t, e)
 			require.Len(t, got, 1)
@@ -97,3 +97,10 @@ func TestConnectionCoversSeveralPersonalLibraries(t *testing.T) {
 }
 
 func bare() context.Context { return context.Background() }
+
+// actor is a verified interactive Web session of the owner.
+func actor(o owner) context.Context {
+	ctx := types.WithCaller(context.Background(), types.Caller{TenantID: o.tenant, UserID: o.user, Role: types.TenantRoleContributor})
+	ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: o.user})
+	return types.WithPrincipalAuthSource(ctx, types.AuthSourceWeb)
+}

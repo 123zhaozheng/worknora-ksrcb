@@ -10,8 +10,10 @@ import FolderPickerMenu, { type FolderOption } from './FolderPickerMenu.vue';
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
 import { shownStall } from '@/utils/knowledgeProcessingStall';
 import type { FolderEntry } from '../folderTree';
+import { documentStatus, type Controlled } from '../documentPolicy';
+import StatusBadge from '@/components/bank/StatusBadge.vue'
 
-interface KnowledgeCard {
+interface KnowledgeCard extends Controlled {
   id: string;
   knowledge_base_id?: string;
   parse_status: string;
@@ -614,6 +616,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
           <t-icon name="folder" />
           <span>{{ item.folder_path }}</span>
         </button>
+        <StatusBadge v-else-if="item.document_state && item.parse_status === 'completed'" :title="item.valid_through ? '有效至 ' + item.valid_through : undefined" :label="documentStatus(item)" />
         <span v-else class="card-time" :title="t('knowledgeBase.columnUpdatedAt')">{{ formatDocTime(item.updated_at) }}</span>
       </div>
     </div>

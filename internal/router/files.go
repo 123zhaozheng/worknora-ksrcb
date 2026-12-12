@@ -3,6 +3,7 @@ package router
 import (
 	"context"
 	"errors"
+	"github.com/Tencent/WeKnora/internal/bankspace"
 	"io"
 	"net/http"
 	"os"
@@ -338,6 +339,7 @@ func serveKBScopedFiles(
 		middleware.AllowFileServeAPIKey(),
 		g.Viewer(),
 		g.KBAccessRead("id"),
+		g.SpaceLevel(bankspace.LevelRead, types.OrgRoleViewer),
 		newKBScopedFileServeHandlerWithResources(
 			tenantService,
 			globalFileService,

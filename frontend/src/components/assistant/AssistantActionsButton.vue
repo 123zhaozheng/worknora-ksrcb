@@ -1,5 +1,5 @@
 <template>
-  <AssistantButton v-if="!libraryWorkspace && assistant.pageAccess" :label="label" :icon-only="iconOnly" :disabled="disabled"
+  <AssistantButton v-if="assistant?.pageAccess" :label="label" :icon-only="iconOnly" :disabled="disabled"
     @click.stop="openAssistant" />
 </template>
 
@@ -18,10 +18,10 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ beforeOpen: [] }>()
 const libraryWorkspace = inject<Readonly<Ref<boolean>> | null>('library:workspace', null)
-const assistant = useAssistantStore()
+const assistant = libraryWorkspace?.value ? null : useAssistantStore()
 
 async function openAssistant() {
-  if (props.disabled || !assistant.pageAccess) return
+  if (props.disabled || !assistant?.pageAccess) return
   const suggestions = { label: props.label, actions: props.actions.map(action => ({ ...action })) }
   assistant.setPageSelection(props.selection?.text.trim() ? { ...props.selection } : null)
   emit('beforeOpen')

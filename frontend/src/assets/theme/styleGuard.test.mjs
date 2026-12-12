@@ -42,7 +42,7 @@ const RULES = [
     name: 'radius-literal',
     why: '圆角请用 var(--app-radius-xs|sm|md|lg|xl|pill)（4/6/8/10/12/999px）',
     pattern: /border(?:-[a-z]+)*-radius\s*:\s*\d+(?:\.\d+)?px/g,
-    baseline: 48,
+    baseline: 44,
   },
   {
     name: 'font-size-literal',
@@ -54,7 +54,7 @@ const RULES = [
     name: 'motion-literal',
     why: '过渡时长请用 var(--app-motion-instant|fast|base|slow)（120/150/200/300ms）',
     pattern: /transition[^;{]*?(?<![\d.])(?:0?\.\d+s|\d+ms)/g,
-    baseline: 26,
+    baseline: 25,
   },
   {
     name: 'transition-all',
@@ -66,7 +66,7 @@ const RULES = [
     name: 'important',
     why: '!important 通常意味着在和 TDesign 或自己的样式打架；全局意图的覆盖放 tdesign-overrides.less',
     pattern: /!important/g,
-    baseline: 227,
+    baseline: 226,
   },
   {
     name: 'z-index-important',

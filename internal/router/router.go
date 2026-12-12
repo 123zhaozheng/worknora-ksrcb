@@ -14,7 +14,6 @@ import (
 	"go.uber.org/dig"
 	"gorm.io/gorm"
 
-	"github.com/Tencent/WeKnora/internal/bankaccess"
 	"github.com/Tencent/WeKnora/internal/bankconnector"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/handler"
@@ -115,12 +114,6 @@ func NewRouter(params RouterParams) *gin.Engine {
 	r.Use(middleware.Logger())
 	r.Use(middleware.Recovery())
 	r.Use(middleware.ErrorHandler())
-	var governed *bankaccess.Service
-	if params.BankDB != nil {
-		governed = bankaccess.New(params.BankDB)
-		r.Use(bankRequestMarker(governed))
-		r.Use(bankLegacyFence(governed, true))
-	}
 
 	// 健康检查（不需要认证）
 	r.GET("/health", func(c *gin.Context) {
@@ -146,7 +139,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 	// Workspace MCP server surface (/mcp/:endpoint_id): bearer-token auth per
 	// endpoint, so it must precede the global Auth middleware.
 	RegisterMCPServerRoutes(r, params.MCPServer, params.MCPEndpointService, params.TenantService)
-	if governed != nil {
+	if params.BankDB != nil {
 		bankconnector.New(params.BankDB).RegisterPublic(r, params.RedisClient)
 	}
 
@@ -158,10 +151,6 @@ func NewRouter(params RouterParams) *gin.Engine {
 	r.Use(middleware.Auth(params.TenantService, params.UserService, params.TenantMemberService, params.TenantAPIKeyService, params.Config))
 
 	r.Use(middleware.AuditServiceProvider(params.AuditLogService), bankConfigGuard())
-
-	if governed != nil {
-		r.Use(bankLegacyFence(governed, false))
-	}
 
 	// 文件服务：统一代理本地/MinIO/COS/TOS存储后端（需要认证）
 	serveFilesWithResources(r, params.FileService, params.StorageBackendResolver, params.ResourceCatalog)
@@ -202,14 +191,14 @@ func NewRouter(params RouterParams) *gin.Engine {
 		// apiKeyGroup helpers. Must be attached BEFORE the Register* calls
 		// so that sub-groups inherit it.
 		v1.Use(rbacGuards.apiKeyAuthorizer.Middleware())
-		if governed != nil {
-			v1.Use(requireBankInteractive())
-			composeBankRoutes(v1, params, governed, rbacGuards)
-			bankconnector.New(params.BankDB).RegisterManagement(v1)
-		}
-
 		if params.AuthHandler != nil {
 			params.AuthHandler.EnableBankEnrollment(params.BankDB)
+		}
+		if params.BankDB != nil {
+			space := newBankSpace(params)
+			rbacGuards.installBankSpace(space)
+			registerBankSpace(v1, params, space)
+			bankconnector.New(params.BankDB).RegisterManagement(v1)
 		}
 		RegisterAuthRoutes(v1, params.AuthHandler, rbacGuards)
 		{

@@ -1,0 +1,196 @@
+// Typed client for docs/bank/space-sharing-contract.md. Shared by every page;
+// change it only together with the contract.
+import { ref } from 'vue'
+import { del, get, patch, post, put } from '@/utils/request'
+
+export type Space = 'personal' | 'department' | 'plaza'
+export type GrantLevel = 'search_only' | 'read' | 'download' | 'edit'
+export type AccessLevel = GrantLevel | 'manage'
+export type SubjectType = 'user' | 'group' | 'department' | 'plaza'
+export type RequestKind = 'department_share' | 'plaza_publish'
+export type ApprovalKind = 'registration' | RequestKind
+export type RequestStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn'
+export type ApproverKind = 'department_admin' | 'system_admin'
+
+export const GRANT_LEVELS: readonly GrantLevel[] = ['search_only', 'read', 'download', 'edit']
+const RANK: Record<AccessLevel, number> = { search_only: 1, read: 2, download: 3, edit: 4, manage: 5 }
+export const atLeast = (have: AccessLevel | undefined | null, need: AccessLevel) => !!have && RANK[have] >= RANK[need]
+export const PLAZA_CATEGORIES = ['制度规章', '产品手册', '合规风控', '科技运维', '培训资料', '其他'] as const
+
+export type Dept = { id: string; name: string }
+export type Person = { user_id: string; name: string }
+export type Me = {
+  user_id: string; name: string; email: string; department: Dept | null; is_system_admin: boolean
+  administered_departments: Dept[]; pending_approvals: number
+}
+export type ShareState = { grant_count: number; department: 'none' | 'pending' | 'shared'; plaza: 'none' | 'pending' | 'published' }
+export type LibrarySummary = {
+  kb_id: string; name: string; description: string; type: 'document' | 'faq'; space: Space
+  owner: { user_id?: string; name: string; department_name?: string }
+  document_count: number; updated_at: string; my_level: AccessLevel; watermark: boolean; category?: string
+  share_state: ShareState
+}
+export type Section = { total: number; items: LibrarySummary[] }
+export type Overview = { personal: Section; department: Section & { department: Dept | null }; plaza: Section; recent: LibrarySummary[] }
+export type LibraryQuery = { space: Space; q?: string; category?: string; sort?: 'updated' | 'popular' | 'name'; page?: number; page_size?: number }
+export type Paged<T> = { total: number; items: T[] }
+export type MyAccess = { level: AccessLevel; watermark: boolean; can_preview: boolean; can_download: boolean; can_edit: boolean; can_manage: boolean; has_managed?: boolean }
+export type Grant = {
+  id: string; subject: { type: SubjectType; id: string; name: string; detail?: string }
+  level: GrantLevel; watermark: boolean; reshare: boolean; category?: string; created_by_name: string; created_at: string
+}
+export type TimelineStep = { label: string; actor_name?: string; at?: string; state: 'done' | 'current' | 'waiting' | 'rejected' }
+export type ShareRequest = {
+  id: string; kind: RequestKind; status: RequestStatus
+  kb: { id: string; name: string; document_count: number; owner_name: string }
+  applicant: { user_id: string; name: string; department_name?: string }
+  target: { department_id?: string; department_name?: string; member_count?: number }
+  level: GrantLevel; watermark: boolean; reshare: boolean; category?: string; note?: string
+  decided_level?: GrantLevel; comment?: string; approver: { kind: ApproverKind; names: string[] }
+  escalated: boolean; created_at: string; decided_at?: string; decided_by_name?: string; timeline: TimelineStep[]
+}
+export type LibraryAccess = {
+  kb_id: string; name: string; space: Space; my_level: AccessLevel; can_manage: boolean; can_reshare: boolean
+  grants: Grant[]; department_request: ShareRequest | null; plaza_request: ShareRequest | null
+  policy: { plaza_max_level: GrantLevel; plaza_watermark: boolean }
+}
+export type GrantInput = { subject_type: 'user' | 'group'; subject_id: string; level: GrantLevel; watermark: boolean; reshare: boolean }
+export type ShareRequestInput = {
+  target: 'department' | 'plaza'; department_id?: string; level: GrantLevel; watermark: boolean; reshare: boolean; category?: string; note?: string
+}
+export type DirectoryUser = { user_id: string; name: string; email: string; department_name?: string }
+export type DirectoryDepartment = { id: string; name: string; member_count: number; admins: Person[] }
+export type GroupRole = 'owner' | 'maintainer' | 'member'
+export type GroupSummary = { id: string; name: string; member_count: number; my_role: GroupRole; owner_name: string; updated_at: string }
+export type GroupDetail = {
+  id: string; name: string; owner: Person; my_role: GroupRole; created_at: string
+  members: { user_id: string; name: string; department_name?: string; role: 'maintainer' | 'member' }[]
+  libraries: { kb_id: string; name: string; level: GrantLevel }[]
+}
+export type ApprovalBox = 'todo' | 'mine' | 'done'
+export type ApprovalItem = {
+  id: string; kind: ApprovalKind; status: RequestStatus; title: string
+  applicant: { user_id?: string; name: string; department_name?: string }
+  target_name?: string; level?: GrantLevel; created_at: string; escalated: boolean
+}
+export type ApprovalList = { counts: { todo: number; registration: number; department_share: number; plaza_publish: number }; items: ApprovalItem[] }
+export type RegistrationDetail = {
+  id: string; kind: 'registration'; status: RequestStatus; username: string; email: string; department: Dept
+  approver: { kind: ApproverKind; names: string[] }; escalated: boolean; created_at: string; decided_at?: string; comment?: string; timeline: TimelineStep[]
+}
+export type ApprovalDetail = ShareRequest | RegistrationDetail
+export type ApproveInput = { comment?: string; level?: GrantLevel; watermark?: boolean; allow_download?: boolean }
+export type RegistrationOptions = { stage: 'first_admin' | 'employee' | 'setup_locked'; requires_approval: boolean; departments: (Dept & { has_admin: boolean })[] }
+export type RegistrationResult = {
+  success: boolean; registration_status: 'first_admin' | 'active' | 'pending'; application_id?: string
+  approver?: { kind: ApproverKind; department_name?: string }
+}
+export type ApplicationStatus = {
+  id: string; status: 'pending' | 'approved' | 'rejected'; username: string; department_name: string
+  approver: { kind: ApproverKind; department_name?: string }; created_at: string; decided_at?: string; comment?: string
+}
+export type BankSettings = {
+  registration_requires_approval: boolean; approver_rule: 'department_first' | 'system_admin_only'
+  escalate_after_days: 0 | 1 | 2 | 3 | 5 | 7; plaza_max_level: Exclude<GrantLevel, 'edit'>; plaza_watermark: boolean
+  department_default_level: Exclude<GrantLevel, 'edit'>
+}
+export type AdminDepartment = { id: string; name: string; enabled: boolean; member_count: number; admins: Person[] }
+export type AdminMember = {
+  user_id: string; name: string; email: string; department: Dept | null; is_system_admin: boolean
+  is_department_admin: boolean; active: boolean; created_at: string
+}
+
+type Envelope<T> = { success: boolean; data: T; message?: string }
+export type DocumentTasks = {kb_id:string; name:string; review:number; pending:number; expiring:number}
+export type ManagedFile = {
+  suggestion?: DocumentSource['suggestion']
+  withdrawn_on?: string
+  id: string; title: string; parse_status: string; document_features?: number; document_state?: string;
+  document_revision?: number; effective_from?: string; valid_through?: string; replaced_on?: string; may_review: boolean;
+  details: { version?: string; number?: string; issuer?: string; previous?: string; next?: string; series?: string; comment?: string; term?: string }
+}
+export type DocumentPage = Paged<ManagedFile> & { policy: number; today: string }
+export type DocumentSource = {
+  text: string
+  suggestion: { from?: string; through?: string; version?: string; issuer?: string; number?: string; long_term?: boolean; conflict?: boolean; too_large?: boolean; evidence?: string[] }
+  related?: {id:string; title:string; version?:string; from?:string}[]
+  events: {action:string; name:string; at:string}[]
+}
+const BASE = '/api/v1/bank/space'
+const REG = '/api/v1/bank/registration'
+const enc = encodeURIComponent
+function unpack<T>(reply: Envelope<T>): T {
+  if (!reply || reply.success !== true) throw new Error(reply?.message || '请求未完成，请稍后重试')
+  return reply.data
+}
+const qs = (o: Record<string, unknown>) => {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(o)) if (v !== undefined && v !== null && v !== '') p.set(k, String(v))
+  const s = p.toString(); return s ? '?' + s : ''
+}
+const g = async <T>(url: string, signal?: AbortSignal) => unpack(await get<Envelope<T>>(url, { signal }))
+const p = async <T>(url: string, body: object = {}) => unpack(await post<Envelope<T>>(url, body))
+const pa = async <T>(url: string, body: object) => unpack(await patch<Envelope<T>>(url, body))
+const pu = async <T>(url: string, body: object) => unpack(await put<Envelope<T>>(url, body))
+const d = async <T = null>(url: string) => unpack(await del<Envelope<T>>(url))
+
+export const bankSpace = {
+  documentTasks: (signal?: AbortSignal) => g<DocumentTasks[]>(`${BASE}/document-tasks`, signal),
+  me: (signal?: AbortSignal) => g<Me>(`${BASE}/me`, signal),
+  overview: (signal?: AbortSignal) => g<Overview>(`${BASE}/libraries/overview`, signal),
+  libraries: (q: LibraryQuery, signal?: AbortSignal) => g<Paged<LibrarySummary>>(`${BASE}/libraries${qs(q)}`, signal),
+  createDepartmentLibrary: (body: { name: string; description?: string; department_id?: string; document_policy?: number }) => p<{ kb_id: string }>(`${BASE}/libraries/department`, body),
+  changePolicy: (kb: string, body: { policy: number; expected: number; scan: boolean }) => pu<{ queued: number }>(`${BASE}/libraries/${enc(kb)}/documents/policy`, body),
+  documents: (kb: string, params: Record<string, unknown>, signal?: AbortSignal) => g<DocumentPage>(`${BASE}/libraries/${enc(kb)}/documents${qs(params)}`, signal),
+  inspect: (kb: string, id: string, signal?: AbortSignal) => g<DocumentSource>(`${BASE}/libraries/${enc(kb)}/documents/${enc(id)}`, signal),
+  documentAction: (kb: string, id: string, body: object) => p<null>(`${BASE}/libraries/${enc(kb)}/documents/${enc(id)}`, body),
+  myAccess: (kb: string, signal?: AbortSignal) => g<MyAccess>(`${BASE}/libraries/${enc(kb)}/my-access`, signal),
+  access: (kb: string, signal?: AbortSignal) => g<LibraryAccess>(`${BASE}/libraries/${enc(kb)}/access`, signal),
+  addGrant: (kb: string, body: GrantInput) => p<Grant>(`${BASE}/libraries/${enc(kb)}/grants`, body),
+  updateGrant: (kb: string, id: string, body: Partial<Pick<Grant, 'level' | 'watermark' | 'reshare'>>) => pa<Grant>(`${BASE}/libraries/${enc(kb)}/grants/${enc(id)}`, body),
+  removeGrant: (kb: string, id: string) => d(`${BASE}/libraries/${enc(kb)}/grants/${enc(id)}`),
+  requestShare: (kb: string, body: ShareRequestInput) => p<ShareRequest>(`${BASE}/libraries/${enc(kb)}/share-requests`, body),
+  withdrawRequest: (id: string) => p<ShareRequest>(`${BASE}/share-requests/${enc(id)}/withdraw`),
+  directoryUsers: (q: string, signal?: AbortSignal) => g<DirectoryUser[]>(`${BASE}/directory/users${qs({ q, limit: 20 })}`, signal),
+  directoryDepartments: (signal?: AbortSignal) => g<DirectoryDepartment[]>(`${BASE}/directory/departments`, signal),
+  groups: (signal?: AbortSignal) => g<GroupSummary[]>(`${BASE}/groups`, signal),
+  group: (id: string, signal?: AbortSignal) => g<GroupDetail>(`${BASE}/groups/${enc(id)}`, signal),
+  createGroup: (name: string) => p<GroupSummary>(`${BASE}/groups`, { name }),
+  renameGroup: (id: string, name: string) => pa<GroupSummary>(`${BASE}/groups/${enc(id)}`, { name }),
+  deleteGroup: (id: string) => d(`${BASE}/groups/${enc(id)}`),
+  addGroupMember: (id: string, user_id: string, role: 'maintainer' | 'member') => p(`${BASE}/groups/${enc(id)}/members`, { user_id, role }),
+  setGroupMemberRole: (id: string, user_id: string, role: 'maintainer' | 'member') => pa(`${BASE}/groups/${enc(id)}/members/${enc(user_id)}`, { role }),
+  removeGroupMember: (id: string, user_id: string) => d(`${BASE}/groups/${enc(id)}/members/${enc(user_id)}`),
+  approvals: (q: { box: ApprovalBox; kind?: ApprovalKind; q?: string }, signal?: AbortSignal) => g<ApprovalList>(`${BASE}/approvals${qs(q)}`, signal),
+  approval: (kind: ApprovalKind, id: string, signal?: AbortSignal) => g<ApprovalDetail>(`${BASE}/approvals/${kind}/${enc(id)}`, signal),
+  approve: (kind: ApprovalKind, id: string, body: ApproveInput) => p<ApprovalDetail>(`${BASE}/approvals/${kind}/${enc(id)}/approve`, body),
+  reject: (kind: ApprovalKind, id: string, comment: string) => p<ApprovalDetail>(`${BASE}/approvals/${kind}/${enc(id)}/reject`, { comment }),
+  admin: {
+    settings: (signal?: AbortSignal) => g<BankSettings>(`${BASE}/admin/settings`, signal),
+    saveSettings: (body: BankSettings) => pu<BankSettings>(`${BASE}/admin/settings`, body),
+    departments: (signal?: AbortSignal) => g<AdminDepartment[]>(`${BASE}/admin/departments`, signal),
+    addDepartment: (name: string) => p<AdminDepartment>(`${BASE}/admin/departments`, { name }),
+    updateDepartment: (id: string, body: { name?: string; enabled?: boolean }) => pa<AdminDepartment>(`${BASE}/admin/departments/${enc(id)}`, body),
+    setDepartmentAdmins: (id: string, user_ids: string[]) => pu<AdminDepartment>(`${BASE}/admin/departments/${enc(id)}/admins`, { user_ids }),
+    members: (q: { q?: string; department_id?: string; page?: number; page_size?: number }, signal?: AbortSignal) => g<Paged<AdminMember>>(`${BASE}/admin/members${qs(q)}`, signal),
+    updateMember: (user_id: string, body: { department_id?: string; active?: boolean }) => pa<AdminMember>(`${BASE}/admin/members/${enc(user_id)}`, body),
+  },
+}
+
+export const bankRegistration = {
+  options: () => g<RegistrationOptions>(`${REG}/options`),
+  application: (id: string) => g<ApplicationStatus>(`${REG}/applications/${enc(id)}`),
+}
+
+// One cached identity for the shell, badges and role-dependent views.
+const meState = ref<Me | null>(null)
+let meLoading: Promise<Me | null> | null = null
+export function useBankMe() {
+  async function refresh(): Promise<Me | null> {
+    meLoading = bankSpace.me().then(v => (meState.value = v)).catch(() => meState.value).finally(() => { meLoading = null })
+    return meLoading
+  }
+  function ensure() { return meState.value ? Promise.resolve(meState.value) : (meLoading ?? refresh()) }
+  function clear() { meState.value = null }
+  return { me: meState, refresh, ensure, clear }
+}

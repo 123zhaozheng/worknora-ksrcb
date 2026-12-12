@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { defineComponent } from 'vue'
-import type { RouteLocationNormalized } from 'vue-router'
+import type { RouteLocation, RouteLocationNormalized, RouteLocationRaw } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useDeploymentCapabilitiesStore } from '@/stores/deploymentCapabilities'
 import { autoSetup, userInfoFromApi } from '@/api/auth'
@@ -24,7 +24,9 @@ function isLiteSpaDefaultEntry(to: RouteLocationNormalized) {
   return (
     to.path === '/' ||
     to.path === '/platform' ||
+    to.path === '/platform/home' ||
     to.path === '/platform/knowledge-bases' ||
+    to.name === 'home' ||
     to.name === 'knowledgeBaseList'
   )
 }
@@ -39,14 +41,23 @@ function hasPendingOIDCCallback() {
   return hash.includes('oidc_result=') || hash.includes('oidc_error=')
 }
 
-const libraryHome = () => ({ name: 'knowledgeBaseList', query: {}, hash: '' })
+const libraryHome = () => ({ name: 'home', query: {}, hash: '' })
+const HOME_PATH = '/platform/home'
+
+// The retired flat list (/platform/knowledge-bases?scope=…&q=…) keeps working
+// as a bookmark: "mine" opens the personal space, everything else the home page.
+function legacyLibraryList(to: RouteLocation): RouteLocationRaw {
+  const q = typeof to.query.q === 'string' && to.query.q ? { q: to.query.q } : {}
+  if (to.query.scope === 'mine') return { name: 'spaceLibraries', params: { space: 'personal' }, query: q, hash: '' }
+  return { name: 'home', query: q, hash: '' }
+}
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: "/",
-      redirect: "/platform/knowledge-bases",
+      redirect: libraryHome,
     },
     {
       path: "/login",
@@ -57,7 +68,13 @@ const router = createRouter({
     {
       path: "/register",
       name: "register",
-      component: () => import("../views/auth/Login.vue"),
+      component: () => import("../views/auth/Register.vue"),
+      meta: { requiresAuth: false, requiresInit: false }
+    },
+    {
+      path: "/register/status/:id",
+      name: "registrationStatus",
+      component: () => import("../views/auth/RegistrationStatus.vue"),
       meta: { requiresAuth: false, requiresInit: false }
     },
     { path: '/account/pending', name: 'bankAccountPending', component: () => import('../views/auth/AccountPending.vue'), meta: {requiresAuth:true,requiresTenant:false} },
@@ -67,7 +84,7 @@ const router = createRouter({
     {
       path: "/platform",
       name: "Platform",
-      redirect: "/platform/knowledge-bases",
+      redirect: libraryHome,
       component: () => import("../views/platform/index.vue"),
       meta: { requiresInit: true, requiresAuth: true },
       children: [
@@ -82,10 +99,28 @@ const router = createRouter({
           meta: { requiresInit: true, requiresAuth: true }
         },
         {
+          path: "home",
+          name: "home",
+          component: () => import("../views/home/HomeDashboard.vue"),
+          meta: { requiresInit: true, requiresAuth: true }
+        },
+        {
+          path: "spaces/:space(personal|department)",
+          name: "spaceLibraries",
+          component: () => import("../views/spaces/SpaceLibraries.vue"),
+          meta: { requiresInit: true, requiresAuth: true }
+        },
+        {
+          path: "plaza",
+          name: "plaza",
+          component: () => import("../views/plaza/KnowledgePlaza.vue"),
+          meta: { requiresInit: true, requiresAuth: true }
+        },
+        {
+          // Retired flat list; the name stays so router.push({name:'knowledgeBaseList'}) still lands on home.
           path: "knowledge-bases",
           name: "knowledgeBaseList",
-          component: () => import("../views/knowledge/KnowledgeBaseList.vue"),
-          meta: { requiresInit: true, requiresAuth: true }
+          redirect: legacyLibraryList,
         },
         {
           path: "knowledge-bases/:kbId",
@@ -94,30 +129,29 @@ const router = createRouter({
           meta: { requiresInit: true, requiresAuth: true }
         },
         {
-          path: "department",
-          name: "departmentWorkspace",
-          component: () => import("../views/department/DepartmentWorkspace.vue"),
+          path: "groups/:groupId?",
+          name: "userGroups",
+          component: () => import("../views/groups/UserGroups.vue"),
           meta: { requiresInit: true, requiresAuth: true }
         },
-        { path:'granted-libraries/:kbId', name:'grantedLibraryReader',
-          component:()=>import('../views/knowledge/controlled/GrantedLibraryReader.vue'), meta:{requiresAuth:true,requiresInit:true} },
         {
-          path: "controlled-libraries/:kbId",
-          name: "controlledKnowledgeWorkspace",
-          component: () => import("../views/knowledge/controlled/ControlledWorkspace.vue"),
+          path: "approvals/:kind?/:id?",
+          name: "approvals",
+          component: () => import("../views/approvals/ApprovalCenter.vue"),
           meta: { requiresInit: true, requiresAuth: true }
         },
         {
           path: "knowledge-search",
-          // 旧路径保留为重定向，打开全局命令面板（⌘K），带上可选的 q 参数
+          // 旧路径保留为重定向：带上 q 回到首页的检索框
           redirect: (to) => {
             const q = to.query.q
-            return {
-              path: '/platform/knowledge-bases',
-              query: typeof q === 'string' ? { q } : {},
-            }
+            return { name: 'home', query: typeof q === 'string' && q ? { q } : {} }
           },
         },
+        // Retired department / controlled-library screens: old bookmarks land on the new spaces.
+        { path: 'department', redirect: { name: 'spaceLibraries', params: { space: 'department' } } },
+        { path: 'granted-libraries/:kbId', redirect: (to) => ({ name: 'knowledgeBaseDetail', params: { kbId: to.params.kbId } }) },
+        { path: 'controlled-libraries/:kbId', redirect: (to) => ({ name: 'knowledgeBaseDetail', params: { kbId: to.params.kbId } }) },
         {
           path: "connectors",
           alias: "/platform/agent-access",
@@ -215,9 +249,9 @@ router.beforeEach(async (to, from, next) => {
 
   // 如果访问的是登录页面或初始化页面，直接放行
   if (to.meta.requiresAuth === false || to.meta.requiresInit === false) {
-    // 如果已登录用户访问登录页面，重定向到知识库列表页面
+    // 如果已登录用户访问登录页面，重定向到首页
     if (to.path === '/login' && authStore.isLoggedIn) {
-      next(authStore.hasValidTenant ? '/platform/knowledge-bases' : '/account/pending')
+      next(authStore.hasValidTenant ? HOME_PATH : '/account/pending')
       return
     }
     next()
@@ -270,7 +304,7 @@ router.beforeEach(async (to, from, next) => {
   const requiredCapability = to.meta.requiredCapability as DeploymentCapabilityKey | undefined
   if (requiredCapability && !deploymentCapabilities.isSupported(requiredCapability)) {
     MessagePlugin.warning(i18n.global.t('settings.capabilityUnavailable'))
-    next('/platform/knowledge-bases')
+    next(HOME_PATH)
     return
   }
 
@@ -280,7 +314,7 @@ router.beforeEach(async (to, from, next) => {
   // the bounce. This is UI-only; the server enforces the real check.
   if (to.meta.requiresSystemAdmin === true) {
     if (!authStore.isSystemAdmin) {
-      next('/platform/knowledge-bases')
+      next(HOME_PATH)
       return
     }
   }

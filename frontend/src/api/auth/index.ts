@@ -77,7 +77,11 @@ export interface RegisterRequest {
 }
 
 export interface RegisterResponse {
-  registration_status?: "pending" | "first_admin"
+  // Bank registration contract §3.2: `active`/`first_admin` can sign in at once;
+  // `pending` carries an unguessable application id for the public status page.
+  registration_status?: "pending" | "first_admin" | "active"
+  application_id?: string
+  approver?: { kind: "department_admin" | "system_admin"; department_name?: string }
   success: boolean
   message?: string
   data?: {
@@ -272,13 +276,9 @@ export async function getOIDCConfig(): Promise<OIDCConfigResponse> {
  * 失败时隐藏注册入口，避免误展示不允许的注册流程。
  */
 export interface BankDepartmentRef { id: string; name: string }
-export interface BankRegistration {
-  stage: 'first_admin' | 'employee' | 'setup_locked'
-  departments: BankDepartmentRef[]
-}
-
+// Registration stage / departments now come from GET /api/v1/bank/registration/options
+// (see bankRegistration.options in api/bankSpace.ts).
 export interface AuthConfigResponse {
-  bank_registration?: BankRegistration
   success: boolean
   registration_mode: 'self_serve' | 'invite_register' | 'invite_only' | string
   complex_password_enabled: boolean

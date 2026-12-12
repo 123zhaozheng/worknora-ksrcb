@@ -6,6 +6,7 @@ package container
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -35,7 +36,6 @@ import (
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 
-	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/application/repository"
 	dorisRepo "github.com/Tencent/WeKnora/internal/application/repository/retriever/doris"
 	elasticsearchRepoV7 "github.com/Tencent/WeKnora/internal/application/repository/retriever/elasticsearch/v7"
@@ -51,7 +51,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service"
 	"github.com/Tencent/WeKnora/internal/application/service/file"
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
-	"github.com/Tencent/WeKnora/internal/bankaccess"
+	"github.com/Tencent/WeKnora/internal/bankspace"
 	"github.com/Tencent/WeKnora/internal/common"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/database"
@@ -169,31 +169,19 @@ func BuildContainer(container *dig.Container) *dig.Container {
 	must(container.Provide(service.NewAuditLogService))
 	must(container.Provide(service.NewAuditLogRetentionRunner))
 	must(container.Provide(service.NewKnowledgeBaseService))
-	must(container.Decorate(func(native interfaces.KnowledgeBaseService, db *gorm.DB) (interfaces.KnowledgeBaseService, error) {
-		copyService, ok := native.(interface{ SetBankCopyControl(access.ControlledLookup) })
-		if !ok || db == nil {
-			return nil, fmt.Errorf("cannot install controlled native copy boundary")
-		}
-		copyService.SetBankCopyControl(bankaccess.New(db))
-		return native, nil
-	}))
 	must(container.Provide(service.NewGraphSearchService))
 	must(container.Provide(service.NewOrganizationService))
 	must(
 		container.Provide(service.NewKBShareService),
 	) // KBShareService must be registered before KnowledgeService and KnowledgeTagService
 	must(container.Provide(service.NewKnowledgeService))
-	must(container.Decorate(func(native interfaces.KnowledgeService, db *gorm.DB) (interfaces.KnowledgeService, error) {
-		controlled, ok := native.(interface {
-			SetBankIngestionDB(*gorm.DB)
-			SetBankIngestionControl(func(context.Context, uint64, string) (bool, error))
-		})
-		if !ok || db == nil {
-			return nil, fmt.Errorf("cannot install controlled native ingestion boundary")
+	// Bank knowledge spaces feed their grants into every native share check
+	// (docs/bank/space-sharing-contract.md §4.1/§4.2).
+	must(container.Decorate(func(native interfaces.KBShareService, db *gorm.DB) (interfaces.KBShareService, error) {
+		if db == nil {
+			return nil, fmt.Errorf("cannot install bank space share decorator")
 		}
-		controlled.SetBankIngestionDB(db)
-		controlled.SetBankIngestionControl(bankaccess.New(db).IsControlled)
-		return native, nil
+		return bankspace.WrapShares(native, bankspace.New(db, bankspace.Options{})), nil
 	}))
 	must(container.Provide(service.NewSpanTracker))
 	must(container.Provide(service.NewChunkService))
@@ -604,11 +592,11 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 				"(see vectorStoreService.isPostgres for impact)", name)
 	}
 
+	sqlDB, err := db.DB()
+	if err != nil {
+		return nil, fmt.Errorf("failed to get underlying sql.DB: %w", err)
+	}
 	if os.Getenv("DB_DRIVER") == "sqlite" {
-		sqlDB, err := db.DB()
-		if err != nil {
-			return nil, fmt.Errorf("failed to get underlying sql.DB: %w", err)
-		}
 		if err := sqlDB.Ping(); err != nil {
 			return nil, fmt.Errorf("failed to ping SQLite database: %w", err)
 		}
@@ -629,6 +617,10 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		// Run base migrations (all versioned migrations including embeddings)
 		// The embeddings migration will be conditionally executed based on skip_embedding parameter in DSN
 		if err := database.RunMigrationsWithOptions(migrateDSN, migrationOpts); err != nil {
+			if errors.Is(err, database.ErrLegacyPublicationBlocked) {
+				sqlDB.Close()
+				return nil, err
+			}
 			// Log warning but don't fail startup - migrations might be handled externally
 			logger.Warnf(context.Background(), "Database migration failed: %v", err)
 			logger.Warnf(
@@ -654,9 +646,8 @@ func initDatabase(cfg *config.Config) (*gorm.DB, error) {
 		logger.Infof(context.Background(), "Auto-migration is disabled (AUTO_MIGRATE=false)")
 	}
 
-	// Get underlying SQL DB object
-	sqlDB, err := db.DB()
-	if err != nil {
+	if err := database.CheckLegacyPublications(context.Background(), sqlDB, db.Dialector.Name()); err != nil {
+		sqlDB.Close()
 		return nil, err
 	}
 

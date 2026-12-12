@@ -15,7 +15,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/Tencent/WeKnora/internal/bankaccess"
+	"github.com/Tencent/WeKnora/internal/bankspace"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -27,9 +27,14 @@ var invalid = errors.New("invalid connector request")
 var publishedTools = []string{"list_published_documents", "search_published", "read_published_excerpt"}
 var catalog = []string{"list_knowledge_bases", "list_documents", "grep_chunks", "read_document", "add_document", "update_document", "delete_document"}
 
-type Store struct{ db *gorm.DB }
+type Store struct {
+	db    *gorm.DB
+	space *bankspace.Service
+}
 
-func New(db *gorm.DB) *Store { return &Store{db.Session(&gorm.Session{Logger: logger.Discard})} }
+func New(db *gorm.DB) *Store {
+	return &Store{db: db.Session(&gorm.Session{Logger: logger.Discard}), space: bankspace.New(db, bankspace.Options{})}
+}
 
 type grant struct {
 	ScopeKind                               string
@@ -103,8 +108,7 @@ func personalLibraries(tx *gorm.DB, o owner) *gorm.DB {
 		Joins("JOIN users u ON u.id=b.creator_id AND u.tenant_id=b.tenant_id AND u.is_active=TRUE AND u.deleted_at IS NULL").
 		Joins("JOIN tenants t ON t.id=b.tenant_id AND t.status='active' AND t.deleted_at IS NULL").
 		Joins("JOIN tenant_members m ON m.tenant_id=b.tenant_id AND m.user_id=u.id AND m.status='active' AND m.deleted_at IS NULL AND m.role IN ('owner','admin','contributor')").
-		Where("b.tenant_id=? AND b.creator_id=? AND b.deleted_at IS NULL AND b.is_temporary=FALSE AND b.type='document'", o.tenant, o.user).
-		Where("NOT EXISTS (SELECT 1 FROM bank_access_libraries g WHERE g.kb_id=b.id)")
+		Where("b.tenant_id=? AND b.creator_id=? AND b.deleted_at IS NULL AND b.is_temporary=FALSE AND b.type='document'", o.tenant, o.user)
 }
 func permitted(tx *gorm.DB, o owner, kb string) (bool, error) {
 	var n int64
@@ -144,15 +148,11 @@ func (s *Store) issueScoped(ctx context.Context, o owner, kb, name string, names
 		var allowed bool
 		var err error
 		if kind == "published" {
-			a, ok := bankaccess.ActorFromContext(ctx)
+			a, ok := bankspace.WebActor(ctx)
 			if !ok || a.UserID != o.user || a.TenantID != o.tenant {
 				return denied
 			}
-			candidates, e := bankaccess.New(tx).ConnectorCandidates(ctx, kb)
-			if e != nil {
-				return e
-			}
-			allowed = len(candidates) == 1 && candidates[0].KBID == kb
+			allowed, err = s.shared(tx, o, kb)
 		} else {
 			allowed, err = permitted(tx, o, kb)
 		}
@@ -176,11 +176,6 @@ func (s *Store) issueScoped(ctx context.Context, o owner, kb, name string, names
 		}
 		if err = tx.Create(&g).Error; err != nil {
 			return err
-		}
-		if kind == "published" {
-			if err = tx.Table("bank_connector_reader_bindings").Create(map[string]any{"grant_id": g.ID, "kb_id": kb, "user_id": o.user}).Error; err != nil {
-				return err
-			}
 		}
 		return event(tx, g.ID, "issue")
 	})
@@ -216,7 +211,7 @@ func (s *Store) revoke(ctx context.Context, o owner, id string) error {
 
 type credential struct{ id, digest string }
 
-func prove(tx *gorm.DB, c credential, tool string, lock bool) (grant, error) {
+func (s *Store) prove(tx *gorm.DB, c credential, tool string, lock bool) (grant, error) {
 	var g grant
 	q := tx.Where("id=? AND token_hash=? AND revoked_at IS NULL AND expires_at>?", c.id, c.digest, time.Now().UTC())
 	if lock {
@@ -229,11 +224,15 @@ func prove(tx *gorm.DB, c credential, tool string, lock bool) (grant, error) {
 		return g, err
 	}
 	if g.ScopeKind == "published" {
-		if _, e := bankaccess.AuthenticatePublishedApp(tx.Statement.Context, tx, c.id, c.digest, tool); e != nil {
-			if errors.Is(e, bankaccess.ErrDenied) {
-				return g, denied
-			}
-			return g, e
+		if tool != "" && (!slices.Contains(publishedTools, tool) || !slices.Contains(strings.Split(g.Tools, ","), tool)) {
+			return g, denied
+		}
+		allowed, err := s.shared(tx, owner{g.TenantID, g.UserID}, g.KBID)
+		if err != nil {
+			return g, err
+		}
+		if !allowed {
+			return g, denied
 		}
 		return g, nil
 	}
@@ -251,4 +250,48 @@ func prove(tx *gorm.DB, c credential, tool string, lock bool) (grant, error) {
 		return g, denied
 	}
 	return g, nil
+}
+
+// shared reports whether a library outside the owner's tenant is readable
+// (bank space level >= read) by the owner right now: the rebased "published"
+// scope. Only ordinary document libraries qualify.
+func (s *Store) shared(tx *gorm.DB, o owner, kb string) (bool, error) {
+	var row struct {
+		TenantID uint64
+		Type     string
+	}
+	r := tx.Table("knowledge_bases").Select("tenant_id, type").Where("id=? AND deleted_at IS NULL AND is_temporary=?", kb, false).Limit(1).Scan(&row)
+	if r.Error != nil {
+		return false, r.Error
+	}
+	if r.RowsAffected != 1 || row.TenantID == o.tenant || row.Type != "document" {
+		return false, nil
+	}
+	var home int64
+	if err := tx.Table("users").Where("id=? AND tenant_id=? AND is_active=? AND deleted_at IS NULL", o.user, o.tenant, true).Count(&home).Error; err != nil {
+		return false, err
+	}
+	if home != 1 {
+		return false, nil
+	}
+	a, err := s.space.EffectiveDB(tx, o.user, kb)
+	if err != nil {
+		return false, err
+	}
+	return a.Level.AtLeast(bankspace.LevelRead), nil
+}
+
+// sharedLibraries lists the libraries the owner may offer as "published".
+func (s *Store) sharedLibraries(ctx context.Context, o owner) ([]Library, error) {
+	rows, err := s.space.ForeignLibraries(ctx, o.user, bankspace.LevelRead)
+	if err != nil {
+		return nil, err
+	}
+	out := []Library{}
+	for _, x := range rows {
+		if x.KB.Type == "document" && !x.KB.IsTemporary && x.KB.TenantID != o.tenant {
+			out = append(out, Library{x.KB.ID, x.KB.Name, "published"})
+		}
+	}
+	return out, nil
 }

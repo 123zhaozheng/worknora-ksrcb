@@ -1,5 +1,6 @@
 <template>
   <t-popup
+    v-model:visible="visible"
     trigger="click"
     placement="bottom-left"
     :overlay-style="{ padding: 0 }"
@@ -35,12 +36,12 @@
         </div>
       </div>
     </template>
-    <slot />
+    <slot :expanded="visible" />
   </t-popup>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 
 interface KBEntry {
@@ -59,6 +60,25 @@ const emit = defineEmits<{
 }>()
 
 const { t } = useI18n()
+const visible = ref(false)
+let trigger: HTMLElement | null = null
+
+function dismiss() {
+  visible.value = false
+  trigger?.focus({ preventScroll: true })
+}
+
+watch(visible, (open, _, onCleanup) => {
+  if (!open) return
+  trigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  const onKeydown = (event: KeyboardEvent) => {
+    if (event.key !== 'Escape' || event.isComposing) return
+    event.stopPropagation()
+    dismiss()
+  }
+  document.addEventListener('keydown', onKeydown, true)
+  onCleanup(() => document.removeEventListener('keydown', onKeydown, true))
+})
 
 // Sort the list with the current KB pinned to the top so users always
 // see "where they are" without scrolling. The rest preserves the
@@ -78,6 +98,7 @@ const iconFor = (type?: string): string => {
 }
 
 const handleSelect = (id: string): void => {
+  dismiss()
   if (id === props.currentKbId) return
   emit('select', id)
 }

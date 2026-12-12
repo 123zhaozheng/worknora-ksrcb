@@ -190,7 +190,7 @@ const groupedLogs = computed(() => {
 <template>
   <t-drawer
     v-model:visible="visible"
-    size="480px"
+    size="min(480px, 100vw)" :close-btn="true" :footer="false" attach="body"
     destroy-on-close
     class="ds-logs-drawer"
   >

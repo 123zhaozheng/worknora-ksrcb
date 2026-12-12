@@ -20,11 +20,11 @@
                 <h2 class="sidebar-title">{{ title }}</h2>
                 <slot name="sidebar-header-extra" />
               </div>
-              <nav class="settings-nav" :data-guide="navGuide || undefined">
+              <nav ref="nav" class="settings-nav" :aria-label="title" :data-guide="navGuide || undefined">
                 <slot name="nav">
                   <template v-for="group in navGroups" :key="group.key">
                     <div class="nav-group-title">{{ group.label }}</div>
-                    <div v-for="item in group.items" :key="item.key" :class="['nav-item', { active: modelValue === item.key }]"
+                    <button type="button" v-for="item in group.items" :aria-current="modelValue === item.key ? 'page' : undefined" :key="item.key" :class="['nav-item', { active: modelValue === item.key }]"
                       :data-guide="navItemGuidePrefix ? `${navItemGuidePrefix}-${item.key}` : undefined"
                       @click="emit('update:modelValue', item.key)">
                       <slot name="nav-icon" :item="item" :active="modelValue === item.key">
@@ -32,7 +32,7 @@
                       </slot>
                       <span class="nav-label">{{ item.label }}</span>
                       <span v-if="showBadge(item)" :class="['nav-badge', item.badgeClass]">{{ item.badge }}</span>
-                    </div>
+                    </button>
                   </template>
                 </slot>
               </nav>
@@ -57,6 +57,8 @@
 </template>
 
 <script setup lang="ts">
+import { ref, watch } from 'vue'
+
 /**
  * 全屏"设置类"弹窗壳：遮罩 + 1080×780 面板 + 左侧分组导航 + 右侧内容 + 可选底栏。
  * 被 Settings / AgentEditorModal / OrganizationSettingsModal / KnowledgeBaseEditorModal 共用，
@@ -83,7 +85,7 @@ export interface SettingsModalNavGroup {
   items: SettingsModalNavItem[]
 }
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     visible: boolean
     title: string
@@ -111,6 +113,28 @@ const emit = defineEmits<{
   (e: 'update:modelValue', key: string): void
   (e: 'close'): void
 }>()
+
+const nav = ref<HTMLElement>()
+function revealSection() {
+  const strip = nav.value
+  const current = strip?.querySelector<HTMLElement>('[aria-current="page"]')
+  if (!strip || !current) return
+  const item = current.getBoundingClientRect()
+  const bounds = strip.getBoundingClientRect()
+  if (item.left < bounds.left || item.right > bounds.right) {
+    strip.scrollLeft += item.left - bounds.left - (bounds.width - item.width) / 2
+  }
+  if (item.top < bounds.top || item.bottom > bounds.bottom) {
+    strip.scrollTop += item.top - bounds.top - (bounds.height - item.height) / 2
+  }
+}
+watch(nav, (element, _, onCleanup) => {
+  if (!element || typeof ResizeObserver === 'undefined') return
+  const observer = new ResizeObserver(revealSection)
+  observer.observe(element)
+  onCleanup(() => observer.disconnect())
+}, { flush: 'post' })
+watch(() => props.modelValue, revealSection, { flush: 'post' })
 
 function showBadge(item: SettingsModalNavItem): boolean {
   if (item.badge == null || item.badge === '') return false
@@ -258,12 +282,18 @@ function showBadge(item: SettingsModalNavItem): boolean {
 
   .nav-item {
     display: flex;
+    width: 100%;
+    font: inherit;
+    text-align: left;
+    background: transparent;
+    border: 0;
+    &:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: -2px; }
     align-items: center;
     min-height: var(--app-nav-row-h);
     box-sizing: border-box;
     padding: 0 var(--app-space-3);
     margin-bottom: 2px;
-    border-radius: var(--app-radius-sm);
+    border-radius: var(--app-radius-pill);
     cursor: pointer;
     transition: background-color var(--app-motion-base) ease, color var(--app-motion-base) ease;
     font-size: var(--app-text-base);
@@ -276,8 +306,9 @@ function showBadge(item: SettingsModalNavItem): boolean {
     }
 
     &.active {
-      background-color: var(--app-selected);
-      color: var(--app-on-selected);
+      background-color: var(--app-surface);
+      box-shadow: var(--app-elev-1), 0 0 0 1px var(--app-line);
+      color: var(--app-ink);
       font-weight: 600;
     }
   }
@@ -411,7 +442,8 @@ function showBadge(item: SettingsModalNavItem): boolean {
     .sidebar-header { min-height: 48px; padding: var(--app-space-2) var(--app-space-4) 0; }
     .settings-nav { display: flex; flex: none; gap: var(--app-space-1); overflow-x: auto; overflow-y: hidden; padding: var(--app-space-1) var(--app-space-3) var(--app-space-2); }
     .nav-group-title { display: none; }
-    .nav-item { flex: none; white-space: nowrap; margin-bottom: 0; }
+    .nav-item { flex: none; width: auto; min-height: 44px; white-space: nowrap; margin-bottom: 0; }
+    .settings-footer { padding: var(--app-space-3) var(--app-space-4); flex-wrap: wrap; gap: var(--app-space-2); }
   }
 }
 

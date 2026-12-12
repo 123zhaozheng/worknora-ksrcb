@@ -262,7 +262,7 @@ const props = withDefaults(defineProps<Props>(), {
   embedded: false,
 })
 
-const selectStyle = computed(() => (props.embedded ? { width: '100%' } : { width: '280px' }))
+const selectStyle = computed(() => (props.embedded ? { width: '100%' } : { width: 'min(280px, 100%)' }))
 const sliderStyle = computed(() => (props.embedded ? { width: '100%' } : { width: '200px' }))
 
 const chunkSizeMarks = { 100: '100', 1000: '1000', 2000: '2000', 4000: '4000' }
@@ -405,16 +405,12 @@ const emitUpdate = () => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  // Stick to the top of the scrollable section so the section title remains
-  // visible while the user scrolls through a long form. Negative top and
-  // matching negative margins compensate for content-wrapper's padding
-  // (24px 32px) so the sticky band visually spans the full width when stuck.
   position: sticky;
   top: -24px;
   z-index: 5;
   background: var(--td-bg-color-container);
-  padding: 24px 32px 12px 32px;
-  margin: -24px -32px 16px -32px;
+  padding: var(--app-space-6) 0 var(--app-space-3);
+  margin: calc(-1 * var(--app-space-6)) 0 var(--app-space-4);
   border-bottom: 1px solid var(--td-component-stroke);
 
   .section-header-text {
@@ -589,6 +585,13 @@ const emitUpdate = () => {
   // Visually grouped via the toggle above; avoid a left rule that hugs the
   // panel edge and looks detached from the rest of the form.
   margin-top: 4px;
+}
+
+@container kb-editor (max-width: 620px) {
+  .section-header { position: static; }
+  .strategy-control { align-items: stretch; }
+  .slider-container { justify-content: flex-start; box-sizing: border-box; padding: 0 var(--app-space-3) var(--app-space-2); }
+  .value-display { min-width: auto; margin-left: auto; white-space: nowrap; }
 }
 
 .kb-chunking-settings--embedded {

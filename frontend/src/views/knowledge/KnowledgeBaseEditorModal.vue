@@ -18,7 +18,7 @@
               <div class="kb-id-field">
                 <code class="kb-id-value" :title="activeKbId">{{ activeKbId }}</code>
                 <t-tooltip :content="$t('common.copy')" placement="top">
-                  <t-button theme="default" size="small" variant="text" class="kb-id-copy"
+                  <t-button theme="default" size="small" variant="text" class="kb-id-copy" :aria-label="$t('common.copy')"
                     @click="copyKbId">
                     <t-icon name="file-copy" />
                   </t-button>
@@ -28,9 +28,11 @@
 
             <div class="form-item">
               <label class="form-label required">{{ $t('knowledgeEditor.basic.typeLabel') }}</label>
-              <t-radio-group
-                v-model="formData.type"
-                :disabled="editorMode === 'edit'"
+              <span v-if="editorMode === 'edit'" class="kb-type-value">
+                <t-icon :name="formData.type === 'faq' ? 'help-circle' : 'file'" aria-hidden="true" />
+                {{ $t(formData.type === 'faq' ? 'knowledgeEditor.basic.typeFAQ' : 'knowledgeEditor.basic.typeDocument') }}
+              </span>
+              <t-radio-group v-else v-model="formData.type"
                 data-guide="kb-create-type"
               >
                 <t-radio-button value="document">{{ $t('knowledgeEditor.basic.typeDocument') }}</t-radio-button>
@@ -566,14 +568,6 @@
         />
       </div>
 
-      <!-- 数据源管理（仅编辑模式） -->
-      <div v-if="editorMode === 'edit' && activeKbId && currentSection === 'datasource'" class="section">
-        <DataSourceSettings :kb-id="activeKbId" @count="dsCount = $event" />
-      </div>
-
-      <!-- 共享设置（仅编辑模式） -->
-
-
       <!-- 活动记录（仅编辑模式，KB 所属租户内 Owner/Admin） -->
       <div v-if="editorMode === 'edit' && activeKbId && canViewActivity && currentSection === 'activity'" class="section">
         <KnowledgeBaseActivitySettings :kb-id="activeKbId" :active="currentSection === 'activity'" />
@@ -670,7 +664,6 @@ import KBVectorStoreSettings from './settings/KBVectorStoreSettings.vue'
 import KBAdvancedSettings from './settings/KBAdvancedSettings.vue'
 import ModelSelector from '@/components/ModelSelector.vue'
 import GraphSettings from './settings/GraphSettings.vue'
-import DataSourceSettings from './settings/DataSourceSettings.vue'
 import KnowledgeBaseActivitySettings from './settings/KnowledgeBaseActivitySettings.vue'
 import ImagePipelineSettings from './ImagePipelineSettings.vue'
 import { useI18n } from 'vue-i18n'
@@ -728,11 +721,14 @@ const copyKbId = async () => {
 
 const currentSection = ref<string>('basic')
 
+// Legacy links can name a removed section or one unavailable to this library.
+function focusVisibleSection(section: string) {
+  currentSection.value = navItems.value.some(item => item.key === section) ? section : 'basic'
+}
+
 const onKbEditorFocusSection = (event: Event) => {
   const section = (event as CustomEvent<{ section?: string }>).detail?.section
-  if (section) {
-    currentSection.value = section
-  }
+  if (section) focusVisibleSection(section)
 }
 
 onMounted(() => {
@@ -768,7 +764,6 @@ const initialStorageProvider = ref<string>('')
 /** Tenant-wide default from Settings → Storage engine (used when creating a KB). */
 const tenantDefaultStorageProvider = ref('local')
 const initialIndexingStrategy = ref<any>(null)
-const dsCount = ref(0)
 // Identifier of the user who created this KB. Empty for older rows
 // that predate per-KB ownership tracking; those KBs have no "owner" and
 // only tenant Admin+ can mutate their share settings.
@@ -806,10 +801,7 @@ const DEFAULT_CHUNKING_PRESET = {
   enableParentChild: true,
 } as const
 
-// 这些分区的操作在点击时即时生效（共享 / 数据源 / 活动记录），不经过底部「保存」，
-// 因此底部只显示「关闭」并提示，避免用户以为需要再点保存或以为「取消」能撤销。
-const INSTANT_SECTIONS = new Set(['datasource', 'activity'])
-const isInstantSection = computed(() => INSTANT_SECTIONS.has(currentSection.value))
+const isInstantSection = computed(() => currentSection.value === 'activity')
 
 const navItems = computed(() => {
   const items: { key: string; icon: string; label: string; badge?: number }[] = [
@@ -832,9 +824,6 @@ const navItems = computed(() => {
       { key: 'graph', icon: 'chart-bubble', label: t('knowledgeEditor.sidebar.graph') },
       { key: 'advanced', icon: 'setting', label: t('knowledgeEditor.sidebar.advanced') }
     )
-    if (editorMode.value === 'edit' && activeKbId.value) {
-      items.push({ key: 'datasource', icon: 'cloud-download', label: t('knowledgeEditor.sidebar.datasource'), badge: dsCount.value || undefined })
-    }
   }
   if (canViewActivity.value) {
     items.push({ key: 'activity', icon: 'history', label: t('knowledgeEditor.sidebar.activity') })
@@ -842,7 +831,7 @@ const navItems = computed(() => {
   return items
 })
 
-// 左侧导航分组（与 AgentEditorModal 对齐）
+// 左侧导航分组
 const navGroups = computed(() => {
   const itemMap = new Map(navItems.value.map((item) => [item.key, item]))
   const pickItems = (keys: string[]) =>
@@ -861,7 +850,7 @@ const navGroups = computed(() => {
     {
       key: 'data',
       label: t('knowledgeEditor.navGroups.data'),
-      items: pickItems(['storage', 'datasource']),
+      items: pickItems(['storage']),
     },
     {
       key: 'management',
@@ -1854,7 +1843,7 @@ const doSubmit = async () => {
         if (strategyChanged) {
           const dialog = DialogPlugin.confirm({
             header: t('knowledgeEditor.indexing.rebuildConfirmTitle'),
-            body: t('knowledgeEditor.indexing.rebuildConfirmBody', { count: '...' }),
+            body: t('knowledgeEditor.indexing.rebuildConfirmBody'),
             confirmBtn: t('common.confirm'),
             cancelBtn: t('common.cancel'),
             onConfirm: async () => {
@@ -1862,7 +1851,9 @@ const doSubmit = async () => {
               try {
                 const result: any = await rebuildKBIndex(kbId)
                 const count = result?.data?.document_count ?? 0
-                MessagePlugin.success(t('knowledgeEditor.indexing.rebuildSuccess', { count }))
+                const skipped = result?.data?.skipped_locked_count ?? 0
+                if (skipped) MessagePlugin.warning(t('knowledgeEditor.indexing.rebuildPartial', { count, skipped }))
+                else MessagePlugin.success(t('knowledgeEditor.indexing.rebuildSuccess', { count }))
               } catch (e) {
                 console.error('Rebuild index failed:', e)
               }
@@ -1943,10 +1934,7 @@ watch(() => props.visible, async (newVal) => {
     loading.value = true
     const targetKbId = props.kbId
     
-    // 检查是否有初始 section，如果有则跳转
-    if (uiStore.kbEditorInitialSection) {
-      currentSection.value = uiStore.kbEditorInitialSection
-    }
+    const initialSection = uiStore.kbEditorInitialSection
     
     // 加载模型列表与机构默认存储引擎（创建 KB 时即使用，不依赖是否打开「存储引擎」Tab）
     await Promise.all([loadAllModels(), loadTenantDefaultStorageProvider()])
@@ -1964,6 +1952,10 @@ watch(() => props.visible, async (newVal) => {
       applyDefaultModelsIfEmpty()
       loading.value = false
       modalShell.markClean()
+    }
+    // Only resolve the requested section once type and access are known.
+    if (initialSection && generation === kbEditorLoadGeneration && props.visible) {
+      focusVisibleSection(initialSection)
     }
   } else {
     // 关闭弹窗时，延迟重置状态（等待动画结束）
@@ -2146,7 +2138,37 @@ watch(() => chatResources.allModels, (list) => {
 .content-wrapper {
   flex: 1;
   overflow-y: auto;
-  padding: 24px 32px;
+  padding: var(--app-space-6) var(--app-space-8);
+  container: kb-editor / inline-size;
+}
+
+@media (max-width: 720px) {
+  .content-wrapper { padding: var(--app-space-5) var(--app-space-4); }
+}
+
+@container kb-editor (max-width: 620px) {
+  .section :deep(.settings-group .setting-row) {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--app-space-2);
+    > .setting-info, > .setting-control {
+      box-sizing: border-box;
+      min-width: 0;
+      max-width: 100%;
+      width: 100%;
+      flex: none;
+      padding-right: 0;
+    }
+    > .setting-control { justify-content: flex-start; }
+    .parser-control-stack { width: 100%; }
+    > .setting-control > * { max-width: 100%; }
+    &:has(> .setting-control > .t-switch:only-child) {
+      flex-direction: row;
+      align-items: center;
+      > .setting-info { flex: 1; }
+      > .setting-control { width: auto; }
+    }
+  }
 }
 
 .section {
@@ -2212,7 +2234,19 @@ watch(() => chatResources.allModels, (list) => {
   color: var(--td-text-color-placeholder);
 }
 
+.kb-type-value {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  background: var(--app-sidebar);
+  border-radius: var(--app-radius-pill);
+  padding: var(--app-space-1) var(--app-space-3);
+  font-size: var(--app-text-md);
+  color: var(--app-ink);
+}
+
 .kb-id-field {
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   gap: 4px;

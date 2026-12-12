@@ -712,11 +712,16 @@ function openDetail(context: { row: KnowledgeBaseActivity }) {
   detailVisible.value = true
 }
 
+let activityRequest = 0
 async function fetchPage(reset = false) {
-  if (!props.kbId || loading.value || (!reset && !hasMore.value)) return
+  if (!props.kbId || (!reset && (loading.value || !hasMore.value))) return
+  const request = ++activityRequest
   loading.value = true
   error.value = ''
   if (reset) {
+    detailVisible.value = false
+    selectedEntry.value = null
+    loadedOnce.value = false
     entries.value = []
   }
   try {
@@ -726,15 +731,16 @@ async function fetchPage(reset = false) {
       outcome: outcome.value,
       action: action.value,
     })
+    if (request !== activityRequest) return
     const page = response.data || []
     entries.value = reset ? page : [...entries.value, ...page]
     cursor.value = response.next_cursor || 0
     hasMore.value = !!response.next_cursor && page.length > 0
     loadedOnce.value = true
   } catch (err: any) {
-    error.value = err?.message || t('knowledgeEditor.activity.loadFailed')
+    if (request === activityRequest) error.value = err?.message || t('knowledgeEditor.activity.loadFailed')
   } finally {
-    loading.value = false
+    if (request === activityRequest) loading.value = false
   }
 }
 
@@ -776,6 +782,10 @@ watch(
 )
 
 watch(() => props.kbId, () => {
+  ++activityRequest
+  loading.value = false
+  detailVisible.value = false
+  selectedEntry.value = null
   loadedOnce.value = false
   entries.value = []
   if (props.active) reload()
@@ -794,7 +804,10 @@ watch(
   { flush: 'post' },
 )
 
-onUnmounted(() => detachInfiniteScroll())
+onUnmounted(() => {
+  ++activityRequest
+  detachInfiniteScroll()
+})
 </script>
 
 <style scoped lang="less">
@@ -1119,6 +1132,30 @@ onUnmounted(() => detachInfiniteScroll())
 
   &:deep(.t-table tbody tr:hover > td) {
     background-color: var(--td-bg-color-container-hover);
+  }
+}
+
+// Keep both filter menus reachable and show all five fields without horizontal scrolling.
+@container kb-editor (max-width: 680px) {
+  .audit-table-shell {
+    :deep(.t-table table), :deep(thead), :deep(tbody) { display: block; width: 100%; }
+    :deep(colgroup) { display: none; }
+    :deep(.t-table thead tr) { display: flex; justify-content: space-between; background: var(--app-sidebar); }
+    :deep(.t-table thead th:not(.t-table__th-action, .t-table__th-outcome)) { display: none; }
+    :deep(.t-table thead th) { padding: var(--app-space-2) var(--app-space-3); }
+    :deep(.t-table tbody tr) {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: var(--app-space-2);
+      align-items: center;
+      padding: var(--app-space-3);
+    }
+    :deep(.t-table tbody tr + tr) { border-top: 1px solid var(--app-line); }
+    :deep(.t-table tbody td) { border: 0; padding: 0; min-width: 0; }
+    :deep(td:has(.audit-target)), :deep(td[colspan]) { grid-column: 1 / -1; }
+    :deep(td:has(.audit-time)) { grid-row: 3; grid-column: 2; }
+    :deep(td.t-align-center) { grid-row: 1; grid-column: 2; text-align: right; }
+    .audit-time { flex-direction: row; align-items: center; gap: var(--app-space-1); }
   }
 }
 

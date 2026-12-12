@@ -1,6 +1,30 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fixture } from '../../../test-utils/vueFixture.ts'
+import { fixture, flush } from '../../../test-utils/vueFixture.ts'
+
+test('changing filters while loading ignores older responses and closes the previous detail', async t => {
+  const replies: Array<(page: unknown) => void> = []
+  const { vm } = fixture(t).component(new URL('./KnowledgeBaseActivitySettings.vue', import.meta.url), {
+    'vue-i18n': { useI18n: () => ({ t: (key: string) => key, te: () => false, tm: () => ({}) }) },
+    '@/stores/auth': { useAuthStore: () => ({}) },
+    '@/i18n/auditActionRegistry': { AUDIT_ACTION_I18N_ROOTS: { kbActivity: 'activity' } },
+    '@/i18n/auditActionLabel': { auditActionLabel: () => '' },
+    '@/api/knowledge-base': { listKnowledgeBaseActivity: () => new Promise(resolve => replies.push(resolve)) },
+  }, { kbId: 'kb-1', active: false })
+  vm.reload()
+  vm.openDetail({ row: { id: 1 } })
+  vm.outcome = 'failed'
+  vm.reload()
+  assert.equal(vm.detailVisible, false)
+  assert.equal(replies.length, 2)
+  replies[1]({ data: [{ id: 3 }] })
+  await flush()
+  replies[0]({ data: [{ id: 2 }], next_cursor: 2 })
+  await flush()
+  assert.equal(vm.entries[0].id, 3)
+  assert.equal(vm.hasMore, false)
+  assert.equal(vm.loading, false)
+})
 
 test('activity summaries preserve the exact loaded IDs and server-side filters', t => {
   const { vm } = fixture(t).component(new URL('./KnowledgeBaseActivitySettings.vue', import.meta.url), {

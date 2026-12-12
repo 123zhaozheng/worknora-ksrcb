@@ -1583,7 +1583,7 @@ onUnmounted(() => {
   color: @text-primary;
   word-break: break-word;
   // 正文窄栏：全屏 / 宽抽屉下限制行宽，避免中文长行难以阅读。
-  max-width: 680px;
+  max-width: 780px;
   margin-inline: auto;
 
   h1, h2, h3, h4, h5, h6 {
@@ -1598,14 +1598,12 @@ onUnmounted(() => {
   h4:first-child,
   h5:first-child,
   h6:first-child { margin-top: 0; }
-  // 标题层级：旧规则里 h4~h6 没有字号，会退回正文字号（14px），和 h3 的
-  // 17px 几乎看不出差别；这里补齐 24 / 20 / 18 / 16 / 15 / 14 的完整层级。
-  h1 { font-size: var(--app-text-4xl); border-bottom: 1px solid @border-color; padding-bottom: 8px; }
+  h1 { font-size: var(--app-text-4xl); font-family: var(--app-font-serif); border-bottom: 1px solid @border-color; padding-bottom: 8px; }
   h2 { font-size: var(--app-text-3xl); border-bottom: 1px solid @border-color; padding-bottom: 6px; }
-  h3 { font-size: var(--app-text-2xl); }
-  h4 { font-size: var(--app-text-xl); margin-top: 16px; margin-bottom: 8px; }
-  h5 { font-size: var(--app-text-lg); margin-top: 14px; margin-bottom: 6px; }
-  h6 { font-size: var(--app-text-base); margin-top: 12px; margin-bottom: 6px; }
+  h3 { font-size: var(--app-text-lg); }
+  h4 { font-size: var(--app-text-base); margin-top: 16px; margin-bottom: 8px; }
+  h5 { font-size: var(--app-text-base); font-weight: 500; margin-top: 14px; margin-bottom: 6px; }
+  h6 { font-size: var(--app-text-base); font-weight: 500; color: var(--app-ink-2); margin-top: 12px; margin-bottom: 6px; }
 
   p { margin: 10px 0; }
   p:last-child { margin-bottom: 0; }

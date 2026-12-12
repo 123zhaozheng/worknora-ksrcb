@@ -6,45 +6,23 @@
         <div class="faq-header-title">
           <div class="faq-title-row">
             <div class="library-document-heading">
-              <button type="button" class="library-parent-link" @click="handleNavigateToKbList"><t-icon name="chevron-left" size="15px" />{{ $t('menu.knowledgeBase') }}</button>
+              <AppIconButton icon="arrow-left" :label="$t('knowledgeBase.backToLibraries')" @click="handleNavigateToKbList" />
               <h1 class="faq-breadcrumb">
-              <KBSwitcherDropdown
-                v-if="knowledgeList.length"
-                :kb-list="knowledgeList"
-                :current-kb-id="props.kbId"
-                @select="(id) => handleKnowledgeDropdownSelect({ value: id })"
-              >
-                <button type="button" class="breadcrumb-link dropdown" :disabled="!props.kbId">
-                  <template v-if="!kbInfo">
-                    <t-skeleton animation="gradient" :row-col="[{ width: '120px', height: '20px' }]" />
-                  </template>
-                  <template v-else>
-                    <span>{{ kbInfo.name }}</span>
-                    <t-icon name="chevron-down" />
-                  </template>
-                </button>
-              </KBSwitcherDropdown>
-              <button v-else type="button" class="breadcrumb-link" :disabled="!props.kbId"
-                @click="handleNavigateToCurrentKB">
-                <template v-if="!kbInfo">
-                  <t-skeleton animation="gradient" :row-col="[{ width: '120px', height: '20px' }]" />
-                </template>
-                <template v-else>
-                  {{ kbInfo.name }}
-                </template>
-              </button>
+                <t-skeleton v-if="!kbInfo" animation="gradient" :row-col="[{ width: '120px', height: '20px' }]" />
+                <KBSwitcherDropdown v-else-if="knowledgeList.length" v-slot="{ expanded }" :kb-list="knowledgeList" :current-kb-id="props.kbId"
+                  @select="(id) => handleKnowledgeDropdownSelect({ value: id })">
+                  <KbNameButton :name="kbInfo.name" :disabled="!props.kbId" :aria-expanded="expanded" switchable />
+                </KBSwitcherDropdown>
+                <KbNameButton v-else :name="kbInfo.name" :disabled="!props.kbId" @click="handleNavigateToCurrentKB" />
               </h1>
             </div>
             <div class="kb-title-actions">
+              <slot name="share" />
               <KBInfoPopover
                 v-if="kbInfo && !authStore.isLiteMode"
                 :kb-info="kbInfo"
               />
-              <t-tooltip v-if="canManage" :content="$t('knowledgeBase.settings')" placement="top">
-                <button type="button" class="kb-settings-button" @click="handleOpenKBSettings">
-                  <t-icon name="setting" size="16px" />
-                </button>
-              </t-tooltip>
+              <AppIconButton v-if="canManage" icon="setting-1" :label="$t('knowledgeEditor.titleEdit')" @click="handleOpenKBSettings" />
               <!-- 导入结果：默认仅图标，hover / 点击展开详情 -->
               <div v-if="showImportResultBadge" class="faq-import-host"
                 :class="{ 'is-expanded': importResultExpanded }">
@@ -89,7 +67,6 @@
               </div>
             </div>
           </div>
-          <p class="faq-subtitle">{{ $t('knowledgeEditor.faq.subtitle') }}</p>
         </div>
       </div>
 
@@ -97,8 +74,8 @@
         <div class="faq-card-area">
           <!-- 搜索栏与标签筛选 -->
           <div class="faq-filter-bar">
-            <t-input v-model.trim="entrySearchKeyword" :placeholder="$t('knowledgeEditor.faq.searchPlaceholder')"
-              clearable class="faq-search-input" @clear="loadEntries()" @enter="loadEntries()">
+            <t-input v-model.trim="entrySearchKeyword" :aria-label="$t('knowledgeEditor.faq.searchPlaceholder')" :placeholder="$t('knowledgeEditor.faq.searchPlaceholder')"
+              clearable class="faq-search-input" @enter="loadEntries()">
               <template #prefix-icon>
                 <t-icon name="search" size="16px" />
               </template>
@@ -112,49 +89,22 @@
             </div>
             <div class="faq-filter-bar__trailing">
               <div class="faq-view-toggle" role="group" :aria-label="$t('knowledgeBase.viewModeToggle')">
-                <t-tooltip :content="$t('knowledgeBase.viewModeGrid')" placement="top">
-                  <button type="button" :class="{ active: viewMode === 'grid' }"
-                    :aria-label="$t('knowledgeBase.viewModeGrid')" :aria-pressed="viewMode === 'grid'"
-                    @click="viewMode = 'grid'">
-                    <t-icon name="view-module" size="16px" />
-                  </button>
-                </t-tooltip>
-                <t-tooltip :content="$t('knowledgeBase.viewModeList')" placement="top">
-                  <button type="button" :class="{ active: viewMode === 'list' }"
-                    :aria-label="$t('knowledgeBase.viewModeList')" :aria-pressed="viewMode === 'list'"
-                    @click="viewMode = 'list'">
-                    <t-icon name="view-list" size="16px" />
-                  </button>
-                </t-tooltip>
+                <AppIconButton icon="view-module" size="16px" placement="top" :label="$t('knowledgeBase.viewModeGrid')"
+                  :aria-pressed="viewMode === 'grid'" @click="viewMode = 'grid'" />
+                <AppIconButton icon="view-list" size="16px" placement="top" :label="$t('knowledgeBase.viewModeList')"
+                  :aria-pressed="viewMode === 'list'" @click="viewMode = 'list'" />
               </div>
               <!-- 新建：新建条目 / 导入 -->
-              <template v-if="faqCreateOptions.length">
-                <t-tooltip :content="$t('knowledgeEditor.faq.createGroup')" placement="top">
-                  <t-dropdown :options="faqCreateOptions" trigger="click" placement="bottom-right"
-                    @click="handleFaqAction">
-                    <t-button variant="text" theme="default" class="content-bar-icon-btn" size="small">
-                      <template #icon><t-icon name="add" size="16px" /></template>
-                    </t-button>
-                  </t-dropdown>
-                </t-tooltip>
-              </template>
-              <!-- 导出 -->
-              <t-dropdown :options="faqExportOptions" trigger="click" placement="bottom-right"
+              <t-dropdown v-if="faqCreateOptions.length" :options="faqCreateOptions" trigger="click" placement="bottom-right"
                 @click="handleFaqAction">
-                <t-tooltip :content="$t('knowledgeEditor.faqExport.exportButton')" placement="top">
-                  <t-button variant="text" theme="default" class="content-bar-icon-btn" size="small"
-                    :loading="exportLoading">
-                    <template #icon><t-icon name="download" size="16px" /></template>
-                  </t-button>
-                </t-tooltip>
+                <AppIconButton icon="add" placement="top" :label="$t('knowledgeEditor.faq.createGroup')" />
               </t-dropdown>
-              <!-- 检索 -->
-              <t-tooltip :content="$t('knowledgeEditor.faq.searchTest')" placement="top">
-                <t-button variant="text" theme="default" class="content-bar-icon-btn" size="small"
-                  @click="handleFaqAction({ value: 'search' })">
-                  <template #icon><t-icon name="search" size="16px" /></template>
-                </t-button>
-              </t-tooltip>
+              <t-dropdown v-if="canDownload" :options="faqExportOptions" trigger="click" placement="bottom-right" @click="handleFaqAction">
+                <AppIconButton icon="download" placement="top" :label="$t('knowledgeEditor.faqExport.exportButton')"
+                  :disabled="exportLoading" :aria-busy="exportLoading" />
+              </t-dropdown>
+              <AppIconButton icon="search" placement="top" :label="$t('knowledgeEditor.faq.searchTest')"
+                @click="handleFaqAction({ value: 'search' })" />
             </div>
           </div>
           <!-- Card List Container with Scroll -->
@@ -193,9 +143,9 @@
                         <t-popup v-if="canManage" v-model="entry.showMore" overlayClassName="card-more-popup"
                           trigger="click" destroy-on-close placement="bottom-right"
                           @visible-change="(visible: boolean) => (entry.showMore = visible)">
-                          <div class="card-more-btn" @click.stop>
-                            <img class="more-icon" src="@/assets/img/more.png" alt="" />
-                          </div>
+                          <button type="button" class="card-more-btn faq-list-more" :aria-label="$t('knowledgeBase.columnActions')">
+                            <t-icon name="more" size="16px" />
+                          </button>
                           <template #content>
                             <div class="popup-menu" @click.stop>
                               <div class="popup-menu-item" @click.stop="handleMenuEdit(entry)">
@@ -399,19 +349,18 @@
                 </div>
               </div>
             </template>
-            <template v-else-if="!loading">
-              <div class="faq-empty-state">
-                <div class="empty-content">
-                  <t-icon name="file-add" size="48px" class="empty-icon" />
-                  <div class="empty-text">{{ $t('knowledgeEditor.faq.emptyTitle') }}</div>
-                  <div class="empty-desc">{{ $t('knowledgeEditor.faq.emptyDesc') }}</div>
-                </div>
-              </div>
-            </template>
+            <EmptyState v-else-if="!loading && !entryLoadFailed" class="faq-empty-state"
+              :icon="hasEntryFilter ? 'search' : 'file'"
+              :title="$t(hasEntryFilter ? 'knowledgeEditor.faq.noResults' : 'knowledgeEditor.faq.emptyTitle')"
+              :description="canEdit && !hasEntryFilter ? $t('knowledgeEditor.faq.emptyDesc') : ''" />
             <div v-if="loadingMore" class="faq-load-more">
               <t-loading size="small" :text="$t('common.loading')" />
             </div>
-            <div v-if="hasMore === false && entries.length > 0" class="faq-no-more">
+            <div v-if="entryLoadFailed" class="faq-load-more" role="alert">
+              <span>{{ $t('bankAdmin.common.loadFailed') }}</span>
+              <t-button variant="outline" size="small" @click="loadEntries(entries.length > 0)">{{ $t('common.retry') }}</t-button>
+            </div>
+            <div v-else-if="hasMore === false && entries.length > 0" class="faq-no-more">
               {{ $t('common.noMoreData') }}
             </div>
           </div>
@@ -427,11 +376,11 @@
       </div>
     </div>
     <!-- Editor Drawer -->
-    <t-drawer v-model:visible="editorVisible"
+    <t-drawer attach="body" v-model:visible="editorVisible"
       :header="editorMode === 'create' ? $t('knowledgeEditor.faq.editorCreate') : $t('knowledgeEditor.faq.editorEdit')"
-      :close-btn="true" size="520px" placement="right" class="faq-editor-drawer" @close="handleEditorClose">
+      :close-btn="true" size="min(520px, 100vw)" placement="right" class="faq-editor-drawer" @close="handleEditorClose">
       <div class="faq-editor-drawer-content">
-        <t-form ref="editorFormRef" :data="editorForm" :rules="editorRules" layout="vertical" :label-width="0"
+        <t-form :data="editorForm" layout="vertical" :label-width="0"
           class="faq-editor-form">
           <div class="settings-group">
             <!-- 标准问 -->
@@ -444,7 +393,7 @@
                 <p class="desc">{{ $t('knowledgeEditor.faq.standardQuestionDesc') }}</p>
               </div>
               <div class="setting-control">
-                <t-input v-model="editorForm.standard_question" :maxlength="200" class="full-width-input" />
+                <t-input v-model="editorForm.standard_question" aria-required="true" :aria-label="$t('knowledgeEditor.faq.standardQuestion')" :maxlength="200" class="full-width-input" />
               </div>
             </div>
 
@@ -453,31 +402,23 @@
               <div class="setting-info">
                 <div class="setting-label-row">
                   <label class="optional-label">{{ $t('knowledgeEditor.faq.similarQuestions') }}</label>
-                  <AssistantActionButton v-if="editorForm.standard_question.trim()"
-                    :label="$t('assistant.actions.suggestFaqQuestions')"
-                    :query="$t('assistant.prompts.suggestFaqQuestions', { count: Math.max(0, 10 - editorForm.similar_questions.length) })"
-                    :selection="faqAssistantSelection"
-                    :disabled="savingEntry || editorForm.similar_questions.length >= 10" />
                 </div>
                 <p class="desc optional-desc">{{ $t('knowledgeEditor.faq.similarQuestionsDesc') }}</p>
               </div>
               <div class="setting-control">
                 <div class="full-width-input-wrapper">
-                  <t-input v-model="similarInput" :placeholder="$t('knowledgeEditor.faq.similarPlaceholder')"
+                  <t-input v-model="similarInput" :disabled="editorForm.similar_questions.length >= 10" :aria-label="$t('knowledgeEditor.faq.similarQuestions')" :placeholder="$t('knowledgeEditor.faq.similarPlaceholder')"
                     @enter="addSimilar" class="full-width-input" />
-                  <t-button theme="primary" variant="outline"
-                    :disabled="!similarInput.trim() || editorForm.similar_questions.length >= 10" @click="addSimilar"
-                    class="add-item-btn" size="small">
-                    <t-icon name="add" size="16px" />
-                  </t-button>
+                  <AppIconButton class="add-item-btn" icon="add" size="16px" placement="top"
+                    :label="$t('knowledgeEditor.faq.addItem', { item: $t('knowledgeEditor.faq.similarQuestions') })"
+                    :disabled="!similarInput.trim() || editorForm.similar_questions.length >= 10" @click="addSimilar" />
                 </div>
                 <div v-if="editorForm.similar_questions.length > 0" class="item-list">
                   <div v-for="(question, index) in editorForm.similar_questions" :key="index" class="item-row">
                     <div class="item-content">{{ question }}</div>
-                    <t-button theme="default" variant="text" size="small" @click="removeSimilar(index)"
-                      class="remove-item-btn">
-                      <t-icon name="close" size="16px" />
-                    </t-button>
+                    <AppIconButton class="remove-item-btn" icon="close" size="16px" placement="top"
+                      :label="$t('knowledgeEditor.faq.removeItem', { item: $t('knowledgeEditor.faq.similarQuestions'), index: index + 1 })"
+                      @click="removeSimilar(index)" />
                   </div>
                 </div>
               </div>
@@ -491,22 +432,19 @@
               </div>
               <div class="setting-control">
                 <div class="full-width-input-wrapper">
-                  <t-input v-model="negativeInput" :placeholder="$t('knowledgeEditor.faq.negativePlaceholder')"
+                  <t-input v-model="negativeInput" :disabled="editorForm.negative_questions.length >= 10" :aria-label="$t('knowledgeEditor.faq.negativeQuestions')" :placeholder="$t('knowledgeEditor.faq.negativePlaceholder')"
                     @enter="addNegative" class="full-width-input" />
-                  <t-button theme="primary" variant="outline"
-                    :disabled="!negativeInput.trim() || editorForm.negative_questions.length >= 10" @click="addNegative"
-                    class="add-item-btn" size="small">
-                    <t-icon name="add" size="16px" />
-                  </t-button>
+                  <AppIconButton class="add-item-btn" icon="add" size="16px" placement="top"
+                    :label="$t('knowledgeEditor.faq.addItem', { item: $t('knowledgeEditor.faq.negativeQuestions') })"
+                    :disabled="!negativeInput.trim() || editorForm.negative_questions.length >= 10" @click="addNegative" />
                 </div>
                 <div v-if="editorForm.negative_questions.length > 0" class="item-list">
                   <div v-for="(question, index) in editorForm.negative_questions" :key="index"
                     class="item-row negative">
                     <div class="item-content">{{ question }}</div>
-                    <t-button theme="default" variant="text" size="small" @click="removeNegative(index)"
-                      class="remove-item-btn">
-                      <t-icon name="close" size="16px" />
-                    </t-button>
+                    <AppIconButton class="remove-item-btn" icon="close" size="16px" placement="top"
+                      :label="$t('knowledgeEditor.faq.removeItem', { item: $t('knowledgeEditor.faq.negativeQuestions'), index: index + 1 })"
+                      @click="removeNegative(index)" />
                   </div>
                 </div>
               </div>
@@ -525,29 +463,23 @@
                 <div class="textarea-container">
                   <div class="full-width-input-wrapper textarea-wrapper">
                     <div class="faq-answer-draft">
-                      <t-textarea v-model="answerInput" :placeholder="$t('knowledgeEditor.faq.answerPlaceholder')"
+                      <t-textarea v-model="answerInput" :disabled="editorForm.answers.length >= 5"
+                        :aria-required="!editorForm.answers.length" :aria-label="$t('knowledgeEditor.faq.answers')" :placeholder="$t('knowledgeEditor.faq.answerPlaceholder')"
                         :autosize="{ minRows: 3, maxRows: 6 }" class="full-width-textarea" @keydown.ctrl.enter="addAnswer"
                         @keydown.meta.enter="addAnswer" />
-                      <AssistantActionButton v-if="editorForm.standard_question.trim()" class="faq-answer-action"
-                        :label="$t(answerInput.trim() ? 'assistant.actions.refineAnswer' : 'assistant.actions.writeAnswer')"
-                        :query="$t(answerInput.trim() ? 'assistant.prompts.refineFaqAnswer' : 'assistant.prompts.writeFaqAnswer')"
-                        :selection="faqAnswerSelection" :disabled="savingEntry || editorForm.answers.length >= 5" />
                     </div>
-                    <t-button theme="primary" variant="outline"
-                      :disabled="!answerInput.trim() || editorForm.answers.length >= 5" @click="addAnswer"
-                      class="add-item-btn" size="small">
-                      <t-icon name="add" size="16px" />
-                    </t-button>
+                    <AppIconButton class="add-item-btn" icon="add" size="16px" placement="top"
+                      :label="$t('knowledgeEditor.faq.addItem', { item: $t('knowledgeEditor.faq.answers') })"
+                      :disabled="!answerInput.trim() || editorForm.answers.length >= 5" @click="addAnswer" />
                   </div>
                   <div class="item-count">{{ editorForm.answers.length }}/5</div>
                 </div>
                 <div v-if="editorForm.answers.length > 0" class="item-list">
                   <div v-for="(answer, index) in editorForm.answers" :key="index" class="item-row answer-row">
                     <div class="item-content">{{ answer }}</div>
-                    <t-button theme="default" variant="text" size="small" @click="removeAnswer(index)"
-                      class="remove-item-btn">
-                      <t-icon name="close" size="16px" />
-                    </t-button>
+                    <AppIconButton class="remove-item-btn" icon="close" size="16px" placement="top"
+                      :label="$t('knowledgeEditor.faq.removeItem', { item: $t('knowledgeEditor.faq.answers'), index: index + 1 })"
+                      @click="removeAnswer(index)" />
                   </div>
                 </div>
               </div>
@@ -572,7 +504,7 @@
           <t-button theme="default" variant="outline" @click="editorVisible = false">
             {{ $t('common.cancel') }}
           </t-button>
-          <t-button theme="primary" @click="handleSubmitEntry" :loading="savingEntry">
+          <t-button theme="primary" @click="handleSubmitEntry" :disabled="!entryReady" :loading="savingEntry">
             {{ editorMode === 'create' ? $t('knowledgeEditor.faq.editorCreate') : $t('common.save') }}
           </t-button>
         </div>
@@ -735,8 +667,8 @@
     </Teleport>
 
     <!-- Search Test Drawer -->
-    <t-drawer v-model:visible="searchDrawerVisible" :header="$t('knowledgeEditor.faq.searchTestTitle')"
-      :close-btn="true" size="420px" placement="right" class="faq-search-drawer">
+    <t-drawer attach="body" v-model:visible="searchDrawerVisible" :header="$t('knowledgeEditor.faq.searchTestTitle')"
+      :close-btn="true" :footer="false" size="min(420px, 100vw)" placement="right" class="faq-search-drawer">
       <div class="search-test-content">
         <t-form layout="vertical" class="search-form" :label-width="0">
           <div class="settings-group">
@@ -866,17 +798,13 @@
 
 <script setup lang="ts">
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
-import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
 import { ref, reactive, watch, onMounted, computed, nextTick, onUnmounted, h } from 'vue'
 import KnowledgeTagFilter from './KnowledgeTagFilter.vue'
 import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
-import type { FormRules, FormInstanceFunctions } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import { useOrganizationStore } from '@/stores/organization'
-import { useChatResourcesStore } from '@/stores/chatResources'
 import {
   listFAQEntries,
   upsertFAQEntries,
@@ -888,13 +816,15 @@ import {
   exportFAQEntries,
   listKnowledgeTags,
   updateFAQEntryTagBatch,
-  getKnowledgeBaseById,
   getFAQImportProgress,
   updateFAQImportResultDisplayStatus,
 } from '@/api/knowledge-base'
 import * as XLSX from 'xlsx'
 import Papa from 'papaparse'
 import FAQTagTooltip from '@/components/FAQTagTooltip.vue'
+import AppIconButton from '@/components/AppIconButton.vue'
+import EmptyState from '@/components/EmptyState.vue'
+import KbNameButton from './KbNameButton.vue'
 import KBInfoPopover from '@/components/KBInfoPopover.vue'
 import KBSwitcherDropdown from '@/components/KBSwitcherDropdown.vue'
 import FAQBatchBar from './FAQBatchBar.vue'
@@ -938,6 +868,11 @@ interface FAQEntryPayload {
 
 const props = defineProps<{
   kbId: string
+  kbInfo: { id: string; name: string; type?: string }
+  knowledgeList: Array<{ id: string; name: string; type?: string }>
+  canEdit: boolean
+  canManage: boolean
+  canDownload: boolean
 }>()
 
 const { t } = useI18n()
@@ -945,62 +880,9 @@ const confirmDelete = useConfirmDelete()
 const router = useRouter()
 const uiStore = useUIStore()
 const authStore = useAuthStore()
-const orgStore = useOrganizationStore()
-const chatResources = useChatResourcesStore()
-
-// Permission control: check if current user owns this KB or has edit/manage permission.
-//
-// isOwner used to compare kbInfo.tenant_id against the user's effective tenant id,
-// which silently treated "any KB visible to me in my current tenant" as "I created
-// it" — Viewer / Contributor in their home tenant ended up showing every FAQ
-// CRUD entry on every KB and 403'ing when they clicked. Mirror the rule we settled
-// on in KnowledgeBase.vue: explicit creator_id match, with role / org-share fallbacks
-// inside canEdit / canManage. Legacy KBs with empty creator_id stay tenant-owned
-// (Admin+ may manage).
-const isOwner = computed(() => {
-  if (!kbInfo.value) return false
-  const creatorId = (kbInfo.value as any).creator_id || ''
-  const userId = authStore.user?.id || ''
-  if (!creatorId) return false
-  // A creator demoted to Viewer no longer manages it (access.CreatorRoleFloor).
-  return creatorId === userId && authStore.hasRole('contributor')
-})
-
-// Current KB's shared record (when accessed via organization share)
-const currentSharedKb = computed(() =>
-  orgStore.sharedKnowledgeBases.find((s) => s.knowledge_base?.id === props.kbId) ?? null,
-)
-
-// Accessed via organization share: presence in the sharedKnowledgeBases list
-// means we reached this KB through a shared space, so the user's local tenant
-// role is irrelevant — only the share grant counts. tenant_id comparison
-// alone is unreliable (a user can be a member of both source and receiving
-// tenants); share-list presence is the authoritative signal.
-const isViaShare = computed(() => !!currentSharedKb.value)
-
-// Can edit: when accessed via an organization share, ONLY the share grant
-// counts — even if the current user happens to be the original creator of
-// the KB. The backend's RBAC middleware authorizes based on the active
-// tenant, not on creator_id, so a creator viewing their own KB from a
-// different tenant context will be 403'd on write. Otherwise: KB creator
-// (Contributor+) or tenant Admin+ in the home tenant.
-const canEdit = computed(() => {
-  if (isViaShare.value) return orgStore.canEditKB(props.kbId, false)
-  if (isOwner.value) return true
-  if (authStore.hasRole('admin')) return true
-  return orgStore.canEditKB(props.kbId, false)
-})
-
-// Can manage (delete, settings, share): same isViaShare-first rule. For
-// shared KBs only an 'admin' share grant qualifies — editor/viewer (and
-// even being the creator viewed via share) never grant delete/settings.
-const canManage = computed(() => {
-  if (isViaShare.value) return orgStore.canManageKB(props.kbId, false)
-  if (isOwner.value) return true
-  if (authStore.hasRole('admin')) return true
-  return orgStore.canManageKB(props.kbId, false)
-})
-
+// The parent resolves both the workspace grant and the effective KB permission.
+const canEdit = computed(() => props.canEdit)
+const canManage = computed(() => props.canManage)
 const canSelectEntries = computed(() => canEdit.value || canManage.value)
 
 const faqExportOptions = computed(() => [
@@ -1083,7 +965,8 @@ const batchActionLoading = computed(() => (
 ))
 const scrollContainer = ref<HTMLElement | null>(null)
 const cardListRef = ref<HTMLElement | null>(null)
-const hasMore = ref(true)
+const hasMore = ref(false)
+const entryLoadFailed = ref(false)
 const pageSize = 20
 let currentPage = 1
 const entrySearchKeyword = ref('')
@@ -1094,7 +977,8 @@ const tagLoading = ref(false)
 const selectedTagIds = ref<string[]>([])
 const tagFilterCleared = ref(false)
 const tagManageDrawerVisible = ref(false)
-const overallFAQTotal = ref(0)
+const hasEntryFilter = computed(() => !!entrySearchKeyword.value || selectedTagIds.value.length > 0)
+let entryRequest = 0
 const tagSearchQuery = ref('')
 const TAG_PAGE_SIZE = 20
 const tagPage = ref(1)
@@ -1120,53 +1004,6 @@ const tagSelectOptions = computed(() =>
   regularTags.value.map((tag: any) => ({ label: tag.name, value: tag.seq_id })),
 )
 
-const kbInfo = ref<any>(null)
-const knowledgeList = ref<Array<{ id: string; name: string; type?: string }>>([])
-
-const loadKnowledgeInfo = async (kbId: string) => {
-  if (!kbId) {
-    kbInfo.value = null
-    return
-  }
-  try {
-    const res: any = await getKnowledgeBaseById(kbId)
-    kbInfo.value = res?.data || null
-    return kbInfo.value
-  } catch (error) {
-    console.error('Failed to load knowledge base info:', error)
-    kbInfo.value = null
-    return null
-  }
-}
-
-const loadKnowledgeList = async () => {
-  try {
-    await chatResources.ensureKnowledgeBases()
-    const myKbs: typeof knowledgeList.value = chatResources.rawKnowledgeBases.map((item: any) => ({
-      id: String(item.id),
-      name: item.name,
-      type: item.type,
-    }))
-
-    // Also include shared knowledge bases from orgStore
-    const sharedKbs: typeof knowledgeList.value = (orgStore.sharedKnowledgeBases || [])
-      .filter(s => s.knowledge_base != null)
-      .map(s => ({
-        id: String(s.knowledge_base.id),
-        name: s.knowledge_base.name,
-        type: s.knowledge_base.type,
-      }))
-
-    // Merge and deduplicate by id (my KBs take precedence)
-    const myKbIds = new Set(myKbs.map(kb => kb.id))
-    const uniqueSharedKbs = sharedKbs.filter(kb => !myKbIds.has(kb.id))
-
-    knowledgeList.value = [...myKbs, ...uniqueSharedKbs]
-  } catch (error) {
-    console.error('Failed to load knowledge bases:', error)
-  }
-}
-
 const editorVisible = ref(false)
 const editorMode = ref<'create' | 'edit'>('create')
 const currentEntryId = ref<number | null>(null)
@@ -1177,32 +1014,12 @@ const editorForm = reactive<FAQEntryPayload>({
   answers: [],
   tag_id: undefined,
 })
-const editorFormRef = ref<FormInstanceFunctions>()
 const savingEntry = ref(false)
 
 // 输入框状态
 const answerInput = ref('')
 const similarInput = ref('')
 const negativeInput = ref('')
-
-const faqAnswerSelection = computed(() => ({
-  field: t('knowledgeEditor.faq.answers'),
-  text: JSON.stringify({
-    standard_question: editorForm.standard_question,
-    draft_answer: answerInput.value,
-    existing_answers: editorForm.answers,
-  }, null, 2),
-}))
-
-const faqAssistantSelection = computed(() => ({
-  field: t('knowledgeEditor.faq.similarQuestions'),
-  text: JSON.stringify({
-    standard_question: editorForm.standard_question,
-    existing_similar_questions: [...editorForm.similar_questions, similarInput.value].filter(Boolean),
-    negative_questions: [...editorForm.negative_questions, negativeInput.value].filter(Boolean),
-    answers: [...editorForm.answers, answerInput.value].filter(Boolean),
-  }, null, 2),
-}))
 
 const importVisible = ref(false)
 const fileInputRef = ref<HTMLInputElement | null>(null)
@@ -1481,20 +1298,19 @@ const handleEntryStatusChange = async (entry: FAQEntry, value: boolean) => {
   }
 }
 
-const editorRules: FormRules<FAQEntryPayload> = {
-  standard_question: [
-    { required: true, message: t('knowledgeEditor.messages.nameRequired') },
-  ],
-  answers: [
-    {
-      validator: (val: string[]) => Array.isArray(val) && val.length > 0,
-      message: t('knowledgeEditor.faq.answerRequired'),
-    },
-  ],
-}
+const entryReady = computed(() => canEdit.value && !!editorForm.standard_question.trim()
+  && (editorForm.answers.length > 0 || !!answerInput.value.trim()))
 
 const loadEntries = async (append = false) => {
   if (!props.kbId) return
+  if (append && (loading.value || loadingMore.value)) return
+  if (entrySearchDebounce !== null) {
+    if (append) return
+    window.clearTimeout(entrySearchDebounce)
+    entrySearchDebounce = null
+  }
+  const request = ++entryRequest
+  entryLoadFailed.value = false
   if (append) {
     loadingMore.value = true
   } else {
@@ -1508,22 +1324,13 @@ const loadEntries = async (append = false) => {
   }
 
   try {
-    // If overallFAQTotal is not initialized, fetch it first (without tag_id filter)
-    if (overallFAQTotal.value === 0 && !append) {
-      const totalRes = await listFAQEntries(props.kbId, {
-        page: 1,
-        page_size: 1,
-      })
-      const totalData = (totalRes.data || {}) as { total: number }
-      overallFAQTotal.value = totalData.total || 0
-    }
-
     const res = await listFAQEntries(props.kbId, {
       page: currentPage,
       page_size: pageSize,
       tag_ids: selectedTagIds.value.length > 0 ? selectedTagIds.value.join(',') : undefined,
       keyword: entrySearchKeyword.value ? entrySearchKeyword.value.trim() : undefined,
     })
+    if (request !== entryRequest) return
     const pageData = (res.data || {}) as {
       data: FAQEntry[]
       total: number
@@ -1543,28 +1350,28 @@ const loadEntries = async (append = false) => {
       entries.value = newEntries
     }
     // 判断是否还有更多数据
-    hasMore.value = entries.value.length < (pageData.total || 0)
+    hasMore.value = newEntries.length > 0 && entries.value.length < (pageData.total || 0)
     currentPage++
 
     // 等待 DOM 更新后重新布局
     await nextTick()
     arrangeCards()
-  } catch (error: any) {
-    MessagePlugin.error(error?.message || t('common.operationFailed'))
+  } catch {
+    if (request !== entryRequest) return
+    // A failed request must not trigger another infinite-scroll request.
+    entryLoadFailed.value = true
+    hasMore.value = false
   } finally {
-    loading.value = false
-    loadingMore.value = false
-
-    // 检查是否需要继续加载以填满可视区域
-    // 延迟执行以确保 arrangeCards 的 requestAnimationFrame 完成
-    setTimeout(() => {
-      checkAndLoadMore()
-    }, 350)
+    if (request === entryRequest) {
+      loading.value = false
+      loadingMore.value = false
+      if (hasMore.value) setTimeout(checkAndLoadMore, 350)
+    }
   }
 }
 
 const handleScroll = () => {
-  if (!scrollContainer.value || loadingMore.value || !hasMore.value) return
+  if (!scrollContainer.value || loading.value || loadingMore.value || !hasMore.value) return
 
   const container = scrollContainer.value
   const scrollTop = container.scrollTop
@@ -1649,7 +1456,6 @@ const handleEditorClose = () => {
   answerInput.value = ''
   similarInput.value = ''
   negativeInput.value = ''
-  editorFormRef.value?.clearValidate?.()
 }
 
 // 添加答案
@@ -1695,14 +1501,16 @@ const removeNegative = (index: number) => {
 }
 
 const handleSubmitEntry = async () => {
-  if (!editorFormRef.value) return
-  const result = await editorFormRef.value.validate?.()
-  if (result !== true) return
+  if (!entryReady.value || savingEntry.value) return
+  // A draft left in any input is part of the submission, even without a click on "+".
+  addAnswer()
+  addSimilar()
+  addNegative()
 
   savingEntry.value = true
   try {
     const payload: FAQEntryPayload = {
-      standard_question: editorForm.standard_question,
+      standard_question: editorForm.standard_question.trim(),
       similar_questions: [...editorForm.similar_questions],
       negative_questions: [...editorForm.negative_questions],
       answers: [...editorForm.answers],
@@ -2079,7 +1887,6 @@ const startPolling = (taskId: string) => {
             tagFilterCleared.value = false
             uiStore.clearSelectedTagIds()
             entrySearchKeyword.value = ''
-            overallFAQTotal.value = 0  // Reset to trigger re-fetch
             await loadEntries()
             await loadTags(true)
             await loadImportResult() // 加载最新的导入结果统计
@@ -2503,6 +2310,7 @@ const downloadExportBlob = (blob: Blob, ext: 'csv' | 'json') => {
   URL.revokeObjectURL(url)
 }
 const handleExportFAQ = async (format: 'csv' | 'json') => {
+  if (!props.canDownload || exportLoading.value) return
   if (!props.kbId) {
     MessagePlugin.warning(t('knowledgeBase.selectKnowledgeBase'))
     return
@@ -2522,40 +2330,6 @@ const handleExportFAQ = async (format: 'csv' | 'json') => {
 }
 const handleExportCSV = () => handleExportFAQ('csv')
 const handleExportJSON = () => handleExportFAQ('json')
-
-watch(
-  () => props.kbId,
-  async (newKbId) => {
-    currentPage = 1
-    hasMore.value = true
-    selectedTagIds.value = []
-    tagFilterCleared.value = false
-    uiStore.clearSelectedTagIds()
-    overallFAQTotal.value = 0
-    tagSearchQuery.value = ''
-
-    if (!newKbId) {
-      kbInfo.value = null
-      // kbId变化时，清除之前的任务状态
-      stopPolling()
-      importState.taskId = null
-      importState.taskStatus = null
-      clearTaskIdFromStorage()
-      return
-    }
-
-    const info = await loadKnowledgeInfo(newKbId)
-    if (!info || info.type !== 'faq') {
-      return
-    }
-
-    loadEntries()
-    loadTags(true)
-    // 恢复导入任务状态（如果存在）
-    await restoreImportTask()
-  },
-  { immediate: true },
-)
 
 watch(selectedTagIds, (newVal, oldVal) => {
   if (oldVal === undefined) return
@@ -2755,19 +2529,23 @@ useAssistantDataChange((changes) => {
   void loadTags(true)
 }, { areas: ['faq'] })
 
+// The parent keys this component by library id. Each library starts with its own
+// filters, pagination and import task, without first fetching another library's rows.
 onMounted(async () => {
-  // Ensure shared knowledge bases are loaded before loading the knowledge list
-  orgStore.fetchSharedKnowledgeBases()
-  loadKnowledgeList()
   window.addEventListener('resize', handleResize)
-  // 如果已有kbId，恢复导入任务状态
-  if (props.kbId) {
+  uiStore.clearSelectedTagIds()
+  loadEntries()
+  loadTags(true)
+  if (canEdit.value) {
     await restoreImportTask()
-    await loadImportResult() // 加载导入结果
+    await loadImportResult()
   }
 })
 
 onUnmounted(() => {
+  entryRequest++
+  if (entrySearchDebounce !== null) window.clearTimeout(entrySearchDebounce)
+  if (tagSearchDebounce !== null) window.clearTimeout(tagSearchDebounce)
   window.removeEventListener('resize', handleResize)
   if (arrangeCardsTimer) {
     clearTimeout(arrangeCardsTimer)
@@ -2827,11 +2605,10 @@ watch(() => entries.value.map(e => ({
   flex: 1;
   min-width: 0;
 
-  .faq-answer-action { position: absolute; left: 8px; bottom: 8px; }
-  :deep(.t-textarea__inner) { padding-bottom:44px; }
 }
 
 .faq-manager {
+  --app-icon-button: 34px;
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -2910,16 +2687,6 @@ watch(() => entries.value.map(e => ({
     gap:var(--app-space-1);
     margin-left:auto;
 
-    :deep(.content-bar-icon-btn) {
-      color: var(--td-text-color-secondary);
-      background: transparent;
-      border: none;
-
-      &:hover {
-        color: var(--td-brand-color);
-        background: var(--td-bg-color-secondarycontainer);
-      }
-    }
   }
 
   @media (max-width: 767px) {
@@ -2960,41 +2727,13 @@ watch(() => entries.value.map(e => ({
 }
 
 .faq-view-toggle {
+  --app-icon-button-width: 32px;
+  --app-icon-button-height: 28px;
   display: inline-flex;
   align-items: center;
-  padding:2px;
-  margin-right:var(--app-space-1);
-  border-radius: var(--app-radius-sm);
-  background: var(--td-bg-color-secondarycontainer);
-
-  button {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 28px;
-    height: 26px;
-    padding:0;
-    border: 0;
-    border-radius: var(--app-radius-xs);
-    background: transparent;
-    color: var(--td-text-color-placeholder);
-    cursor: pointer;
-
-    &:hover {
-      color: var(--td-brand-color);
-    }
-
-    &.active {
-      background: var(--td-bg-color-container);
-      color: var(--td-brand-color);
-      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--td-brand-color);
-      outline-offset: 2px;
-    }
-  }
+  padding: 3px;
+  border-radius: var(--app-radius-pill);
+  background: var(--app-sidebar);
 }
 
 .faq-entry-list {
@@ -3239,6 +2978,8 @@ watch(() => entries.value.map(e => ({
   flex-shrink: 0;
 
   .faq-header-title {
+    width: 100%;
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap:var(--app-space-1);
@@ -3271,82 +3012,16 @@ watch(() => entries.value.map(e => ({
   }
 
   .faq-breadcrumb {
-    display: flex;
-    align-items: center;
-    gap:var(--app-space-2);
-    margin:0;
+    margin: 0;
+    min-width: 0;
+    max-width: 320px;
     font-size: var(--app-text-3xl);
+    line-height: 1.3;
     font-weight: 600;
-    color: var(--td-text-color-primary);
+    letter-spacing: -.02em;
+    color: var(--app-ink);
   }
 
-  .breadcrumb-link {
-    border: none;
-    background: transparent;
-    padding:var(--app-space-1) var(--app-space-2);
-    margin:-4px -8px;
-    font: inherit;
-    color: var(--td-text-color-secondary);
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap:var(--app-space-1);
-    border-radius: var(--app-radius-sm);
-    transition: all var(--app-motion-instant) ease;
-
-    &:hover:not(:disabled) {
-      color: var(--td-success-color);
-      background: var(--td-bg-color-container);
-    }
-
-    &:disabled {
-      cursor: not-allowed;
-      color: var(--td-text-color-placeholder);
-    }
-
-    &.dropdown {
-      padding-right:var(--app-space-2);
-
-      :deep(.t-icon) {
-        font-size: var(--app-text-base);
-        transition: transform var(--app-motion-instant) ease;
-      }
-
-      &:hover:not(:disabled) {
-        :deep(.t-icon) {
-          transform: translateY(1px);
-        }
-      }
-    }
-  }
-
-  .breadcrumb-separator {
-    font-size: var(--app-text-base);
-    color: var(--td-text-color-placeholder);
-  }
-
-  .breadcrumb-current {
-    color: var(--td-text-color-primary);
-    font-weight: 600;
-  }
-
-  h2 {
-    margin:0;
-    color: var(--td-text-color-primary);
-    font-family: var(--app-font-family);
-    font-size: var(--app-text-4xl);
-    font-weight: 600;
-    line-height: 32px;
-  }
-
-  .faq-subtitle {
-    margin:0;
-    color: var(--td-text-color-placeholder);
-    font-family: var(--app-font-family);
-    font-size: var(--app-text-base);
-    font-weight: 400;
-    line-height: 20px;
-  }
 }
 
 // 导入结果入口：默认仅图标，hover / 点击展开浮层
@@ -3551,34 +3226,6 @@ watch(() => entries.value.map(e => ({
   }
 }
 
-.kb-settings-button {
-  width: 30px;
-  height: 30px;
-  border: none;
-  border-radius: 50%;
-  background: var(--td-bg-color-secondarycontainer);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-  transition: all var(--app-motion-base) ease;
-  padding:0;
-
-  &:hover:not(:disabled) {
-    background: var(--td-success-color-light);
-    color: var(--td-brand-color);
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.4;
-  }
-
-  :deep(.t-icon) {
-    font-size: var(--app-text-2xl);
-  }
-}
 
 // 滚动容器
 .faq-scroll-container {
@@ -4099,6 +3746,7 @@ watch(() => entries.value.map(e => ({
 .faq-load-more,
 .faq-no-more {
   display: flex;
+  gap: var(--app-space-2);
   justify-content: center;
   align-items: center;
   padding:var(--app-space-6) var(--app-space-4);
@@ -4112,43 +3760,9 @@ watch(() => entries.value.map(e => ({
   font-style: italic;
 }
 
-// 空状态样式
 .faq-empty-state {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  min-height: 400px;
-  padding:60px var(--app-space-5);
-
-  .empty-content {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap:var(--app-space-4);
-    text-align: center;
-    max-width: 400px;
-  }
-
-  .empty-icon {
-    color: var(--td-text-color-disabled);
-    opacity: 0.6;
-  }
-
-  .empty-text {
-    color: var(--td-text-color-primary);
-    font-family: var(--app-font-family);
-    font-size: var(--app-text-2xl);
-    font-weight: 600;
-    line-height: 28px;
-  }
-
-  .empty-desc {
-    color: var(--td-text-color-secondary);
-    font-family: var(--app-font-family);
-    font-size: var(--app-text-base);
-    font-weight: 400;
-    line-height: 22px;
-  }
+  min-height: 100%;
+  box-sizing: border-box;
 }
 
 // 导入对话框样式 - 与创建知识库弹窗风格一致
@@ -4602,50 +4216,14 @@ watch(() => entries.value.map(e => ({
     align-items: flex-start;
   }
 
-  .add-item-btn {
-    flex-shrink: 0;
-    width: 32px;
-    height: 32px;
-    min-width: 32px;
-    padding:0;
-    font-family: var(--app-font-family);
-    transition: all var(--app-motion-base) ease;
-    border-radius: var(--app-radius-md);
-  }
-
   :deep(.add-item-btn) {
-    background: var(--td-brand-color) !important;
-    border: 1px solid var(--td-brand-color) !important;
-    border-radius: var(--app-radius-md) !important;
-    color: var(--td-text-color-anti) !important;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    --app-icon-button: var(--app-control-h);
+    flex: none;
+    background: var(--app-ink);
+    color: var(--app-surface);
 
-    &:hover:not(:disabled) {
-      background: var(--td-brand-color) !important;
-      border-color: var(--td-brand-color-active) !important;
-      transform: scale(1.05);
-      box-shadow: 0 2px 8px color-mix(in srgb, var(--td-brand-color) 30%, transparent);
-    }
-
-    &:active:not(:disabled) {
-      background: var(--td-brand-color-active) !important;
-      border-color: var(--td-brand-color-active) !important;
-      transform: scale(0.98);
-    }
-
-    &:disabled {
-      background: var(--td-bg-color-component-disabled) !important;
-      border-color: var(--td-component-stroke) !important;
-      color: var(--td-text-color-placeholder) !important;
-      cursor: not-allowed;
-      opacity: 0.6;
-    }
-
-    .t-icon {
-      font-size: var(--app-text-xl);
-    }
+    &:hover:enabled { background: var(--app-ink-2); }
+    &:disabled { background: var(--app-hover); color: var(--app-ink-2); }
   }
 }
 
@@ -4721,38 +4299,10 @@ watch(() => entries.value.map(e => ({
     font-weight: 400;
   }
 
-  .remove-item-btn {
-    flex-shrink: 0;
-    color: var(--td-text-color-placeholder);
-    padding:0;
-    width: 24px;
-    height: 24px;
-    min-width: 24px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border-radius: var(--app-radius-sm);
-    transition: all var(--app-motion-base) ease;
-    background: transparent;
-    border: none;
-    cursor: pointer;
-
-    &:hover {
-      color: var(--td-error-color);
-      background: var(--td-error-color-light);
-    }
-
-    &:active {
-      background: var(--td-error-color-light);
-    }
-
-    :deep(.t-icon) {
-      font-size: var(--app-text-base);
-    }
-  }
-
-  &.answer-row .remove-item-btn {
-    margin-top:0;
+  :deep(.remove-item-btn) {
+    --app-icon-button: 32px;
+    flex: none;
+    &:hover { color: var(--td-error-color); background: var(--td-error-color-light); }
   }
 }
 
@@ -5667,9 +5217,30 @@ watch(() => entries.value.map(e => ({
   line-height: 1.4;
 }
 
-.library-document-heading { min-width: 0; flex: 1; }
-.library-parent-link { display: inline-flex; align-items: center; gap: 2px; padding: 2px 0; margin: 0 0 var(--app-space-2); background: transparent; border: 0; color: var(--library-muted, var(--td-text-color-secondary)); font: inherit; font-size: var(--app-text-sm); cursor: pointer; }
-.library-parent-link:hover { color: var(--library-ink, var(--td-text-color-primary)); }
-.faq-header .faq-breadcrumb { margin: 0; font-size: var(--app-page-title); line-height: 1.25; letter-spacing: -.02em; font-weight: 650; }
-.faq-header .faq-breadcrumb .breadcrumb-link { padding: 0; margin: 0; color: var(--library-ink, var(--td-text-color-primary)); font: inherit; font-weight: 650; }
+.library-document-heading {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  margin-left: calc((18px - var(--app-icon-button)) / 2);
+  min-width: 0;
+  flex: 1;
+}
+@media (max-width: 720px) {
+  .faq-manager { --app-icon-button: 44px; }
+  .faq-filter-bar { column-gap: var(--app-space-1); }
+  .faq-filter-bar__filters {
+    flex: 1 1 94px;
+    :deep(.doc-filter-field) { width: 100%; }
+    :deep(.doc-tag-filter-trigger) { height: 44px; }
+  }
+  .faq-filter-bar__trailing { gap: 0; }
+  .faq-search-input :deep(.t-input) { min-height: 44px; }
+  .faq-view-toggle { --app-icon-button-width: 40px; --app-icon-button-height: 40px; }
+  .faq-header .faq-breadcrumb { font-size: var(--app-text-2xl); }
+  .faq-header .kb-title-actions { gap: 0; }
+}
+@media (max-width: 359px) {
+  .faq-filter-bar__trailing { width: 100%; }
+  .faq-view-toggle { margin-right: auto; }
+}
 </style>

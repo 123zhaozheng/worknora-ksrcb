@@ -1,13 +1,12 @@
 <template>
-  <t-tooltip :content="t('knowledgeBase.infoCard.tooltip')" placement="top">
-    <t-popup
-      v-if="kbInfo"
-      trigger="click"
-      placement="bottom-right"
-      :overlay-style="{ padding: 0 }"
-      :overlay-inner-style="{ padding: 0 }"
-    >
-      <template #content>
+  <t-popup
+    v-if="kbInfo"
+    trigger="click"
+    placement="bottom-right"
+    :overlay-style="{ padding: 0 }"
+    :overlay-inner-style="{ padding: 0 }"
+  >
+    <template #content>
       <div class="kb-info-card">
         <div class="kb-info-card-header">{{ t('knowledgeBase.infoCard.title') }}</div>
         <div class="kb-info-card-body">
@@ -153,21 +152,20 @@
         </div>
       </div>
     </template>
-    <button
-      type="button"
+    <AppIconButton
+      icon="info-circle"
+      size="16px"
       class="kb-info-button"
-      :aria-label="t('knowledgeBase.infoCard.tooltip')"
+      :label="t('knowledgeBase.infoCard.tooltip')"
       :class="{ 'has-warning': kbInfo?.vector_store_status === 'unavailable' }"
-    >
-      <t-icon name="info-circle" size="16px" />
-    </button>
+    />
   </t-popup>
-  </t-tooltip>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useI18n } from 'vue-i18n'
+import AppIconButton from './AppIconButton.vue'
 import VectorStoreBadge from '@/components/VectorStoreBadge.vue'
 import { useOrganizationStore } from '@/stores/organization'
 import { useAuthStore } from '@/stores/auth'
@@ -373,58 +371,6 @@ const statRows = computed<Array<{ key: string; label: string; value: number | st
 </script>
 
 <style scoped lang="less">
-/* Info button is intentionally lighter than the sibling settings
-   button: text-only by default, with a soft circular hover state.
-   Two identical filled circles next to each other read as a stamp,
-   so the info trigger sits closer to a typical "auxiliary glyph
-   next to a title" and yields visual hierarchy to the settings
-   gear (the primary action). */
-.kb-info-button {
-  position: relative;
-  width: 26px;
-  height: 26px;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-  transition: background var(--app-motion-base) ease, color var(--app-motion-base) ease;
-  padding: 0;
-
-  &:hover:not(:disabled) {
-    background: var(--td-bg-color-secondarycontainer);
-    color: var(--td-text-color-primary);
-  }
-
-  &:disabled {
-    cursor: not-allowed;
-    opacity: 0.4;
-  }
-
-  &.has-warning {
-    color: var(--td-error-color);
-  }
-
-  &.has-warning::after {
-    content: '';
-    position: absolute;
-    top: 2px;
-    right: 2px;
-    width: 7px;
-    height: 7px;
-    background: var(--td-error-color);
-    border-radius: 50%;
-    border: 1.5px solid var(--td-bg-color-container);
-  }
-
-  :deep(.t-icon) {
-    font-size: var(--app-text-xl);
-  }
-}
-
 .kb-info-card {
   min-width: 280px;
   max-width: 360px;

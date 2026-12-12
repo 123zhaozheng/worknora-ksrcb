@@ -131,3 +131,54 @@ func TestRebuildKnowledgeBaseIndexRejectsEmptyKB(t *testing.T) {
 	require.Equal(t, http.StatusBadRequest, code)
 	require.Empty(t, q.tasks)
 }
+
+func TestRebuildKnowledgeBaseIndexSkipsLockedVersions(t *testing.T) {
+	rows := rebuildIndexDocs(5)
+	for i, state := range []string{types.DocReview, types.DocApproved, types.DocWithdrawn, types.DocPending} {
+		rows[i].DocumentState = state
+	}
+	q := &rebuildIndexEnqueuer{}
+	code, body := serveRebuildIndex(t, rebuildIndexTestHandler(&rebuildIndexKnowledge{rows: rows}, q))
+	require.Equal(t, http.StatusOK, code, body)
+	data := body["data"].(map[string]any)
+	require.Equal(t, float64(3), data["skipped_locked_count"])
+	require.Equal(t, float64(2), data["document_count"])
+	require.Len(t, q.tasks, 1)
+	require.Equal(t, []string{"doc-003", "doc-004"}, decodeReparsePayload(t, q.tasks[0]).KnowledgeIDs)
+	q = &rebuildIndexEnqueuer{}
+	code, _ = serveRebuildIndex(t, rebuildIndexTestHandler(&rebuildIndexKnowledge{rows: rows[:3]}, q))
+	require.Equal(t, http.StatusConflict, code)
+	require.Empty(t, q.tasks)
+}
+
+func TestRebuildKnowledgeBaseIndexValidatesMode(t *testing.T) {
+	for _, body := range []string{`{}`, `{"mode":"reparse"}`, `{"mode":"reembed"}`, `{"mode":`} {
+		q := &rebuildIndexEnqueuer{}
+		h := rebuildIndexTestHandler(&rebuildIndexKnowledge{rows: rebuildIndexDocs(1)}, q)
+		r := documentHandlerRouter()
+		r.POST("/:id/rebuild-index", h.RebuildKnowledgeBaseIndex)
+		w := mutationRequest(r, http.MethodPost, "/kb/rebuild-index", body)
+		if body == `{}` || body == `{"mode":"reparse"}` {
+			require.Equal(t, http.StatusOK, w.Code)
+			require.Len(t, q.tasks, 1)
+		} else {
+			require.Equal(t, http.StatusBadRequest, w.Code)
+			require.Empty(t, q.tasks)
+		}
+	}
+}
+
+func TestBatchReparseRejectsMixedLockedVersions(t *testing.T) {
+	for _, state := range []string{types.DocReview, types.DocApproved, types.DocWithdrawn} {
+		rows := rebuildIndexDocs(2)
+		rows[1].DocumentState = state
+		q := &rebuildIndexEnqueuer{}
+		h := rebuildIndexTestHandler(&rebuildIndexKnowledge{}, q)
+		h.kgService = &mutationAdmissionKnowledge{rows: rows}
+		r := documentHandlerRouter()
+		r.POST("/batch", h.BatchReparseKnowledge)
+		w := mutationRequest(r, http.MethodPost, "/batch", `{"kb_id":"kb","ids":["doc-000","doc-001"]}`)
+		require.Equal(t, http.StatusConflict, w.Code, w.Body.String())
+		require.Empty(t, q.tasks)
+	}
+}

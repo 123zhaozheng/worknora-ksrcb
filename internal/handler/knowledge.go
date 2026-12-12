@@ -201,7 +201,13 @@ func (h *KnowledgeHandler) resolveKnowledgeAndValidateKBAccess(
 	if err := requireTenantAPIKeyKnowledgeBase(ctx, knowledge.KnowledgeBaseID); err != nil {
 		return nil, ctx, err
 	}
+	visible := func(role types.OrgMemberRole) bool {
+		return knowledge.Current(types.Today()) || (role.HasPermission(types.OrgRoleEditor) && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb)
+	}
 	if grant, ok := resolvedKBAccess(c, knowledge.KnowledgeBaseID, requiredPermission); ok {
+		if !visible(grant.Permission) {
+			return nil, ctx, errors.NewNotFoundError("文档未发布或已失效")
+		}
 		if grant.EffectiveTenantID != knowledge.TenantID {
 			return nil, ctx, errors.NewForbiddenError("Permission denied to access this knowledge")
 		}
@@ -214,6 +220,9 @@ func (h *KnowledgeHandler) resolveKnowledgeAndValidateKBAccess(
 	}
 	if err != nil {
 		return nil, ctx, kbAccessHTTPError(err)
+	}
+	if !visible(grant.Permission) {
+		return nil, ctx, errors.NewNotFoundError("文档未发布或已失效")
 	}
 	return knowledge, grant.Context(ctx), nil
 }
@@ -430,6 +439,9 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 	}
 
 	// Create knowledge entry from the file
+	if c.PostForm("manage_document") == "true" {
+		ctx = types.WithDocumentOptIn(ctx)
+	}
 	knowledge, err := h.kgService.CreateKnowledgeFromFile(ctx, kbID, file, metadata, enableMultimodel, customFileName, tagIDs, channel, processOverrides)
 	// Check for duplicate knowledge error
 	if err != nil {
@@ -459,6 +471,7 @@ func (h *KnowledgeHandler) CreateKnowledgeFromFile(c *gin.Context) {
 
 // CreateKnowledgeFromURLRequest is the body of the URL import endpoint.
 type CreateKnowledgeFromURLRequest struct {
+	ManageDocument bool `json:"manage_document"`
 	// Page or file URL to import.
 	URL              string `json:"url" binding:"required" extensions:"x-agent"`
 	FileName         string `json:"file_name"`
@@ -532,6 +545,9 @@ func (h *KnowledgeHandler) CreateKnowledgeFromURL(c *gin.Context) {
 		secutils.SanitizeForLog(req.URL),
 	)
 
+	if req.ManageDocument {
+		ctx = types.WithDocumentOptIn(ctx)
+	}
 	// Create knowledge entry from the URL
 	knowledge, err := h.kgService.CreateKnowledgeFromURL(
 		ctx, kbID, req.URL, req.FileName, req.FileType, req.EnableMultimodel, req.Title, req.TagIDs, req.Channel, req.ProcessConfig,
@@ -666,10 +682,16 @@ func (h *KnowledgeHandler) GetKnowledge(c *gin.Context) {
 
 	logger.Infof(ctx, "Knowledge retrieved successfully, ID: %s, title: %s",
 		secutils.SanitizeForLog(knowledge.ID), secutils.SanitizeForLog(knowledge.Title))
-	c.JSON(http.StatusOK, gin.H{
-		"success": true,
-		"data":    knowledge,
-	})
+	// Only reader-facing attributes belong in this response. Audit comments
+	// and the identities of the uploader and reviewers stay private.
+	d := knowledge.DocumentDetails
+	view := struct {
+		*types.Knowledge
+		Version string `json:"document_version,omitempty"`
+		Issuer  string `json:"document_issuer,omitempty"`
+		Number  string `json:"document_number,omitempty"`
+	}{knowledge, d.Version, d.Issuer, d.Number}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": view})
 }
 
 // GetKnowledgeSpans godoc
@@ -1078,7 +1100,7 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 	logger.Info(ctx, "Start retrieving knowledge list")
 
 	// Validate access to the knowledge base (read access - any permission level)
-	_, kbID, effectiveTenantID, _, err := h.validateKnowledgeBaseAccess(c)
+	_, kbID, effectiveTenantID, permission, err := h.validateKnowledgeBaseAccess(c)
 	if err != nil {
 		c.Error(err)
 		return
@@ -1096,6 +1118,7 @@ func (h *KnowledgeHandler) ListKnowledge(c *gin.Context) {
 	}
 
 	filter := types.KnowledgeListFilter{
+		CurrentOnly: !permission.HasPermission(types.OrgRoleEditor) || types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceWeb,
 		TagIDs:      parseCommaSeparatedTagIDs(c.Query("tag_ids")),
 		Keyword:     c.Query("keyword"),
 		FileType:    c.Query("file_type"),
@@ -2168,10 +2191,12 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 
 	// scopeKBID tracks the single KB the results must belong to (set by explicit kb_id).
 	var scopeKBID string
+	canViewHistory := false
 
 	// Optional kb_id: validate KB access and use effective tenant for shared KB
 	if kbID := secutils.SanitizeForLog(req.KBID); kbID != "" {
-		_, _, effID, _, accessErr := h.validateKnowledgeBaseAccessWithKBID(c, kbID)
+		_, _, effID, accessLevel, accessErr := h.validateKnowledgeBaseAccessWithKBID(c, kbID)
+		canViewHistory = accessLevel.HasPermission(types.OrgRoleEditor) && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb
 		if accessErr != nil {
 			_ = c.Error(accessErr)
 			return
@@ -2207,6 +2232,16 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 		knowledges = filterKnowledgesByKBAllowSet(knowledges, allowedKBSet)
 	}
 
+	if !canViewHistory {
+		visible := make([]*types.Knowledge, 0, len(knowledges))
+		today := types.Today()
+		for _, k := range knowledges {
+			if k != nil && k.Current(today) {
+				visible = append(visible, k)
+			}
+		}
+		knowledges = visible
+	}
 	h.attachLastActivity(ctx, knowledges)
 
 	logger.Infof(ctx, "Batch knowledge retrieval successful, requested count: %d, returned count: %d",
@@ -3314,6 +3349,10 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 					secutils.SanitizeForLog(k.ID), secutils.SanitizeForLog(kbID))))
 			return
 		}
+		if k.Locked() {
+			_ = c.Error(errors.NewConflictError("所选文档含审核中、已通过或已撤回的版本，请取消选中这些版本后重新提交"))
+			return
+		}
 	}
 
 	taskID, err := h.enqueueKnowledgeListReparse(ctx, effectiveTenantID, kbID, ids, req.ProcessConfig)
@@ -3338,8 +3377,7 @@ func (h *KnowledgeHandler) BatchReparseKnowledge(c *gin.Context) {
 
 // RebuildKnowledgeBaseIndex godoc
 // @Summary      重建整个知识库的索引
-// @Description  索引策略变更后，把知识库下全部文档提交重新解析。前端知识库设置弹窗
-// @Description  (KnowledgeBaseEditorModal) 在保存新策略后调用此接口，此前该路由在后端缺失，调用返回 404。
+// @Description  索引策略变更后提交可重新解析的文档，skipped_locked_count 表示跳过的锁定版本数量。
 // @Tags         知识管理
 // @Produce      json
 // @Param        id   path      string  true  "知识库ID"
@@ -3373,6 +3411,17 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 	}
 	ctx := types.WithExecutionTenant(c.Request.Context(), effectiveTenantID)
 
+	var req struct {
+		Mode string `json:"mode"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil && !goerrors.Is(err, io.EOF) {
+		_ = c.Error(errors.NewBadRequestError("重建索引请求格式错误"))
+		return
+	}
+	if req.Mode != "" && req.Mode != "reparse" {
+		_ = c.Error(errors.NewBadRequestError("当前仅支持重新解析文档（reparse）"))
+		return
+	}
 	knowledges, err := h.kgService.ListKnowledgeByKnowledgeBaseID(ctx, kbID)
 	if err != nil {
 		logger.Errorf(ctx, "failed to list knowledge for rebuild-index, kb_id: %s, err: %v",
@@ -3381,6 +3430,7 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		return
 	}
 	ids := make([]string, 0, len(knowledges))
+	skippedLocked := 0
 	for _, k := range knowledges {
 		if k == nil || strings.TrimSpace(k.ID) == "" {
 			continue
@@ -3391,7 +3441,15 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 			_ = c.Error(err)
 			return
 		}
+		if k.Locked() {
+			skippedLocked++
+			continue
+		}
 		ids = append(ids, k.ID)
+	}
+	if len(ids) == 0 && skippedLocked > 0 {
+		_ = c.Error(errors.NewConflictError("全部文档均为锁定版本，无法重建索引"))
+		return
 	}
 	if len(ids) == 0 {
 		_ = c.Error(errors.NewBadRequestError("no documents to rebuild in this knowledge base"))
@@ -3423,8 +3481,9 @@ func (h *KnowledgeHandler) RebuildKnowledgeBaseIndex(c *gin.Context) {
 		"success": true,
 		"message": "Rebuild index tasks submitted",
 		"data": gin.H{
-			"document_count": len(ids),
-			"task_ids":       taskIDs,
+			"document_count":       len(ids),
+			"skipped_locked_count": skippedLocked,
+			"task_ids":             taskIDs,
 		},
 	})
 }

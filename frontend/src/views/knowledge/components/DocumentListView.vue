@@ -8,6 +8,8 @@ import DocumentActionMenu from './DocumentActionMenu.vue';
 import FolderPickerMenu, { type FolderOption } from './FolderPickerMenu.vue';
 import { shownStall } from '@/utils/knowledgeProcessingStall';
 import type { FolderEntry } from '../folderTree';
+import { documentStatus, type Controlled } from '../documentPolicy';
+import StatusBadge from '@/components/bank/StatusBadge.vue'
 
 interface Tag {
   id: string;
@@ -15,7 +17,7 @@ interface Tag {
   color?: string;
 }
 
-interface KnowledgeItem {
+interface KnowledgeItem extends Controlled {
   id: string;
   file_name: string;
   original_file_name?: string;
@@ -184,6 +186,8 @@ const computeStatus = (item: KnowledgeItem): StatusInfo => {
     return { label: t('knowledgeBase.generatingSummary'), theme: 'primary', icon: 'loading', spin: true };
   }
   if (item.parse_status === 'completed') {
+    const state = documentStatus(item)
+    if (state) return { label: state, theme: ['即将到期','待复核','待确认'].includes(state) ? 'warning' : 'default' }
     return { label: t('knowledgeBase.statusCompleted'), theme: 'success' };
   }
   return { label: '--', theme: 'default' };
@@ -372,7 +376,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
         </div>
 
         <div class="cell cell-status" role="cell">
-          <template v-if="statusByRow.get(item.id) as StatusInfo | undefined">
+          <StatusBadge v-if="item.parse_status === 'completed' && documentStatus(item)" :label="documentStatus(item)" :title="item.valid_through ? '有效至 ' + item.valid_through : undefined" />
+          <template v-else-if="statusByRow.get(item.id) as StatusInfo | undefined">
             <t-tag v-if="statusByRow.get(item.id)!.label !== '--'" size="small" :theme="statusByRow.get(item.id)!.theme"
               variant="light" class="row-status-tag" :class="`status-${statusByRow.get(item.id)!.theme}`"
               :title="statusByRow.get(item.id)!.hint">

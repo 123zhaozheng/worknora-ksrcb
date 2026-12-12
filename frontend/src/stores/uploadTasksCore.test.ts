@@ -29,6 +29,16 @@ function setup() {
   return { user, tenant, calls, tasks, enqueue }
 }
 
+test('batch keeps the document setting without applying it to the next batch', async () => {
+  const { calls, tasks, enqueue } = setup()
+  tasks.enqueue({kbId:'kb1',kbName:'KB',manageDocument:true,uploads:[{file:file('policy')}]})
+  assert.equal(calls[0].batch.manageDocument,true)
+  calls[0].resolve({success:true,data:{id:'one'}})
+  await flush()
+  enqueue('reference')
+  assert.ok(!calls[1].batch.manageDocument)
+})
+
 test('replacing the user object for the same person keeps uploads running', () => {
   const { user, tenant, calls, tasks, enqueue } = setup()
   enqueue('a')

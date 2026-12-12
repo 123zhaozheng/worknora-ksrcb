@@ -12,6 +12,7 @@ function setup(t: TestContext) {
   const api = {
     listKnowledgeBases: t.mock.fn(async () => ({ data: [{ id: 'kb' }] })),
     getKnowledgeBaseById: t.mock.fn(async () => ({ data: { id: 'kb' } })),
+    fetchSharedKnowledgeBases: t.mock.fn(async () => []),
     listAgents: t.mock.fn(async () => ({ data: [{ id: 'agent' }] })),
     listModels: t.mock.fn(async () => [{ id: 'model' }]),
   }
@@ -20,9 +21,7 @@ function setup(t: TestContext) {
     '@/api/knowledge-base': api, '@/api/agent': api,
     '@/api/model': api, '@/api/web-search-provider': {}, '@/api/system': {},
     '@/utils/request': { getCurrentLanguage: () => 'en-US' },
-    '@/stores/organization': { useOrganizationStore: () => ({
-      async fetchSharedKnowledgeBases() {}, async fetchSharedAgents() {},
-    }) },
+    '@/stores/organization': { useOrganizationStore: () => api },
     './resourceCache': resources, './localizedResourceCache': localized,
   })
   const root = pinia.createPinia()
@@ -31,23 +30,22 @@ function setup(t: TestContext) {
   return { ...f, api, store: useChatResourcesStore() }
 }
 
-test('refreshes agent selectors and invalidates per-agent KB access snapshots', async t => {
+test('workspace refreshes only the knowledge catalog and ignores retired agent events', async t => {
   const { store, api, emit } = setup(t)
-  await store.ensureAgentKnowledgeBases('agent')
-  await store.ensureAgentKnowledgeBases('agent')
+  await Promise.all([store.ensureKnowledgeBases(), store.ensureKnowledgeBases()])
   assert.equal(api.listKnowledgeBases.mock.callCount(), 1)
+  assert.equal(store.rawKnowledgeBases[0].id, 'kb')
+  assert.equal(api.fetchSharedKnowledgeBases.mock.callCount(), 0)
   emit(change('agent.update', { agent_id: ['agent'] }))
   t.mock.timers.tick(300)
   await flush()
-  assert.equal(api.listAgents.mock.callCount(), 1)
-  assert.equal(store.agents[0].id, 'agent')
-  await store.ensureAgentKnowledgeBases('agent')
-  assert.equal(api.listKnowledgeBases.mock.callCount(), 2)
+  assert.equal(api.listAgents.mock.callCount(), 0)
+  assert.equal(api.listKnowledgeBases.mock.callCount(), 1)
   store.$dispose()
-  emit(change('agent.delete'))
+  emit(change('knowledge.delete'))
   t.mock.timers.tick(300)
   await flush()
-  assert.equal(api.listAgents.mock.callCount(), 1)
+  assert.equal(api.listKnowledgeBases.mock.callCount(), 1)
 })
 
 for (const operation of ['knowledge_base.generate_profile', 'knowledge.delete', 'faq.update_entry', 'wiki.revert']) {

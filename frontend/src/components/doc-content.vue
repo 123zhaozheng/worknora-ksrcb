@@ -24,7 +24,10 @@ import { diffWikiLines, type WikiDiffLine } from '@/utils/wikiLineDiff';
 import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/stores/auth';
 import ReadingDialog from '@/components/ReadingDialog.vue';
+import ReaderLayout from '@/components/bank/ReaderLayout.vue'
+import { readerSource } from '@/components/bank/readerSource'
 import DocumentPreview from '@/components/document-preview.vue';
+import PreviewWatermark from '@/components/bank/PreviewWatermark.vue';
 import DocumentFileIcon from '@/views/knowledge/components/DocumentFileIcon.vue';
 import KnowledgeProcessingTimeline from '@/components/knowledge-processing-timeline.vue';
 import { resolveKnowledgeDownloadFileName } from '@/views/knowledge/knowledgeDownloadFileName';
@@ -241,8 +244,8 @@ mermaid.initialize({
     topPadding: 50
   }
 });
-const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canDownloadKB", "parse_status", "kbId"]);
-const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange"]);
+const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canDownloadKB", "parse_status", "kbId", "watermark", "documents", "libraryName"]);
+const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange", "selectDocument"]);
 const inspector = ref(false);
 const readerToolbar = ref<HTMLElement | null>(null);
 const readerMarkdown = ref<HTMLElement | null>(null);
@@ -250,7 +253,12 @@ const readerScroll = ref<HTMLElement | null>(null);
 const readerZoom = ref(100);
 const useParsedFallback = ref(false);
 watch(() => props.visible, () => { inspector.value = false; readerZoom.value = 100 });
-watch(() => props.details?.id, () => { readerZoom.value = 100; useParsedFallback.value = false });
+watch(() => props.details?.id, id => {
+  readerZoom.value = 100
+  if (id && readerSource.value?.id !== id) readerSource.value = undefined
+  useParsedFallback.value = !!id && readerSource.value?.id === id
+})
+watch(() => props.visible, visible => { if (!visible) readerSource.value = undefined })
 function readChunkPage(page: number) {
   if (props.details.chunkLoading || page < 1 || page > Math.ceil(props.details.total / CHUNK_PAGE_SIZE)) return;
   chunkPage.value = page;
@@ -541,6 +549,14 @@ const preprocessMathDelimiters = (rawText: string): string => {
 };
 const renderer = new marked.Renderer();
 const CHUNK_PAGE_SIZE = KNOWLEDGE_CHUNK_PAGE_SIZE;
+let positionedSource: typeof readerSource.value
+watch(() => [props.visible, props.details?.id, props.details?.chunkLoading, props.details?.total, readerSource.value], () => {
+  const source = readerSource.value
+  if (!props.visible || !source || source === positionedSource || source.id !== props.details?.id || props.details.chunkLoading || !props.details.total) return
+  positionedSource = source
+  const page = Math.floor(source.chunkIndex / CHUNK_PAGE_SIZE) + 1
+  if (page > 1 && !props.details.chunkLoadError) readChunkPage(page)
+}, { flush: 'post' })
 const chunkPage = ref(1);
 const loadedChunkPage = ref(1);
 let pendingChunkPage: number | null = null;
@@ -1594,6 +1610,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
     <ReadingDialog v-if="visible && !inspector" :title="details.title || $t('preview.tab')" :close-label="$t('common.close')" @close="handleClose">
       <template #icon><DocumentFileIcon :source-type="details.type" :file-name="headerIconFileName" /></template>
       <template #tools>
+        <button v-if="canPreview() && useParsedFallback" type="button" class="reading-control" @click="useParsedFallback = false">查看原件</button>
         <span ref="readerToolbar" class="reading-controls"></span>
         <div v-if="details.id && (!canPreview() || useParsedFallback)" class="reading-controls">
           <small v-if="useParsedFallback" class="reading-mode-label">{{ $t('preview.parsedCopy') }}</small>
@@ -1611,6 +1628,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           <button v-if="details.id" type="button" class="reading-control" :aria-label="$t('knowledgeBase.detailSectionMeta')" :title="$t('knowledgeBase.detailSectionMeta')" @click="inspector=true"><t-icon name="info-circle" /></button>
         </div>
       </template>
+      <ReaderLayout :documents="documents" :library-name="libraryName" :details="details" @select="item => emit('selectDocument', item)">
       <p v-if="details.detailLoadError || (!details.detailLoading && !details.id)" class="reading-status" role="alert">{{ $t('preview.loadFailed') }}</p>
       <p v-else-if="!details.id" class="reading-status" role="status">{{ $t('preview.loading') }}</p>
       <DocumentPreview v-else-if="canPreview() && !useParsedFallback" @parsed-fallback="useParsedFallback=true" :key="details.id" :knowledge-id="details.id" :file-type="details.file_type" :file-name="details.title"
@@ -1625,6 +1643,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           <p v-else>{{ $t('common.noData') }}</p>
         </article>
       </div>
+      </ReaderLayout>
+      <PreviewWatermark v-if="watermark" />
     </ReadingDialog>
     <teleport to="body">
       <div v-if="visible && inspector" class="doc-drawer-resize-handle" :style="{ right: `${mainDrawerWidth}px` }" role="separator"
@@ -2193,6 +2213,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           </div>
         </section>
       </div>
+      <PreviewWatermark v-if="watermark && visible && inspector" cover="viewport" />
 
     </t-drawer>
   </div>

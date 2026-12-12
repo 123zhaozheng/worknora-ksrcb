@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Tencent/WeKnora/internal/bankaccess"
+	"github.com/Tencent/WeKnora/internal/bankspace"
 	"github.com/Tencent/WeKnora/internal/ratelimit"
 	"github.com/gin-gonic/gin"
 	"github.com/mark3labs/mcp-go/mcp"
@@ -30,7 +30,7 @@ type binding struct {
 type key struct{}
 
 func web(c *gin.Context) (owner, bool) {
-	a, ok := bankaccess.ActorFromContext(c.Request.Context())
+	a, ok := bankspace.WebActor(c.Request.Context())
 	return owner{a.TenantID, a.UserID}, ok
 }
 func failure(c *gin.Context, e error) {
@@ -56,14 +56,15 @@ func (s *Store) RegisterManagement(v1 *gin.RouterGroup) {
 		c.Next()
 	})
 	g.GET("/eligible-libraries", func(c *gin.Context) {
-		rows, e := bankaccess.New(s.db).ConnectorCandidates(c.Request.Context(), "")
+		o, _ := web(c)
+		rows, e := s.sharedLibraries(c.Request.Context(), o)
 		if e != nil {
 			failure(c, e)
 			return
 		}
 		out := make([]map[string]string, 0, len(rows))
 		for _, x := range rows {
-			out = append(out, map[string]string{"kb_id": x.KBID, "title": x.Name})
+			out = append(out, map[string]string{"kb_id": x.KBID, "title": x.Title})
 		}
 		c.JSON(200, gin.H{"success": true, "data": out})
 	})
@@ -167,9 +168,9 @@ var definitions = map[string]struct {
 	desc string
 	keys []string
 }{
-	"list_published_documents": {"List only current published department sources with policy and publication pins.", nil},
-	"search_published":         {"Search approved published excerpts only, with citation and policy revisions.", []string{"query"}},
-	"read_published_excerpt":   {"Read one derived text page using the current publication and policy versions from list or search.", []string{"document_id", "publication_version", "policy_version", "page"}},
+	"list_published_documents": {"List documents with ready text in a library shared with you (read level or higher).", []string{"page"}},
+	"search_published":         {"Literal text search in a library shared with you. No original file access.", []string{"query", "page"}},
+	"read_published_excerpt":   {"Read up to five derived text excerpts per page from a library shared with you.", []string{"document_id", "page"}},
 	"list_knowledge_bases":     {"List the one personal knowledge base explicitly approved for this connection.", nil},
 	"list_documents":           {"List enabled files and published documents with ready text in the authorized personal library.", []string{"page"}},
 	"grep_chunks":              {"Literal (not regex) text search in eligible document chunks. No original file access.", []string{"query", "page"}},
@@ -240,7 +241,7 @@ func (s *Store) mcpHandler(multi bool) http.Handler {
 	for _, name := range slices.Concat(catalog, publishedTools) {
 		def := definitions[name]
 		if multi && name == "list_knowledge_bases" {
-			def.desc = "List the knowledge bases this connection may use (personal and published department libraries) with their kb_id."
+			def.desc = "List the knowledge bases this connection may use (personal and shared libraries) with their kb_id."
 		}
 		write := strings.HasSuffix(name, "_document") && name != "read_document"
 		opts := []mcp.ToolOption{mcp.WithDescription(def.desc), mcp.WithReadOnlyHintAnnotation(!write), mcp.WithDestructiveHintAnnotation(name == "delete_document" || name == "update_document"), mcp.WithOpenWorldHintAnnotation(false), mcp.WithSchemaAdditionalProperties(false)}
@@ -251,7 +252,7 @@ func (s *Store) mcpHandler(multi bool) http.Handler {
 			switch f {
 			case "page":
 				opts = append(opts, mcp.WithInteger(f, mcp.Description("Page 1–100 (default 1)")))
-			case "expected_revision", "publication_version", "policy_version":
+			case "expected_revision":
 				opts = append(opts, mcp.WithInteger(f, mcp.Required()))
 			default:
 				opts = append(opts, mcp.WithString(f, mcp.Required()))
@@ -334,7 +335,7 @@ func (s *Store) RegisterPublic(r *gin.Engine, redisClient *redis.Client) {
 			c.AbortWithStatus(503)
 			return
 		}
-		g, e := prove(s.db.WithContext(c.Request.Context()), cred, "", false)
+		g, e := s.prove(s.db.WithContext(c.Request.Context()), cred, "", false)
 		if e != nil {
 			if errors.Is(e, denied) {
 				c.AbortWithStatus(401)

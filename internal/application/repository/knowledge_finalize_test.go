@@ -23,6 +23,8 @@ import (
 // processing/finalizing/completed columns the helpers care about.
 const knowledgesTestDDL = `
 CREATE TABLE IF NOT EXISTS knowledges (
+    document_features INTEGER DEFAULT 0,document_state TEXT DEFAULT '',document_revision INTEGER DEFAULT 0,
+    effective_from TEXT DEFAULT '',valid_through TEXT DEFAULT '',replaced_on TEXT DEFAULT '',withdrawn_on TEXT DEFAULT '',document_details TEXT,document_suggestion TEXT,
     profile TEXT,
     id VARCHAR(36) PRIMARY KEY,
     tenant_id INTEGER NOT NULL,
