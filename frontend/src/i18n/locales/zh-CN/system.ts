@@ -159,6 +159,7 @@ export default {
           'bank.model.defaults': '全行默认模型变更',
           'bank.model.write': '模型配置或凭据变更',
           'bank.model.check': '模型检测',
+          'bank.retrieval.update': '全行检索设置变更',
           'system.admin_promoted': '授予系统管理员',
           'system.api_key_created': '创建平台 API Key',
           'system.api_key_revoked': '吊销平台 API Key',

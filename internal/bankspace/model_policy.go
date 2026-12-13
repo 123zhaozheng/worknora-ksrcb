@@ -41,8 +41,12 @@ func (s *Service) policyAudit(ctx context.Context, tx *gorm.DB, actor Actor, act
 	if details["ok"] == false {
 		outcome = types.AuditOutcomeFailed
 	}
+	target := "model"
+	if action == "bank.retrieval.update" {
+		target = "retrieval"
+	}
 	return s.search.audit(tx).Log(ctx, &types.AuditLog{
-		TenantID: 0, ActorUserID: actor.UserID, ActorRole: "system_admin", Action: action, TargetType: "model",
+		TenantID: 0, ActorUserID: actor.UserID, ActorRole: "system_admin", Action: action, TargetType: target,
 		TargetID: id, Details: encoded, Outcome: outcome, CreatedAt: s.now().UTC(),
 	})
 }

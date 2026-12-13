@@ -20,6 +20,7 @@ export type Answer = {
   documents: AnswerDocument[]; retrieved?: AnswerDocument[]; citations: AnswerCitation[]; feedback?: Feedback
   partial: boolean; degraded: boolean; watermarked: boolean
   rerank_outcome?: string
+  retrieval?: { mode: string; top_k: number; revision: number }
   rerank_model?: { name?: string; source: string }
   parts?: { field?: string; citations: number[] }[]
   classification?: string; unclassified?: boolean; mixed?: boolean; print_restricted?: boolean

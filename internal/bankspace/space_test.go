@@ -56,7 +56,7 @@ func newFixture(t *testing.T) *fixture {
 		require.NoError(t, db.Exec(string(b)).Error, f)
 		n++
 	}
-	require.Equal(t, 11, n, "bank migrations 000054..000062 and 000065..000066")
+	require.Equal(t, 12, n, "bank migrations 000054..000062 and 000065..000067")
 	f := &fixture{t: t, db: db, clock: time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local)}
 	f.svc = New(db, Options{Now: func() time.Time { return f.clock }, Enrollment: func(context.Context) *bankenrollment.Store {
 		return &bankenrollment.Store{DB: db, AllowFirstAdmin: true, CreatePartition: f.partition}

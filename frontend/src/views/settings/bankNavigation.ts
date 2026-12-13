@@ -9,6 +9,7 @@ const administrative = [
   { key: 'bank-governance', labelKey: 'bankAdmin.settings.navGovernance', icon: 'task-checked', group: 'system' },
   { key: 'system-audit-log', labelKey: 'bankAdmin.settings.navAudit', icon: 'history', group: 'system' },
   { key: 'models', labelKey: 'bankAdmin.settings.navModels', icon: 'control-platform', group: 'platform' },
+  { key: 'retrieval', labelKey: 'bankAdmin.settings.navRetrieval', icon: 'search', group: 'platform' },
   { key: 'parser', labelKey: 'bankAdmin.settings.navParser', icon: 'file-search', group: 'platform' },
 ] as const
 export type BankSettingsKey = typeof account.key | (typeof administrative)[number]['key']

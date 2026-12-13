@@ -3,7 +3,7 @@
     <template #nav>
       <template v-for="(item,index) in items" :key="item.key">
         <div v-if="index===0 || items[index-1].group!==item.group" class="nav-group-title">{{ t(BANK_GROUP_LABEL[item.group]) }}</div>
-        <button type="button" class="bank-nav"
+        <button type="button" class="bank-nav" :data-section="item.key"
           :aria-current="section===item.key?'page':undefined" @click="requestSection(item.key)">
           <t-icon :name="item.icon" size="16px" aria-hidden="true"/><span class="bank-nav__label">{{ t(item.labelKey) }}</span>
         </button>
@@ -13,11 +13,12 @@
     <div v-else class="bank-panel app-enter" :key="auth.currentUserId + ':' + auth.effectiveTenantId + ':' + section">
       <UserProfile v-if="section==='userprofile'" />
       <template v-else-if="isAdmin">
-        <RegistrationSettings v-if="section==='bank-registration'" ref="registration" />
+        <RegistrationSettings v-if="section==='bank-registration'" ref="editable" />
         <DepartmentSettings v-else-if="section==='bank-departments'" />
         <MemberSettings v-else-if="section==='bank-members'" />
         <GovernanceSettings v-else-if="section==='bank-governance'" />
         <ModelSettings v-else-if="section==='models'" />
+        <RetrievalSettings v-else-if="section==='retrieval'" ref="editable" @models="requestSection('models')" />
         <ParserEngineSettings v-else-if="section==='parser'" />
         <SystemAuditLog v-else-if="section==='system-audit-log'" />
       </template>
@@ -40,6 +41,7 @@ import DepartmentSettings from './bank/DepartmentSettings.vue'
 import MemberSettings from './bank/MemberSettings.vue'
 import GovernanceSettings from './bank/GovernanceSettings.vue'
 import ModelSettings from './ModelSettings.vue'
+import RetrievalSettings from './RetrievalSettings.vue'
 import ParserEngineSettings from './ParserEngineSettings.vue'
 import SystemAuditLog from '../system/SystemAuditLog.vue'
 const route=useRoute(), router=useRouter(), ui=useUIStore(), auth=useAuthStore(), {t}=useI18n()
@@ -59,7 +61,7 @@ watch([visible,()=>auth.currentUserId,()=>auth.effectiveTenantId,()=>auth.isSyst
   finally { if(turn===epoch) checking.value=false }
 },{immediate:true,flush:'sync'})
 const local=ref<unknown>('userprofile')
-const registration = ref<InstanceType<typeof RegistrationSettings>>()
+const editable = ref<InstanceType<typeof RegistrationSettings> | InstanceType<typeof RetrievalSettings>>()
 const items=computed(()=>bankSections(isAdmin.value))
 const section=computed(()=>bankSection(route.path==='/platform/settings'?route.query.section:local.value,isAdmin.value))
 function select(key:unknown) {
@@ -79,21 +81,21 @@ watch([()=>ui.settingsInitialSection,visible],([requested,show])=>{ if(show && r
 // locally. Routed settings use the same guard for sidebar links and browser Back.
 async function requestSection(key: unknown) {
   if (key === section.value) return
-  if (route.path !== '/platform/settings' && registration.value && !await registration.value.confirmLeave()) return
+  if (route.path !== '/platform/settings' && editable.value && !await editable.value.confirmLeave()) return
   select(key)
 }
 const removeGuard = router.beforeEach((to, from) => {
-  if (from.path !== '/platform/settings' || !registration.value || !to.path.startsWith('/platform/')) return
+  if (from.path !== '/platform/settings' || !editable.value || !to.path.startsWith('/platform/')) return
   if (to.path === from.path && to.query.section === section.value) return
-  return registration.value.confirmLeave()
+  return editable.value.confirmLeave()
 })
 onUnmounted(removeGuard)
 function shortcut(event:Event) { if(visible.value) void requestSection((event as CustomEvent).detail?.section) }
 onMounted(()=>window.addEventListener('settings-nav',shortcut))
 onUnmounted(()=>{++epoch;window.removeEventListener('settings-nav',shortcut)})
-const shell=useModalShell({visible:()=>visible.value && !registration.value?.saving,snapshot:()=>!!registration.value?.dirty,close:()=>{
+const shell=useModalShell({visible:()=>visible.value && !editable.value?.saving,snapshot:()=>!!editable.value?.dirty,close:()=>{
   // The shell has already confirmed discard, so Back must not prompt twice.
-  registration.value?.reset()
+  editable.value?.reset()
   ui.closeSettings()
   if(route.path==='/platform/settings'){
     const back=router.options.history.state.back

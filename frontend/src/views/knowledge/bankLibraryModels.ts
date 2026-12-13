@@ -16,6 +16,7 @@ export function libraryModelId(models: readonly LibraryModel[], type: 'Embedding
 const sources = {
   workspace: '工作区默认', builtin: '内置默认', single: '唯一可用', bound: '本库绑定',
   tenant: '工作区指定', auto: '自动选择', bank: '全行默认', missing: '未配置', unavailable: '不可用',
+  disabled: '已关闭',
 }
 const labels = { text: '文本', embedding: '向量', rerank: '提问时重排' }
 const slots = ['text', 'embedding', 'rerank'] as const

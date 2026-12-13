@@ -179,10 +179,13 @@ func TestBankAnswerEvaluation(t *testing.T) {
 					recalled++
 				}
 			}
+			checkedVector := false
 			for _, call := range index.calls {
-				if expected == "answer" && call.params.RetrieverType == types.VectorRetrieverType &&
-					slices.Contains(call.ids[:min(5, len(call.ids))], gold[question].KnowledgeID) {
-					vectorRecall++
+				if !checkedVector && expected == "answer" && call.params.RetrieverType == types.VectorRetrieverType {
+					checkedVector = true
+					if slices.Contains(call.ids[:min(5, len(call.ids))], gold[question].KnowledgeID) {
+						vectorRecall++
+					}
 				}
 				for _, id := range call.ids {
 					if hidden[id] {
@@ -364,6 +367,39 @@ func TestBankAnswerVariants(t *testing.T) {
 			require.Equal(t, answer.Parts, audit.Parts)
 			require.Len(t, audit.Retrieved, 1)
 			require.Equal(t, doc.ID, audit.Retrieved[0].ID)
+		}
+	})
+}
+
+func TestBankAnswerRetrievalPolicy(t *testing.T) {
+	bankRegisterVec.Do(sqlitevec.Auto)
+	runBankSearch(t, func(t *testing.T, fixture *bankSearchFixture) {
+		index, engines := answerEngine(t, fixture)
+		owner := fixture.user(t, "owner", false)
+		lib := fixture.library(t, owner, "合成说明")
+		for _, rate := range []string{"3.1%", "4.5%"} {
+			doc := fixture.document(t, lib, "同期制度", types.DocumentControl{})
+			indexEvidence(t, fixture, index, doc, "青禾经营贷年化利率为"+rate+"。")
+		}
+		fixture.routes(t, &answerReranker{}, engines)
+		for _, enabled := range []bool{true, false} {
+			require.NoError(t, fixture.db.Table("bank_retrieval").Where("id=1").
+				Updates(map[string]any{"top_k": 1, "recall": 30, "rerank": enabled, "mode": "vector"}).Error)
+			index.calls = nil
+			answer := submitQuestion(t, fixture, owner, "青禾经营贷年化利率是多少？", "all")
+			require.False(t, answer.Partial)
+			require.Equal(t, "related", answer.Outcome)
+			require.Empty(t, answer.Citations)
+			require.Len(t, answer.Documents, 1)
+			require.NotEmpty(t, index.calls)
+			require.Equal(t, types.VectorRetrieverType, index.calls[0].params.RetrieverType)
+			if enabled {
+				require.Equal(t, 150, index.calls[0].params.TopK)
+				require.Equal(t, types.RerankOutcomeOK, answer.RerankOutcome)
+			} else {
+				require.Equal(t, 50, index.calls[0].params.TopK)
+				require.Equal(t, types.RerankOutcomeDisabled, answer.RerankOutcome)
+			}
 		}
 	})
 }

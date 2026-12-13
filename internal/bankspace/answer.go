@@ -76,6 +76,7 @@ type Answer struct {
 
 	RerankOutcome types.RerankOutcome `json:"rerank_outcome,omitempty"`
 	RerankModel   *ModelSlot          `json:"rerank_model,omitempty"`
+	Retrieval     *retrievalPolicy    `json:"retrieval,omitempty"`
 	Parts         []AnswerPart        `json:"parts,omitempty"`
 }
 
@@ -128,8 +129,8 @@ func (s *Service) ask(ctx context.Context, actor Actor, input Question) (Answer,
 	if len(libs) > 0 {
 		deadline, cancel := context.WithTimeout(types.WithReaderVisibility(ctx), 20*time.Second)
 		defer cancel()
-		hits, titles := s.retrieve(deadline, libs, &answer)
-		if err := s.selectEvidence(ctx, actor, &answer, hits, titles); err != nil {
+		hits, titles, checks := s.retrieve(deadline, libs, &answer)
+		if err := s.selectEvidence(ctx, actor, &answer, hits, titles, checks); err != nil {
 			return Answer{}, err
 		}
 	}
@@ -169,7 +170,7 @@ func (answer *Answer) resolveOutcome() {
 	}
 }
 
-func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, answer *Answer) ([]*types.SearchResult, []*types.Knowledge) {
+func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, answer *Answer) ([]*types.SearchResult, []*types.Knowledge, []*types.SearchResult) {
 	scopes := make([]types.KnowledgeSearchScope, 0, len(libs))
 	ids := make([]string, 0, len(libs))
 	for id, library := range libs {
@@ -188,7 +189,7 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 		topic = parts[0].scope
 	}
 	if topic == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	titles, _, _, err := s.search.documents.SearchKnowledgeForScopes(ctx, scopes, topic, 0, 10, nil)
 	if err != nil {
@@ -198,7 +199,7 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 	var bases []types.KnowledgeBase
 	if err := s.db.WithContext(ctx).Select("id, embedding_model_id").Where("id IN ?", ids).Order("id").Find(&bases).Error; err != nil {
 		answer.Partial = true
-		return nil, titles
+		return nil, titles, nil
 	}
 	groups := make(map[string][]string)
 	for _, base := range bases {
@@ -219,24 +220,41 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 			queries = queries[:1]
 		}
 	}
-	var hits []*types.SearchResult
+	settings, err := s.retrievalSettings(ctx)
+	if err != nil {
+		answer.Partial = true
+		return nil, titles, nil
+	}
+	answer.Retrieval = &settings
+	var hits, checks []*types.SearchResult
 	var rankID, rankSource string
 	var policy modelPolicy
-	if s.models != nil {
+	effective := settings
+	if s.models != nil && settings.Rerank {
 		policy, err = s.readPolicy(ctx)
 		if err != nil {
 			answer.Partial = true
-			return nil, titles
+			return nil, titles, nil
+		}
+		if id := policy.Defaults.Rerank; id != "" {
+			model, err := s.models.GetModelByID(ctx, id)
+			if err != nil || model == nil || !model.IsBuiltin || model.Type != types.ModelTypeRerank || model.Status != types.ModelStatusActive {
+				effective.Rerank = false
+				answer.recordRerank(types.RerankOutcomeModelUnavailable)
+			}
 		}
 	}
+	verified := true
 	for modelID, group := range groups {
+		if modelID == "" && settings.Mode == "vector" {
+			continue
+		}
 		for _, query := range queries {
 			if ctx.Err() != nil {
 				answer.Partial = true
 				break
 			}
-			params := types.SearchParams{QueryText: query, MatchCount: 10, KnowledgeBaseIDs: group,
-				SkipContextEnrichment: true, Rerank: &types.RerankOptions{ModelID: policy.Defaults.Rerank}, DisableVectorMatch: modelID == ""}
+			params := effective.params(query, group, modelID, policy.Defaults.Rerank)
 			result, err := s.search.libraries.HybridSearchWithRerank(ctx, group[0], params)
 			if err != nil || result == nil {
 				answer.Partial = true
@@ -252,6 +270,23 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 			for _, hit := range result.Results {
 				if hit != nil && hit.ID != "" && hit.KnowledgeID != "" {
 					hits = append(hits, hit)
+				}
+			}
+			diagnostics := result.Meta.Rerank
+			if len(result.Results) == 0 {
+				continue
+			}
+			if len(result.Results) >= settings.TopK || diagnostics != nil && diagnostics.CandidateCount > len(result.Results) {
+				params.Rerank, params.MatchCount = nil, types.DefaultRetrievalTopK
+				candidates, checkErr := s.search.libraries.HybridSearch(ctx, group[0], params)
+				if checkErr != nil {
+					answer.Partial, verified = true, false
+					continue
+				}
+				for _, hit := range candidates {
+					if hit != nil && hit.ID != "" && hit.KnowledgeID != "" {
+						checks = append(checks, hit)
+					}
 				}
 			}
 		}
@@ -271,7 +306,10 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 		}
 		return hits[left].Score > hits[right].Score
 	})
-	return hits, titles
+	if !verified {
+		return nil, titles, nil
+	}
+	return hits, titles, checks
 }
 
 func (s *Service) currentSources(ctx context.Context, docIDs, chunkIDs []string) (map[string]types.Knowledge, map[string]types.Chunk, error) {
@@ -310,9 +348,9 @@ func matchesSource(chunk types.Chunk, doc types.Knowledge) bool {
 	return chunk.ID != "" && chunk.KnowledgeID == doc.ID && chunk.KnowledgeBaseID == doc.KnowledgeBaseID && chunk.TenantID == doc.TenantID
 }
 
-func (s *Service) selectEvidence(ctx context.Context, actor Actor, answer *Answer, hits []*types.SearchResult, titles []*types.Knowledge) error {
+func (s *Service) selectEvidence(ctx context.Context, actor Actor, answer *Answer, hits []*types.SearchResult, titles []*types.Knowledge, checks []*types.SearchResult) error {
 	var docIDs, chunkIDs []string
-	for _, hit := range hits {
+	for _, hit := range slices.Concat(hits, checks) {
 		docIDs = append(docIDs, hit.KnowledgeID)
 		chunkIDs = append(chunkIDs, hit.ID)
 	}
@@ -327,7 +365,7 @@ func (s *Service) selectEvidence(ctx context.Context, actor Actor, answer *Answe
 	if err != nil {
 		return err
 	}
-	collectEvidence(answer, hits, titles, docs, chunks, libs)
+	collectEvidence(answer, hits, titles, docs, chunks, libs, checks...)
 	return s.applyAnswerGovernance(ctx, []*Answer{answer}, docs, libs)
 }
 
@@ -351,7 +389,7 @@ func (choice evidenceChoice) supported(choices []evidenceChoice) bool {
 }
 
 func collectEvidence(answer *Answer, hits []*types.SearchResult, titles []*types.Knowledge, docs map[string]types.Knowledge,
-	chunks map[string]types.Chunk, libs map[string]searchLibrary,
+	chunks map[string]types.Chunk, libs map[string]searchLibrary, checks ...*types.SearchResult,
 ) evidenceCounts {
 	parts := evidenceQuestions(answer.Question)
 	choices := make([]evidenceChoice, len(parts))
@@ -379,7 +417,8 @@ func collectEvidence(answer *Answer, hits []*types.SearchResult, titles []*types
 		answer.Watermarked = answer.Watermarked || lib.Watermark
 		return true
 	}
-	for _, hit := range hits {
+	for position, hit := range slices.Concat(hits, checks) {
+		checkOnly := position >= len(hits)
 		doc, chunk := docs[hit.KnowledgeID], chunks[hit.ID]
 		lib, allowed := libs[doc.KnowledgeBaseID]
 		if !allowed || lib.TenantID != doc.TenantID || !matchesSource(chunk, doc) ||
@@ -388,7 +427,11 @@ func collectEvidence(answer *Answer, hits []*types.SearchResult, titles []*types
 		}
 		stats.verified++
 		title := firstText(doc.Title, doc.FileName)
-		if !include(doc, relatedParts(parts, title, hit.Content)) {
+		related := relatedParts(parts, title, hit.Content)
+		if !checkOnly && !include(doc, related) {
+			checkOnly = true
+		}
+		if !related {
 			continue
 		}
 		stats.related++
@@ -405,6 +448,9 @@ func collectEvidence(answer *Answer, hits []*types.SearchResult, titles []*types
 				choice := &choices[index]
 				if choice.values != nil {
 					choice.conflict = choice.conflict || choice.values[index] != value
+					continue
+				}
+				if checkOnly {
 					continue
 				}
 				start := chunk.StartAt + utf8.RuneCountInString(chunk.Content[:span.offset])

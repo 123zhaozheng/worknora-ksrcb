@@ -209,6 +209,7 @@ export default {
       navGovernance: '知识治理',
       navAudit: '操作日志',
       navModels: '模型服务',
+      navRetrieval: '检索设置',
       navParser: '文档解析',
       registration: {
         title: '注册与审批',

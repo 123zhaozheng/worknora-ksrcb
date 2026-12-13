@@ -153,6 +153,13 @@ func (s *Service) modelUsage(ctx context.Context, actor Actor, kbID, departmentI
 	if policy.Defaults.Rerank != "" {
 		usage.Rerank = policySlot(list, types.ModelTypeRerank, policy.Defaults.Rerank)
 	}
+	settings, err := s.retrievalSettings(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !settings.Rerank {
+		usage.Rerank = ModelSlot{Source: "disabled", Name: "按召回顺序"}
+	}
 	if kbID != "" {
 		access, err := s.MyAccess(ctx, actor, kbID)
 		if err != nil || !access.CanEdit {

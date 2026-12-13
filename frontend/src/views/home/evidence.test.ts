@@ -33,6 +33,7 @@ test('classification never silently downgrades a source with missing metadata', 
 test('重排未配置、调用失败和部分子问无依据区分展示', () => {
   assert.equal(rankingNotice(sample), '')
   assert.match(rankingNotice({ ...sample, rerank_outcome: 'no_model' }), /未配置/)
+  assert.match(rankingNotice({ ...sample, rerank_outcome: 'disabled' }), /已关闭/)
   assert.match(rankingNotice({ ...sample, rerank_outcome: 'model_error' }), /回退/)
   const parts = [{ citations: [0] }, { citations: [] }]
   assert.equal(missingParts({ ...sample, parts }), '第 2 问')

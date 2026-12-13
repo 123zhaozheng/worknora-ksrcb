@@ -21,6 +21,7 @@ export function citedSentences(answer?: Answer) {
 
 export function rankingNotice(answer?: Answer) {
   switch (answer?.rerank_outcome) {
+    case 'disabled': return '管理员已关闭重排，按原检索顺序展示。'
     case 'no_model': return '未配置重排模型，按原检索顺序展示。'
     case 'model_error':
     case 'model_unavailable': return '重排服务暂不可用，已回退到原检索顺序。'
