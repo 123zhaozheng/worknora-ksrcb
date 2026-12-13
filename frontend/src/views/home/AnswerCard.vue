@@ -1,8 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
-import { bankSpace, type Answer, type AnswerDocument, type AnswerCitation, type Feedback } from '@/api/bankSpace'
-import { readerSource } from '@/components/bank/readerSource'
+import { bankSpace, type Answer, type Feedback } from '@/api/bankSpace'
+import AnswerSource from '@/components/bank/AnswerSource.vue'
 import PreviewWatermark from '@/components/bank/PreviewWatermark.vue'
 import StatusBadge from '@/components/bank/StatusBadge.vue'
 import { citedSentences, missingParts, rankingNotice } from './evidence'
@@ -10,10 +9,8 @@ import type { Scope } from './useKnowledgeSearch'
 
 const props = defineProps<{ query: string; scope: Scope; submission: number }>()
 const emit = defineEmits<{ navigate: []; reset: []; retry: [] }>()
-const router = useRouter()
 const answer = ref<Answer>()
 const pending = ref(false)
-const active = ref<number>()
 const saving = ref(false)
 const feedbackFailed = ref(false)
 const choices: Feedback[] = ['有帮助', '需改进']
@@ -23,7 +20,6 @@ const sourceCount = computed(() => new Set(citations.value.map(item => item.docu
 watch(() => [props.query, props.scope, props.submission], async (_, __, cleanup) => {
   const controller = new AbortController()
   cleanup(() => controller.abort())
-  active.value = undefined
   answer.value = undefined
   saving.value = feedbackFailed.value = false
   pending.value = true
@@ -52,13 +48,6 @@ async function feedback(choice: Feedback) {
   }
 }
 
-async function openSource(doc: AnswerDocument, citation?: AnswerCitation) {
-  if (!doc.readable) return
-  if (citation) readerSource.value = { id: doc.id, sentence: citation.sentence, chunkIndex: citation.chunk_index }
-  const failure = await router.push({ name: 'knowledgeBaseDetail', params: { kbId: doc.kb_id }, query: { knowledge_id: doc.id } })
-  if (failure) readerSource.value = undefined
-  else emit('navigate')
-}
 </script>
 
 <template>
@@ -85,26 +74,10 @@ async function openSource(doc: AnswerDocument, citation?: AnswerCitation) {
     <p v-if="missingParts(answer)" class="notice">{{ missingParts(answer) }}缺少明确依据，仅列出已核实的原文。</p>
     <div v-for="({ document: doc, citation }, index) in citations" :key="`${citation.chunk_id}:${citation.start}`" class="claim">
       <span class="quotation">{{ citation.sentence }}</span>
-      <button class="reference" :aria-label="`引用 ${index + 1}，${doc.readable ? '查看原文' : '查看来源'}`" :aria-expanded="active === index"
-        @mouseenter="active = index" @focus="active = index" @click="active = index; openSource(doc, citation)">{{ index + 1 }}</button>
-      <div v-if="active === index" class="source">
-        <button v-if="doc.readable" class="link" @click="openSource(doc, citation)">{{ doc.title }} <t-icon name="arrow-right" /></button>
-        <span v-else>{{ doc.title }} · 仅检索</span>
-        <div>{{ [doc.library, doc.department, doc.number, doc.version, doc.updated_at.slice(0,10)].filter(Boolean).join(' · ') }}</div>
-        <StatusBadge v-if="doc.classification !== undefined" :label="doc.classification || '未标注'" />
-        <StatusBadge v-if="doc.overdue" label="周期复核逾期" />
-        <span v-if="doc.valid_through"> 有效至 {{ doc.valid_through }}</span>
-        <blockquote>{{ citation.sentence }}</blockquote>
-      </div>
+      <AnswerSource :doc="doc" :citation="citation" :number="index + 1" @navigate="emit('navigate')" />
     </div>
     <template v-if="answer?.outcome === 'related'">
-      <div v-for="doc in answer.documents" :key="doc.id" class="source">
-        <button v-if="doc.readable" class="link" @click="openSource(doc)">{{ doc.title }}</button>
-        <span v-else>{{ doc.title }} · 仅检索</span>
-        <span> · {{ doc.library }}</span>
-        <StatusBadge v-if="doc.classification !== undefined" :label="doc.classification || '未标注'" />
-        <StatusBadge v-if="doc.overdue" label="周期复核逾期" />
-      </div>
+      <AnswerSource v-for="doc in answer.documents" :key="doc.id" :doc="doc" @navigate="emit('navigate')" />
     </template>
     <button v-if="answer?.outcome === 'none'" class="link" @click="emit('reset')">换个关键词</button>
     <div v-if="answer && citations.length" class="feedback" role="group" aria-label="回答反馈">
@@ -127,10 +100,7 @@ strong{font-size:var(--app-text-base);color:var(--app-ink);font-weight:600}
 .notice{color:var(--app-ink-2);font-size:var(--app-text-sm);margin:var(--app-space-2) 0 0}
 .quotation{white-space:pre-wrap}
 button{font:inherit;cursor:pointer;color:inherit;border:0;background:none;padding:0}
-.reference{min-width:24px;min-height:22px;margin-left:var(--app-space-1);font-size:var(--app-text-sm);border-radius:var(--app-radius-pill);background:var(--app-selected)}
-.source{margin-block:var(--app-space-2);padding:var(--app-space-2);border-left:2px solid var(--app-line-strong);font-size:var(--app-text-sm);background:var(--app-bg);color:var(--app-ink-2)}
 .link{font-weight:500;color:var(--app-ink);text-decoration:underline;text-underline-offset:3px}
-blockquote{margin:var(--app-space-1) 0 0}
 .feedback button{border:1px solid var(--app-line-strong);border-radius:var(--app-radius-md);padding:2px var(--app-space-2)}
 .feedback button:hover,.feedback button[aria-pressed=true]{background:var(--app-selected);color:var(--app-ink)}
 </style>

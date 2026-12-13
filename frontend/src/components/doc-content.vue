@@ -26,7 +26,7 @@ import { useAuthStore } from '@/stores/auth';
 import ReadingDialog from '@/components/ReadingDialog.vue';
 import ReaderLayout from '@/components/bank/ReaderLayout.vue'
 import { bankSpace } from '@/api/bankSpace'
-import { readerSource } from '@/components/bank/readerSource'
+import { joinAtOverlap, readerSource } from '@/components/bank/readerSource'
 import DocumentPreview from '@/components/document-preview.vue';
 import PreviewWatermark from '@/components/bank/PreviewWatermark.vue';
 import DocumentFileIcon from '@/views/knowledge/components/DocumentFileIcon.vue';
@@ -279,11 +279,12 @@ const readerScroll = ref<HTMLElement | null>(null);
 const readerZoom = ref(100);
 const useParsedFallback = ref(false);
 watch(() => props.visible, () => { inspector.value = false; readerZoom.value = 100 });
-watch(() => props.details?.id, id => {
+watch([() => props.details?.id, () => props.visible], ([id, visible]) => {
   readerZoom.value = 100
+  if (!visible) return
   if (id && readerSource.value?.id !== id) readerSource.value = undefined
   useParsedFallback.value = !!id && readerSource.value?.id === id
-})
+}, { immediate: true })
 watch(() => props.visible, visible => { if (!visible) readerSource.value = undefined })
 function readChunkPage(page: number) {
   if (props.details.chunkLoading || page < 1 || page > Math.ceil(props.details.total / CHUNK_PAGE_SIZE)) return;
@@ -575,14 +576,6 @@ const preprocessMathDelimiters = (rawText: string): string => {
 };
 const renderer = new marked.Renderer();
 const CHUNK_PAGE_SIZE = KNOWLEDGE_CHUNK_PAGE_SIZE;
-let positionedSource: typeof readerSource.value
-watch(() => [props.visible, props.details?.id, props.details?.chunkLoading, props.details?.total, readerSource.value], () => {
-  const source = readerSource.value
-  if (!props.visible || !source || source === positionedSource || source.id !== props.details?.id || props.details.chunkLoading || !props.details.total) return
-  positionedSource = source
-  const page = Math.floor(source.chunkIndex / CHUNK_PAGE_SIZE) + 1
-  if (page > 1 && !props.details.chunkLoadError) readChunkPage(page)
-}, { flush: 'post' })
 const chunkPage = ref(1);
 const loadedChunkPage = ref(1);
 let pendingChunkPage: number | null = null;
@@ -644,7 +637,7 @@ const appendChunkContent = (acc: string, next: string, positionOverlap: number):
 /**
  * 合并分块内容，还原完整文档。chunks 按 start_at 排序后逐段用文本重叠匹配拼接。
  */
-const mergeChunks = (chunks: any[]): string => {
+const mergeChunks = (chunks: any[], offsets: Map<string, number>): string => {
   if (!chunks || chunks.length === 0) return '';
 
   // 按 start_at 排序
@@ -655,6 +648,7 @@ const mergeChunks = (chunks: any[]): string => {
   });
 
   let merged = sortedChunks[0].content || '';
+  offsets.set(sortedChunks[0].id, 0)
   let mergedEnd = sortedChunks[0].end_at ?? 0;
 
   for (let i = 1; i < sortedChunks.length; i++) {
@@ -670,8 +664,9 @@ const mergeChunks = (chunks: any[]): string => {
       merged = merged + '\n\n' + currentContent;
     } else {
       const positionOverlap = mergedEnd - currentStartAt;
-      merged = appendChunkContent(merged, currentContent, positionOverlap);
+      merged = joinAtOverlap(merged, currentContent, positionOverlap) ?? appendChunkContent(merged, currentContent, positionOverlap);
     }
+    offsets.set(currentChunk.id, merged.length - currentContent.length)
 
     if (currentEndAt > mergedEnd) {
       mergedEnd = currentEndAt;
@@ -774,13 +769,12 @@ renderer.code = function ({ text, lang }) {
   `;
 };
 // 监听 chunks 变化，自动更新合并内容（已改为 computed 属性）
-const mergedContent = computed(() => {
-  const newChunks = props.details?.md;
-  if (newChunks && newChunks.length > 0) {
-    return mergeChunks(newChunks);
-  }
-  return '';
-});
+const mergedPage = computed(() => {
+  const offsets = new Map<string, number>()
+  const markdown = mergeChunks(props.details?.md, offsets)
+  return { markdown, offsets }
+})
+const mergedContent = computed(() => mergedPage.value.markdown)
 
 // 计算处理后的分块数据，避免在模板中频繁调用方法和 JSON.parse
 const processedChunks = computed(() => {
@@ -1659,7 +1653,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           <button v-if="details.id" type="button" class="reading-control" :aria-label="$t('knowledgeBase.detailSectionMeta')" :title="$t('knowledgeBase.detailSectionMeta')" @click="inspector=true"><t-icon name="info-circle" /></button>
         </div>
       </template>
-      <ReaderLayout :documents="documents" :library-name="libraryName" :details="details" :class="{ 'print-restricted': bankAccess?.output && !bankAccess.can_print }" @select="item => emit('selectDocument', item)">
+      <ReaderLayout :documents="documents" :library-name="libraryName" :details="details" :class="{ 'print-restricted': bankAccess?.output && !bankAccess.can_print }" @select="item => emit('selectDocument', item)"
+        :page="loadedChunkPage" :page-size="CHUNK_PAGE_SIZE" :merged="mergedPage" :render-markdown="processMarkdown" @page="readChunkPage">
       <p v-if="details.detailLoadError || (!details.detailLoading && !details.id)" class="reading-status" role="alert">{{ $t('preview.loadFailed') }}</p>
       <p v-else-if="!details.id" class="reading-status" role="status">{{ $t('preview.loading') }}</p>
       <DocumentPreview v-else-if="canPreview() && !useParsedFallback" @parsed-fallback="useParsedFallback=true" :key="details.id" :knowledge-id="details.id" :file-type="details.file_type" :file-name="details.title"

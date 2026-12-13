@@ -1,17 +1,24 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { documentStatus, type Controlled } from '@/views/knowledge/documentPolicy'
 import DocumentNotices from './DocumentNotices.vue'
 import StatusBadge from './StatusBadge.vue'
-import { highlightSource, readerSource } from './readerSource'
+import { clearSourceHighlight, highlightSource, readerSource, sourceOffset, sourcePages, type MergedPage, type SourceChunk } from './readerSource'
 
 type DocumentRow = { id: string; file_name?: string; title?: string; folder_path?: string; parse_status?: string }
 const props = defineProps<{
   documents?: DocumentRow[]
   libraryName?: string
-  details: { id: string; title: string; documentInfo?: Controlled & Record<string, string>; chunkLoading?: boolean; parse_status?: string; updated_at?: string }
+  details: {
+    id: string; title: string; documentInfo?: Controlled & Record<string, string>; parse_status?: string; updated_at?: string
+    md: SourceChunk[]; total: number; chunkLoading?: boolean; chunkLoadError?: string; detailLoadError?: boolean
+  }
+  page: number
+  pageSize: number
+  merged: MergedPage
+  renderMarkdown: (text: string) => string
 }>()
-defineEmits<{ select: [document: DocumentRow] }>()
+const emit = defineEmits<{ select: [document: DocumentRow]; page: [page: number] }>()
 const info = computed(() => props.details.documentInfo ?? {})
 const status = computed(() => documentStatus(info.value))
 const directory = computed(() => {
@@ -22,17 +29,49 @@ const directory = computed(() => {
 const paper = ref<HTMLElement>()
 const headings = shallowRef<HTMLElement[]>([])
 const selected = ref(0)
-const targetMissed = ref(false)
+const sourceNotice = ref('')
+let findPage: ReturnType<typeof sourcePages> | undefined
 let observer: MutationObserver | undefined
-function refresh() {
+function refreshHeadings() {
   if (!paper.value) return
   headings.value = Array.from(paper.value.querySelectorAll<HTMLElement>(':is(.md-content,.markdown-body) :is(h1,h2,h3)'))
+}
+function locate() {
   const target = readerSource.value
-  if (!target || target.id !== props.details.id || props.details.chunkLoading) return
-  const body = paper.value.querySelector<HTMLElement>('.md-content')
-  if (!body) return
-  targetMissed.value = !highlightSource(body, target.sentence)
-  if (!targetMissed.value) readerSource.value = undefined
+  const { details, page, pageSize, merged } = props
+  if (!target || !paper.value) return
+  if (details.detailLoadError) {
+    readerSource.value = undefined
+    return
+  }
+  if (target.id !== details.id || details.chunkLoading) return
+  if (details.chunkLoadError) {
+    sourceNotice.value = '引用所在页加载失败，请重新打开来源。'
+  } else if (target.updatedAt !== details.updated_at || details.parse_status !== 'completed') {
+    sourceNotice.value = '原文有变动，请重新提问。'
+  } else {
+    findPage ??= sourcePages(target.citation, pageSize, details.total)
+    const next = findPage(page, details.md)
+    if (next && next !== page) {
+      sourceNotice.value = '正在定位引用…'
+      emit('page', next)
+      return
+    }
+    const position = sourceOffset(target, details.md, merged)
+    const body = paper.value.querySelector<HTMLElement>('.md-content')
+    if (position === undefined) {
+      sourceNotice.value = '原文有变动或引用位置已失效，请重新提问。'
+    } else {
+      sourceNotice.value = '无法在当前阅读视图中定位引用句，请核对原文。'
+      try {
+        if (body && highlightSource(body, merged, position, target.citation.sentence, props.renderMarkdown)) sourceNotice.value = ''
+      } catch {
+        clearSourceHighlight()
+      }
+    }
+  }
+  readerSource.value = undefined
+  findPage = undefined
 }
 function jump(index: number) {
   selected.value = index
@@ -40,18 +79,31 @@ function jump(index: number) {
 }
 watch(() => props.details.id, () => {
   selected.value = 0
-  targetMissed.value = false
+  findPage = undefined
   paper.value?.querySelector('.reading-scroll')?.scrollTo(0, 0)
-  CSS.highlights?.delete('knowledge-source')
+}, { flush: 'post' })
+watch(() => [props.details.id, props.details.updated_at, props.details.parse_status, props.details.detailLoadError,
+  props.details.chunkLoading, props.page, props.merged], () => {
+  clearSourceHighlight()
+  sourceNotice.value = ''
+  locate()
+}, { flush: 'post' })
+watch(readerSource, target => {
+  if (!target || target.id !== props.details.id) return
+  clearSourceHighlight()
+  findPage = undefined
+  locate()
 }, { flush: 'post' })
 onMounted(() => {
-  refresh()
-  observer = new MutationObserver(refresh)
-  observer.observe(paper.value!, { childList: true, subtree: true })
+  if (!paper.value) return
+  refreshHeadings()
+  void nextTick(locate)
+  observer = new MutationObserver(refreshHeadings)
+  observer.observe(paper.value, { childList: true, subtree: true })
 })
 onBeforeUnmount(() => {
   observer?.disconnect()
-  CSS.highlights?.delete('knowledge-source')
+  clearSourceHighlight()
 })
 </script>
 
@@ -78,7 +130,7 @@ onBeforeUnmount(() => {
         <span v-if="info.document_issuer">发文单位 <b>{{ info.document_issuer }}</b></span>
         <span v-if="info.valid_through">有效至 <b>{{ info.valid_through }}</b></span>
         <StatusBadge v-if="status" :label="status" />
-        <span v-if="targetMissed" role="status">原文有变动，未找到引用句。</span>
+        <span v-if="sourceNotice" role="status">{{ sourceNotice }}</span>
       </div>
       <div ref="paper" class="paper" :class="{ script: /话术/.test(details.title) }"><slot /></div>
     </section>
@@ -107,7 +159,7 @@ button[aria-current]{background:var(--app-selected);font-weight:500}
 .facts{display:flex;flex-wrap:wrap;align-items:center;gap:var(--app-space-1) var(--app-space-4);padding:var(--app-space-2) var(--app-space-4);border-bottom:1px solid var(--app-line);font-size:var(--app-text-sm);color:var(--app-ink-2);max-height:28%;overflow:auto;overflow-wrap:anywhere}
 b,code{color:var(--app-ink);font-weight:500;font-variant-numeric:tabular-nums}
 code{font-family:var(--app-font-family-mono)}
-::highlight(knowledge-source){background:var(--app-source-highlight-bg);color:var(--app-ink)}
+:global(::highlight(knowledge-source)){background:var(--app-source-highlight-bg);color:var(--app-ink)}
 @media(max-width:1150px){.outline{display:none}}
 @media(max-width:900px){.directory{display:none}.facts{padding:var(--app-space-2);column-gap:var(--app-space-2)}}
 </style>
