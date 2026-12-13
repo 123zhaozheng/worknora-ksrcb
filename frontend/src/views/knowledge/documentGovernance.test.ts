@@ -47,7 +47,7 @@ for (const department of [false, true]) {
     const { vm } = fixture(context).component(new URL('./CreateLibraryDialog.vue', import.meta.url), {
       '@/stores/auth': { useAuthStore: () => ({}) },
       '@/stores/chatResources': { useChatResourcesStore: () => ({ ensureModels() {} }) },
-      '@/utils/modelDefaults': { selectInitialModelId: () => undefined },
+      './bankLibraryModels': { libraryModelId: (_models: unknown, kind: string) => kind },
       '@/api/knowledge-base': { createKnowledgeBase: create },
       '@/api/bankSpace': {
         useBankMe: () => ({ ensure() {}, me: vue.ref({ administered_departments: [{ id: 'dept' }] }) }),
@@ -66,6 +66,8 @@ for (const department of [false, true]) {
     assert.equal(body.document_policy, policy.DATES | policy.VERSIONS | policy.REVIEW | policy.ALL_FILES)
     assert.equal('governance' in body, false)
     if (!department) {
+      assert.equal(Reflect.get(body, 'embedding_model_id'), 'Embedding')
+      assert.equal(Reflect.get(body, 'summary_model_id'), 'KnowledgeQA')
       vm.kind = 'faq'
       await vm.submit()
       assert.equal(create.mock.calls[1].arguments[0].document_policy, 0)

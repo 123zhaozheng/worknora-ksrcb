@@ -667,6 +667,7 @@ async function loadImageAttrSchema(kbId: string) {
 import { updateKBConfig, type KBModelConfigRequest } from '@/api/initialization'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { selectInitialModelId } from '@/utils/modelDefaults'
+import { libraryModelId } from './bankLibraryModels'
 import { copyWithToast } from '@/utils/clipboard'
 import { useEditorResourcesStore } from '@/stores/editorResources'
 import { useUIStore } from '@/stores/ui'
@@ -934,8 +935,8 @@ const kbCreateNeedsEmbedding = computed(() => {
 
 const applyDefaultModelsIfEmpty = () => {
   if (!formData.value || editorMode.value !== 'create') return
-  const chatModelId = selectInitialModelId(allModels.value, 'KnowledgeQA')
-  const embeddingModelId = selectInitialModelId(allModels.value, 'Embedding')
+  const chatModelId = libraryModelId(allModels.value, 'KnowledgeQA')
+  const embeddingModelId = libraryModelId(allModels.value, 'Embedding')
   const vlmModelId = selectInitialModelId(allModels.value, 'VLLM')
   const asrModelId = selectInitialModelId(allModels.value, 'ASR')
   if (!formData.value.modelConfig.llmModelId && chatModelId) {
@@ -1534,13 +1535,13 @@ const validateForm = (): boolean => {
   // 验证模型配置 - embedding 模型仅在检索索引启用时必须
   const needsEmbedding = formData.value.indexingStrategy?.vectorEnabled || formData.value.indexingStrategy?.keywordEnabled
   if (needsEmbedding && !formData.value.modelConfig.embeddingModelId) {
-    MessagePlugin.warning(t('knowledgeEditor.indexing.embeddingRequired'))
+    MessagePlugin.warning(authStore.isSystemAdmin ? t('knowledgeEditor.indexing.embeddingRequired') : '请选择向量模型，缺少默认项请联系平台管理员。')
     currentSection.value = 'models'
     return false
   }
 
   if (!formData.value.modelConfig.llmModelId) {
-    MessagePlugin.warning(t('knowledgeEditor.messages.summaryRequired'))
+    MessagePlugin.warning(authStore.isSystemAdmin ? t('knowledgeEditor.messages.summaryRequired') : '请选择文本模型，缺少默认项请联系平台管理员。')
     currentSection.value = 'models'
     return false
   }

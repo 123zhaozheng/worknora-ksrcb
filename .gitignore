@@ -6,6 +6,7 @@
 !.github/
 
 # 敏感文件
+/config/builtin_models.yaml
 *.pem
 *_key
 *_secret

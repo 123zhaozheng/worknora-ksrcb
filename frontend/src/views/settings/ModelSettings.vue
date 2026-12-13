@@ -48,6 +48,9 @@
       <p class="section-description">{{ $t('modelSettings.description') }}</p>
     </div>
 
+    <p v-if="authStore.isSystemAdmin" class="bank-model-scope">
+      修改内置模型会影响全行使用该模型的知识库。新增模型仅供当前工作区使用。已有索引请勿直接更换向量模型或维度。
+    </p>
     <div class="model-tabbar" data-guide="settings-models">
       <t-tabs v-model="activeTypeFilter" class="model-type-tabs">
         <t-tab-panel v-for="tab in modelTypeTabs" :key="tab.value" :value="tab.value">
@@ -129,6 +132,7 @@
                 </div>
               </div>
               <p class="model-card__subtitle">
+                <span>{{ model.isBuiltin ? '全行使用' : '当前工作区' }} · </span>
                 <span class="model-card__vendor">
                   <img v-if="vendorIcon(model)" :src="vendorIcon(model)" class="model-card__vendor-icon" alt="" />
                   <span>{{ vendorLabel(model) }}</span>
@@ -920,6 +924,12 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
 @import (reference) '@/components/css/provider-card.less';
 @import (reference) '@/components/css/settings-section.less';
 
+.bank-model-scope {
+  color: var(--app-ink-2);
+  font-size: 14px;
+  line-height: 1.6;
+  margin: 0 0 12px;
+}
 .model-settings {
   width: 100%;
   height: 100%;

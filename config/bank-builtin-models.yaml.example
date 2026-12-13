@@ -1,0 +1,27 @@
+builtin_models:
+  - id: bank-text-v1
+    type: KnowledgeQA
+    source: remote
+    is_default: true
+    name: "${BANK_TEXT_MODEL}"
+    parameters:
+      provider: "${BANK_TEXT_PROVIDER}"
+      base_url: "${BANK_TEXT_URL}"
+  - id: bank-vector-v1
+    type: Embedding
+    source: remote
+    is_default: true
+    name: "${BANK_VECTOR_MODEL}"
+    parameters:
+      provider: "${BANK_VECTOR_PROVIDER}"
+      base_url: "${BANK_VECTOR_URL}"
+      embedding_parameters:
+        dimension: 1024
+  - id: bank-rerank-v1
+    type: Rerank
+    source: remote
+    is_default: true
+    name: "${BANK_RERANK_MODEL}"
+    parameters:
+      provider: "${BANK_RERANK_PROVIDER}"
+      base_url: "${BANK_RERANK_URL}"

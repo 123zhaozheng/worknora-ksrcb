@@ -1,0 +1,15 @@
+services:
+  app:
+    volumes:
+      - ./config/builtin_models.yaml:/app/config/builtin_models.yaml:ro
+    environment:
+      BUILTIN_MODELS_CONFIG: /app/config/builtin_models.yaml
+      BANK_TEXT_MODEL: ${BANK_TEXT_MODEL:?missing BANK_TEXT_MODEL}
+      BANK_TEXT_PROVIDER: ${BANK_TEXT_PROVIDER:?missing BANK_TEXT_PROVIDER}
+      BANK_TEXT_URL: ${BANK_TEXT_URL:?missing BANK_TEXT_URL}
+      BANK_VECTOR_MODEL: ${BANK_VECTOR_MODEL:?missing BANK_VECTOR_MODEL}
+      BANK_VECTOR_PROVIDER: ${BANK_VECTOR_PROVIDER:?missing BANK_VECTOR_PROVIDER}
+      BANK_VECTOR_URL: ${BANK_VECTOR_URL:?missing BANK_VECTOR_URL}
+      BANK_RERANK_MODEL: ${BANK_RERANK_MODEL:?missing BANK_RERANK_MODEL}
+      BANK_RERANK_PROVIDER: ${BANK_RERANK_PROVIDER:?missing BANK_RERANK_PROVIDER}
+      BANK_RERANK_URL: ${BANK_RERANK_URL:?missing BANK_RERANK_URL}

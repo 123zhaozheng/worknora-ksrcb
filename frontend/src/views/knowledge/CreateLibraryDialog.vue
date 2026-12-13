@@ -4,7 +4,7 @@ import { useAuthStore } from '@/stores/auth'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { bankSpace, useBankMe } from '@/api/bankSpace'
 import { createKnowledgeBase } from '@/api/knowledge-base'
-import { selectInitialModelId } from '@/utils/modelDefaults'
+import { libraryModelId } from './bankLibraryModels'
 import DocumentOptions from './DocumentOptions.vue'
 import { POLICY_FEATURES, policyPresets, policySummary } from './documentPolicy'
 
@@ -69,16 +69,18 @@ async function submit() {
       const reply = await bankSpace.createDepartmentLibrary({ ...fields, department_id: departmentId.value })
       id = reply.kb_id
     } else {
-      let defaults = {}
       try {
-        await resources.ensureModels()
-        defaults = {
-          embedding_model_id: selectInitialModelId(resources.allModels,'Embedding') || undefined,
-          summary_model_id: selectInitialModelId(resources.allModels,'KnowledgeQA') || undefined,
-        }
-      } catch { /* An empty library does not require a model. */ }
+        await resources.ensureModels(true)
+      } catch {
+        throw new Error('模型列表加载失败，请稍后重试。')
+      }
       if (!unchanged()) return
-      const reply = await createKnowledgeBase({ ...fields, ...defaults, type: kind.value })
+      const embedding = libraryModelId(resources.allModels, 'Embedding')
+      const summary = libraryModelId(resources.allModels, 'KnowledgeQA')
+      if (!embedding || !summary) {
+        throw new Error(`默认${!embedding ? '向量' : '文本'}模型不可用或有多个候选，请联系平台管理员检查全行默认配置。`)
+      }
+      const reply = await createKnowledgeBase({ ...fields, embedding_model_id: embedding, summary_model_id: summary, type: kind.value })
       if (!reply.success || !reply.data?.id) throw new Error('创建未完成，请刷新列表后重试。')
       id = reply.data.id
     }
