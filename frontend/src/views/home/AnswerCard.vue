@@ -5,7 +5,7 @@ import { bankSpace, type Answer, type AnswerDocument, type AnswerCitation, type 
 import { readerSource } from '@/components/bank/readerSource'
 import PreviewWatermark from '@/components/bank/PreviewWatermark.vue'
 import StatusBadge from '@/components/bank/StatusBadge.vue'
-import { citedSentences } from './evidence'
+import { citedSentences, missingParts, rankingNotice } from './evidence'
 import type { Scope } from './useKnowledgeSearch'
 
 const props = defineProps<{ query: string; scope: Scope; submission: number }>()
@@ -18,6 +18,7 @@ const saving = ref(false)
 const feedbackFailed = ref(false)
 const choices: Feedback[] = ['有帮助', '需改进']
 const citations = computed(() => citedSentences(answer.value))
+const sourceCount = computed(() => new Set(citations.value.map(item => item.document.id)).size)
 
 watch(() => [props.query, props.scope, props.submission], async (_, __, cleanup) => {
   const controller = new AbortController()
@@ -66,10 +67,10 @@ async function openSource(doc: AnswerDocument, citation?: AnswerCitation) {
       <strong>原文摘答</strong>
       <span v-if="pending">正在检索当前范围内有权限的文档，核对原文和版本…</span>
       <template v-else-if="!answer || answer.outcome === 'unavailable'">
-        <span>检索暂时不可用，请稍后重试。</span><button class="link" @click="emit('retry')">重试</button>
+        <span>检索未完成，暂时无法判断是否有依据。</span><button class="link" @click="emit('retry')">重试</button>
       </template>
-      <span v-else-if="citations.length">基于你有权限的 {{ citations.length }} 篇文档</span>
-      <span v-else-if="answer.outcome === 'related'">找到相关文档，原文依据不足。</span>
+      <span v-else-if="citations.length">基于你有权限的 {{ sourceCount }} 篇文档</span>
+      <span v-else-if="answer.outcome === 'related'">找到相关文档，原文依据不足。请补充产品、版本或期限。</span>
       <span v-else>在你有权限的范围内未找到依据。</span>
       <StatusBadge v-if="answer?.classification" :label="answer.classification" title="已启用密级的引用中最高级别" />
       <StatusBadge v-else-if="answer?.unclassified" label="未标注" />
@@ -80,9 +81,10 @@ async function openSource(doc: AnswerDocument, citation?: AnswerCitation) {
       <span v-if="citations.some(item => item.document.overdue)">引用中有周期复核逾期的文档，请核对原文。</span>
     </p>
     <p v-if="answer?.partial && answer.outcome !== 'unavailable'" class="warning">部分来源未完成检索，结果可能不完整。</p>
-    <p v-if="answer?.degraded" class="warning">重排未完整生效，请核对来源。</p>
-    <div v-for="({ document: doc, citation }, index) in citations" :key="citation.chunk_id" class="claim">
-      {{ citation.sentence }}
+    <p v-if="rankingNotice(answer)" :class="answer?.degraded ? 'warning' : 'notice'">{{ rankingNotice(answer) }}</p>
+    <p v-if="missingParts(answer)" class="notice">{{ missingParts(answer) }}缺少明确依据，仅列出已核实的原文。</p>
+    <div v-for="({ document: doc, citation }, index) in citations" :key="`${citation.chunk_id}:${citation.start}`" class="claim">
+      <span class="quotation">{{ citation.sentence }}</span>
       <button class="reference" :aria-label="`引用 ${index + 1}，${doc.readable ? '查看原文' : '查看来源'}`" :aria-expanded="active === index"
         @mouseenter="active = index" @focus="active = index" @click="active = index; openSource(doc, citation)">{{ index + 1 }}</button>
       <div v-if="active === index" class="source">
@@ -122,6 +124,8 @@ header,.feedback{display:flex;align-items:center;gap:var(--app-space-2);flex-wra
 strong{font-size:var(--app-text-base);color:var(--app-ink);font-weight:600}
 .claim,.warning,.feedback{margin:var(--app-space-2) 0 0}
 .warning{color:var(--app-status-pending);font-size:var(--app-text-sm)}
+.notice{color:var(--app-ink-2);font-size:var(--app-text-sm);margin:var(--app-space-2) 0 0}
+.quotation{white-space:pre-wrap}
 button{font:inherit;cursor:pointer;color:inherit;border:0;background:none;padding:0}
 .reference{min-width:24px;min-height:22px;margin-left:var(--app-space-1);font-size:var(--app-text-sm);border-radius:var(--app-radius-pill);background:var(--app-selected)}
 .source{margin-block:var(--app-space-2);padding:var(--app-space-2);border-left:2px solid var(--app-line-strong);font-size:var(--app-text-sm);background:var(--app-bg);color:var(--app-ink-2)}

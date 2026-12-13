@@ -2,6 +2,7 @@ package bankspace
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -50,6 +51,11 @@ type Citation struct {
 	Sentence   string `json:"sentence"`
 }
 
+type AnswerPart struct {
+	Field     string `json:"field,omitempty"`
+	Citations []int  `json:"citations"`
+}
+
 type Answer struct {
 	ID              string           `json:"id"`
 	Question        string           `json:"question"`
@@ -67,6 +73,9 @@ type Answer struct {
 	Unclassified    bool             `json:"unclassified,omitempty"`
 	Mixed           bool             `json:"mixed,omitempty"`
 	PrintRestricted bool             `json:"print_restricted,omitempty"`
+
+	RerankOutcome types.RerankOutcome `json:"rerank_outcome,omitempty"`
+	Parts         []AnswerPart        `json:"parts,omitempty"`
 }
 
 type searchLibrary struct {
@@ -123,19 +132,40 @@ func (s *Service) ask(ctx context.Context, actor Actor, input Question) (Answer,
 			return Answer{}, err
 		}
 	}
-	switch {
-	case len(answer.Citations) > 0:
-		answer.Outcome = "answer"
-	case len(answer.Documents) > 0:
-		answer.Outcome = "related"
-	case answer.Partial:
-		answer.Outcome = "unavailable"
-	}
+	answer.resolveOutcome()
 	if err := s.saveAnswer(ctx, actor, answer); err != nil {
 		return Answer{}, ErrUnavailable
 	}
 	answer.Retrieved = nil
 	return answer, nil
+}
+
+func (answer *Answer) recordRerank(outcome types.RerankOutcome) {
+	priority := []types.RerankOutcome{
+		types.RerankOutcomeModelError, types.RerankOutcomeModelUnavailable,
+		types.RerankOutcomeFallbackTop1, types.RerankOutcomeThresholdDegraded,
+		types.RerankOutcomeAllBelowThreshold, types.RerankOutcomeNoModel,
+		types.RerankOutcomeOK, types.RerankOutcomeDisabled, types.RerankOutcomeNoCandidates,
+	}
+	rank := slices.Index(priority, outcome)
+	if rank < 0 || answer.RerankOutcome != "" && rank >= slices.Index(priority, answer.RerankOutcome) {
+		return
+	}
+	answer.RerankOutcome = outcome
+	answer.Degraded = rank < slices.Index(priority, types.RerankOutcomeNoModel)
+}
+
+func (answer *Answer) resolveOutcome() {
+	switch {
+	case len(answer.Citations) > 0:
+		answer.Outcome = "answer"
+	case len(answer.Documents) > 0:
+		answer.Outcome = "related"
+	case answer.Partial || answer.RerankOutcome == types.RerankOutcomeModelError || answer.RerankOutcome == types.RerankOutcomeModelUnavailable:
+		answer.Outcome = "unavailable"
+	default:
+		answer.Outcome = "none"
+	}
 }
 
 func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, answer *Answer) ([]*types.SearchResult, []*types.Knowledge) {
@@ -146,6 +176,13 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 		scopes = append(scopes, types.KnowledgeSearchScope{TenantID: library.TenantID, KBID: id})
 	}
 	topic := questionTopic(answer.Question)
+	parts := evidenceQuestions(answer.Question)
+	if len(parts) > 0 && parts[0].field != "" &&
+		utf8.RuneCountInString(parts[0].subject) >= 2 && !slices.ContainsFunc(parts, func(part evidenceQuestion) bool {
+		return part.subject != parts[0].subject
+	}) {
+		topic = parts[0].subject
+	}
 	if topic == "" {
 		return nil, nil
 	}
@@ -163,25 +200,42 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 	for _, base := range bases {
 		groups[base.EmbeddingModelID] = append(groups[base.EmbeddingModelID], base.ID)
 	}
-	var hits []*types.SearchResult
-	for modelID, group := range groups {
-		params := types.SearchParams{QueryText: answer.Question, MatchCount: 10, KnowledgeBaseIDs: group,
-			SkipContextEnrichment: true, Rerank: &types.RerankOptions{}, DisableVectorMatch: modelID == ""}
-		result, err := s.search.libraries.HybridSearchWithRerank(ctx, group[0], params)
-		if err != nil || result == nil {
-			answer.Partial = true
-			continue
-		}
-		if diagnostics := result.Meta.Rerank; diagnostics != nil {
-			switch diagnostics.Outcome {
-			case types.RerankOutcomeOK, types.RerankOutcomeNoCandidates:
-			default:
-				answer.Degraded = true
+	queries := []string{answer.Question}
+	if len(parts) > 1 {
+		for _, part := range parts {
+			if utf8.RuneCountInString(part.subject) < 2 || slices.Contains(queries, part.subject) {
+				continue
+			}
+			queries = append(queries, part.subject)
+			if len(queries) == 4 {
+				break
 			}
 		}
-		for _, hit := range result.Results {
-			if hit != nil && hit.ID != "" && hit.KnowledgeID != "" {
-				hits = append(hits, hit)
+		if len(queries) == 2 {
+			queries = queries[:1]
+		}
+	}
+	var hits []*types.SearchResult
+	for modelID, group := range groups {
+		for _, query := range queries {
+			if ctx.Err() != nil {
+				answer.Partial = true
+				break
+			}
+			params := types.SearchParams{QueryText: query, MatchCount: 10, KnowledgeBaseIDs: group,
+				SkipContextEnrichment: true, Rerank: &types.RerankOptions{}, DisableVectorMatch: modelID == ""}
+			result, err := s.search.libraries.HybridSearchWithRerank(ctx, group[0], params)
+			if err != nil || result == nil {
+				answer.Partial = true
+				continue
+			}
+			if diagnostics := result.Meta.Rerank; diagnostics != nil {
+				answer.recordRerank(diagnostics.Outcome)
+			}
+			for _, hit := range result.Results {
+				if hit != nil && hit.ID != "" && hit.KnowledgeID != "" {
+					hits = append(hits, hit)
+				}
 			}
 		}
 	}
@@ -247,7 +301,36 @@ func (s *Service) selectEvidence(ctx context.Context, actor Actor, answer *Answe
 	if err != nil {
 		return err
 	}
-	seen, cited, retrieved := map[string]bool{}, map[string]bool{}, map[string]bool{}
+	collectEvidence(answer, hits, titles, docs, chunks, libs)
+	return s.applyAnswerGovernance(ctx, []*Answer{answer}, docs, libs)
+}
+
+type evidenceCounts struct {
+	recalled, verified, related, quotable, located int
+}
+
+type evidenceChoice struct {
+	citation Citation
+	values   []string
+	conflict bool
+}
+
+func (choice evidenceChoice) supported(choices []evidenceChoice) bool {
+	for index, value := range choice.values {
+		if value != "" && choices[index].conflict {
+			return false
+		}
+	}
+	return choice.values != nil
+}
+
+func collectEvidence(answer *Answer, hits []*types.SearchResult, titles []*types.Knowledge, docs map[string]types.Knowledge,
+	chunks map[string]types.Chunk, libs map[string]searchLibrary,
+) evidenceCounts {
+	parts := evidenceQuestions(answer.Question)
+	choices := make([]evidenceChoice, len(parts))
+	stats := evidenceCounts{recalled: len(hits)}
+	seen, retrieved := map[string]bool{}, map[string]bool{}
 	include := func(doc types.Knowledge, related bool) bool {
 		lib, ok := libs[doc.KnowledgeBaseID]
 		if !ok || lib.TenantID != doc.TenantID {
@@ -272,27 +355,65 @@ func (s *Service) selectEvidence(ctx context.Context, actor Actor, answer *Answe
 	}
 	for _, hit := range hits {
 		doc, chunk := docs[hit.KnowledgeID], chunks[hit.ID]
-		if !matchesSource(chunk, doc) || hit.KnowledgeBaseID != doc.KnowledgeBaseID || hit.ContentRevision != chunk.ContentRevision {
+		lib, allowed := libs[doc.KnowledgeBaseID]
+		if !allowed || lib.TenantID != doc.TenantID || !matchesSource(chunk, doc) ||
+			hit.KnowledgeBaseID != doc.KnowledgeBaseID || hit.ContentRevision != chunk.ContentRevision {
 			continue
 		}
-		if !include(doc, relatedText(answer.Question, doc.Title, hit.Content)) || cited[doc.ID] || len(answer.Citations) >= 3 {
+		stats.verified++
+		if !include(doc, relatedParts(parts, doc.Title, hit.Content)) {
 			continue
 		}
-		sentence := quotedEvidence(answer.Question, chunk.Content, libs[doc.KnowledgeBaseID].Level.AtLeast(LevelRead))
-		if sentence == "" || !strings.Contains(hit.Content, sentence) {
-			continue
-		}
-		start := chunk.StartAt + utf8.RuneCountInString(chunk.Content[:strings.Index(chunk.Content, sentence)])
-		answer.Citations = append(answer.Citations, Citation{DocumentID: doc.ID, ChunkID: chunk.ID, ChunkIndex: chunk.ChunkIndex,
-			Revision: chunk.ContentRevision, Start: start, End: start + utf8.RuneCountInString(sentence), Sentence: sentence})
-		cited[doc.ID] = true
+		stats.related++
+		scanEvidence(parts, chunk.Content, lib.Level.AtLeast(LevelRead), func(span evidenceSpan) {
+			stats.quotable++
+			if !strings.Contains(hit.Content, span.proof) {
+				return
+			}
+			stats.located++
+			for index, value := range span.values {
+				if value == "" {
+					continue
+				}
+				choice := &choices[index]
+				if choice.values != nil {
+					choice.conflict = choice.conflict || choice.values[index] != value
+					continue
+				}
+				start := chunk.StartAt + utf8.RuneCountInString(chunk.Content[:span.offset])
+				choice.values = span.values
+				choice.citation = Citation{DocumentID: doc.ID, ChunkID: chunk.ID, ChunkIndex: chunk.ChunkIndex,
+					Revision: chunk.ContentRevision, Start: start, End: start + utf8.RuneCountInString(span.text), Sentence: span.text}
+			}
+		})
 	}
 	for _, title := range titles {
 		if doc, ok := docs[title.ID]; ok && doc.KnowledgeBaseID == title.KnowledgeBaseID {
 			include(doc, true)
 		}
 	}
-	return s.applyAnswerGovernance(ctx, []*Answer{answer}, docs, libs)
+	cited := map[string]bool{}
+	for index, choice := range choices {
+		part := AnswerPart{Field: parts[index].field, Citations: []int{}}
+		if choice.supported(choices) && (parts[index].field != "count" ||
+			index > 0 && choices[index-1].supported(choices) && choices[index-1].citation.ChunkID == choice.citation.ChunkID) {
+			citation := choice.citation
+			position := slices.Index(answer.Citations, citation)
+			lib := libs[docs[citation.DocumentID].KnowledgeBaseID]
+			if position < 0 && len(answer.Citations) < 3 && (!cited[citation.DocumentID] || lib.Level.AtLeast(LevelRead)) {
+				position = len(answer.Citations)
+				answer.Citations = append(answer.Citations, citation)
+				cited[citation.DocumentID] = true
+			}
+			if position >= 0 {
+				part.Citations = append(part.Citations, position)
+			}
+		}
+		if len(parts) > 1 {
+			answer.Parts = append(answer.Parts, part)
+		}
+	}
+	return stats
 }
 
 func firstText(primary, fallback string) string {

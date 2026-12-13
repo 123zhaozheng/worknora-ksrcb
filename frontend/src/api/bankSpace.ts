@@ -19,6 +19,8 @@ export type Answer = {
   outcome: 'answer' | 'related' | 'none' | 'unavailable'
   documents: AnswerDocument[]; retrieved?: AnswerDocument[]; citations: AnswerCitation[]; feedback?: Feedback
   partial: boolean; degraded: boolean; watermarked: boolean
+  rerank_outcome?: string
+  parts?: { field?: string; citations: number[] }[]
   classification?: string; unclassified?: boolean; mixed?: boolean; print_restricted?: boolean
 }
 export type GrantLevel = 'search_only' | 'read' | 'download' | 'edit'

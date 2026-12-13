@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/csv"
 	"encoding/json"
+	"errors"
 	"math"
 	"net/http"
 	"os"
@@ -19,6 +20,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/application/service/retriever"
 	"github.com/Tencent/WeKnora/internal/bankspace"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
+	"github.com/Tencent/WeKnora/internal/models/rerank"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	sqlitevec "github.com/asg017/sqlite-vec-go-bindings/cgo"
@@ -249,7 +251,8 @@ func TestBankAnswerAudit(t *testing.T) {
 		require.Equal(t, "none", submitQuestion(t, fixture, reader, question, "plaza").Outcome)
 		answer := submitQuestion(t, fixture, reader, question, "personal")
 		require.Equal(t, "answer", answer.Outcome)
-		require.True(t, answer.Degraded)
+		require.False(t, answer.Degraded)
+		require.Equal(t, types.RerankOutcomeNoModel, answer.RerankOutcome)
 		require.Len(t, answer.Citations, 1)
 		require.Contains(t, answer.Citations[0].Sentence, secret)
 		require.Equal(t, "v2", answer.Documents[0].Version)
@@ -264,6 +267,7 @@ func TestBankAnswerAudit(t *testing.T) {
 			return string(fixture.request(t, actor, answersPath, nil, http.StatusOK))
 		}
 		own := history(reader)
+		require.Contains(t, own, `"rerank_outcome":"no_model"`)
 		require.Contains(t, own, "有帮助")
 		require.Contains(t, own, "〔已脱敏〕")
 		require.NotContains(t, own, secret)
@@ -297,6 +301,70 @@ func TestBankAnswerAudit(t *testing.T) {
 		var remaining int64
 		require.NoError(t, fixture.db.Table("bank_answer_audits").Where("request_id = ?", answer.ID).Count(&remaining).Error)
 		require.Zero(t, remaining)
+	})
+}
+
+type answerReranker struct {
+	evalModels
+	fail bool
+}
+
+func (model *answerReranker) ListModels(context.Context) ([]*types.Model, error) {
+	return []*types.Model{{ID: model.GetModelID(), Type: types.ModelTypeRerank, Status: types.ModelStatusActive}}, nil
+}
+
+func (model *answerReranker) GetRerankModel(context.Context, string) (rerank.Reranker, error) {
+	return model, nil
+}
+
+func (model *answerReranker) Rerank(ctx context.Context, query string, passages []string) ([]rerank.RankResult, error) {
+	if model.fail {
+		return nil, errors.New("synthetic rerank failure")
+	}
+	return model.bankSearchModels.Rerank(ctx, query, passages)
+}
+
+func TestBankAnswerVariants(t *testing.T) {
+	bankRegisterVec.Do(sqlitevec.Auto)
+	runBankSearch(t, func(t *testing.T, fixture *bankSearchFixture) {
+		index, engines := answerEngine(t, fixture)
+		owner := fixture.user(t, "owner", false)
+		lib := fixture.library(t, owner, "合成产品说明")
+		doc := fixture.document(t, lib, "青禾经营贷", types.DocumentControl{})
+		const question = "青禾经营贷年化利率是多少，最长期限多久？"
+		const sentence = "青禾经营贷年化利率为3.1%，最长期限为三年。"
+		const prefix = "产品说明。\n"
+		chunk := indexEvidence(t, fixture, index, doc, prefix+sentence)
+		model := &answerReranker{}
+		fixture.routes(t, model, engines)
+		for _, status := range []types.RerankOutcome{types.RerankOutcomeOK, types.RerankOutcomeModelError} {
+			model.fail = status == types.RerankOutcomeModelError
+			answer := submitQuestion(t, fixture, owner, question, "all")
+			require.Equal(t, status, answer.RerankOutcome)
+			require.Equal(t, model.fail, answer.Degraded)
+			require.False(t, answer.Partial)
+			require.Equal(t, "answer", answer.Outcome)
+			require.Empty(t, answer.Retrieved)
+			require.Len(t, answer.Citations, 1)
+			citation := answer.Citations[0]
+			require.Equal(t, chunk.ID, citation.ChunkID)
+			require.Equal(t, doc.ID, citation.DocumentID)
+			require.Equal(t, sentence, citation.Sentence)
+			require.Equal(t, chunk.StartAt+len([]rune(prefix)), citation.Start)
+			require.Equal(t, citation.Start+len([]rune(sentence)), citation.End)
+			require.Len(t, answer.Parts, 2)
+			require.Equal(t, []int{0}, answer.Parts[0].Citations)
+			require.Equal(t, []int{0}, answer.Parts[1].Citations)
+			var payload string
+			require.NoError(t, fixture.db.Table("bank_answer_audits").Select("payload").Where("request_id=?", answer.ID).Row().Scan(&payload))
+			require.NotContains(t, payload, "synthetic rerank failure")
+			var audit bankspace.Answer
+			require.NoError(t, json.Unmarshal([]byte(payload), &audit))
+			require.Equal(t, status, audit.RerankOutcome)
+			require.Equal(t, answer.Parts, audit.Parts)
+			require.Len(t, audit.Retrieved, 1)
+			require.Equal(t, doc.ID, audit.Retrieved[0].ID)
+		}
 	})
 }
 

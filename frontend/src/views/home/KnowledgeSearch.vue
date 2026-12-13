@@ -254,9 +254,9 @@ onBeforeUnmount(() => {
       </div>
     </div>
 
-    <footer v-if="hits.length" aria-hidden="true">
-      <span><kbd>↑</kbd><kbd>↓</kbd>{{ t('bankHome.search.navigate') }}</span>
-      <span><kbd>↵</kbd>{{ selected >= 0 ? t('bankHome.search.open') : '提问' }}</span>
+    <footer v-if="keyword" aria-hidden="true">
+      <span v-if="hits.length"><kbd>↑</kbd><kbd>↓</kbd>{{ t('bankHome.search.navigate') }}</span>
+      <span><kbd>Enter</kbd>{{ selected >= 0 ? '打开选中结果' : '提问' }}</span>
     </footer>
   </dialog>
 </template>

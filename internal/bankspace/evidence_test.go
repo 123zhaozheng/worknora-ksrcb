@@ -1,9 +1,12 @@
 package bankspace
 
 import (
+	"encoding/csv"
+	"os"
 	"strings"
 	"testing"
 
+	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 )
 
@@ -21,4 +24,136 @@ func TestBankAnswerEvidence(t *testing.T) {
 		require.Empty(t, quotedEvidence(example.question, example.content, false), example.question)
 	}
 	require.Equal(t, "换卡费用为 10 元。", quotedEvidence("换卡费用是多少？", "换卡费用于当日确认。换卡费用为 10 元。", true))
+}
+
+func TestBankAnswerEvidenceBaseline(t *testing.T) {
+	file, err := os.Open("../router/testdata/bank_questions.tsv")
+	require.NoError(t, err)
+	defer file.Close()
+	reader := csv.NewReader(file)
+	reader.Comma = '\t'
+	rows, err := reader.ReadAll()
+	require.NoError(t, err)
+	require.Len(t, rows, 51)
+	libs := map[string]searchLibrary{
+		"read": {kbRow: kbRow{ID: "read", TenantID: 1}, Access: Access{Level: LevelRead}},
+	}
+	docs := map[string]types.Knowledge{}
+	chunks := map[string]types.Chunk{}
+	var hits []*types.SearchResult
+	for _, row := range rows[1:] {
+		if row[3] == "-" {
+			continue
+		}
+		library := "read"
+		if row[0] == "无权" {
+			library = "private"
+		}
+		id := row[3]
+		docs[id] = types.Knowledge{ID: id, TenantID: 1, KnowledgeBaseID: library, Title: id}
+		chunks[id] = types.Chunk{ID: id, TenantID: 1, KnowledgeID: id, KnowledgeBaseID: library, Content: row[4], StartAt: 15}
+		hits = append(hits, &types.SearchResult{ID: id, KnowledgeID: id, KnowledgeBaseID: library, Content: row[4]})
+	}
+	var cited, related, rejected int
+	for _, row := range rows[1:] {
+		level := LevelRead
+		if row[1] == "仅检索" {
+			level = LevelSearchOnly
+		}
+		libs["read"] = searchLibrary{kbRow: kbRow{ID: "read", TenantID: 1}, Access: Access{Level: level}}
+		answer := Answer{Question: row[2]}
+		stats := collectEvidence(&answer, hits, nil, docs, chunks, libs)
+		answer.resolveOutcome()
+		require.Equal(t, 35, stats.verified)
+		require.Equal(t, row[5], answer.Outcome, row[2])
+		for _, doc := range answer.Retrieved {
+			require.Equal(t, "read", doc.KBID)
+		}
+		if row[5] == "none" {
+			require.Empty(t, answer.Documents)
+			require.Empty(t, answer.Citations)
+			rejected++
+			continue
+		}
+		require.Len(t, answer.Documents, 1, row[2])
+		require.Equal(t, row[3], answer.Documents[0].ID)
+		if answer.Outcome == "answer" {
+			require.Len(t, answer.Citations, 1)
+			citation := answer.Citations[0]
+			require.Equal(t, row[3], citation.ChunkID)
+			require.Equal(t, row[4], citation.Sentence)
+			require.Equal(t, 15, citation.Start)
+			require.Equal(t, 15+len([]rune(row[4])), citation.End)
+			cited++
+		} else {
+			require.Empty(t, answer.Citations)
+			related++
+		}
+	}
+	t.Logf("fixed corpus: cited=%d related=%d none=%d", cited, related, rejected)
+	require.Equal(t, []int{30, 5, 15}, []int{cited, related, rejected})
+}
+
+func TestBankAnswerEvidenceVariants(t *testing.T) {
+	const terms = "微光经营贷年化利率为3.25%，最长期限为三年。"
+	const release = "移动服务平台V2.1于2026年11月6日正式上线。"
+	const table = "| 产品 | 期限 | 手续费 | 年化利率 |\r\n|---|---|---|---|\r\n" +
+		"| 微光经营贷 | 一年期 | 1% | 3.10% |\r\n"
+	const row = "| 微光经营贷 | 三年期 | 2% | 3.45% |"
+	for _, example := range []struct{ query, body, want string }{
+		{"微光经营贷年化利率是多少，最长期限多久？", terms, terms},
+		{"微光经营贷年化利率是多少？", "本行" + terms, "本行" + terms},
+		{"客户投诉如何处理？", "客户投诉统计报表每月归档。", ""},
+		{"请问微光经营贷的年化利率和最长期限分别是多少？", terms, terms},
+		{"想问一下，微光经营贷利率多少？最长能贷几年？", terms, terms},
+		{"麻烦帮我查下微光经营贷的年利率是多少呢？", terms, terms},
+		{"微光经营贷最长可以借多长时间？", terms, terms},
+		{"微光经营贷能贷几年啊？", terms, terms},
+		{"微光经营贷一年期的年化利率是多少？", terms, ""},
+		{"微光经营贷一年期的年化利率是多少？", "微光经营贷1年期年化利率为3.1%。", "微光经营贷1年期年化利率为3.1%。"},
+		{"2025年微光经营贷年化利率是多少？", "2026年" + terms, ""},
+		{"微光经营贷年化利率是多少？", "微光经营贷年化利率为3%至5%。", ""},
+		{"微光经营贷年化利率是多少？", "微光经营贷年化利率为3%，仅适用于旧版。", ""},
+		{"微光经营贷年化利率是多少？", "微光经营贷不公布利率，其他贷款年化利率为3%。", ""},
+		{terms, terms, terms},
+		{"移动服务平台V2.1正式上线。", release, release},
+		{"移动服务平台V2.1正式上线", release, release},
+		{"移动服务平台V2.1是什么时候上线的？", release, release},
+		{"请问移动服务平台V2.1哪天上线？", release, release},
+		{"移动服务平台V2.1何时上线？", "移动服务平台V2.1于2026-11-06正式上线，新增批量查询。", "移动服务平台V2.1于2026-11-06正式上线，新增批量查询。"},
+		{"什么是星桥服务日？", "星桥服务日是每月一次的公益活动。", "星桥服务日是每月一次的公益活动。"},
+		{"请问开立单位账户需要哪些材料？", "开立单位账户材料包括营业执照。", "开立单位账户材料包括营业执照。"},
+		{"支票复核多久？", "支票复核。", ""},
+		{"换卡费用是多少？", "换卡费用。", ""},
+		{"移动服务平台V2.1是什么？", "移动服务平台V2.10提供批量服务。", ""},
+		{"微光经营贷3年期的年化利率是多少？", table + row, row},
+		{"微光经营贷 12 个月年化利率是多少？", "| 产品 | 期限 | 年化利率 | 单户上限 |\n| 微光经营贷 | 12 个月 | 3.45% | 200 万元 |", "| 微光经营贷 | 12 个月 | 3.45% | 200 万元 |"},
+		{"微光经营贷一年期年化利率是多少？", "产品名称\t贷款期限\t年化利率（%）\n微光经营贷\t1年\t3.5", "微光经营贷\t1年\t3.5"},
+		{"微光经营贷年化利率是多少？", table + row, ""},
+		{"微光经营贷二年期年化利率是多少？", table + row, ""},
+		{"微光经营贷年化利率是多少？", "| 微光经营贷 | 三年期 | 3.45% |", ""},
+		{"微光经营贷三年期年化利率是多少？", table + strings.Replace(row, "3.45%", "-", 1), ""},
+		{"微光经营贷三年期年化利率是多少？", table + strings.Replace(row, "微光经营贷", "微光经营贷升级版", 1), ""},
+		{"微光经营贷三年期年化利率是多少？", table + row + "\n" + strings.Replace(row, "3.45%", "4.3%", 1), ""},
+		{"微光经营贷年化利率是多少？", "| 产品 | 手续费 |\n| 微光经营贷 | 2% |", ""},
+		{"微光经营贷年化利率是多少？", "新微光经营贷年化利率为3.25%。", ""},
+		{"微光经营贷年化利率是多少？", "微光经营贷升级版年化利率为3.25%。", ""},
+		{"微光经营贷年化利率是多少？", "微光经营贷年化利率不是3.25%。", ""},
+		{"微光经营贷年化利率是多少？", "微光经营贷年化利率不适用，手续费为3%。", ""},
+		{"微光经营贷年化利率是多少？", "微光经营贷年化利率参考其他产品，手续费为3%。", ""},
+		{"微光经营贷年化利率是多少？", "微光经营贷年化利率为3%，另一档年化利率为4%。", ""},
+		{"微光经营贷最长期限多久？", "微光经营贷最长期限于2026年公布。", ""},
+		{"微光经营贷一年期利率是多少？", "微光经营贷十一年期利率为3%。", ""},
+		{"微光经营贷年化利率为4.25%。", terms, ""},
+		{"移动服务平台V2.1于2025年11月6日正式上线。", release, ""},
+		{"移动服务平台V2.1正式上线。", "移动服务平台V2.10于2026年11月6日正式上线。", ""},
+		{"移动服务平台V2.1何时上线？", "移动服务平台V2.1未上线，另一个系统于2026年11月6日上线。", ""},
+	} {
+		t.Run(example.query, func(t *testing.T) {
+			if example.want != "" {
+				require.True(t, relatedText(example.query, "", example.body))
+			}
+			require.Equal(t, example.want, quotedEvidence(example.query, example.body, true))
+		})
+	}
 }

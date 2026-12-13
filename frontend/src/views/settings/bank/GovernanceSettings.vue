@@ -10,7 +10,7 @@ import PreviewWatermark from '@/components/bank/PreviewWatermark.vue'
 import { visibleLibrary } from '@/views/spaces/libraryDisplay'
 import type { Answer } from '@/api/bankSpace'
 import { useAuthStore } from '@/stores/auth'
-import { citedSentences, type SourceDocument } from '@/views/home/evidence'
+import { citedSentences, missingParts, rankingNotice, type SourceDocument } from '@/views/home/evidence'
 import { documentConcerns, grantConcern } from './governance'
 
 type GrantRow = { kb: LibrarySummary; grant: Grant; reason: string }
@@ -167,10 +167,13 @@ function openSpace() {
             <StatusBadge v-if="doc.classification !== undefined" :label="doc.classification || '未标注'" />
             <StatusBadge v-if="doc.overdue" label="周期复核逾期" />
           </div><span v-if="!entry.retrieved?.length">未命中</span></dd>
-          <dt>原文摘答</dt><dd><div v-for="(item, index) in citedSentences(entry)" :key="item.citation.chunk_id">{{ item.citation.sentence }} [{{ index + 1 }}]</div>
+          <template v-if="rankingNotice(entry) || entry.partial || missingParts(entry)">
+            <dt>检索状态</dt><dd>{{ rankingNotice(entry) }}{{ entry.partial ? '部分来源检索失败。' : '' }}{{ missingParts(entry) ? missingParts(entry) + '依据不足。' : '' }}</dd>
+          </template>
+          <dt>原文摘答</dt><dd><div v-for="(item, index) in citedSentences(entry)" :key="`${item.citation.chunk_id}:${item.citation.start}`">{{ item.citation.sentence }} [{{ index + 1 }}]</div>
             <span v-if="!entry.citations.length">{{ entry.outcome === 'unavailable' ? '检索暂时不可用' : entry.outcome === 'related' ? '仅找到相关文档' : '未找到依据' }}</span>
           </dd>
-          <dt>引用</dt><dd><div v-for="(item, index) in citedSentences(entry)" :key="item.citation.chunk_id">[{{ index + 1 }}] {{ item.document.title }} {{ item.document.version }} <code>{{ item.citation.chunk_id }}</code></div><span v-if="!entry.citations.length">无</span></dd>
+          <dt>引用</dt><dd><div v-for="(item, index) in citedSentences(entry)" :key="`${item.citation.chunk_id}:${item.citation.start}`">[{{ index + 1 }}] {{ item.document.title }} {{ item.document.version }} <code>{{ item.citation.chunk_id }}</code></div><span v-if="!entry.citations.length">无</span></dd>
           <dt>用户反馈</dt><dd>{{ entry.feedback || '未反馈' }}</dd>
         </dl>
         <PreviewWatermark v-if="entry.watermarked" />

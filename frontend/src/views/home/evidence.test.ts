@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import type { Answer } from '../../api/bankSpace'
 import { highestClassification } from '../../components/bank/classification.ts'
-import { citedSentences } from './evidence.ts'
+import { citedSentences, missingParts, rankingNotice } from './evidence.ts'
 
 const sample: Answer = {
   id: 'q', scope: 'all', time: '', question: '时限', outcome: 'answer', partial: false, degraded: false,
@@ -28,4 +28,13 @@ test('classification never silently downgrades a source with missing metadata', 
   assert.equal(highestClassification([{ classification:'内部' }, { custom_metadata:{ 密级:'秘密' } }]), '秘密')
   assert.equal(highestClassification([{ classification:'内部' }, {}]), undefined)
   assert.equal(highestClassification([{ classification:'机密' }, {}]), '机密')
+})
+
+test('重排未配置、调用失败和部分子问无依据区分展示', () => {
+  assert.equal(rankingNotice(sample), '')
+  assert.match(rankingNotice({ ...sample, rerank_outcome: 'no_model' }), /未配置/)
+  assert.match(rankingNotice({ ...sample, rerank_outcome: 'model_error' }), /回退/)
+  const parts = [{ citations: [0] }, { citations: [] }]
+  assert.equal(missingParts({ ...sample, parts }), '第 2 问')
+  assert.equal(missingParts({ ...sample, parts, outcome: 'none' }), '')
 })
