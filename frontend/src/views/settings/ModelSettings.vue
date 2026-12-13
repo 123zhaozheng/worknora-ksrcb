@@ -302,8 +302,9 @@
       :save-model="handleModelSave" @credentials-changed="loadModels" />
     <ModelDebugDrawer v-model:visible="showDebugDrawer" :models="allModels" />
     <BankModelDiscovery v-if="authStore.isSystemAdmin && showDiscovery" :existing="allModels"
+      :providers="providersStore.providersFor('')"
       :initial-base="discoveryBase" :initial-provider="discoveryProvider" :initial-purpose="discoveryPurpose"
-      @manual="openAddDialog()" @close="showDiscovery = false" @completed="loadModels" />
+      @manual="openAddDialog()" @existing="editById" @close="showDiscovery = false" @completed="loadModels" />
 
   </div>
 </template>
@@ -364,6 +365,7 @@ type FilterType = 'all' | ModelType
 const showDialog = ref(false)
 const showDebugDrawer = ref(false)
 const showDiscovery = ref(false)
+watch(() => [authStore.currentUserId, authStore.effectiveTenantId], () => { showDiscovery.value = false })
 const discoveryBase = ref('')
 const discoveryProvider = ref('')
 const discoveryPurpose = ref<Purpose['type'] | ''>('')
@@ -591,6 +593,11 @@ function openDiscovery(group?: typeof groups.value[number], purpose: Purpose['ty
   discoveryProvider.value = group?.provider ?? ''
   discoveryPurpose.value = purpose
   showDiscovery.value = true
+}
+
+function editById(id: string) {
+  const model = allLegacyModels.value.find(item => item.id === id)
+  if (model && canEditModel(model)) editModel(model._modelType, model)
 }
 
 const openAddDialog = () => {

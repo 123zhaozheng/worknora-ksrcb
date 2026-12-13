@@ -213,7 +213,7 @@ test('三槽展示来源、向量维度、检测时间与限制，空模板明�
     const { descriptor } = parse(readFileSync(new URL(`./${name}.vue`, import.meta.url), 'utf8'))
     const script = compileScript(descriptor, { id: name, inlineTemplate: true })
     return host.evaluate(script.content, {
-      vue, './bankModelPolicy': service, '@/components/BankModelIcon.vue': { default: () => vue.h('svg') }, ...deps,
+      vue, './bankModelPolicy': service, '@/components/BankModelIcon.vue': { __esModule: true, default: () => vue.h('svg') }, ...deps,
     })
   }
   const slots = compile('BankModelDefaults', { './ModelCheckStatus.vue': compile('ModelCheckStatus') }).default

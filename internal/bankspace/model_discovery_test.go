@@ -212,6 +212,30 @@ func TestBankModelDiscoveryApprovedGateway(test *testing.T) {
 	require.JSONEq(test, `{"ok":true,"status":200,"count":3}`, string(event.Details))
 }
 
+func TestBankModelDiscoveryPurposes(test *testing.T) {
+	fixture, admin, _ := newModelCheckFixture(test)
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		io.WriteString(writer, `{"data":[
+			{"id":"a","type":"chat"},{"id":"a","type":"chat"},
+			{"id":"b","type":"embedding"},{"id":"c","type":"rerank"},
+			{"id":"conflict","type":"chat"},{"id":"conflict","type":"embedding"},{"id":"conflict","type":"chat"},
+			{"id":"unknown","type":"rerank"},{"id":"unknown","type":"other"},
+			{"id":"number","type":42},{"id":"object","type":{"type":"chat"}},
+			{"id":"upper","type":"Chat"},{"id":"space","type":" chat "},{"id":"no-hint","object":"embedding","TYPE":"chat"},
+			{"id":"new-token","type":"embedding"},{"id":"bad id","type":"chat"},{"id":"x/../z","type":"rerank"}
+		]}`)
+	}))
+	defer server.Close()
+	base := server.URL + "/v1"
+	configureDiscovery(test, base, "127.0.0.1")
+	response := discoveryRequest(context.Background(), fixture.svc, admin, discoveryBody(base, base+"/models", "new-token"))
+	require.Equal(test, http.StatusOK, response.Code)
+	require.JSONEq(test, `{"success":true,"data":{
+		"models":["a","b","c","conflict","unknown","number","object","upper","space","no-hint"],
+		"truncated":false,"purposes":{"a":"chat","b":"embedding","c":"rerank"}
+	}}`, response.Body.String())
+}
+
 func TestBankModelDiscoveryGatewayErrors(test *testing.T) {
 	fixture, admin, _ := newModelCheckFixture(test)
 	var redirects atomic.Int32
@@ -341,9 +365,10 @@ func TestBankModelDiscoveryLimitAndAuditFailure(test *testing.T) {
 		for index := range rows {
 			rows[index] = gin.H{"id": fmt.Sprintf("model-%d", index)}
 		}
+		rows[0]["type"] = "chat"
 		rows = append(rows, rows[0], gin.H{"id": "bad id"}, gin.H{"id": "new-token"})
 		if request.URL.Path == "/more/models" {
-			rows = append(rows, gin.H{"id": "extra-model"})
+			rows = append(rows, gin.H{"id": "extra-model", "type": "embedding"}, gin.H{"id": "model-0", "type": "rerank"})
 		}
 		json.NewEncoder(writer).Encode(gin.H{"data": rows})
 	}))
@@ -362,6 +387,11 @@ func TestBankModelDiscoveryLimitAndAuditFailure(test *testing.T) {
 		require.Len(test, result.Data.Models, discoveryModelMax)
 		require.Equal(test, "model-511", result.Data.Models[discoveryModelMax-1])
 		require.Equal(test, prefix == base, result.Data.Truncated)
+		if prefix == base {
+			require.Empty(test, result.Data.Purposes)
+		} else {
+			require.Equal(test, map[string]string{"model-0": "chat"}, result.Data.Purposes)
+		}
 	}
 	require.NoError(test, fixture.db.Migrator().DropTable(&types.AuditLog{}))
 	response := discoveryRequest(context.Background(), fixture.svc, admin, body)

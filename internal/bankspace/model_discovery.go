@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -32,9 +33,15 @@ type discoveryGateway struct {
 	ModelsURL string `json:"models_url"`
 }
 
+type discoveryInput struct {
+	discoveryGateway
+	APIKey string `json:"api_key"`
+}
+
 type discoveryResult struct {
-	Models    []string `json:"models"`
-	Truncated bool     `json:"truncated"`
+	Models    []string          `json:"models"`
+	Truncated bool              `json:"truncated"`
+	Purposes  map[string]string `json:"purposes,omitempty"`
 }
 
 var (
@@ -123,6 +130,7 @@ func (s *Service) registerModelDiscovery(g *gin.RouterGroup) {
 		c.Header("Cache-Control", "private, no-store")
 		c.JSON(http.StatusOK, gin.H{"success": true, "data": gateways, "invalid_count": invalidCount})
 	})
+	g.POST("/admin/model-candidate-check", admin, s.checkModelCandidate)
 	g.POST("/admin/model-discovery", admin, func(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
 		if s.search == nil || s.search.audit == nil {
@@ -146,26 +154,37 @@ func (s *Service) registerModelDiscovery(g *gin.RouterGroup) {
 	})
 }
 
-func discoverModels(c *gin.Context) (discoveryResult, int, string) {
-	var input struct {
-		discoveryGateway
-		APIKey string `json:"api_key"`
-	}
-	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 8<<10))
+func decodeDiscoveryInput(c *gin.Context, input any, limit int64) bool {
+	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, limit))
 	decoder.DisallowUnknownFields()
-	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
-		return discoveryResult{}, http.StatusBadRequest, "请求格式错误或内容过大"
-	}
+	return decoder.Decode(input) == nil && decoder.Decode(new(any)) == io.EOF
+}
+
+func (input discoveryInput) validate() string {
 	if len(input.APIKey) > 4096 || !discoveryKey.MatchString(input.APIKey) {
-		return discoveryResult{}, http.StatusBadRequest, "请填写有效的 API Key"
+		return "请填写有效的 API Key"
 	}
 	gateways, _ := discoveryGateways()
-	for _, gateway := range gateways {
-		if input.discoveryGateway == gateway {
-			return fetchDiscoveryModels(c.Request.Context(), gateway.ModelsURL, input.APIKey)
-		}
+	if !slices.Contains(gateways, input.discoveryGateway) {
+		return "请选择已获批的网关和模型列表地址"
 	}
-	return discoveryResult{}, http.StatusBadRequest, "请选择已获批的网关和模型列表地址"
+	return ""
+}
+
+func validDiscoveryModelID(id, lowerKey string) bool {
+	return utf8.RuneCountInString(id) <= 100 && discoveryModelID.MatchString(id) &&
+		!strings.Contains(strings.ToLower(id), lowerKey) && !strings.Contains(id, "//") && path.Clean(id) == id
+}
+
+func discoverModels(c *gin.Context) (discoveryResult, int, string) {
+	var input discoveryInput
+	if !decodeDiscoveryInput(c, &input, 8<<10) {
+		return discoveryResult{}, http.StatusBadRequest, "请求格式错误或内容过大"
+	}
+	if message := input.validate(); message != "" {
+		return discoveryResult{}, http.StatusBadRequest, message
+	}
+	return fetchDiscoveryModels(c.Request.Context(), input.ModelsURL, input.APIKey)
 }
 
 func dialPrivateGateway(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -195,6 +214,18 @@ func dialPrivateGateway(ctx context.Context, network, addr string) (net.Conn, er
 	return nil, ErrUnavailable
 }
 
+func discoveryHTTPClient(endpoint string) *http.Client {
+	config := utils.SSRFSafeHTTPClientConfig{Timeout: discoveryTimeout, DisableKeepAlives: true, DisableCompression: true}
+	transport := utils.NewSSRFSafeTransport(config)
+	if strings.HasPrefix(endpoint, "http://") {
+		transport.DialContext = dialPrivateGateway
+	}
+	transport.MaxResponseHeaderBytes = 32 << 10
+	client := utils.NewSSRFSafeHTTPClientWithTransport(config, transport)
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return client
+}
+
 func fetchDiscoveryModels(ctx context.Context, endpoint, key string) (discoveryResult, int, string) {
 	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 	defer cancel()
@@ -204,15 +235,7 @@ func fetchDiscoveryModels(ctx context.Context, endpoint, key string) (discoveryR
 	}
 	request.Header.Set("Authorization", "Bearer "+key)
 	request.Header.Set("Accept", "application/json")
-	config := utils.SSRFSafeHTTPClientConfig{Timeout: discoveryTimeout, DisableKeepAlives: true, DisableCompression: true}
-	transport := utils.NewSSRFSafeTransport(config)
-	if request.URL.Scheme == "http" {
-		transport.DialContext = dialPrivateGateway
-	}
-	transport.MaxResponseHeaderBytes = 32 << 10
-	client := utils.NewSSRFSafeHTTPClientWithTransport(config, transport)
-	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	response, err := client.Do(request)
+	response, err := discoveryHTTPClient(endpoint).Do(request)
 	if err != nil {
 		return discoveryNetworkError(err)
 	}
@@ -258,26 +281,34 @@ func fetchDiscoveryModels(ctx context.Context, endpoint, key string) (discoveryR
 			break
 		}
 	}
+	result.Purposes = make(map[string]string)
 	seen := make(map[string]bool)
 	key = strings.ToLower(key)
 	for _, item := range list.Data {
-		var model struct {
-			ID string `json:"id"`
-		}
-		if json.Unmarshal(item, &model) != nil {
+		var fields map[string]json.RawMessage
+		var id, purpose string
+		if json.Unmarshal(item, &fields) != nil || json.Unmarshal(fields["id"], &id) != nil || !validDiscoveryModelID(id, key) {
 			continue
 		}
-		id := model.ID
-		if utf8.RuneCountInString(id) > 100 || seen[id] || !discoveryModelID.MatchString(id) || strings.Contains(strings.ToLower(id), key) ||
-			strings.Contains(id, "//") || path.Clean(id) != id {
+		if raw, ok := fields["type"]; ok {
+			_ = json.Unmarshal(raw, &purpose)
+		}
+		if seen[id] {
+			if result.Purposes[id] != purpose {
+				delete(result.Purposes, id)
+			}
 			continue
 		}
 		if len(result.Models) == discoveryModelMax {
 			result.Truncated = true
-			break
+			continue
 		}
 		seen[id] = true
 		result.Models = append(result.Models, id)
+		switch purpose {
+		case "chat", "embedding", "rerank":
+			result.Purposes[id] = purpose
+		}
 	}
 	return result, http.StatusOK, ""
 }

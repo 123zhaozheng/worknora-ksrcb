@@ -5,6 +5,7 @@ import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
+import * as candidates from './bankModelCandidates.ts'
 
 const admin = '/api/v1/bank/space/admin'
 const first = { base_url: 'https://gateway.example/a', models_url: 'https://gateway.example/a/models' }
@@ -27,12 +28,13 @@ async function drawer(context: TestContext, options: {
   const post = context.mock.fn(async (url: string, _body: any, _config: any): Promise<any> =>
     url === `${admin}/model-discovery`
       ? { success: true, data: { models: options.models ?? names } }
-      : { success: true, data: { ok: true } })
+      : { success: true, data: { ok: true, dimension: 1024 } })
   const createModel = context.mock.fn(async (body: any) => ({ id: `new-${body.name}` }))
   const onCompleted = context.mock.fn()
   const onClose = context.mock.fn()
   const { default: component } = host.evaluate(`import { URL } from 'url'\n${script.content}`, {
     vue, url: { URL }, '@/api/model': { createModel }, '@/utils/request': { get, post },
+    './bankModelCandidates': candidates,
     '@/components/settings/SettingDrawer.vue': {}, '@/components/BankModelIcon.vue': { default: () => vue.h('svg') },
   })
   const mounted = host.mount(component, { existing: options.existing ?? [], onClose, onCompleted })
@@ -56,8 +58,12 @@ async function drawer(context: TestContext, options: {
     enterKey()
     return vm.discover()
   }
+  async function probe() {
+    vm.consent = true
+    await vm.probe()
+  }
   await flush()
-  return { vm, get, post, createModel, enterKey, discover, html, onCompleted, onClose, unmount: mounted.close }
+  return { vm, get, post, createModel, enterKey, discover, probe, html, onCompleted, onClose, unmount: mounted.close }
 }
 
 test('只有管理员可打开发现抽屉，保留原生添加入口，导入结束刷新', () => {
@@ -179,7 +185,7 @@ test('同地址同用途的私有模型不重复创建，切换用途或调整�
   const existing = [{
     name: 'chat-one', type: 'KnowledgeQA', source: 'remote', parameters: { base_url: first.base_url + '/', api_key: 'stored' },
   }]
-  const { vm, discover, createModel } = await drawer(context, { existing })
+  const { vm, discover, createModel, probe } = await drawer(context, { existing })
   await discover()
   const row = vm.candidates[0]
   row.selected = true
@@ -192,7 +198,9 @@ test('同地址同用途的私有模型不重复创建，切换用途或调整�
     row.dimension = dimension
     assert.equal(vm.ready, false)
   }
-  row.dimension = 128
+  row.dimension = 1024
+  assert.equal(vm.ready, false)
+  await probe()
   assert.equal(vm.ready, true)
   vm.confirmed = true
   row.dimension = 4096
@@ -207,6 +215,7 @@ test('同地址同用途的私有模型不重复创建，切换用途或调整�
   assert.equal(createModel.mock.callCount(), 0)
   await discover(second)
   Object.assign(vm.candidates[0], { selected: true, type: 'KnowledgeQA' })
+  await probe()
   vm.confirmed = true
   await vm.importSelected()
   const body = createModel.mock.calls[0].arguments[0]
@@ -216,7 +225,7 @@ test('同地址同用途的私有模型不重复创建，切换用途或调整�
 })
 
 test('导入仅发送明确勾选项，每项使用新 ID 检测，保存或检测失败均不阻断其余项', async context => {
-  const { vm, post, createModel, discover, onCompleted, html } = await drawer(context, {
+  const { vm, post, createModel, discover, onCompleted, html, probe } = await drawer(context, {
     models: [...names, 'failing-check', 'failed-create'],
   })
   await discover()
@@ -224,6 +233,8 @@ test('导入仅发送明确勾选项，每项使用新 ID 检测，保存或检�
   vm.candidates.forEach((row: any, index: number) => {
     Object.assign(row, { selected: !!types[index], type: types[index], dimension: 1024 })
   })
+  await probe()
+  const beforeSave = post.mock.callCount()
   const order: string[] = []
   createModel.mock.mockImplementation(async body => {
     order.push(body.name)
@@ -258,7 +269,7 @@ test('导入仅发送明确勾选项，每项使用新 ID 检测，保存或检�
     assert.equal(body.is_default, undefined)
     if (body.type !== 'Embedding') assert.equal(body.parameters.embedding_parameters, undefined)
   }
-  for (const call of post.mock.calls.slice(1)) {
+  for (const call of post.mock.calls.slice(beforeSave)) {
     assert.equal(call.arguments[0], `${admin}/model-check`)
     assert.deepEqual(Object.keys(call.arguments[1]), ['id'])
   }
@@ -270,7 +281,7 @@ test('导入仅发送明确勾选项，每项使用新 ID 检测，保存或检�
 })
 
 test('网关切换丢弃迟到的发现结果，卸载后不再发送下一条密钥或检测请求', async context => {
-  const { vm, post, createModel, discover, unmount, onCompleted } = await drawer(context)
+  const { vm, post, createModel, discover, unmount, onCompleted, probe } = await drawer(context)
   const stale = discover()
   vm.selectedGateway = second.base_url
   await stale
@@ -278,11 +289,54 @@ test('网关切换丢弃迟到的发现结果，卸载后不再发送下一条�
   assert.equal(vm.candidates.length, 0)
   await discover(second)
   for (const row of vm.candidates) Object.assign(row, { selected: true, type: 'KnowledgeQA' })
+  await probe()
+  const count = post.mock.callCount()
   vm.confirmed = true
   const pending = vm.importSelected()
   unmount()
   await pending
   assert.equal(createModel.mock.callCount(), 1)
-  assert.equal(post.mock.callCount(), 2)
+  assert.equal(post.mock.callCount(), count)
   assert.equal(onCompleted.mock.callCount(), 0)
+})
+
+test('目录与明确声明一致才预填，命名提示不会自动选中或改用途', () => {
+  const vendor = {
+    value: 'openai', label: 'OpenAI', description: '', defaultUrls: {}, modelTypes: ['chat', 'embedding'],
+    models: [{ id: 'standard', type: 'embedding', name: '标准', dimension: 1024 }],
+  }
+  const vector = candidates.draftCandidate('standard', '在线', vendor, 'embedding')
+  assert.equal(vector.type, 'Embedding')
+  assert.equal(vector.dimension, 1024)
+  assert.equal(vector.selected, false)
+  assert.equal(candidates.draftCandidate('standard', '在线', vendor, 'chat').type, '')
+  assert.equal(candidates.draftCandidate('unknown-embedding', '在线', vendor).type, '')
+  assert.equal(candidates.draftCandidate('unknown', '在线', vendor, 'rerank').type, '')
+  assert.equal(candidates.draftCandidate('unknown', '在线', vendor, 'rerank').unsupported, true)
+  assert.equal(candidates.draftCandidate('unknown', '在线', vendor).unsupported, false)
+  assert.equal(candidates.validCandidateID('vendor/name-v2'), true)
+  assert.equal(candidates.validCandidateID('https://example.org/id'), false)
+})
+
+test('保存前单独确认推理地址，向量实测后回填，失败和切换厂商均不沿用检测', async context => {
+  const { vm, discover, probe, post, createModel } = await drawer(context)
+  await discover()
+  const row = vm.candidates[1]
+  Object.assign(row, { selected: true, type: 'Embedding' })
+  await vm.probe()
+  assert.equal(post.mock.callCount(), 1)
+  await probe()
+  const call = post.mock.calls[1].arguments
+  assert.equal(call[0], `${admin}/model-candidate-check`)
+  assert.equal(call[1].target_url, first.base_url + '/embeddings')
+  assert.equal(row.dimension, 1024)
+  assert.equal(vm.ready, true)
+  row.dimension = 768
+  await probe()
+  assert.match(row.error, /实测 1024 维/)
+  assert.equal(vm.ready, false)
+  vm.changeProvider('anthropic')
+  assert.equal(vm.pathConfirmed, false)
+  assert.equal(vm.candidates.length, 0)
+  assert.equal(createModel.mock.callCount(), 0)
 })
