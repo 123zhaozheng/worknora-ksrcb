@@ -124,7 +124,7 @@ func (s *Service) saveModelPolicy(ctx context.Context, actor Actor, input modelP
 	if before == after {
 		return current, nil
 	}
-	var changed []*types.Model
+	var verified []*types.Model
 	for _, change := range []struct {
 		kind     types.ModelType
 		old, new string
@@ -133,7 +133,7 @@ func (s *Service) saveModelPolicy(ctx context.Context, actor Actor, input modelP
 		{types.ModelTypeEmbedding, before.Embedding, after.Embedding},
 		{types.ModelTypeRerank, before.Rerank, after.Rerank},
 	} {
-		if change.old == change.new {
+		if change.old == change.new && (current.Revision > 0 || change.new == "") {
 			continue
 		}
 		model := visible[change.new]
@@ -143,13 +143,13 @@ func (s *Service) saveModelPolicy(ctx context.Context, actor Actor, input modelP
 		if !current.Checks[change.new].OK {
 			return nil, invalid("请先检测该模型，检测通过后再切换")
 		}
-		changed = append(changed, model)
+		verified = append(verified, model)
 	}
 	err = s.tx(ctx, func(tx *gorm.DB) error {
 		if _, err := s.systemAdmin(tx, actor); err != nil {
 			return err
 		}
-		for _, model := range changed {
+		for _, model := range verified {
 			var live types.Model
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("updated_at").
 				Where("id=? AND is_builtin=? AND type=? AND status=?", model.ID, true, model.Type, types.ModelStatusActive).

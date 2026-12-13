@@ -46,7 +46,7 @@ function optionText(item: Purpose, model: ModelConfig) {
   <section class="bank-defaults" aria-label="全行默认模型">
     <header class="defaults-heading">
       <h3>全行默认</h3>
-      <span v-if="state.policy" class="origin" title="仅可选择已启用且检测通过的内置模型。未更换的模型无需检测。">{{ origin }}</span>
+      <span v-if="state.policy && slots.some(item => item.saved)" class="origin" title="仅可选择已启用且检测通过的内置模型。">{{ origin }}</span>
     </header>
     <p v-if="state.error" class="issue" role="alert">
       {{ state.error }}
@@ -103,7 +103,9 @@ function optionText(item: Purpose, model: ModelConfig) {
       <p v-if="!slots.some(item => item.choices.length)" class="issue">
         未配置全行内置模型。请先部署模板，工作区私有模型不能设为全行默认。
       </p>
-      <p v-if="state.changes.length && !state.busy && !state.canSave && !state.error" class="issue" role="alert">待保存的模型已不可用或未通过检测，请重新检测或更换。</p>
+      <p v-if="state.changes.length && !state.busy && !state.canSave && !state.error" class="issue" role="alert">
+        {{ state.policy.revision === 0 ? '首次保存前，请检测所有已选模型，包括沿用的部署默认项。' : '待保存的模型已不可用或未通过检测，请重新检测或更换。' }}
+      </p>
       <div v-if="state.changes.length" class="save-actions">
         <p v-if="state.changes.some(item => item.key === 'embedding')">更换向量默认值只影响新建库，已有库的索引和绑定保持不变。</p>
         <t-button theme="default" variant="text" :disabled="state.saving"
@@ -183,7 +185,7 @@ h4 { margin: 0; font-weight: 600; font-size: var(--app-text-base); }
 }
 .origin { color: var(--app-ink-2); }
 .pending { color: var(--app-status-pending); }
-button {
+button:not(.t-button) {
   border: 0;
   background: none;
   font: inherit;
@@ -199,6 +201,7 @@ button:hover:not(:disabled), .issue button { text-decoration: underline; }
 p { margin: 0; overflow-wrap: anywhere; }
 .issue { padding: var(--app-space-2) var(--app-space-3); background: var(--app-surface); border-radius: var(--app-radius-md); }
 .save-actions { flex-wrap: wrap; justify-content: flex-end; }
+.save-actions .t-button { padding-inline:var(--app-space-3); }
 .save-actions p { flex: 1 1 260px; }
 @container (max-width: 700px) {
   .slot-grid { gap: var(--app-space-2); }

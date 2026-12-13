@@ -1,4 +1,5 @@
 import type { ModelProviderOption } from '@/api/initialization'
+import type { ModelConfig } from '@/api/model'
 
 export const purposes = { KnowledgeQA: '对话与摘要', Embedding: '向量', Rerank: '重排' } as const
 export type Purpose = keyof typeof purposes
@@ -16,7 +17,7 @@ export type Candidate = {
   unsupported: boolean
   checked?: string
   error?: string
-  result: '' | 'saving' | 'checking' | 'passed' | 'failed' | 'unknown' | 'unsaved'
+  result: '' | 'saving' | 'checking' | 'passed' | 'failed' | 'unknown' | 'unsaved' | 'expired'
 }
 
 export function availablePurposes(provider?: ModelProviderOption) {
@@ -48,4 +49,34 @@ export function candidateSignature(row: Candidate) {
 export function validCandidateID(name: string) {
   return name.length <= 100 && /^[\p{L}\p{N}_][\p{L}\p{N}_.:/@+-]*$/u.test(name) &&
     !name.split('/').some(part => !part || part === '.' || part === '..')
+}
+
+export type BankCandidate = {
+  name: string
+  type: Purpose
+  provider: string
+  base: string
+  dimension?: number
+}
+
+export function bankCandidate(row: Candidate, provider: string, base: string): BankCandidate {
+  if (!row.type || row.unsupported || row.checked !== candidateSignature(row) || !validCandidateID(row.name) ||
+      !compatibleProviders.has(provider) || !/^https?:\/\/[a-zA-Z0-9.:[\]-]+(?:\/[a-zA-Z0-9._~/-]+)?$/.test(base)) {
+    throw new Error('请重新检测已选模型。')
+  }
+  const item: BankCandidate = { name: row.name, type: row.type, provider, base }
+  if (row.type === 'Embedding') {
+    if (!row.dimension || !Number.isInteger(row.dimension) || row.dimension < 128 || row.dimension > 4096) {
+      throw new Error('请核对实测向量维度。')
+    }
+    item.dimension = row.dimension
+  }
+  return item
+}
+
+export function matchesBuiltin(item: BankCandidate, model: ModelConfig) {
+  const params = model.parameters
+  return !!model.id && model.is_builtin === true && model.source === 'remote' && model.name === item.name &&
+    model.type === item.type && params.provider === item.provider && params.base_url?.replace(/\/$/, '') === item.base &&
+    (item.type !== 'Embedding' || params.embedding_parameters?.dimension === item.dimension)
 }

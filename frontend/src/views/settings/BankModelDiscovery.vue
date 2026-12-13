@@ -6,8 +6,8 @@ import { createModel, type ModelConfig } from '@/api/model'
 import { get, post } from '@/utils/request'
 import type { ModelProviderOption } from '@/api/initialization'
 import {
-  availablePurposes, candidateSignature, compatibleProviders, draftCandidate, paths, purposes, validCandidateID,
-  type Candidate, type Purpose,
+  availablePurposes, bankCandidate, candidateSignature, compatibleProviders, draftCandidate, matchesBuiltin,
+  paths, purposes, validCandidateID, type BankCandidate, type Candidate, type Purpose,
 } from './bankModelCandidates'
 
 type Gateway = { base_url: string; models_url: string }
@@ -16,7 +16,7 @@ const props = defineProps<{
   existing: ModelConfig[]; initialBase?: string; initialProvider?: string; initialPurpose?: string
   providers?: ModelProviderOption[]
 }>()
-const emit = defineEmits<{ close: []; completed: []; manual: []; existing: [id: string] }>()
+const emit = defineEmits<{ close: []; completed: []; manual: []; existing: [id: string]; release: [items: BankCandidate[]] }>()
 const admin = '/api/v1/bank/space/admin'
 const provider = ref(props.initialProvider || 'generic')
 const vendor = computed(() => props.providers?.find(item => item.value === provider.value))
@@ -30,6 +30,7 @@ const busy = computed(() => !!checking.value || importing.value)
 const results = {
   saving: '正在保存…', checking: '已保存，正在检测…', passed: '已保存，检测通过',
   failed: '已保存，检测未通过', unknown: '已保存，检测请求失败', unsaved: '保存未确认，请核对模型列表',
+  expired: '未保存，本次密钥已超时',
 }
 const gateways = ref<Gateway[]>([])
 const selectedGateway = ref(validUrl(props.initialBase || '') ? props.initialBase! : '')
@@ -49,6 +50,7 @@ const candidates = ref<Candidate[]>([])
 const visibleCandidates = computed(() => finished.value ? selection.value : candidates.value.filter(row =>
   row.name.toLowerCase().includes(query.value.trim().toLowerCase())))
 const confirmed = ref(false)
+const destination = ref<'bank' | 'workspace' | ''>('')
 const loading = ref(true)
 const discovering = ref(false)
 const importing = ref(false)
@@ -140,13 +142,18 @@ function viewExisting(row: Candidate) {
 
 function issue(row: Candidate) {
   if (!row.type || !supported.value.includes(row.type)) return '请选择用途'
-  if (duplicate(row)) return '当前工作区已有同地址、同用途的模型，请取消勾选。'
+  if (destination.value !== 'bank' && duplicate(row)) return '当前工作区已有同地址、同用途的模型，请取消勾选。'
   if (row.type === 'Embedding' && (!Number.isInteger(row.dimension) || !row.dimension ||
       row.dimension < 128 || row.dimension > 4096)) return '请填写 128 至 4096 之间的整数维度'
   return ''
 }
 
 const selection = computed(() => candidates.value.filter(row => row.selected))
+const verifiedAll = computed(() => selection.value.length > 0 && selection.value.every(verified))
+const bankItems = computed(() => ready.value && destination.value === 'bank'
+  ? selection.value.map(row => bankCandidate(row, provider.value, base.value)) : [])
+const needsDeployment = computed(() => bankItems.value.filter(item =>
+  !props.existing.some(model => matchesBuiltin(item, model))).length)
 const targets = computed(() => [...new Set(selection.value.map(targetURL).filter(Boolean))])
 const canProbe = computed(() => compatible.value && !busy.value && !finished.value && selection.value.length > 0 &&
   selection.value.every(row => !row.unsupported && !!row.type && supported.value.includes(row.type)))
@@ -156,7 +163,9 @@ const passed = computed(() => candidates.value.filter(row => row.result === 'pas
 const saved = computed(() => candidates.value.filter(row => ['passed', 'failed', 'unknown'].includes(row.result)).length)
 watch(() => selection.value.map(row => [row.name, row.type, row.dimension]), () => {
   confirmed.value = false
+  destination.value = ''
 }, { flush: 'sync' })
+watch(destination, () => { confirmed.value = false }, { flush: 'sync' })
 watch(() => selection.value.map(row => [row.name, row.type]), () => {
   consent.value = false
 }, { flush: 'sync' })
@@ -200,7 +209,11 @@ function discoverySession() {
   function expireLater() {
     clearTimeout(expiry)
     expiry = setTimeout(() => {
-      if (importing.value) return
+      if (importing.value) {
+        clear()
+        message.value = '本次密钥已超时。当前请求结束后停止保存，请核对结果并重新选择未保存项。'
+        return
+      }
       resetSession()
       pathConfirmed.value = false
       message.value = '本次连接已超时，请重新核对地址并输入密钥。'
@@ -270,6 +283,7 @@ function discoverySession() {
     for (const row of batch) {
       if (signal.aborted || !row.type) return
       checking.value = row.name
+      destination.value = ''
       row.checked = undefined
       row.error = ''
       confirmed.value = false
@@ -307,13 +321,17 @@ function discoverySession() {
 
   async function importSelected() {
     const target = gateway.value
-    if (!target || !key || !confirmed.value || !ready.value) return
+    if (!target || !key || destination.value !== 'workspace' || !confirmed.value || !ready.value) return
     const { signal } = request
     const batch = selection.value.map(row => ({ row, type: row.type as Purpose, dimension: Number(row.dimension) }))
     importing.value = true
     try {
       for (const { row, type, dimension } of batch) {
         if (signal.aborted) return
+        if (!key) {
+          row.result = 'expired'
+          continue
+        }
         row.result = 'saving'
         try {
           const model = await createModel({
@@ -351,6 +369,13 @@ function discoverySession() {
 }
 
 const { clear, discover, importSelected, expireLater, addOffline, probe } = discoverySession()
+function configureBank() {
+  const items = bankItems.value
+  if (!items.length) return
+  resetSession()
+  emit('close')
+  emit('release', items)
+}
 function resetSession() {
   request.abort()
   request = new AbortController()
@@ -366,6 +391,7 @@ function resetSession() {
   discovering.value = false
   finished.value = false
   confirmed.value = false
+  destination.value = ''
 }
 watch([selectedGateway, provider], () => {
   pathConfirmed.value = false
@@ -519,18 +545,26 @@ onBeforeUnmount(() => { request.abort(); clear() })
         </template>
       </template>
     </section>
-    <template v-if="selection.length && !finished && selection.every(verified)" #footer-extra>
-      <p v-if="selection.some(duplicate)" class="issue">工作区已有相同配置，请取消重复项或返回服务商配置。</p>
-      <label class="consent">
+    <template v-if="verifiedAll && !finished && !importing" #footer-extra>
+      <div class="destinations" role="radiogroup" aria-label="使用范围">
+        <span>使用范围</span>
+        <label><input id="discovery-workspace" v-model="destination" type="radio" value="workspace" />工作区试用</label>
+        <label><input id="discovery-bank" v-model="destination" type="radio" value="bank" />配置全行</label>
+      </div>
+      <p v-if="destination === 'bank'">{{ bankItems.length - needsDeployment }} 项已内置，{{ needsDeployment }} 项需部署。继续将清除本次密钥。全行凭据需单独配置，默认值另行保存。</p>
+      <p v-else-if="destination === 'workspace' && selection.some(duplicate)" class="issue">工作区已有相同配置，请取消重复项或查看已有模型。</p>
+      <label v-else-if="destination === 'workspace'" class="consent">
         <input id="discovery-confirm-import" v-model="confirmed" type="checkbox" :disabled="!ready" />
         <span>确认仅为所选 {{ selection.length }} 项保存本次密钥。仅新增工作区私有模型，不覆盖已有配置。</span>
       </label>
     </template>
     <template #footer-right>
       <button id="discovery-close" type="button" :disabled="importing" @click="close">{{ finished ? '完成' : '取消' }}</button>
-      <button v-if="candidates.length && !finished && (!selection.length || !selection.every(verified))" id="discovery-probe"
+      <button v-if="candidates.length && !finished && !verifiedAll" id="discovery-probe"
         type="button" class="primary" :disabled="!canProbe || !consent" @click="probe()">{{ checking ? '检测中…' : '检测所选' }}</button>
-      <button v-else-if="candidates.length && !finished" id="discovery-import" type="button" class="primary"
+      <button v-else-if="!finished && destination === 'bank'" id="discovery-release" type="button" class="primary"
+        :disabled="!bankItems.length" @click="configureBank">查看全行配置清单</button>
+      <button v-else-if="!finished && destination === 'workspace'" id="discovery-import" type="button" class="primary"
         :disabled="!ready || !confirmed" @click="importSelected">{{ importing ? '正在保存…' : '保存到工作区' }}</button>
     </template>
   </SettingDrawer>
@@ -551,7 +585,7 @@ onBeforeUnmount(() => { request.abort(); clear() })
 .targets{display:grid;gap:4px;background:var(--app-surface);border-radius:var(--app-radius-md);font-size:var(--app-text-sm)}
 .field, h3 { margin:var(--app-space-2) 0 0; font-size:var(--app-text-base); font-weight:500 }
 .field:first-child { margin-top:0 }
-input:not([type=checkbox]), select, button {
+input:not([type=checkbox],[type=radio]), select, button {
   box-sizing:border-box; min-width:0; min-height:32px; padding:0 var(--app-space-3);
   border:1px solid var(--app-line-strong); border-radius:var(--app-radius-md); background:var(--app-bg);
   font:inherit; color:var(--app-ink);
@@ -564,6 +598,10 @@ button:hover:enabled { opacity:.8 }
 button:disabled, input:disabled, select:disabled { opacity:.5; cursor:default }
 input:focus-visible, select:focus-visible, button:focus-visible { outline:2px solid var(--app-ink); outline-offset:2px }
 input[type=checkbox] { flex:none; accent-color:var(--app-ink); margin:3px 0 0; width:14px; height:14px }
+.destinations,.destinations label {display:flex;align-items:center;gap:var(--app-space-3);flex-wrap:wrap}
+.destinations {margin-bottom:6px;color:var(--app-ink);font-weight:500;font-size:var(--app-text-base)}
+.destinations label {cursor:pointer;gap:6px}
+.destinations input {margin:0;accent-color:var(--app-ink)}
 .paths, .candidate-list { border:1px solid var(--app-line); border-radius:var(--app-radius-lg); overflow:hidden }
 .candidate-list{max-height:min(40vh,390px);overflow-y:auto}
 .paths { display:grid; gap:var(--app-space-2); padding:var(--app-space-3); background:var(--app-surface) }
@@ -589,7 +627,7 @@ h3 { margin:0; font-weight:600 }
 .issue { color:var(--app-warning-ink, #85501e) }
 .discovery-result { font-weight:500; color:var(--app-ink) }
 .discovery-result[data-result=passed]{color:var(--app-status-ok)}
-.discovery-result:is([data-result=failed], [data-result=unknown], [data-result=unsaved]) { color:var(--app-warning-ink, #85501e) }
+.discovery-result:is([data-result=failed], [data-result=unknown], [data-result=unsaved], [data-result=expired]) { color:var(--app-warning-ink, #85501e) }
 @container (max-width:460px) {
   .discovery-row { grid-template-columns:minmax(0,1fr); gap:var(--app-space-2) }
   .row-fields { margin-left:22px; flex-wrap:wrap }

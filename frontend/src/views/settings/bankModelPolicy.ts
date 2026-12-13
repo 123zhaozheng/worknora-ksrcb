@@ -90,8 +90,10 @@ export function useBankModelPolicy(isAdmin: () => boolean, models: () => ModelCo
   let generation = 0
   const busy = computed(() => saving.value || loading.value || checking.value.size > 0)
   const changes = computed(() => policy.value ? purposes.filter(item => draft.value[item.key] !== policy.value!.defaults[item.key]) : [])
+  const needsCheck = computed(() => policy.value?.revision === 0
+    ? purposes.filter(item => draft.value[item.key] || policy.value?.defaults[item.key]) : changes.value)
   const canSave = computed(() => isAdmin() && !busy.value && !error.value && changes.value.length > 0 &&
-    changes.value.every(item => models().some(model => model.id === draft.value[item.key] && eligible(item, model))))
+    needsCheck.value.every(item => models().some(model => model.id === draft.value[item.key] && eligible(item, model))))
 
   function eligible(item: Purpose, model: ModelConfig) {
     return !!model.id && model.type === item.type && model.is_builtin === true && model.status === 'active' &&

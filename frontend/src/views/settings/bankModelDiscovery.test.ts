@@ -32,12 +32,13 @@ async function drawer(context: TestContext, options: {
   const createModel = context.mock.fn(async (body: any) => ({ id: `new-${body.name}` }))
   const onCompleted = context.mock.fn()
   const onClose = context.mock.fn()
+  const onRelease = context.mock.fn((_items: candidates.BankCandidate[]) => {})
   const { default: component } = host.evaluate(`import { URL } from 'url'\n${script.content}`, {
     vue, url: { URL }, '@/api/model': { createModel }, '@/utils/request': { get, post },
     './bankModelCandidates': candidates,
     '@/components/settings/SettingDrawer.vue': {}, '@/components/BankModelIcon.vue': { default: () => vue.h('svg') },
   })
-  const mounted = host.mount(component, { existing: options.existing ?? [], onClose, onCompleted })
+  const mounted = host.mount(component, { existing: options.existing ?? [], onClose, onCompleted, onRelease })
   const vm = mounted.vm.$.setupState
   const render = host.evaluate(template.code, { vue }).render
   const html = () => {
@@ -63,7 +64,7 @@ async function drawer(context: TestContext, options: {
     await vm.probe()
   }
   await flush()
-  return { vm, get, post, createModel, enterKey, discover, probe, html, onCompleted, onClose, unmount: mounted.close }
+  return { vm, get, post, createModel, enterKey, discover, probe, html, onCompleted, onClose, onRelease, unmount: mounted.close }
 }
 
 test('只有管理员可打开发现抽屉，保留原生添加入口，导入结束刷新', () => {
@@ -181,6 +182,22 @@ test('发现会话超时后清除本次凭据、候选与确认', async context 
   assert.equal(createModel.mock.callCount(), 0)
 })
 
+test('批量保存途中超时，停止发送后续项并保留已提交项的检测结果', async context => {
+  const { vm, discover, probe, createModel, html } = await drawer(context)
+  await discover()
+  for (const row of vm.candidates) Object.assign(row, { selected: true, type: 'KnowledgeQA' })
+  await probe()
+  vm.destination = 'workspace'
+  vm.confirmed = true
+  const pending = vm.importSelected()
+  context.mock.timers.tick(600_000)
+  await pending
+  assert.equal(createModel.mock.callCount(), 1)
+  assert.equal(vm.passed, 1)
+  assert.equal(vm.candidates[1].result, 'expired')
+  assert.match(await html(), /未保存，本次密钥已超时/)
+})
+
 test('同地址同用途的私有模型不重复创建，切换用途或调整维度后必须重新确认', async context => {
   const existing = [{
     name: 'chat-one', type: 'KnowledgeQA', source: 'remote', parameters: { base_url: first.base_url + '/', api_key: 'stored' },
@@ -216,6 +233,7 @@ test('同地址同用途的私有模型不重复创建，切换用途或调整�
   await discover(second)
   Object.assign(vm.candidates[0], { selected: true, type: 'KnowledgeQA' })
   await probe()
+  vm.destination = 'workspace'
   vm.confirmed = true
   await vm.importSelected()
   const body = createModel.mock.calls[0].arguments[0]
@@ -248,6 +266,7 @@ test('导入仅发送明确勾选项，每项使用新 ID 检测，保存或检�
   })
   await vm.importSelected()
   assert.equal(createModel.mock.callCount(), 0)
+  vm.destination = 'workspace'
   vm.confirmed = true
   const pending = vm.importSelected()
   await vm.importSelected()
@@ -291,6 +310,7 @@ test('网关切换丢弃迟到的发现结果，卸载后不再发送下一条�
   for (const row of vm.candidates) Object.assign(row, { selected: true, type: 'KnowledgeQA' })
   await probe()
   const count = post.mock.callCount()
+  vm.destination = 'workspace'
   vm.confirmed = true
   const pending = vm.importSelected()
   unmount()
@@ -316,6 +336,37 @@ test('目录与明确声明一致才预填，命名提示不会自动选中或�
   assert.equal(candidates.draftCandidate('unknown', '在线', vendor).unsupported, false)
   assert.equal(candidates.validCandidateID('vendor/name-v2'), true)
   assert.equal(candidates.validCandidateID('https://example.org/id'), false)
+})
+
+test('全行清单仅传实测规格，不复制私有模型或凭据，不改变默认', async context => {
+  const existing = [{
+    id: 'personal', name: 'vector-one', type: 'Embedding', source: 'remote', is_builtin: false,
+    parameters: { provider: 'generic', base_url: first.base_url, api_key: 'stored', embedding_parameters: { dimension: 1024 } },
+  }]
+  const { vm, discover, probe, createModel, onRelease, onClose, html, post } = await drawer(context, { existing })
+  await discover()
+  Object.assign(vm.candidates[1], { type: 'Embedding', selected: true })
+  vm.destination = 'bank'
+  vm.configureBank()
+  assert.equal(onRelease.mock.callCount(), 0)
+  await probe()
+  assert.equal(vm.destination, '')
+  vm.destination = 'workspace'
+  assert.equal(vm.ready, false)
+  vm.confirmed = true
+  vm.destination = 'bank'
+  assert.equal(vm.confirmed, false)
+  assert.match(await html(), /0 项已内置，1 项需部署/)
+  await vm.importSelected()
+  vm.configureBank()
+  assert.deepEqual(Array.from(onRelease.mock.calls[0].arguments[0], item => ({ ...item })), [
+    { name: 'vector-one', type: 'Embedding', provider: 'generic', base: first.base_url, dimension: 1024 },
+  ])
+  assert.equal(vm.keyInput.value, '')
+  assert.equal(vm.candidates.length, 0)
+  assert.equal(onClose.mock.callCount(), 1)
+  assert.equal(createModel.mock.callCount(), 0)
+  assert.equal(post.mock.callCount(), 2)
 })
 
 test('保存前单独确认推理地址，向量实测后回填，失败和切换厂商均不沿用检测', async context => {

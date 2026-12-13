@@ -74,6 +74,10 @@
           <span class="slot-vendor">{{ vendorLabel(model.parameters.provider, model.source, backendTypeToModelType[model.type]) }}</span>
         </template>
       </BankModelDefaults>
+      <BankModelRelease v-if="authStore.isSystemAdmin && releaseItems.length"
+        :items="releaseItems" :models="allModels" :state="state" @edit="editById" @refresh="loadModels"
+        @remove="id => releaseItems = releaseItems.filter(item => item.id !== id)" @clear="releaseItems = []"
+        @more="openDiscovery()" />
       <section class="providers" data-guide="settings-models" aria-label="服务商">
         <header class="provider-tools">
           <h3>服务商</h3>
@@ -107,7 +111,7 @@
             </span>
           </div>
           <div class="model-chips">
-            <button v-for="model in group.items" :key="model.id" type="button" class="model-card model-chip"
+            <button v-for="model in group.items.slice(0, 3)" :key="model.id" type="button" class="model-card model-chip"
               :class="[`model-card--${model._modelType}`, { 'model-card--builtin': model.isBuiltin }]"
               :disabled="!canEditModel(model) || state.saving" :title="modelDescription(model)"
               :aria-label="`编辑${typeLabel(model._modelType)}模型 ${modelDisplayName(model)}`"
@@ -117,6 +121,10 @@
               <ModelCheckStatus v-if="model.purpose && authStore.isSystemAdmin && model.status === 'active'"
                 :state="state" :id="model.id" dot-only />
               <span v-else class="activation" :class="{ active: model.status === 'active' }" :title="modelStatus(model.status)" />
+            </button>
+            <button v-if="group.items.length > 3" type="button" class="model-chip more-models"
+              :aria-label="`查看 ${group.vendor} 的全部模型`" @click="openGroup = group.key">
+              +{{ group.items.length - 3 }}
             </button>
           </div>
           <div class="provider-actions">
@@ -304,7 +312,8 @@
     <BankModelDiscovery v-if="authStore.isSystemAdmin && showDiscovery" :existing="allModels"
       :providers="providersStore.providersFor('')"
       :initial-base="discoveryBase" :initial-provider="discoveryProvider" :initial-purpose="discoveryPurpose"
-      @manual="openAddDialog()" @existing="editById" @close="showDiscovery = false" @completed="loadModels" />
+      @manual="openAddDialog()" @existing="editById" @release="addToRelease"
+      @close="showDiscovery = false" @completed="loadModels" />
 
   </div>
 </template>
@@ -321,6 +330,9 @@ import BankModelIcon from '@/components/BankModelIcon.vue'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import BankModelDefaults from './BankModelDefaults.vue'
 import BankModelDiscovery from './BankModelDiscovery.vue'
+import BankModelRelease from './BankModelRelease.vue'
+import { mergeCandidates, type ReleaseItem } from './bankModelRelease'
+import type { BankCandidate } from './bankModelCandidates'
 import ModelCheckStatus from './ModelCheckStatus.vue'
 import { groupConnections, modelStatus, purposes, useBankModelPolicy, type Purpose } from './bankModelPolicy'
 import {
@@ -365,7 +377,15 @@ type FilterType = 'all' | ModelType
 const showDialog = ref(false)
 const showDebugDrawer = ref(false)
 const showDiscovery = ref(false)
-watch(() => [authStore.currentUserId, authStore.effectiveTenantId], () => { showDiscovery.value = false })
+const releaseItems = ref<ReleaseItem[]>([])
+watch(() => [authStore.currentUserId, authStore.effectiveTenantId, authStore.isSystemAdmin], () => {
+  showDiscovery.value = false
+  showDialog.value = false
+  editingModel.value = null
+  releaseItems.value = []
+  state.reset()
+  void loadModels()
+})
 const discoveryBase = ref('')
 const discoveryProvider = ref('')
 const discoveryPurpose = ref<Purpose['type'] | ''>('')
@@ -548,7 +568,8 @@ const filteredGroups = computed(() => groups.value.map(group => ({
   ...group,
   items: group.items.filter(model =>
     (activeTypeFilter.value === 'all' || model._modelType === activeTypeFilter.value) &&
-    matchesResourceQuery({ name: modelDisplayName(model), description: `${group.label} ${model.name}` }, modelQuery.value)),
+    matchesResourceQuery({ name: modelDisplayName(model), description: `${group.label} ${model.name}` }, modelQuery.value))
+    .sort((first, second) => Number(isBankDefault(second)) - Number(isBankDefault(first))),
 })).filter(group => group.items.length))
 
 let listGeneration = 0
@@ -593,6 +614,12 @@ function openDiscovery(group?: typeof groups.value[number], purpose: Purpose['ty
   discoveryProvider.value = group?.provider ?? ''
   discoveryPurpose.value = purpose
   showDiscovery.value = true
+}
+
+function addToRelease(items: BankCandidate[]) {
+  if (!authStore.isSystemAdmin) return
+  releaseItems.value = mergeCandidates(releaseItems.value, items)
+  nextTick(() => document.querySelector('.model-settings .release')?.scrollIntoView({ block: 'nearest' }))
 }
 
 function editById(id: string) {
@@ -1077,6 +1104,8 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
 .provider-name strong { font-weight: 600; }
 
 .model-chips { min-width: 0; flex-wrap: wrap; gap: 6px; }
+.model-chips .model-chip { max-width:calc(50% - 3px); }
+.model-chips .more-models { padding-inline:10px; background:var(--app-bg); color:var(--app-ink-2); font-size:var(--app-text-sm); }
 
 .model-chip {
   box-sizing: border-box;
@@ -1157,6 +1186,7 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   .provider-card { grid-template-columns: minmax(0, 1fr) auto; }
   .provider-actions { grid-column: 2; grid-row: 1; }
   .model-chips { grid-column: 1/-1; }
+  .model-chips .model-chip { max-width:100%; }
 }
 
 @container (max-width: 440px) {

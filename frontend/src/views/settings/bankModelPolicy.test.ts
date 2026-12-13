@@ -39,7 +39,7 @@ async function page(context: TestContext, admin = true) {
     model('rank', { type: 'Rerank', parameters: { provider: 'other', base_url: 'https://user:password@host.org/path?key=secret' } }),
     model('vision', { type: 'VLLM' }),
   ]
-  const policy: ModelPolicy = { revision: 0, origin: 'builtin', defaults: { ...defaults }, checks: {} }
+  const policy: ModelPolicy = { revision: 0, origin: 'builtin', defaults: { ...defaults }, checks: { old: passed, vector: passed } }
   const get = context.mock.fn(async (_url: string) => ({ success: true, data: structuredClone(policy) }))
   const post = context.mock.fn(async (_url: string, { id }: { id: string }) => {
     policy.checks[id] = { ...passed }
@@ -146,6 +146,21 @@ test('检测逐项并行、同项去重，失败或不完整的结果不能沿�
   assert.equal(put.mock.callCount(), 0)
 })
 
+test('首次切换也核对沿用模板项的检测，后续仅校验变更槽位', async context => {
+  const { state, policy } = await page(context)
+  delete policy.checks.vector
+  await state.load()
+  await state.check('next')
+  state.draft.text = 'next'
+  assert.equal(state.canSave, false)
+  await state.check('vector')
+  assert.equal(await state.save(), true)
+  delete policy.checks.vector
+  await state.load()
+  state.draft.text = 'old'
+  assert.equal(state.canSave, true)
+})
+
 test('版本冲突不写回草稿且禁止盲目重试，重载后以服务器版本为准', async context => {
   const { state, put, policy } = await page(context)
   await state.check('rank')
@@ -194,9 +209,9 @@ test('无管理权限不调用策略接口，读取异常与空模板分开处�
   await state.check('old')
   assert.equal(get.mock.callCount(), 0)
   assert.equal(post.mock.callCount(), 0)
-  auth.isSystemAdmin = true
   get.mock.mockImplementationOnce(async () => { throw new Error() })
-  await vm.loadModels()
+  auth.isSystemAdmin = true
+  await flush()
   assert.match(state.error, /重新加载/)
   assert.equal(state.policy, undefined)
   listModels.mock.mockImplementationOnce(async () => { throw new Error() })
@@ -227,7 +242,7 @@ test('三槽展示来源、向量维度、检测时间与限制，空模板明�
   await state.check('old')
   const html = await render(vm.allModels)
   assert.match(html, /部署模板.*行内文本.*检测通过.*datetime="2026-12-13T08:12:00Z".*1024 维.*重排.*未配置/s)
-  assert.match(html, /未更换的模型无需检测/)
+  assert.match(html, /仅可选择已启用且检测通过的内置模型/)
   assert.doesNotMatch(html, /value="local"|password|secret/)
   assert.match(await render([]), /未配置全行内置模型/)
 })

@@ -47,6 +47,34 @@ func (models policyModels) GetModelByID(ctx context.Context, id string) (*types.
 	return models.checkTestModels.GetModelByID(ctx, id)
 }
 
+func TestBankModelPolicyFirstSaveChecksInheritedSlots(test *testing.T) {
+	fixture, admin, models := newModelCheckFixture(test)
+	ctx := context.Background()
+	models.model.IsDefault, models.model.IsBuiltin = true, true
+	require.NoError(test, fixture.db.Model(&models.model).UpdateColumn("is_builtin", true).Error)
+	vector := &types.Model{ID: "shared-vector", IsBuiltin: true, Type: types.ModelTypeEmbedding, Status: types.ModelStatusActive}
+	require.NoError(test, fixture.db.Create(vector).Error)
+	fixture.svc.models = policyModels{models, vector}
+	policy, _, err := fixture.svc.adminPolicy(ctx, admin)
+	require.NoError(test, err)
+	require.Equal(test, models.model.ID, policy.Defaults.Text)
+	policy.Defaults.Embedding = vector.ID
+	require.NoError(test, fixture.db.Create(&modelCheck{
+		ModelID: vector.ID, ModelVersion: vector.UpdatedAt.UnixMicro(), OK: true, At: fixture.clock,
+	}).Error)
+	_, err = fixture.svc.saveModelPolicy(ctx, admin, *policy)
+	require.ErrorIs(test, err, ErrInvalid)
+	current, err := fixture.svc.readPolicy(ctx)
+	require.NoError(test, err)
+	require.Zero(test, current.Revision)
+	require.NoError(test, fixture.db.Create(&modelCheck{
+		ModelID: models.model.ID, ModelVersion: models.model.UpdatedAt.UnixMicro(), OK: true, At: fixture.clock,
+	}).Error)
+	saved, err := fixture.svc.saveModelPolicy(ctx, admin, *policy)
+	require.NoError(test, err)
+	require.Equal(test, policy.Defaults, saved.Defaults)
+}
+
 func TestBankModelPolicyCommit(t *testing.T) {
 	fixture, admin, models := newModelCheckFixture(t)
 	ctx := context.Background()
