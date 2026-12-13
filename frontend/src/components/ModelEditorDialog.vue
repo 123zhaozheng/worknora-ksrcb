@@ -316,6 +316,7 @@
           <div v-if="formData.provider !== 'weknoracloud'" class="form-item">
             <label class="form-label required">{{ $t('model.editor.baseUrlLabel') }}</label>
             <t-input v-model="formData.baseUrl" :disabled="connectionLocked" :placeholder="getBaseUrlPlaceholder()" />
+            <p v-if="!isEdit" class="form-desc">请先核对服务地址。更改地址、厂商或来源会清空本次密钥和自定义请求头。</p>
           </div>
 
           <div v-if="formData.provider !== 'weknoracloud'" class="form-item">
@@ -1581,6 +1582,13 @@ const initializeVisibleForm = (val: boolean) => {
 }
 
 watch(() => props.visible, initializeVisibleForm)
+watch([() => formData.value.baseUrl, () => formData.value.provider, () => formData.value.source, () => props.visible],
+  () => {
+    if (isEdit.value || hydratingForm.value) return
+    formData.value.apiKey = ''
+    formData.value.appSecret = ''
+    formData.value.customHeaders = []
+  }, { flush: 'sync' })
 // An assistant link can open the dialog before its first mount. Wait until
 // setup has initialized the form helpers, then hydrate that initial draft too.
 onMounted(() => initializeVisibleForm(props.visible))

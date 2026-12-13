@@ -35,6 +35,7 @@ type bankSearchFixture struct {
 	router     *gin.Engine
 	seq        int
 	vectorOnly bool
+	nativePG   bool
 }
 
 func runBankSearch(t *testing.T, test func(*testing.T, *bankSearchFixture)) {
@@ -154,9 +155,13 @@ func (fixture *bankSearchFixture) requestMethod(t *testing.T, actor bankspace.Ac
 		require.NoError(t, err)
 	}
 	tenant := &types.Tenant{ID: actor.TenantID}
+	engine := types.SQLiteRetrieverEngineType
+	if fixture.nativePG {
+		engine = types.PostgresRetrieverEngineType
+	}
 	tenant.RetrieverEngines.Engines = []types.RetrieverEngineParams{
-		{RetrieverEngineType: types.SQLiteRetrieverEngineType, RetrieverType: types.VectorRetrieverType},
-		{RetrieverEngineType: types.SQLiteRetrieverEngineType, RetrieverType: types.KeywordsRetrieverType},
+		{RetrieverEngineType: engine, RetrieverType: types.VectorRetrieverType},
+		{RetrieverEngineType: engine, RetrieverType: types.KeywordsRetrieverType},
 	}
 	ctx := types.WithCaller(t.Context(), types.Caller{TenantID: actor.TenantID, UserID: actor.UserID, Role: types.TenantRoleContributor})
 	ctx = types.WithExecutionTenant(ctx, actor.TenantID)

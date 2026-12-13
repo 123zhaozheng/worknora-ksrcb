@@ -38,6 +38,12 @@
             <template #icon><play-circle-icon /></template>
             {{ $t('modelSettings.actions.debugModel') }}
           </t-button>
+          <t-button v-if="authStore.isSystemAdmin" id="model-discovery-open" size="small"
+            theme="default" variant="text" class="model-header-action" :disabled="loading || loadError || state.saving"
+            @click="showDiscovery = true">
+            <template #icon><t-icon name="search" /></template>
+            发现模型
+          </t-button>
           <t-button v-if="authStore.hasRole('admin')" size="small" data-guide="settings-add-model"
             class="add-model" @click="openAddDialog">
             <template #icon><add-icon /></template>
@@ -272,6 +278,8 @@
     <ModelEditorDialog v-model:visible="showDialog" :model-type="currentModelType" :model-data="editingModel"
       :save-model="handleModelSave" @credentials-changed="loadModels" />
     <ModelDebugDrawer v-model:visible="showDebugDrawer" :models="allModels" />
+    <BankModelDiscovery v-if="authStore.isSystemAdmin && showDiscovery" :existing="allModels"
+      @close="showDiscovery = false" @completed="loadModels" />
 
   </div>
 </template>
@@ -286,6 +294,7 @@ import ModelEditorDialog from '@/components/ModelEditorDialog.vue'
 import ModelDebugDrawer from '@/components/ModelDebugDrawer.vue'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import BankModelDefaults from './BankModelDefaults.vue'
+import BankModelDiscovery from './BankModelDiscovery.vue'
 import ModelCheckStatus from './ModelCheckStatus.vue'
 import { groupConnections, modelStatus, purposes, useBankModelPolicy } from './bankModelPolicy'
 import {
@@ -329,6 +338,7 @@ type FilterType = 'all' | ModelType
 
 const showDialog = ref(false)
 const showDebugDrawer = ref(false)
+const showDiscovery = ref(false)
 const showUsageDialog = ref(false)
 const usageConflict = ref<ModelUsageDetails | null>(null)
 const usageConflictModelName = ref('')

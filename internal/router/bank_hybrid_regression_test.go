@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log"
 	"net/http"
 	"net/url"
@@ -573,9 +574,7 @@ func bankHybridService(t *testing.T, fixture *bankSearchFixture, model *bankSear
 	return types.WithPrincipalAuthSource(ctx, types.AuthSourceWeb), bases
 }
 
-func bankPostgresHybrid(t *testing.T, fixture *bankSearchFixture, actor bankspace.Actor, kbID string,
-	semantic, literal types.Chunk, hidden []types.Chunk,
-) {
+func bankPostgresIndex(t *testing.T, fixture *bankSearchFixture, dimension int) *bankRecordingIndex {
 	t.Helper()
 	var schema string
 	require.NoError(t, fixture.db.Raw("SELECT current_schema()").Scan(&schema).Error)
@@ -605,10 +604,17 @@ func bankPostgresHybrid(t *testing.T, fixture *bankSearchFixture, actor bankspac
 	require.NoError(t, db.Exec(`CREATE INDEX regression_bm25 ON embeddings
 		USING bm25 (id, knowledge_base_id, content, knowledge_id, chunk_id)
 		WITH (key_field='id', text_fields='{"content":{"tokenizer":{"type":"chinese_lindera"}}}')`).Error)
-	require.NoError(t, db.Exec(`CREATE INDEX regression_hnsw ON embeddings
-		USING hnsw ((embedding::halfvec(2)) halfvec_cosine_ops) WHERE dimension=2`).Error)
+	require.NoError(t, db.Exec(fmt.Sprintf(`CREATE INDEX regression_hnsw ON embeddings
+		USING hnsw ((embedding::halfvec(%d)) halfvec_cosine_ops) WHERE dimension=%d`, dimension, dimension)).Error)
 	t.Setenv("AUTO_MIGRATE", "false")
-	index := &bankRecordingIndex{RetrieveEngineRepository: pgindex.NewPostgresRetrieveEngineRepository(db)}
+	return &bankRecordingIndex{RetrieveEngineRepository: pgindex.NewPostgresRetrieveEngineRepository(db)}
+}
+
+func bankPostgresHybrid(t *testing.T, fixture *bankSearchFixture, actor bankspace.Actor, kbID string,
+	semantic, literal types.Chunk, hidden []types.Chunk,
+) {
+	t.Helper()
+	index := bankPostgresIndex(t, fixture, 2)
 	for _, chunk := range append([]types.Chunk{semantic, literal}, hidden...) {
 		vector := []float32{1, 0}
 		switch chunk.ID {

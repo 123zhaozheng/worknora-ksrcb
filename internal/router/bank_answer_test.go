@@ -59,6 +59,14 @@ func (*evalModels) GetEmbeddingModelForTenant(context.Context, string, uint64) (
 func answerEngine(t *testing.T, fixture *bankSearchFixture) (*bankRecordingIndex, interfaces.RetrieveEngineRegistry) {
 	t.Helper()
 	db := fixture.db
+	if fixture.nativePG {
+		index := bankPostgresIndex(t, fixture, (evalEmbedding{}).GetDimensions())
+		engines := retriever.NewRetrieveEngineRegistry(nil, nil)
+		require.NoError(t, engines.Register(retriever.NewKVHybridRetrieveEngine(index, types.PostgresRetrieverEngineType)))
+		fixture.routes(t, &evalModels{}, engines)
+		t.Log("answer index: PostgreSQL halfvec and BM25")
+		return index, engines
+	}
 	if db.Dialector.Name() != "sqlite" {
 		var err error
 		db, err = gorm.Open(sqlite.Open(":memory:"))
@@ -118,6 +126,14 @@ func TestBankAnswerEvaluation(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, rows, 51)
 	runBankSearch(t, func(t *testing.T, fixture *bankSearchFixture) {
+		if fixture.db.Dialector.Name() == "postgres" {
+			var extensions int
+			require.NoError(t, fixture.db.Raw("SELECT count(*) FROM pg_extension WHERE extname IN ('vector','pg_search')").Scan(&extensions).Error)
+			fixture.nativePG = extensions == 2
+			if !fixture.nativePG {
+				t.Log("PostgreSQL lacks vector or pg_search, only the business tables use PostgreSQL")
+			}
+		}
 		index, _ := answerEngine(t, fixture)
 		owner := fixture.user(t, "owner", false)
 		actors := map[string]bankspace.Actor{

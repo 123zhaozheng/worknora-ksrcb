@@ -365,6 +365,28 @@ for (const type of ['chat', 'embedding', 'rerank', 'vllm', 'asr']) {
   })
 }
 
+test('a new connection never carries a draft credential across targets or close', async () => {
+  const editor = await fixture()
+  try {
+    const { formData } = editor.vm
+    for (const change of [
+      () => { formData.baseUrl = 'https://other.example/v1' },
+      () => { formData.provider = 'other' },
+      () => { formData.source = 'local' },
+      () => { editor.props.visible = false },
+    ]) {
+      formData.apiKey = 'draft'
+      formData.appSecret = 'secret'
+      formData.customHeaders = [{ key: 'X-Test', value: 'draft' }]
+      change()
+      await nextTick()
+      assert.equal(formData.apiKey, '')
+      assert.equal(formData.appSecret, '')
+      assert.equal(formData.customHeaders.length, 0)
+    }
+  } finally { editor.close() }
+})
+
 test('editing keeps the saved-key fallback and invalidates results after credential changes', async () => {
   const f = await fixture({ edit: true })
   try {

@@ -1,0 +1,253 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test, { type TestContext } from 'node:test'
+import { compileScript, compileTemplate, parse } from '@vue/compiler-sfc'
+import * as vue from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import { fixture, flush } from '../../test-utils/vueFixture.ts'
+
+const admin = '/api/v1/bank/space/admin'
+const first = { base_url: 'https://gateway.example/a', models_url: 'https://gateway.example/a/models' }
+const second = { base_url: 'https://gateway.example/b', models_url: 'https://gateway.example/b/models' }
+const file = new URL('./BankModelDiscovery.vue', import.meta.url)
+const source = readFileSync(file, 'utf8')
+const { descriptor } = parse(source, { filename: file.pathname })
+const script = compileScript(descriptor, { id: 'discovery' })
+const template = compileTemplate({ source: descriptor.template!.content, filename: file.pathname, id: 'discovery' })
+const secret = 'one-time-private-value'
+const names = ['chat-one', 'vector-one', 'rank-one', 'skip-me']
+
+async function drawer(context: TestContext, options: {
+  gateways?: typeof first[]
+  existing?: object[]
+  models?: string[]
+} = {}) {
+  const host = fixture(context)
+  const get = context.mock.fn(async (_url: string) => ({ success: true, data: options.gateways ?? [first, second] }))
+  const post = context.mock.fn(async (url: string, _body: any, _config: any): Promise<any> =>
+    url === `${admin}/model-discovery`
+      ? { success: true, data: { models: options.models ?? names } }
+      : { success: true, data: { ok: true } })
+  const createModel = context.mock.fn(async (body: any) => ({ id: `new-${body.name}` }))
+  const onCompleted = context.mock.fn()
+  const onClose = context.mock.fn()
+  const { default: component } = host.evaluate(`import { URL } from 'url'\n${script.content}`, {
+    vue, url: { URL }, '@/api/model': { createModel }, '@/utils/request': { get, post },
+    '@/components/settings/SettingDrawer.vue': {},
+  })
+  const mounted = host.mount(component, { existing: options.existing ?? [], onClose, onCompleted })
+  const vm = mounted.vm.$.setupState
+  const render = host.evaluate(template.code, { vue }).render
+  const html = () => {
+    const app = vue.createSSRApp({ render: () => render(vm, []) })
+    app.component('SettingDrawer', { setup: (_props: unknown, { slots }: vue.SetupContext) => () => vue.h('aside', [
+      slots.default?.(), slots['footer-extra']?.(), slots['footer-right']?.(),
+    ]) })
+    return renderToString(app)
+  }
+  function enterKey(value = secret) {
+    vm.keyInput = { value }
+    vm.keyEntered = true
+  }
+  function discover(gateway = first) {
+    vm.selectedGateway = gateway.base_url
+    vm.pathConfirmed = true
+    enterKey()
+    return vm.discover()
+  }
+  await flush()
+  return { vm, get, post, createModel, enterKey, discover, html, onCompleted, onClose, unmount: mounted.close }
+}
+
+test('只有管理员可打开发现抽屉，保留原生添加入口，导入结束刷新', () => {
+  const parent = readFileSync(new URL('./ModelSettings.vue', import.meta.url), 'utf8')
+  assert.match(parent, /v-if="authStore\.isSystemAdmin" id="model-discovery-open"/)
+  assert.match(parent, /<BankModelDiscovery v-if="authStore\.isSystemAdmin && showDiscovery"[\s\S]*?@completed="loadModels"/)
+  assert.match(parent, /data-guide="settings-add-model"[\s\S]*?@click="openAddDialog"/)
+  assert.doesNotMatch(source, /copyModel|updateModel|model-policy|localStorage|sessionStorage|console\.|v-html/)
+})
+
+test('仅使用获批地址，先确认完整路径才出现密钥输入，切换或取消确认均清空', async context => {
+  const { vm, get, post, enterKey, html, onClose } = await drawer(context)
+  assert.equal(get.mock.calls[0].arguments[0], `${admin}/gateways`)
+  assert.doesNotMatch(await html(), /id="discovery-key"/)
+  vm.selectedGateway = 'https://not-approved.example'
+  vm.pathConfirmed = true
+  enterKey()
+  await vm.discover()
+  assert.equal(post.mock.callCount(), 0)
+  vm.selectedGateway = first.base_url
+  assert.equal(vm.keyInput.value, '')
+  assert.equal(vm.pathConfirmed, false)
+  const preview = await html()
+  assert.ok(preview.includes(first.models_url))
+  assert.doesNotMatch(preview, /id="discovery-key"/)
+  vm.pathConfirmed = true
+  assert.match(await html(), /id="discovery-key"[^>]*type="password"/)
+  enterKey()
+  vm.pathConfirmed = false
+  assert.equal(vm.keyInput.value, '')
+  vm.pathConfirmed = true
+  enterKey()
+  await vm.discover()
+  assert.equal(vm.keyInput.value, '')
+  assert.deepEqual(structuredClone(post.mock.calls[0].arguments[1]), { ...first, api_key: secret })
+  vm.selectedGateway = second.base_url
+  assert.equal(vm.pathConfirmed, false)
+  assert.equal(vm.candidates.length, 0)
+  vm.pathConfirmed = true
+  enterKey()
+  vm.close()
+  assert.equal(onClose.mock.callCount(), 1)
+  assert.equal(vm.keyInput.value, '')
+})
+
+test('没有获批网关时不接受手工地址，空列表、重复名称和回显密钥的条目安全处理', async context => {
+  const options = { gateways: [{ ...first, models_url: second.models_url }], models: [] as string[] }
+  const { vm, discover, html, createModel } = await drawer(context, options)
+  assert.match(await html(), /暂无获批网关/)
+  options.gateways.push(first)
+  await vm.loadGateways()
+  await discover()
+  assert.match(vm.message, /未返回可导入/)
+  options.models.push('chat-one', 'chat-one', '', `echo-${secret}`, 'bad\nid')
+  await discover()
+  assert.deepEqual(Array.from(vm.candidates, (row: any) => row.name), ['chat-one'])
+  assert.doesNotMatch(await html(), new RegExp(secret))
+  assert.equal(vm.selection.length, 0)
+  assert.equal(createModel.mock.callCount(), 0)
+})
+
+test('固定认证、重定向和接口错误精确匹配，未知消息一律不回显', async context => {
+  const { vm, post, discover, html } = await drawer(context)
+  for (const [status, message, expected] of [
+    [400, '网关认证失败，请检查 API Key 和访问权限', /网关认证失败/],
+    [401, secret, /网关认证失败/],
+    [502, '网关要求重定向，请配置最终地址', /重定向.*最终地址/],
+    [502, '网关未提供该模型列表接口，请核对地址前缀', /列表接口.*地址前缀/],
+    [502, `网关要求重定向，请配置最终地址${secret}`, /暂时无法获取模型列表/],
+    [400, `网关认证失败，请检查 API Key 和访问权限${secret}`, /未通过校验/],
+    [429, secret, /频繁/],
+    [504, secret, /超时/],
+    [500, secret, /未能获取/],
+  ] as const) {
+    post.mock.mockImplementationOnce(async () => { throw { $httpStatus: status, message } })
+    await discover()
+    assert.match(vm.message, expected)
+    assert.doesNotMatch(await html(), new RegExp(secret))
+    assert.equal(vm.keyInput.value, '')
+    assert.equal(vm.candidates.length, 0)
+  }
+})
+
+test('同地址同用途的私有模型不重复创建，切换用途或调整维度后必须重新确认', async context => {
+  const existing = [{
+    name: 'chat-one', type: 'KnowledgeQA', source: 'remote', parameters: { base_url: first.base_url + '/', api_key: 'stored' },
+  }]
+  const { vm, discover, createModel } = await drawer(context, { existing })
+  await discover()
+  const row = vm.candidates[0]
+  row.selected = true
+  assert.equal(vm.ready, false)
+  row.type = 'KnowledgeQA'
+  assert.match(vm.issue(row), /已有/)
+  assert.equal(vm.ready, false)
+  row.type = 'Embedding'
+  for (const dimension of ['', 127, 128.5, 4097]) {
+    row.dimension = dimension
+    assert.equal(vm.ready, false)
+  }
+  row.dimension = 128
+  assert.equal(vm.ready, true)
+  vm.confirmed = true
+  row.dimension = 4096
+  assert.equal(vm.confirmed, false)
+  vm.confirmed = true
+  row.type = 'Rerank'
+  assert.equal(vm.confirmed, false)
+  vm.confirmed = true
+  vm.candidates[1].selected = true
+  assert.equal(vm.confirmed, false)
+  await vm.importSelected()
+  assert.equal(createModel.mock.callCount(), 0)
+  await discover(second)
+  Object.assign(vm.candidates[0], { selected: true, type: 'KnowledgeQA' })
+  vm.confirmed = true
+  await vm.importSelected()
+  const body = createModel.mock.calls[0].arguments[0]
+  assert.equal(body.parameters.api_key, secret)
+  assert.equal(body.parameters.base_url, second.base_url)
+  assert.match(body.display_name, /gateway\.example\/b/)
+})
+
+test('导入仅发送明确勾选项，每项使用新 ID 检测，保存或检测失败均不阻断其余项', async context => {
+  const { vm, post, createModel, discover, onCompleted, html } = await drawer(context, {
+    models: [...names, 'failing-check', 'failed-create'],
+  })
+  await discover()
+  const types = ['KnowledgeQA', 'Embedding', 'Rerank', '', 'Rerank', 'KnowledgeQA']
+  vm.candidates.forEach((row: any, index: number) => {
+    Object.assign(row, { selected: !!types[index], type: types[index], dimension: 1024 })
+  })
+  const order: string[] = []
+  createModel.mock.mockImplementation(async body => {
+    order.push(body.name)
+    if (body.name === 'rank-one' || body.name === 'failed-create') throw new Error(secret)
+    return { id: `new-${body.name}` }
+  })
+  post.mock.mockImplementation(async (url, body) => {
+    order.push(body.id)
+    if (body.id === 'new-failing-check') throw { message: secret }
+    return { success: true, data: { ok: body.id === 'new-chat-one' } }
+  })
+  await vm.importSelected()
+  assert.equal(createModel.mock.callCount(), 0)
+  vm.confirmed = true
+  const pending = vm.importSelected()
+  await vm.importSelected()
+  await pending
+  assert.deepEqual(order, ['chat-one', 'new-chat-one', 'vector-one', 'new-vector-one', 'rank-one', 'failing-check', 'new-failing-check', 'failed-create'])
+  assert.deepEqual(Array.from(vm.candidates, (row: any) => row.result), ['passed', 'failed', 'unsaved', '', 'unknown', 'unsaved'])
+  assert.equal(onCompleted.mock.callCount(), 1)
+  assert.equal(vm.saved, 3)
+  assert.equal(vm.passed, 1)
+  const requests = createModel.mock.calls.map(call => call.arguments[0])
+  assert.deepEqual(structuredClone(requests[1]), {
+    name: 'vector-one', display_name: 'vector-one · gateway.example/a', type: 'Embedding', source: 'remote',
+    parameters: { provider: 'generic', base_url: first.base_url, api_key: secret,
+      embedding_parameters: { dimension: 1024, truncate_prompt_tokens: 0, supports_dimension_override: false } },
+  })
+  for (const body of requests) {
+    assert.equal(body.parameters.api_key, secret)
+    assert.equal(body.is_builtin, undefined)
+    assert.equal(body.is_default, undefined)
+    if (body.type !== 'Embedding') assert.equal(body.parameters.embedding_parameters, undefined)
+  }
+  for (const call of post.mock.calls.slice(1)) {
+    assert.equal(call.arguments[0], `${admin}/model-check`)
+    assert.deepEqual(Object.keys(call.arguments[1]), ['id'])
+  }
+  const result = await html()
+  assert.match(result, /检测通过.*检测未通过.*保存未确认.*检测请求失败/s)
+  assert.doesNotMatch(result, new RegExp(secret))
+  await vm.importSelected()
+  assert.equal(createModel.mock.callCount(), 5)
+})
+
+test('网关切换丢弃迟到的发现结果，卸载后不再发送下一条密钥或检测请求', async context => {
+  const { vm, post, createModel, discover, unmount, onCompleted } = await drawer(context)
+  const stale = discover()
+  vm.selectedGateway = second.base_url
+  await stale
+  assert.equal(post.mock.calls[0].arguments[2].signal.aborted, true)
+  assert.equal(vm.candidates.length, 0)
+  await discover(second)
+  for (const row of vm.candidates) Object.assign(row, { selected: true, type: 'KnowledgeQA' })
+  vm.confirmed = true
+  const pending = vm.importSelected()
+  unmount()
+  await pending
+  assert.equal(createModel.mock.callCount(), 1)
+  assert.equal(post.mock.callCount(), 2)
+  assert.equal(onCompleted.mock.callCount(), 0)
+})

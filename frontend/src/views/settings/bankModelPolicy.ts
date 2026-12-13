@@ -3,7 +3,7 @@ import type { ModelConfig } from '@/api/model'
 import { get, post, put } from '@/utils/request'
 
 export const purposes = [
-  { key: 'text', type: 'KnowledgeQA', label: '文本', icon: 'chat' },
+  { key: 'text', type: 'KnowledgeQA', label: '对话与摘要', icon: 'chat' },
   { key: 'embedding', type: 'Embedding', label: '向量', icon: 'chart-bubble' },
   { key: 'rerank', type: 'Rerank', label: '重排', icon: 'filter-sort' },
 ] as const
