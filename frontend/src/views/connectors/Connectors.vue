@@ -73,7 +73,7 @@ function forget() {
 }
 function open() {
   forget()
-  app.value = ''; picked.value = withinLimit.value ? [...allIds.value] : []; caps.value = [...defaultCapabilities]
+  app.value = ''; picked.value = []; caps.value = [...defaultCapabilities]
   dialog.value = 'new'
 }
 function togglePickAll() { picked.value = !withinLimit.value || allPicked.value ? [] : [...allIds.value] }
@@ -133,6 +133,9 @@ function stateText(c: Connection) {
   return '到期 ' + day(c.expires_at)
 }
 
+watch(canDraft, allowed => {
+  if (!allowed) caps.value = caps.value.filter(key => capabilities.some(cap => cap.key === key && cap.read))
+}, { flush: 'sync' })
 watch([() => auth.currentUserId, () => auth.effectiveTenantId, usable], () => { forget(); void refresh() }, { immediate: true, flush: 'sync' })
 onBeforeUnmount(() => { ++epoch; forget() })
 defineExpose({ open, issue, picked, caps, app, tools, offeredCaps, canSave, libraries, togglePickAll, allPicked })
