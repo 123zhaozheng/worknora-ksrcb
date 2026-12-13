@@ -3,7 +3,6 @@ package router
 import (
 	"context"
 	"fmt"
-	"slices"
 
 	"github.com/Tencent/WeKnora/internal/bankspace"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -45,30 +44,9 @@ func (p libraryModelPreparer) PrepareKnowledgeBase(ctx context.Context, kb *type
 }
 
 func libraryModelID(list []*types.Model, kind types.ModelType, label string) (string, error) {
-	var workspace, defaults, shared []*types.Model
-	for _, model := range list {
-		if model == nil || model.Type != kind {
-			continue
-		}
-		switch {
-		case slices.Contains(model.DefaultFor, string(kind)):
-			workspace = append(workspace, model)
-		case model.IsBuiltin && model.IsDefault:
-			defaults = append(defaults, model)
-		case model.IsBuiltin && model.Status == types.ModelStatusActive:
-			shared = append(shared, model)
-		}
+	slot := bankspace.LibraryModel(list, kind)
+	if slot.ID == "" {
+		return "", fmt.Errorf("%s模型%s", label, slot.Error)
 	}
-	for _, candidates := range [][]*types.Model{workspace, defaults, shared} {
-		if len(candidates) > 1 {
-			return "", fmt.Errorf("%s模型选择冲突，请联系平台管理员指定唯一默认项", label)
-		}
-		if len(candidates) == 1 {
-			if selected := types.PickDefaultModel(candidates, kind); selected != nil && selected.ID != "" {
-				return selected.ID, nil
-			}
-			break
-		}
-	}
-	return "", fmt.Errorf("默认%s模型不可用，请联系平台管理员检查全行模型配置", label)
+	return slot.ID, nil
 }

@@ -15,6 +15,11 @@ const defaults: Governance = {
 }
 const initial = policy.VERSIONS | policy.REVIEW | policy.ALL_FILES
 const labels = ['普通', '受限', '严控']
+const modelUsage = {
+  text: { id: 'text-default', name: '文本甲', source: 'workspace' },
+  embedding: { id: 'embedding-default', name: '向量乙', source: 'builtin', dimension: 1024 },
+  rerank: { source: 'missing' },
+}
 
 test('新建仅渲染三个轻量预设，编辑保留三个独立策略位，启用后可选范围', async context => {
   const host = fixture(context)
@@ -44,16 +49,17 @@ for (const department of [false, true]) {
     const create = context.mock.fn(async (_body: { document_policy: number }) => ({
       success: true, data: { id: 'kb' }, kb_id: 'kb',
     }))
+    const get = context.mock.fn(async (_url: string) => ({ success: true, data: modelUsage }))
     const { vm } = fixture(context).component(new URL('./CreateLibraryDialog.vue', import.meta.url), {
-      '@/stores/auth': { useAuthStore: () => ({}) },
-      '@/stores/chatResources': { useChatResourcesStore: () => ({ ensureModels() {} }) },
-      './bankLibraryModels': { libraryModelId: (_models: unknown, kind: string) => kind },
+      '@/stores/auth': { useAuthStore: () => ({ currentUserId: 'owner' }) },
+      '@/utils/request': { get },
       '@/api/knowledge-base': { createKnowledgeBase: create },
       '@/api/bankSpace': {
-        useBankMe: () => ({ ensure() {}, me: vue.ref({ administered_departments: [{ id: 'dept' }] }) }),
+        useBankMe: () => ({ ensure() {}, me: vue.ref({ user_id: 'owner', administered_departments: [{ id: 'dept' }] }) }),
         bankSpace: { createDepartmentLibrary: create },
       },
     }, { department })
+    await flush()
     vm.name = '测试库'
     assert.equal(vm.applied, 0)
     vm.draft = policy.POLICY_FEATURES | policy.ALL_FILES
@@ -62,15 +68,22 @@ for (const department of [false, true]) {
     vm.draft = 0
     vm.back()
     await vm.submit()
+    const url = '/api/v1/bank/space/model-usage' + (department ? '?department_id=dept' : '')
+    assert.deepEqual(get.mock.calls.map(call => call.arguments[0]), [url, url])
     const body = create.mock.calls[0].arguments[0]
     assert.equal(body.document_policy, policy.DATES | policy.VERSIONS | policy.REVIEW | policy.ALL_FILES)
     assert.equal('governance' in body, false)
-    if (!department) {
-      assert.equal(Reflect.get(body, 'embedding_model_id'), 'Embedding')
-      assert.equal(Reflect.get(body, 'summary_model_id'), 'KnowledgeQA')
+    if (department) {
+      assert.equal(Reflect.get(body, 'department_id'), 'dept')
+      assert.equal('embedding_model_id' in body || 'summary_model_id' in body, false)
+    } else {
+      assert.equal(Reflect.get(body, 'embedding_model_id'), 'embedding-default')
+      assert.equal(Reflect.get(body, 'summary_model_id'), 'text-default')
+      assert.equal('rerank_model_id' in body, false)
       vm.kind = 'faq'
       await vm.submit()
       assert.equal(create.mock.calls[1].arguments[0].document_policy, 0)
+      assert.equal(Reflect.get(create.mock.calls[1].arguments[0], 'type'), 'faq')
     }
   })
 }
@@ -215,14 +228,19 @@ test('后端不支持治理时清空之前的草稿，两种编辑器共用的�
 })
 
 async function editor(context: TestContext, section: string | null, type: string, canManage: boolean, permission = 'admin') {
-  const getKnowledgeBaseById = context.mock.fn(async () => ({
-    success: true, data: { id: 'kb', name: '原名称', description: ' 简介 ', type, my_permission: permission },
+  const getKnowledgeBaseById = context.mock.fn(async (id: string) => ({
+    success: true, data: { id, name: '原名称', description: ' 简介 ', type, my_permission: permission },
   }))
+  const get = context.mock.fn(async (_url: string, _config: { signal: AbortSignal }) => ({
+    success: true, data: { ...modelUsage, text: { source: 'bound', name: '历史文本模型' } },
+  }))
+  const auth = vue.reactive({ isSystemAdmin: false, currentUserId: 'owner', effectiveTenantId: 1 })
   const updateKnowledgeBase = context.mock.fn(async (_id: string, _body: object) => ({ success: true }))
   const myAccess = context.mock.fn(async () => ({ can_manage: canManage, can_govern: canManage }))
   const success = context.mock.fn()
   const { vm } = fixture(context).component(new URL('./BankLibraryEditor.vue', import.meta.url), {
-    '@/stores/auth': { useAuthStore: () => ({ isSystemAdmin: false }) },
+    '@/stores/auth': { useAuthStore: () => auth },
+    '@/utils/request': { get },
     '@/stores/ui': { useUIStore: () => ({ kbEditorInitialSection: section }) },
     '@/utils/kbPermission': { permissionCanEditKB: (role: string) => role !== 'viewer' },
     '@/composables/useModalShell': { useModalShell: () => ({}) },
@@ -230,18 +248,37 @@ async function editor(context: TestContext, section: string | null, type: string
     '@/api/bankSpace': { bankSpace: { myAccess } },
   }, { visible: true, mode: 'edit', kbId: 'kb', initialType: type, onSuccess: success })
   await flush()
-  return { vm, success, getKnowledgeBaseById, updateKnowledgeBase, myAccess }
+  return { vm, success, getKnowledgeBaseById, updateKnowledgeBase, myAccess, get, auth }
 }
 
 test('文档管理入口只检查行内权限，无原生库读写也能完成治理保存', async context => {
-  const { vm, success, getKnowledgeBaseById, updateKnowledgeBase } = await editor(context, 'governance', 'document', true)
+  const { vm, success, getKnowledgeBaseById, updateKnowledgeBase, get } = await editor(context, 'governance', 'document', true)
   assert.equal(vm.canGovern, true)
   assert.equal(vm.governanceExpanded, true)
   assert.equal(getKnowledgeBaseById.mock.callCount(), 0)
+  assert.equal(get.mock.callCount(), 0)
   vm.saved('kb')
   await vm.save()
   assert.equal(updateKnowledgeBase.mock.callCount(), 0)
   assert.equal(success.mock.calls[0].arguments[0], 'kb')
+})
+
+test('普通编辑器只读展示本库绑定，切库和切换工作区清除旧结果，读取失败仍可保存名称', async context => {
+  const { vm, get, auth, updateKnowledgeBase } = await editor(context, null, 'document', true)
+  assert.equal(get.mock.calls[0].arguments[0], '/api/v1/bank/space/model-usage?kb_id=kb')
+  assert.equal(vm.models.usage.text.name, '历史文本模型')
+  vm.$.props.kbId = 'other/kb'
+  assert.equal(vm.models.usage, undefined)
+  await flush()
+  assert.equal(get.mock.calls[1].arguments[0], '/api/v1/bank/space/model-usage?kb_id=other%2Fkb')
+  get.mock.mockImplementationOnce(async () => { throw new Error('private') })
+  auth.effectiveTenantId = 2
+  assert.equal(vm.models.usage, undefined)
+  await flush()
+  assert.equal(vm.models.failed, true)
+  vm.name = '新名称'
+  await vm.save()
+  assert.equal(updateKnowledgeBase.mock.calls[0].arguments[0], 'other/kb')
 })
 
 test('普通编辑器按权限分离治理和名称修改，单改名称不改动说明', async context => {
@@ -274,6 +311,7 @@ test('原生只读的行内管理者看得到治理，不能改库名', async co
   const { vm, updateKnowledgeBase } = await editor(context, null, 'document', true, 'viewer')
   assert.equal(vm.canGovern, true)
   assert.equal(vm.original, undefined)
+  assert.equal(vm.models.usage.text.source, 'bound')
   vm.name = '改名'
   await vm.save()
   assert.equal(updateKnowledgeBase.mock.callCount(), 0)

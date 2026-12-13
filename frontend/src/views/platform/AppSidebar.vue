@@ -2,7 +2,8 @@
 // The one sidebar of the bank app (contract §5/§6): brand, create, the three
 // knowledge spaces, workflow entries, then one account row (profile, settings,
 // administration and sign-out live in its menu). The approval count is on the bell.
-import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, watch } from 'vue'
+import { BuildingIcon, UserIcon } from 'tdesign-icons-vue-next'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { useAuthStore } from '@/stores/auth'
@@ -25,8 +26,8 @@ const folded = computed(() => !props.compact && ui.sidebarCollapsed)
 const canCreatePersonal = computed(() => auth.hasRole('contributor'))
 const canCreateDepartment = computed(() => (me.value?.administered_departments?.length ?? 0) > 0)
 const createOptions = computed(() => [
-  ...(canCreatePersonal.value ? [{ content: t('bankHome.nav.createPersonal'), value: 'personal', prefixIcon: 'user' }] : []),
-  ...(canCreateDepartment.value ? [{ content: t('bankHome.nav.createDepartment'), value: 'department', prefixIcon: 'building' }] : []),
+  ...(canCreatePersonal.value ? [{ content: t('bankHome.nav.createPersonal'), value: 'personal', prefixIcon: () => h(UserIcon, { size: '16px', 'aria-hidden': true }) }] : []),
+  ...(canCreateDepartment.value ? [{ content: t('bankHome.nav.createDepartment'), value: 'department', prefixIcon: () => h(BuildingIcon, { size: '16px', 'aria-hidden': true }) }] : []),
 ])
 const showConnectors = computed(() => caps.isSupported('integrations.mcpserver'))
 

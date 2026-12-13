@@ -26,6 +26,7 @@ func newBankSpace(params RouterParams) *bankspace.Service {
 		ClassificationLabels: strings.Split(os.Getenv("KXZ_CLASSIFICATION_LABELS"), ","),
 		Shares:               params.KBShareService,
 		NativeKB:             withLibraryModels(native, params.ModelService),
+		Models:               params.ModelService,
 		Enrollment: func(c context.Context) *bankenrollment.Store {
 			if params.AuthHandler == nil {
 				return nil

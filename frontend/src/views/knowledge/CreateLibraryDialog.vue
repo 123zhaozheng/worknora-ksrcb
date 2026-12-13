@@ -1,19 +1,24 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
-import { useChatResourcesStore } from '@/stores/chatResources'
+import { get } from '@/utils/request'
 import { bankSpace, useBankMe } from '@/api/bankSpace'
 import { createKnowledgeBase } from '@/api/knowledge-base'
-import { libraryModelId } from './bankLibraryModels'
+import { useLibraryModels } from './bankLibraryModels'
+import LibraryModelSummary from './LibraryModelSummary.vue'
 import DocumentOptions from './DocumentOptions.vue'
 import { POLICY_FEATURES, policyPresets, policySummary } from './documentPolicy'
 
 const props = defineProps<{ department?: boolean; initialType?: 'document' | 'faq' }>()
 const emit = defineEmits<{ close: []; success: [id:string] }>()
-const auth = useAuthStore(), resources = useChatResourcesStore()
-const { me, ensure } = useBankMe()
-if (props.department) void ensure()
-const departments = computed(() => me.value?.administered_departments ?? [])
+const auth = useAuthStore()
+const models = useLibraryModels(get)
+const { me, ensure, refresh } = useBankMe()
+if (props.department) {
+  if (me.value && me.value.user_id !== auth.currentUserId) void refresh()
+  else void ensure()
+}
+const departments = computed(() => me.value && me.value.user_id === auth.currentUserId ? me.value.administered_departments : [])
 const departmentId = ref('')
 watch(departments, list => {
   if (!list.some(d => d.id === departmentId.value))
@@ -26,6 +31,15 @@ const dialogOpen = ref(false)
 const nameInput = ref<HTMLInputElement>()
 const errorMessage = ref<HTMLElement>()
 const backButton = ref<HTMLButtonElement>()
+let closed = false
+watch(() => props.department ? departmentId.value : undefined, id => {
+  if (closed) return
+  error.value = ''
+  if (id === '') models.reset()
+  else void models.load(id ? { department_id: id } : 'personal')
+}, { immediate: true, flush: 'sync' })
+const canCreate = computed(() => !!name.value.trim() && !saving.value && (!props.department || !!departmentId.value) &&
+  !!models.usage && !models.loading && !models.blocked)
 // TDesign registers its Escape handler and locks page scrolling on the open transition.
 onMounted(() => { dialogOpen.value = true })
 watch(advanced, active => {
@@ -48,45 +62,44 @@ function back(apply = false) {
   advanced.value = false
   nextTick(() => more.value?.focus())
 }
+function dismiss() {
+  if (closed) return
+  closed = true
+  models.reset()
+  emit('close')
+}
 function close() {
   if (saving.value) return
   if (advanced.value) back()
-  else emit('close')
+  else dismiss()
 }
-watch([() => auth.currentUserId, () => auth.effectiveTenantId], () => emit('close'))
+watch([() => auth.currentUserId, () => auth.effectiveTenantId], dismiss, { flush: 'sync' })
+onBeforeUnmount(() => { closed = true })
 async function submit() {
   if (advanced.value) { back(true); return }
-  const title = name.value.trim()
-  if (!title || saving.value || (props.department && !departmentId.value)) return
+  if (!canCreate.value || closed) return
   saving.value = true
   error.value = ''
-  const user = auth.currentUserId, tenant = auth.effectiveTenantId
-  const unchanged = () => user === auth.currentUserId && tenant === auth.effectiveTenantId
-  const fields = { name: title, description: description.value.trim(), document_policy: applied.value }
+  const fields = { name: name.value.trim(), description: description.value.trim(), document_policy: applied.value }
+  const department = departmentId.value
   try {
+    const usage = await models.refresh(true)
+    if (!usage || usage !== models.usage || closed) return
     let id: string
     if (props.department) {
-      const reply = await bankSpace.createDepartmentLibrary({ ...fields, department_id: departmentId.value })
+      const reply = await bankSpace.createDepartmentLibrary({ ...fields, department_id: department })
       id = reply.kb_id
     } else {
-      try {
-        await resources.ensureModels(true)
-      } catch {
-        throw new Error('模型列表加载失败，请稍后重试。')
-      }
-      if (!unchanged()) return
-      const embedding = libraryModelId(resources.allModels, 'Embedding')
-      const summary = libraryModelId(resources.allModels, 'KnowledgeQA')
-      if (!embedding || !summary) {
-        throw new Error(`默认${!embedding ? '向量' : '文本'}模型不可用或有多个候选，请联系平台管理员检查全行默认配置。`)
-      }
-      const reply = await createKnowledgeBase({ ...fields, embedding_model_id: embedding, summary_model_id: summary, type: kind.value })
+      const reply = await createKnowledgeBase({ ...fields, type: kind.value,
+        embedding_model_id: usage.embedding.id, summary_model_id: usage.text.id })
       if (!reply.success || !reply.data?.id) throw new Error('创建未完成，请刷新列表后重试。')
       id = reply.data.id
     }
-    if (id && unchanged()) emit('success', id)
+    if (id && !closed && (!props.department || department === departmentId.value)) emit('success', id)
   } catch (e: any) {
-    error.value = e?.error?.message || e?.message || '创建未完成，请刷新列表后重试。'
+    if (!closed && (!props.department || department === departmentId.value)) {
+      error.value = e?.error?.message || e?.message || '创建未完成，请刷新列表后重试。'
+    }
   } finally { saving.value = false }
 }
 </script>
@@ -141,11 +154,12 @@ async function submit() {
         <t-icon name="control-platform" size="18px"/><span>入库预设</span><small>{{ presetSummary }}</small><t-icon name="chevron-right" size="16px"/>
       </button>
       <span v-else class="create-sub">创建后可逐条添加或批量导入问答。</span>
+      <LibraryModelSummary v-if="!department || departmentId" :models="models" title="预计使用的模型" :disabled="saving" />
       <p v-if="error" ref="errorMessage" class="create-error" role="alert">{{ error }}</p>
     </form>
     <template #footer>
       <t-button theme="default" variant="outline" :disabled="saving" @click="close">取消</t-button>
-      <t-button theme="primary" :loading="saving" :disabled="!advanced && (!name.trim() || (department && !departmentId))" @click="submit">
+      <t-button theme="primary" :loading="saving" :disabled="!advanced && !canCreate" @click="submit">
         {{ advanced ? '应用设置' : applied ? '创建知识库' : '快捷创建' }}
       </t-button>
     </template>
@@ -177,7 +191,7 @@ async function submit() {
 .create-sub select{color:inherit;background:transparent;border:none;max-width:100%}
 .create-back,.create-glyph{display:grid;place-items:center;height:42px;width:42px;flex:none;border-radius:var(--app-radius-xl);background:var(--app-ink);color:var(--app-surface)}
 .create-back{cursor:pointer;border:1px solid var(--app-line);color:var(--app-ink);background:var(--app-bg);border-radius:var(--app-radius-pill)}
-.create-body,.create-field{display:grid;gap:var(--app-space-5);font-size:var(--app-text-base)}
+.create-body,.create-field{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--app-space-4);font-size:var(--app-text-base)}
 .create-field{gap:var(--app-space-2)}
 .create-label{justify-content:space-between;font-weight:500}
 .create-body button{cursor:pointer;border:0;font-family:inherit;transition:background-color var(--app-motion-fast),border-color var(--app-motion-fast)}

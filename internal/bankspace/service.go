@@ -24,6 +24,7 @@ type NativeKBPreparer interface {
 type Options struct {
 	// NativeKB prepares department libraries like the native create endpoint.
 	NativeKB NativeKBPreparer
+	Models   interfaces.ModelService
 	// Enrollment returns the registration store with native tenant
 	// provisioning bound for this request (resolved outside transactions).
 	Enrollment func(context.Context) *bankenrollment.Store
@@ -37,6 +38,7 @@ type Options struct {
 type Service struct {
 	db         *gorm.DB
 	native     NativeKBPreparer
+	models     interfaces.ModelService
 	enrollment func(context.Context) *bankenrollment.Store
 	now        func() time.Time
 	scans      documentScans
@@ -51,7 +53,7 @@ func New(db *gorm.DB, o Options) *Service {
 		o.Now = time.Now
 	}
 	return &Service{db: db.Session(&gorm.Session{Logger: logger.Discard}), native: o.NativeKB, enrollment: o.Enrollment, now: o.Now,
-		labels: classificationLabels(o.ClassificationLabels), shares: o.Shares}
+		labels: classificationLabels(o.ClassificationLabels), shares: o.Shares, models: o.Models}
 }
 
 // Actor is a verified interactive Web user.

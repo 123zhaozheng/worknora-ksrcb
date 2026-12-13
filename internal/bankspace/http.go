@@ -74,6 +74,10 @@ func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
 func (s *Service) Register(v1 *gin.RouterGroup) {
 	g := v1.Group("/bank/space", requireWeb)
 	s.registerDocuments(g)
+	g.GET("/model-usage", func(c *gin.Context) {
+		usage, err := s.modelUsage(c.Request.Context(), actorOf(c), c.Query("kb_id"), c.Query("department_id"))
+		reply(c, usage, err)
+	})
 	g.GET("/me", func(c *gin.Context) { x, err := s.Me(c.Request.Context(), actorOf(c)); reply(c, x, err) })
 
 	g.GET("/libraries/overview", func(c *gin.Context) { x, err := s.Overview(c.Request.Context(), actorOf(c)); reply(c, x, err) })

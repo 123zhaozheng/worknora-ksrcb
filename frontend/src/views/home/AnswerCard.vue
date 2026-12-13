@@ -71,6 +71,11 @@ async function feedback(choice: Feedback) {
     </p>
     <p v-if="answer?.partial && answer.outcome !== 'unavailable'" class="warning">部分来源未完成检索，结果可能不完整。</p>
     <p v-if="rankingNotice(answer)" :class="answer?.degraded ? 'warning' : 'notice'">{{ rankingNotice(answer) }}</p>
+    <p v-if="answer?.rerank_model?.name && answer.rerank_outcome !== 'no_candidates'" class="notice rank">
+      <span>{{ answer.rerank_outcome === 'ok' ? '本次重排' : '重排配置' }}</span>
+      <span>{{ answer.rerank_model.name }}</span>
+      <span>{{ answer.rerank_model.source === 'tenant' ? '工作区指定' : answer.rerank_model.source === 'bank' ? '全行默认' : '自动选择' }}</span>
+    </p>
     <p v-if="missingParts(answer)" class="notice">{{ missingParts(answer) }}缺少明确依据，仅列出已核实的原文。</p>
     <div v-for="({ document: doc, citation }, index) in citations" :key="`${citation.chunk_id}:${citation.start}`" class="claim">
       <span class="quotation">{{ citation.sentence }}</span>
@@ -98,6 +103,8 @@ strong{font-size:var(--app-text-base);color:var(--app-ink);font-weight:600}
 .claim,.warning,.feedback{margin:var(--app-space-2) 0 0}
 .warning{color:var(--app-status-pending);font-size:var(--app-text-sm)}
 .notice{color:var(--app-ink-2);font-size:var(--app-text-sm);margin:var(--app-space-2) 0 0}
+.rank{display:flex;flex-wrap:wrap;gap:var(--app-space-2)}
+.rank span:nth-child(2){font-weight:500;color:var(--app-ink)}
 .quotation{white-space:pre-wrap}
 button{font:inherit;cursor:pointer;color:inherit;border:0;background:none;padding:0}
 .link{font-weight:500;color:var(--app-ink);text-decoration:underline;text-underline-offset:3px}

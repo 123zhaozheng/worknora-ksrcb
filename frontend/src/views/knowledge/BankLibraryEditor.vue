@@ -6,6 +6,9 @@ import { useModalShell } from '@/composables/useModalShell'
 import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
 import { permissionCanEditKB } from '@/utils/kbPermission'
+import { get } from '@/utils/request'
+import { useLibraryModels } from './bankLibraryModels'
+import LibraryModelSummary from './LibraryModelSummary.vue'
 import CreateLibraryDialog from './CreateLibraryDialog.vue'
 import DocumentGovernance from './DocumentGovernance.vue'
 import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue'
@@ -13,6 +16,7 @@ import KnowledgeBaseEditorModal from './KnowledgeBaseEditorModal.vue'
 const props = defineProps<{ visible: boolean; mode: 'create' | 'edit'; kbId?: string; initialType?: 'document' | 'faq' }>()
 const emit = defineEmits<{ 'update:visible': [value: boolean]; success: [id: string] }>()
 const auth = useAuthStore(), uiStore = useUIStore()
+const models = useLibraryModels(get)
 const governanceOnly = computed(() => props.mode === 'edit' && props.initialType !== 'faq' &&
   uiStore.kbEditorInitialSection === 'governance')
 const adminEdit = computed(() => auth.isSystemAdmin && props.mode === 'edit' && !governanceOnly.value)
@@ -35,11 +39,12 @@ let generation = 0
 async function load() {
   const gen = ++generation
   const id = props.kbId
+  models.reset()
   original.value = undefined
   governanceExpanded.value = governanceOnly.value
   name.value = description.value = err.value = ''
   canGovern.value = saving.value = loading.value = false
-  if (!props.visible || adminEdit.value || props.mode !== 'edit' || !id) return
+  if (!props.visible || adminEdit.value || props.mode !== 'edit' || !id || !auth.currentUserId) return
   loading.value = true
   try {
     let documentLibrary = governanceOnly.value
@@ -53,12 +58,14 @@ async function load() {
         name.value = kb.name
         description.value = kb.description || ''
         original.value = { name: name.value, description: description.value }
+        void models.load({ kb_id: id })
       }
     }
     if (documentLibrary) {
       const access = await bankSpace.myAccess(id)
       if (gen !== generation) return
       canGovern.value = access.can_manage && !!access.can_govern
+      if (!original.value && canGovern.value && !governanceOnly.value) void models.load({ kb_id: id })
     }
     if (!original.value && !canGovern.value) err.value = '没有权限修改此知识库的设置。'
   } catch {
@@ -68,7 +75,7 @@ async function load() {
   }
 }
 watch([() => props.visible, () => props.mode, () => props.kbId, adminEdit, governanceOnly,
-  () => auth.currentUserId, () => auth.effectiveTenantId], load, { immediate: true })
+  () => auth.currentUserId, () => auth.effectiveTenantId], load, { immediate: true, flush: 'sync' })
 onBeforeUnmount(() => { generation++ })
 
 function saved(id: string) {
@@ -117,6 +124,7 @@ async function save() {
         <label>名称<input v-model="name" autofocus required maxlength="50" :disabled="busy"/></label>
         <label>说明（选填）<textarea v-model="description" rows="2" maxlength="200" :disabled="busy"/></label>
       </form>
+      <LibraryModelSummary v-if="original || (canGovern && !governanceOnly)" :models="models" title="模型使用情况" :disabled="busy" />
       <p v-if="err" role="alert">{{ err }} <t-button v-if="!original" variant="outline" size="small" @click="load">重试</t-button></p>
       <p v-else-if="loading && !original" role="status">正在读取…</p>
       <div v-if="canGovern && kbId && visible" :inert="saving">

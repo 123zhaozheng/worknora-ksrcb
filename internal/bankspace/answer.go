@@ -75,6 +75,7 @@ type Answer struct {
 	PrintRestricted bool             `json:"print_restricted,omitempty"`
 
 	RerankOutcome types.RerankOutcome `json:"rerank_outcome,omitempty"`
+	RerankModel   *ModelSlot          `json:"rerank_model,omitempty"`
 	Parts         []AnswerPart        `json:"parts,omitempty"`
 }
 
@@ -219,6 +220,7 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 		}
 	}
 	var hits []*types.SearchResult
+	var rankID, rankSource string
 	for modelID, group := range groups {
 		for _, query := range queries {
 			if ctx.Err() != nil {
@@ -233,13 +235,23 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 				continue
 			}
 			if diagnostics := result.Meta.Rerank; diagnostics != nil {
+				previous := answer.RerankOutcome
 				answer.recordRerank(diagnostics.Outcome)
+				if previous != answer.RerankOutcome {
+					rankID, rankSource = diagnostics.ModelID, diagnostics.ModelSource
+				}
 			}
 			for _, hit := range result.Results {
 				if hit != nil && hit.ID != "" && hit.KnowledgeID != "" {
 					hits = append(hits, hit)
 				}
 			}
+		}
+	}
+	if rankID != "" && s.models != nil {
+		if model, err := s.models.GetModelByID(ctx, rankID); err == nil && model != nil && model.Type == types.ModelTypeRerank {
+			selected := modelSlot(model, rankSource)
+			answer.RerankModel = &selected
 		}
 	}
 	sort.SliceStable(hits, func(left, right int) bool {
