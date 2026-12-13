@@ -16,6 +16,7 @@
                     ? 'modelSettings.builtinModels.descriptionAdmin'
                     : 'modelSettings.builtinModels.description') }}
                 </p>
+                <p v-if="authStore.isSystemAdmin" class="builtin-hint-text">新增模型仅供当前工作区使用。修改内置模型会影响全行使用它的知识库，请勿直接更换已有索引的向量模型或维度。</p>
                 <a class="doc-link" :href="docsUrl('models')" target="_blank"
                   rel="noopener noreferrer">
                   {{ $t('modelSettings.builtinModels.viewGuide') }}
@@ -30,38 +31,49 @@
             v-if="authStore.hasRole('admin')"
             type="button"
             theme="default"
-            variant="text"
-            size="small"
+            variant="outline"
             class="model-header-action"
             @click="showDebugDrawer = true"
           >
             <template #icon><play-circle-icon /></template>
             {{ $t('modelSettings.actions.debugModel') }}
           </t-button>
-          <t-button v-if="authStore.isSystemAdmin" id="model-discovery-open" size="small"
-            theme="default" variant="text" class="model-header-action" :disabled="loading || loadError || state.saving"
-            @click="showDiscovery = true">
-            <template #icon><t-icon name="search" /></template>
-            发现模型
+          <t-button v-if="authStore.isSystemAdmin" id="model-discovery-open" data-guide="settings-add-model"
+            class="add-model" :theme="muteAdd ? 'default' : 'primary'" :variant="muteAdd ? 'outline' : 'base'"
+            :disabled="loading || loadError || state.saving" @click="openDiscovery()">
+            <template #icon><add-icon /></template>
+            添加服务商
           </t-button>
-          <t-button v-if="authStore.hasRole('admin')" size="small" data-guide="settings-add-model"
-            class="add-model" @click="openAddDialog">
+          <t-button v-else-if="authStore.hasRole('admin')" data-guide="settings-add-model" class="add-model"
+            :theme="muteAdd ? 'default' : 'primary'" :variant="muteAdd ? 'outline' : 'base'" @click="openAddDialog">
             <template #icon><add-icon /></template>
             {{ $t('modelSettings.actions.addModel') }}
           </t-button>
         </div>
       </div>
-      <p class="bank-model-scope">新增模型仅供当前工作区使用。修改内置模型会影响全行使用它的知识库，请勿直接更换已有索引的向量模型或维度。</p>
     </div>
 
-    <div v-if="loading" class="empty-state" role="status">正在加载模型服务…</div>
+    <div v-if="loading" class="models-loading" role="status" aria-label="正在加载模型服务">
+      <div v-if="authStore.isSystemAdmin" class="loading-slots">
+        <span v-for="item in purposes" :key="item.key" class="app-skeleton" />
+      </div>
+      <span v-for="index in 3" :key="index" class="app-skeleton" />
+    </div>
     <div v-else-if="loadError" class="empty-state" role="alert">
       未能加载模型列表
       <t-button theme="default" variant="outline" size="small" @click="loadModels">重新加载</t-button>
     </div>
     <template v-else>
       <BankModelDefaults v-if="authStore.isSystemAdmin" :state="state" :models="allModels"
-        :connections="connections" @save="saveDefaults" @reload="loadModels" />
+        :connections="connections" :drawer-open="drawerOpen" @save="saveDefaults" @reload="loadModels"
+        @configure="openDiscovery(undefined, $event)">
+        <template #model-meta="{ model }">
+          <span v-if="model.type === 'KnowledgeQA' && model.parameters.context_window" :title="contextWindowTitle(model.parameters.context_window)">
+            {{ formatContextWindow(model.parameters.context_window) }} 上下文 ·
+          </span>
+          <span class="slot-vendor">{{ vendorLabel(model.parameters.provider, model.source, backendTypeToModelType[model.type]) }}</span>
+        </template>
+      </BankModelDefaults>
       <section class="providers" data-guide="settings-models" aria-label="服务商">
         <header class="provider-tools">
           <h3>服务商</h3>
@@ -77,57 +89,47 @@
           </div>
         </header>
         <div v-if="!filteredGroups.length" class="empty-state">
-          {{ allModels.length ? '没有匹配的模型' : '暂无模型服务，可添加工作区私有模型。' }}
+          <t-icon :name="allModels.length ? 'search' : 'server'" size="20px" aria-hidden="true" />
+          {{ allModels.length ? '没有匹配的模型' : '暂无模型服务' }}
           <t-button v-if="allModels.length" variant="text" theme="default" size="small"
             @click="modelQuery = ''; activeTypeFilter = 'all'">清除筛选</t-button>
+          <t-button v-else-if="authStore.isSystemAdmin" variant="outline" theme="default"
+            :disabled="state.saving" @click="openDiscovery()">添加服务商</t-button>
+          <t-button v-else-if="authStore.hasRole('admin')" variant="outline" theme="default"
+            @click="openAddDialog">{{ $t('modelSettings.actions.addModel') }}</t-button>
         </div>
         <article v-for="group in filteredGroups" :key="group.key" class="provider-card">
-          <header class="provider-header">
-            <img v-if="group.icon" :src="group.icon" alt="" />
-            <t-icon v-else name="server" size="18px" aria-hidden="true" />
-            <div class="provider-name">
-              <strong>{{ group.vendor }}</strong>
+          <div class="provider-identity">
+            <BankModelIcon :provider="group.provider" :model="group.items[0].name" :size="24" />
+            <span class="provider-name">
+              <strong :title="group.vendor">{{ group.vendor }}</strong>
               <span :title="group.host">{{ group.host }}</span>
-            </div>
-            <t-button size="small" variant="outline" theme="default" :aria-label="`配置 ${group.vendor} ${group.host}`"
-              @click="openGroup = group.key">
-              <template #icon><t-icon name="setting" /></template>配置
-            </t-button>
-          </header>
-          <div v-for="model in group.items" :key="model.id" class="model-row">
-            <button type="button" class="model-card"
+            </span>
+          </div>
+          <div class="model-chips">
+            <button v-for="model in group.items" :key="model.id" type="button" class="model-card model-chip"
               :class="[`model-card--${model._modelType}`, { 'model-card--builtin': model.isBuiltin }]"
-              :disabled="!canEditModel(model) || state.saving" :aria-label="`编辑${typeLabel(model._modelType)}模型 ${modelDisplayName(model)}`"
+              :disabled="!canEditModel(model) || state.saving" :title="modelDescription(model)"
+              :aria-label="`编辑${typeLabel(model._modelType)}模型 ${modelDisplayName(model)}`"
               @click="editModel(model._modelType, model)">
               <span class="model-purpose">{{ typeLabel(model._modelType) }}</span>
-              <span class="model-info">
-                <span class="model-card__title" :title="modelDisplayName(model)">{{ modelDisplayName(model) }}</span>
-                <span class="model-spec">
-                  <span v-if="model._modelType === 'embedding'">{{ model.dimension ? `${model.dimension} 维` : '维度未知' }}</span>
-                  <span v-if="model._modelType === 'chat' || model._modelType === 'vllm'" :title="contextWindowTitle(model.contextWindow)">
-                    {{ formatContextWindow(model.contextWindow) }} 上下文
-                  </span>
-                  <span v-if="model.supportsVision || model.capabilities?.input?.includes('image')">支持图像</span>
-                  <span v-if="model.defaultFor.length">工作区默认</span>
-                </span>
-              </span>
-              <span class="scope" :class="{ 'scope-default': isBankDefault(model) }">{{ scopeLabel(model) }}</span>
-              <span class="row-status">
-                <span class="activation" :class="{ active: model.status === 'active' }">{{ modelStatus(model.status) }}</span>
-                <ModelCheckStatus v-if="model.purpose && authStore.isSystemAdmin" :state="state" :id="model.id" />
-              </span>
-              <t-icon class="edit-icon" name="edit-1" aria-hidden="true" />
+              <span class="model-card__title">{{ modelDisplayName(model) }}</span>
+              <ModelCheckStatus v-if="model.purpose && authStore.isSystemAdmin && model.status === 'active'"
+                :state="state" :id="model.id" dot-only />
+              <span v-else class="activation" :class="{ active: model.status === 'active' }" :title="modelStatus(model.status)" />
             </button>
-            <t-popconfirm v-if="canDeleteModel(model)"
-              :content="$t('modelSettings.confirmDelete', { name: modelDisplayName(model) })"
-              :confirm-btn="{ content: $t('common.delete'), theme: 'danger' }"
-              :cancel-btn="{ content: $t('common.cancel') }" placement="bottom-right"
-              @confirm="deleteModel(model._modelType, model.id)">
-              <t-button theme="default" shape="square" variant="text" size="small"
-                :aria-label="`删除 ${modelDisplayName(model)}`">
-                <template #icon><t-icon name="delete" /></template>
+          </div>
+          <div class="provider-actions">
+            <t-button v-if="authStore.isSystemAdmin" class="fetch-models" size="small" variant="text" theme="default"
+              :disabled="state.saving" :aria-label="`获取模型 ${group.vendor} ${group.host}`" @click="openDiscovery(group)">
+              获取模型
+            </t-button>
+            <div class="provider-header">
+              <t-button size="small" variant="outline" theme="default" :aria-label="`配置 ${group.vendor} ${group.host}`"
+                @click="openGroup = group.key">
+                <template #icon><t-icon name="setting" /></template>配置
               </t-button>
-            </t-popconfirm>
+            </div>
           </div>
         </article>
       </section>
@@ -135,19 +137,40 @@
 
     <SettingDrawer :visible="!!currentGroup" title="服务商配置" :description="currentGroup?.label"
       :z-index="2200" width="520px" hide-footer @update:visible="visible => { if (!visible) openGroup = '' }">
+      <template v-if="currentGroup" #headerIcon>
+        <BankModelIcon :provider="currentGroup.provider" :model="currentGroup.items[0].name" :size="24" />
+      </template>
       <div v-if="currentGroup" class="connection-panel">
         <p>每个模型单独管理凭据。检测使用已保存的配置，编辑器内的测试仅验证草稿。</p>
+        <p v-if="currentGroup.items.some(model => model.isBuiltin)" class="connection-warning">修改内置模型会影响全行使用它的知识库。请勿直接更换已有索引的向量模型或维度。</p>
         <article v-for="model in currentGroup.items" :key="model.id" class="connection-item">
           <div class="connection-title">
             <span class="model-purpose">{{ typeLabel(model._modelType) }}</span>
             <strong>{{ modelDisplayName(model) }}</strong>
             <t-button size="small" variant="outline" theme="default" :disabled="!canEditModel(model) || state.saving"
-              @click="editModel(model._modelType, model)">编辑</t-button>
+              :aria-label="`编辑 ${modelDisplayName(model)}`" @click="editModel(model._modelType, model)">
+              <template #icon><t-icon name="edit-1" /></template>编辑
+            </t-button>
+            <t-popconfirm v-if="canDeleteModel(model)" :popup-props="{ attach: 'body', zIndex: 2300 }"
+              :content="$t('modelSettings.confirmDelete', { name: modelDisplayName(model) })"
+              :confirm-btn="{ content: $t('common.delete'), theme: 'danger' }"
+              :cancel-btn="{ content: $t('common.cancel') }" placement="bottom-right"
+              @confirm="deleteModel(model._modelType, model.id)">
+              <t-button class="model-delete" theme="default" shape="square" variant="text" size="small"
+                :disabled="state.saving" :aria-label="`删除 ${modelDisplayName(model)}`" :title="`删除 ${modelDisplayName(model)}`">
+                <template #icon><t-icon name="delete" /></template>
+              </t-button>
+            </t-popconfirm>
           </div>
           <div class="connection-details">
             <span>{{ scopeLabel(model) }}</span>
             <span class="activation" :class="{ active: model.status === 'active' }">{{ modelStatus(model.status) }}</span>
-            <span v-if="model.dimension">{{ model.dimension }} 维</span>
+            <span v-if="model._modelType === 'embedding'">{{ model.dimension ? `${model.dimension} 维` : '维度未知' }}</span>
+            <span v-if="model._modelType === 'chat' || model._modelType === 'vllm'" :title="contextWindowTitle(model.contextWindow)">
+              {{ formatContextWindow(model.contextWindow) }} 上下文
+            </span>
+            <span v-if="model.supportsVision || model.capabilities?.input?.includes('image')">支持图像</span>
+            <span v-if="model.defaultFor.length">工作区默认</span>
             <span v-if="model.credentials?.api_key">密钥{{ model.credentials.api_key.configured ? '已配置' : '未配置' }}</span>
             <span v-if="model.credentials?.app_secret?.configured">应用密钥已配置</span>
           </div>
@@ -279,7 +302,8 @@
       :save-model="handleModelSave" @credentials-changed="loadModels" />
     <ModelDebugDrawer v-model:visible="showDebugDrawer" :models="allModels" />
     <BankModelDiscovery v-if="authStore.isSystemAdmin && showDiscovery" :existing="allModels"
-      @close="showDiscovery = false" @completed="loadModels" />
+      :initial-base="discoveryBase" :initial-provider="discoveryProvider" :initial-purpose="discoveryPurpose"
+      @manual="openAddDialog()" @close="showDiscovery = false" @completed="loadModels" />
 
   </div>
 </template>
@@ -292,11 +316,12 @@ import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import ModelEditorDialog from '@/components/ModelEditorDialog.vue'
 import ModelDebugDrawer from '@/components/ModelDebugDrawer.vue'
+import BankModelIcon from '@/components/BankModelIcon.vue'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import BankModelDefaults from './BankModelDefaults.vue'
 import BankModelDiscovery from './BankModelDiscovery.vue'
 import ModelCheckStatus from './ModelCheckStatus.vue'
-import { groupConnections, modelStatus, purposes, useBankModelPolicy } from './bankModelPolicy'
+import { groupConnections, modelStatus, purposes, useBankModelPolicy, type Purpose } from './bankModelPolicy'
 import {
   listModels,
   createModel,
@@ -339,6 +364,9 @@ type FilterType = 'all' | ModelType
 const showDialog = ref(false)
 const showDebugDrawer = ref(false)
 const showDiscovery = ref(false)
+const discoveryBase = ref('')
+const discoveryProvider = ref('')
+const discoveryPurpose = ref<Purpose['type'] | ''>('')
 const showUsageDialog = ref(false)
 const usageConflict = ref<ModelUsageDetails | null>(null)
 const usageConflictModelName = ref('')
@@ -374,6 +402,8 @@ const allModels = ref<ModelConfig[]>([])
 const loadError = ref(false)
 const openGroup = ref('')
 const state = reactive(useBankModelPolicy(() => authStore.isSystemAdmin, () => allModels.value))
+const drawerOpen = computed(() => !!openGroup.value || showDialog.value || showDebugDrawer.value || showDiscovery.value || showUsageDialog.value)
+const muteAdd = computed(() => drawerOpen.value || state.changes.length > 0)
 
 async function saveDefaults() {
   if (await state.save()) MessagePlugin.success('已更新全行默认模型')
@@ -461,15 +491,9 @@ const sourceLabel = (type: ModelType) => {
 // store), so the model card and the editor dropdown always agree. Falls
 // back to the raw id when the catalog has not loaded yet, and to '' when
 // the backend didn't store a provider — caller falls back to sourceLabel().
-const providerLabel = (model: any): string => {
-  const id = model.provider
+const providerLabel = (id?: string): string => {
   if (!id) return ''
   return providersStore.labelFor(id, String(locale.value || '')) || id
-}
-
-const vendorIcon = (model: any): string => {
-  if (model.source === 'local' || !model.provider) return ''
-  return providersStore.iconFor(model.provider)
 }
 
 // What the vendor chip on a card shows. Keeps the chip text uniformly
@@ -482,17 +506,19 @@ const vendorIcon = (model: any): string => {
 //            blows out the card chip row, and the "OpenAI 兼容" framing
 //            isn't meaningful to most end users (they didn't pick "I
 //            want OpenAI compatibility", they just pasted a base URL).
-const vendorLabel = (model: any): string => {
-  if (model.source === 'local') return 'Ollama'
-  if (model.provider === 'generic') {
-    return t('modelSettings.source.custom')
-  }
-  return providerLabel(model) || sourceLabel(model._modelType)
+const vendorLabel = (provider: string | undefined, source: ModelConfig['source'], type: ModelType): string => {
+  if (source === 'local') return 'Ollama'
+  if (provider === 'generic') return t('modelSettings.source.custom')
+  return providerLabel(provider) || sourceLabel(type)
 }
 
 const modelDisplayName = (model: any) => {
   const displayName = typeof model.displayName === 'string' ? model.displayName.trim() : ''
   return displayName || model.name
+}
+
+function modelDescription(model: ModelRow) {
+  return [modelDisplayName(model), scopeLabel(model), modelStatus(model.status)].join(' · ')
 }
 
 const contextWindowTitle = (tokens?: number) => {
@@ -504,8 +530,9 @@ const contextWindowTitle = (tokens?: number) => {
 
 const groups = computed(() => groupConnections(allLegacyModels.value).map(group => {
   const first = group.items[0]
-  const vendor = vendorLabel(first)
-  return { ...group, vendor, icon: vendorIcon(first), label: `${vendor} · ${group.host}` }
+  const provider = first.source === 'local' ? 'ollama' : first.provider
+  const vendor = vendorLabel(provider, first.source, first._modelType)
+  return { ...group, vendor, provider, label: `${vendor} · ${group.host}` }
 }))
 const currentGroup = computed(() => groups.value.find(group => group.key === openGroup.value))
 const connections = computed(() => {
@@ -546,9 +573,30 @@ const loadModels = async () => {
   }
 }
 
-// 打开添加对话框；类型在抽屉内选择，此处仅按当前 Tab 预填默认值
+function discoveryAddress(value: string) {
+  const base = value.trim().replace(/\/+$/, '')
+  if (!/^https?:\/\//.test(base) || /[?#\\\s]/.test(base)) return ''
+  try {
+    const url = new URL(base)
+    return url.username || url.password ? '' : base
+  } catch {
+    return ''
+  }
+}
+
+function openDiscovery(group?: typeof groups.value[number], purpose: Purpose['type'] | '' = '') {
+  if (!authStore.isSystemAdmin || loading.value || loadError.value || state.saving) return
+  openGroup.value = ''
+  discoveryBase.value = group ? discoveryAddress(group.items[0].baseUrl) : ''
+  discoveryProvider.value = group?.provider ?? ''
+  discoveryPurpose.value = purpose
+  showDiscovery.value = true
+}
+
 const openAddDialog = () => {
-  currentModelType.value = activeTypeFilter.value === 'all' ? 'chat' : activeTypeFilter.value
+  currentModelType.value = discoveryPurpose.value
+    ? backendTypeToModelType[discoveryPurpose.value]
+    : activeTypeFilter.value === 'all' ? 'chat' : activeTypeFilter.value
   editingModel.value = null
   showDialog.value = true
 }
@@ -745,6 +793,7 @@ const deleteModel = async (_type: ModelType, modelId: string) => {
   } catch (error: any) {
     console.error('删除模型失败:', error)
     if (error instanceof ModelInUseError) {
+      openGroup.value = ''
       usageConflict.value = error.details
       usageConflictModelName.value = model?.display_name || model?.name || modelId
       showUsageDialog.value = true
@@ -828,12 +877,6 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
 <style lang="less" scoped>
 @import (reference) '@/components/css/settings-section.less';
 
-.bank-model-scope {
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
-  line-height: 1.6;
-  margin: var(--app-space-1) 0 0;
-}
 .model-settings {
   width: 100%;
   min-width: 0;
@@ -846,23 +889,16 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   .settings-section-header();
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  margin-bottom: 12px;
-  flex-shrink: 0;
+  gap: var(--app-space-2);
+  margin-bottom: var(--app-space-5);
 
   &__top {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
     flex-wrap: wrap;
-    gap: 12px;
-    padding-right: 32px;
+    gap: var(--app-space-2);
+    padding-right: var(--app-space-5);
   }
 
-  h2 {
-    margin: 0;
-  }
-
+  h2 { margin: 0; font-family: var(--app-font-serif); font-weight: 600; }
 }
 
 .model-title {
@@ -879,44 +915,20 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: var(--app-space-3);
+
+  .t-button {
+    height: var(--app-control-h);
+    padding-inline: var(--app-space-4);
+    font-size: var(--app-text-base);
+    font-weight: 500;
+    border-radius: var(--app-radius-md);
+  }
 }
 
-.add-model.t-button {
-  min-height: 32px;
-  padding-inline: var(--app-space-3);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-ink);
-  color: var(--app-surface);
-  border-color: var(--app-ink);
-  font-size: var(--app-text-md);
-
-  &:hover { opacity: .86; }
-}
-
-.model-header-action.t-button {
-  flex-shrink: 0;
-  min-height: 32px;
-  padding: 0 12px;
-  gap: 6px;
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-sm);
-  background: var(--td-bg-color-container);
-  color: var(--td-text-color-primary);
-  font-size: var(--app-text-md);
-
-  &:hover:not(:disabled) {
-    background: var(--td-bg-color-container-hover);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--td-brand-color);
-    outline-offset: 2px;
-  }
-
-  :deep(.t-icon) {
-    color: var(--td-brand-color);
-  }
+.model-settings .t-button:focus-visible, .provider-filters select:focus-visible, .connection-panel .t-button:focus-visible {
+  outline: 2px solid var(--app-ink);
+  outline-offset: 2px;
 }
 
 .builtin-models-hint {
@@ -950,7 +962,7 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   &:hover { text-decoration: underline; }
 }
 
-.providers, .connection-panel {
+.providers, .connection-panel, .models-loading, .loading-slots {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--app-space-3);
@@ -959,28 +971,37 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   line-height: 1.6;
 }
 
-.providers { margin-top: var(--app-space-5); }
+.loading-slots {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-bottom: var(--app-space-5);
+  span { min-height: 148px; }
+}
+.models-loading > span { min-height: 64px; }
+.providers { margin-top: var(--app-space-6); gap: var(--app-space-2); }
 
-.provider-tools, .provider-header, .provider-name, .model-spec,
+.provider-tools, .provider-identity, .model-chips, .provider-actions,
 .connection-title, .connection-details, .connection-check, .empty-state {
   display: flex;
   align-items: center;
   gap: var(--app-space-2);
 }
 
+.provider-tools { margin-bottom: var(--app-space-1); }
 .provider-tools h3 {
+  font-family: var(--app-font-serif);
   color: var(--app-ink);
   font-size: var(--app-text-lg);
   font-weight: 600;
   margin: 0;
 }
+.provider-count { font-variant-numeric: tabular-nums; }
 
 .provider-filters {
   margin-left: auto;
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
   gap: var(--app-space-2);
-  width: min(100%, 330px);
+  width: min(100%, 320px);
   select {
     height: 32px;
     padding: 0 var(--app-space-2);
@@ -997,24 +1018,37 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
 
 .provider-card, .connection-item, .empty-state {
   border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
+  border-radius: var(--app-radius-xl);
   overflow: hidden;
-  background: var(--app-surface);
+  background: var(--app-bg);
 }
 
 .empty-state {
   justify-content: center;
+  flex-wrap: wrap;
+  color: var(--app-ink-2);
   padding: var(--app-space-5) var(--app-space-2);
   font-size: var(--app-text-base);
 }
 
-.provider-header {
-  padding: var(--app-space-2) var(--app-space-4);
-  background: var(--app-bg);
-  min-height: 28px;
-  img { width: 18px; height: 18px; object-fit: contain; filter: grayscale(1); }
-  img, .t-icon, .t-button { flex: none; }
+.provider-card {
+  display: grid;
+  grid-template-columns: 23% minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--app-space-3);
+  padding: var(--app-space-3) var(--app-space-4);
+  box-sizing: border-box;
+  transition: border-color var(--app-motion-fast) var(--app-ease-out);
+  &:hover, &:focus-within { border-color: var(--app-line-strong); }
 }
+.provider-identity { min-width: 0; color: var(--app-ink); gap: var(--app-space-3); }
+.provider-name { display: grid; grid-template-columns: minmax(0, 1fr); line-height: 1.5; }
+.provider-name span { color: var(--app-ink-2); }
+.provider-actions {
+  gap: var(--app-space-1);
+  .t-button { min-height: 32px; padding-inline: var(--app-space-2); white-space: nowrap; font-weight: 500; }
+}
+.provider-header { display: flex; }
 
 .provider-name, .connection-title strong {
   flex: 1;
@@ -1027,104 +1061,107 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   font-size: var(--app-text-base);
 }
 
-.provider-name > *, .model-card__title {
+.provider-name > *, .model-card__title, .slot-vendor {
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.provider-name strong { font-weight: 600; }
 
-.model-row {
-  position: relative;
-  border-top: 1px solid var(--app-line);
-  &:hover, &:focus-within { background: var(--app-hover); }
-  > :deep(.t-button) {
-    position: absolute;
-    right: var(--app-space-2);
-    top: 50%;
-    transform: translateY(-50%);
-  }
-}
+.model-chips { min-width: 0; flex-wrap: wrap; gap: 6px; }
 
-.model-card {
-  width: 100%;
+.model-chip {
   box-sizing: border-box;
-  display: grid;
-  grid-template-columns: 40px minmax(0, 1fr) 84px 164px 18px;
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 32px;
+  gap: 6px;
   align-items: center;
-  gap: var(--app-space-3);
-  text-align: left;
-  padding: var(--app-space-2) 40px var(--app-space-2) var(--app-space-4);
-  min-height: 58px;
-  background: transparent;
-  border: 0;
+  padding: var(--app-space-1) var(--app-space-2) var(--app-space-1) var(--app-space-1);
+  background: var(--app-surface);
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-lg);
   font: inherit;
   color: inherit;
+  transition: background-color var(--app-motion-fast) var(--app-ease-out), border-color var(--app-motion-fast) var(--app-ease-out);
   &:enabled { cursor: pointer; }
-  &:focus-visible { outline: 2px solid var(--app-ink); outline-offset: -2px; }
+  &:enabled:hover { background: var(--app-hover); border-color: var(--app-line-strong); }
+  &:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
 }
 
-.model-purpose, .scope {
-  justify-self: start;
-  padding: 2px 6px;
+.model-purpose {
+  padding: 1px 6px;
   border-radius: var(--app-radius-sm);
   background: var(--app-bg);
   white-space: nowrap;
+  color: var(--app-ink-2);
+  font-weight: 500;
   font-size: var(--app-text-sm);
 }
-
-.model-purpose { color: var(--app-ink); }
-.scope-default { color: var(--app-ink); background: var(--app-selected); font-weight: 500; }
-.model-info, .row-status { display: grid; grid-template-columns: minmax(0, 1fr); }
-.model-spec { flex-wrap: wrap; row-gap: 0; font-variant-numeric: tabular-nums; }
-.edit-icon { font-size: var(--app-text-lg); }
 .activation {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   &::before {
     content: '';
-    width: 6px;
-    height: 6px;
+    width: 7px;
+    height: 7px;
+    box-sizing: border-box;
     border-radius: 50%;
     border: 1px solid var(--app-ink-2);
   }
-  &.active::before { background: var(--app-ink-2); }
+  &.active { color: var(--app-ink); }
+  &.active::before { background: var(--app-status-ok); border-color: var(--app-status-ok); }
 }
 
 .connection-panel p { margin: 0; }
+.connection-warning { padding: var(--app-space-3); border-radius: var(--app-radius-md); background: var(--app-surface); }
 .connection-item { padding: var(--app-space-3) var(--app-space-4); }
+.connection-item .model-purpose { background: var(--app-surface); }
+.model-delete { color: var(--app-ink-2); &:hover { color: var(--app-status-danger); } }
 .connection-title strong { overflow-wrap: anywhere; }
+.connection-title .t-button, .connection-check .t-button { flex: none; min-height: 28px; }
 .connection-details {
   gap: var(--app-space-1) var(--app-space-3);
   flex-wrap: wrap;
   margin-block: var(--app-space-2);
+  font-variant-numeric: tabular-nums;
 }
 .connection-check {
   border-top: 1px solid var(--app-line);
   padding-top: var(--app-space-2);
   justify-content: space-between;
-  .t-button { flex: none; }
 }
 
-@container (max-width: 580px) {
+@container (max-width: 690px) {
+  .provider-card { padding-inline: var(--app-space-3); gap: var(--app-space-2); grid-template-columns: 26% minmax(0, 1fr) auto; }
+  .provider-identity { gap: var(--app-space-2); }
+}
+
+@container (max-width: 610px) {
+  .loading-slots { grid-template-columns: minmax(0, 1fr); }
   .provider-tools { flex-wrap: wrap; }
   .provider-filters { width: 100%; }
-  .provider-header { padding-inline: var(--app-space-3); }
-  .provider-name { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
-  .model-card {
-    grid-template-columns: 36px minmax(0, 1fr) auto 16px;
-    padding-left: var(--app-space-3);
-    gap: var(--app-space-1) var(--app-space-2);
-  }
-  .row-status { grid-column: 2/-1; display: flex; flex-wrap: wrap; gap: 0 var(--app-space-3); }
-  .edit-icon { grid-column: 4; grid-row: 1; }
+  .provider-filters select, .provider-filters :deep(.t-input), .provider-actions .t-button,
+  .model-chip, .empty-state .t-button { min-height: 44px; }
+  .provider-card { grid-template-columns: minmax(0, 1fr) auto; }
+  .provider-actions { grid-column: 2; grid-row: 1; }
+  .model-chips { grid-column: 1/-1; }
 }
 
-@container (max-width: 380px) {
-  .model-card { grid-template-columns: 36px minmax(0, 1fr) 16px; }
-  .edit-icon { grid-column: 3; }
-  .scope { grid-column: 2/-1; }
+@container (max-width: 440px) {
+  .section-header__top { padding-right: 0; }
+  .model-title-help { width: 44px; height: 44px; }
+  .model-header-actions { gap: var(--app-space-2); }
+  .model-header-actions .t-button { min-height: 44px; padding-inline: var(--app-space-2); }
   .provider-filters { grid-template-columns: 84px minmax(0, 1fr); }
+}
+
+@media (max-width: 720px) {
+  .connection-panel .t-button { min-width: 44px; min-height: 44px; }
 }
 
 .model-usage-dialog__description {

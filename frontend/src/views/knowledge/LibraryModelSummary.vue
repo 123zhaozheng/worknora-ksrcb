@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import BankModelIcon from '@/components/BankModelIcon.vue'
 import { modelRows, type useLibraryModels } from './bankLibraryModels'
 
 const props = defineProps<{ models: ReturnType<typeof useLibraryModels>; title: string; disabled: boolean }>()
@@ -22,6 +23,7 @@ watch(message, value => {
       <div v-for="row in modelRows(models.usage)" :key="row.label">
         <dt>{{ row.label }}</dt>
         <dd>
+          <BankModelIcon v-if="!row.unavailable && row.name !== '按召回顺序'" :provider="row.provider" :model="row.name" :size="15" />
           <span :title="row.name">{{ row.name }}</span>
           <small v-if="row.dimension">{{ row.dimension }}</small>
         </dd>

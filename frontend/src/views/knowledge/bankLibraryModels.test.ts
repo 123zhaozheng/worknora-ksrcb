@@ -55,12 +55,15 @@ function dialog(context: TestContext, department = false) {
 test('摘要仅显示脱敏名称、维度和来源，明确重排在提问时解析', async context => {
   const { descriptor } = parse(readFileSync(new URL('./LibraryModelSummary.vue', import.meta.url), 'utf8'))
   const script = compileScript(descriptor, { id: 'summary', inlineTemplate: true })
-  const summary = fixture(context).evaluate(script.content, { vue, './bankLibraryModels': libraryModels }).default
+  const summary = fixture(context).evaluate(script.content, {
+    vue, './bankLibraryModels': libraryModels, '@/components/BankModelIcon.vue': { __esModule: true, default: () => vue.h('svg') },
+  }).default
   const render = (data: libraryModels.ModelUsage) => renderToString(vue.createSSRApp(summary, {
     title: '模型使用情况', disabled: false, models: { usage: data },
   }))
   const html = await render({ ...usage, text: { source: 'bound', name: '历史文本模型' } })
   assert.match(html, /历史文本模型.*本库绑定.*向量乙.*1024 维.*全行默认.*提问时重排.*未配置/s)
+  assert.equal(html.match(/<svg/g)?.length, 2)
   assert.doesNotMatch(html, /vector-id|<select|<input/)
   const failed = await render({ ...usage, rerank: { source: 'unavailable', error: 'private-error' } })
   assert.match(failed, /工作区默认.*提问时重排.*不可用/s)

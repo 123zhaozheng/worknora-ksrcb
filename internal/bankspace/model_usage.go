@@ -15,6 +15,7 @@ import (
 type ModelSlot struct {
 	ID        string `json:"id,omitempty"`
 	Name      string `json:"name,omitempty"`
+	Provider  string `json:"provider,omitempty"`
 	Dimension int    `json:"dimension,omitempty"`
 	Source    string `json:"source"`
 	Error     string `json:"error,omitempty"`
@@ -30,7 +31,7 @@ func modelSlot(model *types.Model, source string) ModelSlot {
 	if model == nil || model.ID == "" || model.Status != types.ModelStatusActive {
 		return ModelSlot{Source: "unavailable", Error: "模型不可用"}
 	}
-	slot := ModelSlot{ID: model.ID, Name: firstText(model.DisplayName, model.Name), Source: source}
+	slot := ModelSlot{ID: model.ID, Name: firstText(model.DisplayName, model.Name), Source: source, Provider: model.Parameters.Provider}
 	if model.Type == types.ModelTypeEmbedding {
 		slot.Dimension = model.Parameters.EmbeddingParameters.Dimension
 	}

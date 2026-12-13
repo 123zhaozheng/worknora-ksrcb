@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
+import BankModelIcon from '@/components/BankModelIcon.vue'
 import { createModel, type ModelConfig } from '@/api/model'
 import { get, post } from '@/utils/request'
 
@@ -14,8 +15,8 @@ type Candidate = {
   dimension: number | ''
   result: '' | 'saving' | 'checking' | 'passed' | 'failed' | 'unknown' | 'unsaved'
 }
-const props = defineProps<{ existing: ModelConfig[] }>()
-const emit = defineEmits<{ close: []; completed: [] }>()
+const props = defineProps<{ existing: ModelConfig[]; initialBase?: string; initialProvider?: string; initialPurpose?: string }>()
+const emit = defineEmits<{ close: []; completed: []; manual: [] }>()
 const admin = '/api/v1/bank/space/admin'
 const purposes = { KnowledgeQA: '文本', Embedding: '向量', Rerank: '重排' } as const
 const results = {
@@ -23,8 +24,16 @@ const results = {
   failed: '已保存，检测未通过', unknown: '已保存，检测请求失败', unsaved: '保存未确认，请核对模型列表',
 }
 const gateways = ref<Gateway[]>([])
-const selectedGateway = ref('')
-const gateway = computed(() => gateways.value.find(item => item.base_url === selectedGateway.value))
+const selectedGateway = ref(validUrl(props.initialBase || '') ? props.initialBase! : '')
+const base = computed(() => selectedGateway.value.trim().replace(/\/$/, ''))
+const gateway = computed(() => gateways.value.find(item => item.base_url === base.value))
+const invalidCount = ref(0)
+const readError = ref(false)
+const registration = computed(() => validUrl(base.value) && !/[,\\%?#\s]|\/models$/i.test(base.value)
+  ? `KXZ_MODEL_DISCOVERY_GATEWAYS=${base.value}` : '')
+const copyStatus = ref('')
+const truncated = ref(false)
+const requestedPurpose = computed(() => purposes[props.initialPurpose as Purpose])
 const pathConfirmed = ref(false)
 const keyInput = ref<HTMLInputElement>()
 const keyEntered = ref(false)
@@ -40,29 +49,48 @@ let request = new AbortController()
 function validUrl(value: string) {
   try {
     const url = new URL(value)
-    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password &&
-      !url.hash && !url.search && value.trim() === value
+    return /^https?:\/\//.test(value) && !url.username && !url.password &&
+      !url.hash && !url.search && !/[?#\\\s]/.test(value) && value.trim() === value
   } catch {
     return false
   }
 }
 
 async function loadGateways() {
+  resetSession()
+  pathConfirmed.value = false
   const { signal } = request
   loading.value = true
-  message.value = ''
+  readError.value = false
+  gateways.value = []
+  invalidCount.value = 0
   try {
-    const reply = await get<Reply<Gateway[]>>(`${admin}/gateways`, { signal })
+    const reply = await get<Reply<Gateway[]> & { invalid_count?: number }>(`${admin}/gateways`, { signal })
     if (signal.aborted) return
     if (!reply?.success || !Array.isArray(reply.data)) throw new Error()
     gateways.value = reply.data.filter(item => item && validUrl(item.base_url) && validUrl(item.models_url) &&
       item.models_url === `${item.base_url}/models`)
-    if (!gateways.value.length) message.value = '暂无获批网关，请联系部署管理员配置，或返回模型服务手动添加。'
+    invalidCount.value = Number(reply.invalid_count || 0) + reply.data.length - gateways.value.length
   } catch {
-    if (!signal.aborted) message.value = '无法读取获批网关，请稍后重试。'
+    if (!signal.aborted) readError.value = true
   } finally {
     if (!signal.aborted) loading.value = false
   }
+}
+
+async function copyRegistration() {
+  const line = registration.value
+  try {
+    await navigator.clipboard.writeText(line)
+    if (line === registration.value) copyStatus.value = '已复制，请部署人员核准后合并到现有名单。'
+  } catch {
+    copyStatus.value = '请选中配置行手动复制。'
+  }
+}
+
+function manual() {
+  close()
+  emit('manual')
 }
 
 function duplicate(row: Candidate) {
@@ -116,10 +144,22 @@ function displayName(name: string, base: string) {
 
 function discoverySession() {
   let key = ''
+  let expiry: ReturnType<typeof setTimeout> | undefined
   function clear() {
+    clearTimeout(expiry)
     key = ''
     if (keyInput.value) keyInput.value.value = ''
     keyEntered.value = false
+  }
+
+  function expireLater() {
+    clearTimeout(expiry)
+    expiry = setTimeout(() => {
+      if (importing.value) return
+      resetSession()
+      pathConfirmed.value = false
+      message.value = '本次连接已超时，请重新核对地址并输入密钥。'
+    }, 10 * 60_000)
   }
 
   async function discover() {
@@ -127,17 +167,19 @@ function discoverySession() {
     if (!target || !pathConfirmed.value || discovering.value || importing.value || candidates.value.length) return
     key = keyInput.value?.value.trim() ?? ''
     if (!key) return
+    expireLater()
     if (keyInput.value) keyInput.value.value = ''
     keyEntered.value = false
     const { signal } = request
     message.value = ''
     discovering.value = true
     try {
-      const reply = await post<Reply<{ models: string[] }>>(`${admin}/model-discovery`, {
+      const reply = await post<Reply<{ models: string[]; truncated?: boolean }>>(`${admin}/model-discovery`, {
         base_url: target.base_url, models_url: target.models_url, api_key: key,
       }, { signal, validateStatus: (status: number) => status === 401 || (status >= 200 && status < 300) })
       if (signal.aborted) return
       if (reply?.success !== true || !Array.isArray(reply.data?.models)) throw reply
+      truncated.value = reply.data.truncated === true
       const names = new Set(reply.data.models.filter(name => typeof name === 'string' && name.trim() &&
         name === name.trim() && name.length <= 100 && !name.includes(key) && !/[\u0000-\u001f\u007f]/.test(name)))
       candidates.value = Array.from(names, name => ({ name, selected: false, type: '', dimension: '', result: '' }))
@@ -194,15 +236,17 @@ function discoverySession() {
       }
     }
   }
-  return { clear, discover, importSelected }
+  return { clear, discover, importSelected, expireLater }
 }
 
-const { clear, discover, importSelected } = discoverySession()
+const { clear, discover, importSelected, expireLater } = discoverySession()
 function resetSession() {
   request.abort()
   request = new AbortController()
   clear()
   message.value = ''
+  truncated.value = false
+  copyStatus.value = ''
   candidates.value = []
   discovering.value = false
   finished.value = false
@@ -225,17 +269,40 @@ onBeforeUnmount(() => { request.abort(); clear() })
 </script>
 
 <template>
-  <SettingDrawer visible title="发现模型" description="从获批服务商导入模型，仅供当前工作区使用。"
+  <SettingDrawer visible :title="initialBase ? '获取模型' : '添加服务商'" :description="requestedPurpose ? `配置${requestedPurpose}模型` : '选择获批连接或输入服务地址，先获取候选，再按需配置。'"
     width="620px" :z-index="2300" :cancel-disabled="importing" :close-on-overlay-click="!importing"
     :close-on-esc-keydown="!importing" @update:visible="visible => { if (!visible) close() }">
     <section class="discovery" aria-label="服务商模型发现">
       <div v-if="loading" role="status">正在读取获批网关…</div>
-      <template v-else-if="gateways.length">
-        <label class="field" for="discovery-gateway">获批网关</label>
-        <select id="discovery-gateway" v-model="selectedGateway" :disabled="importing">
-          <option value="" disabled>请选择网关</option>
-          <option v-for="item in gateways" :key="item.base_url" :value="item.base_url">{{ item.base_url }}</option>
-        </select>
+      <template v-else>
+        <label class="field" for="discovery-address">服务地址</label>
+        <input id="discovery-address" v-model="selectedGateway" type="url" spellcheck="false" autocomplete="off"
+          placeholder="https://gateway.example/v1" :disabled="importing" />
+        <template v-if="gateways.length">
+          <label class="field" for="discovery-gateway">获批网关</label>
+          <select id="discovery-gateway" :value="gateway?.base_url || ''" :disabled="importing"
+            @change="selectedGateway = ($event.target as HTMLSelectElement).value">
+            <option value="" disabled>请选择网关</option>
+            <option v-for="item in gateways" :key="item.base_url" :value="item.base_url">{{ item.base_url }}</option>
+          </select>
+        </template>
+        <div v-if="!gateway || invalidCount" class="notice" role="status">
+          <span v-if="readError">无法读取获批网关，请稍后重试。</span>
+          <span v-else-if="invalidCount">{{ invalidCount }} 项部署配置无效，请核对地址和出站策略。</span>
+          <span v-else-if="!gateways.length">暂无获批网关。首次连接需由部署人员登记。</span>
+          <span v-else>{{ base ? '此服务前缀尚未获批。' : '选择连接后可核对请求路径。' }}</span>
+          <button type="button" :disabled="importing" @click="loadGateways">刷新名单</button>
+        </div>
+        <div v-if="base && !gateway && !readError" class="registration">
+          <template v-if="registration">
+            <span>待核准的发现路径</span>
+            <code>{{ base }}/models</code>
+            <code>{{ registration }}</code>
+            <button type="button" @click="copyRegistration">复制无密钥配置</button>
+            <span role="status">{{ copyStatus }}</span>
+          </template>
+          <span v-else>请填写服务前缀，不含账号、密钥、参数或末尾的 /models。</span>
+        </div>
         <template v-if="gateway">
           <div class="paths">
             <div><span>服务地址</span><code id="discovery-base-url">{{ gateway.base_url }}</code></div>
@@ -250,7 +317,7 @@ onBeforeUnmount(() => { request.abort(); clear() })
             <div class="key-line">
               <input id="discovery-key" ref="keyInput" type="password" autocomplete="new-password" spellcheck="false"
                 autocapitalize="off" placeholder="请输入本次密钥" :disabled="discovering"
-                @input="keyEntered = !!keyInput?.value.trim()" />
+                @input="keyEntered = !!keyInput?.value.trim(); expireLater()" />
               <button id="discovery-fetch" class="primary" type="button" :disabled="!keyEntered || discovering"
                 @click="discover">{{ discovering ? '发现中…' : '获取模型' }}</button>
             </div>
@@ -260,9 +327,10 @@ onBeforeUnmount(() => { request.abort(); clear() })
       </template>
       <div v-if="message" class="notice" role="alert">
         <span>{{ message }}</span>
-        <button v-if="!gateways.length" type="button" @click="loadGateways">重试</button>
       </div>
+      <button v-if="!candidates.length && !discovering" type="button" class="link manual" @click="manual">从厂商目录选择或手动添加</button>
       <template v-if="candidates.length">
+        <p v-if="truncated" role="status">仅显示部分候选，未列出的模型可从目录或手动添加。</p>
         <header>
           <h3>可选模型 · {{ candidates.length }}</h3>
           <button v-if="!importing && !finished" class="link" type="button" @click="resetSession">重新输入密钥</button>
@@ -273,6 +341,7 @@ onBeforeUnmount(() => { request.abort(); clear() })
           <div v-for="row in candidates" :key="row.name" class="discovery-row" :class="{ picked: row.selected }">
             <label class="candidate">
               <input v-model="row.selected" class="discovery-select" type="checkbox" :disabled="importing || finished" />
+              <BankModelIcon :model="row.name" :size="16" />
               <span>{{ row.name }}</span>
             </label>
             <div class="row-fields">
@@ -306,6 +375,9 @@ onBeforeUnmount(() => { request.abort(); clear() })
 
 <style scoped>
 .discovery { container-type:inline-size; display:grid; grid-template-columns:minmax(0,1fr); gap:var(--app-space-2); color:var(--app-ink); font-size:var(--app-text-base) }
+.registration{display:grid;justify-items:start;gap:6px;font-size:var(--app-text-sm);color:var(--app-ink-2);min-width:0}
+.registration code{max-width:100%}
+.manual{justify-self:start}
 .field, h3 { margin:var(--app-space-2) 0 0; font-size:var(--app-text-base); font-weight:500 }
 .field:first-child { margin-top:0 }
 input:not([type=checkbox]), select, button {

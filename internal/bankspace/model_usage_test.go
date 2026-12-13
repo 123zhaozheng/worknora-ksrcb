@@ -12,7 +12,7 @@ import (
 func TestBankUsageSelections(t *testing.T) {
 	vector := &types.Model{ID: "vector", Name: "internal-name", DisplayName: "向量甲", Type: types.ModelTypeEmbedding,
 		Status: types.ModelStatusActive, IsBuiltin: true, Parameters: types.ModelParameters{
-			APIKey: "private-value", BaseURL: "private-address", EmbeddingParameters: types.EmbeddingParameters{Dimension: 1024}}}
+			Provider: "openai", APIKey: "private-value", BaseURL: "private-address", EmbeddingParameters: types.EmbeddingParameters{Dimension: 1024}}}
 	other := &types.Model{ID: "alternative", Type: vector.Type, Status: vector.Status, IsBuiltin: true}
 	models := []*types.Model{vector, other}
 	require.Equal(t, "missing", LibraryModel(nil, vector.Type).Source)
@@ -20,7 +20,7 @@ func TestBankUsageSelections(t *testing.T) {
 	require.Empty(t, LibraryModel(models, vector.Type).ID)
 	vector.IsDefault = true
 	slot := LibraryModel(models, vector.Type)
-	require.Equal(t, ModelSlot{ID: "vector", Name: "向量甲", Source: "builtin", Dimension: 1024}, slot)
+	require.Equal(t, ModelSlot{ID: "vector", Name: "向量甲", Provider: "openai", Source: "builtin", Dimension: 1024}, slot)
 	other.DefaultFor = []string{string(vector.Type)}
 	require.Equal(t, "alternative", LibraryModel(models, vector.Type).ID)
 	require.Equal(t, "workspace", LibraryModel(models, vector.Type).Source)

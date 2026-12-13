@@ -30,15 +30,25 @@ Admin 编辑过的内置项由界面接管，重启不会被模板覆盖。不�
 
 ## 获批网关发现
 
-发现功能默认关闭。需要时在应用容器环境中设置 `KXZ_MODEL_DISCOVERY_GATEWAYS`，然后重新创建应用容器。标准 Compose 从 `.env` 读取该变量。例如以下配置声明两个相互独立的兼容接口。
+模型页和建库预览按需打包 `@lobehub/icons-static-svg` 1.107.0 的原始单色 SVG。品牌标识归各商标权利人所有，仅用于辨识，不表示合作或背书。自定义连接使用通用图标，浏览器无需访问图标 CDN。
+
+发现功能默认关闭。运维人员先向网关方确认兼容的模型列表路径和 Bearer 认证方式，再将获批的服务前缀用英文逗号分隔，填入 `KXZ_MODEL_DISCOVERY_GATEWAYS`。标准 Compose 使用 `.env`。`compose.selftest.yml` 仅向 `app` 转发这个可选变量，默认值为空。Windows 自测使用当前实例的 `.env.selftest` 或 `.env.selftest.<实例名>`，保留原有密钥。配置变更后沿用原项目名、环境文件和覆盖文件，仅重新创建 `app` 容器。
+
+以下示例中的两个前缀需要分别获批。
 
 ```dotenv
-KXZ_MODEL_DISCOVERY_GATEWAYS=https://gateway.example.invalid/team-a/v1,https://gateway.example.invalid/team-b/v1
+KXZ_MODEL_DISCOVERY_GATEWAYS=https://gateway.example.invalid,https://gateway.example.invalid/team-a/v1
 ```
 
-每项填写实际服务前缀，包含网关要求的版本路径，去掉末尾的 `/models`。禁止在地址中加入凭据、查询参数和片段。仍须符合部署的出站访问策略。正式环境使用 HTTPS。隔离测试可以显式放行内网 HTTP 主机，需同时满足原生出站白名单和仅解析到内网或回环地址的条件。
+第一项是 HTTPS 根地址，仅允许 `GET /models`。第二项只允许 `GET /team-a/v1/models`。服务端去掉前缀末尾的单个 `/` 再拼接 `/models`，不会自动补 `/v1` 或换路径重试。请勿在前缀中填写末尾的 `/models`、凭据、查询参数或片段。每项仍须符合部署的出站访问策略。正式环境使用 HTTPS。隔离测试中的 HTTP 地址必须带路径前缀，主机须在原生出站白名单内，且只能解析到内网或回环地址。
 
-1. Admin 在「模型服务 → 发现模型」选择网关，核对服务地址和完整发现路径。确认后输入本次 API Key。服务端仅向匹配的地址请求列表，不使用已存凭据，不跟随重定向。上游须支持 Bearer 认证及兼容的模型列表接口。
+系统 Admin 可通过 `GET /api/v1/bank/space/admin/gateways` 核对生效名单。`data` 返回去重后的 `base_url` 和 `models_url` 对，顶层 `invalid_count` 统计未通过校验的非空配置项，不回显无效原文。读取名单不验证上游认证或连通性。
+
+- `data` 为空且 `invalid_count` 为 0，表示未配置。检查 `app` 是否收到变量。
+- `invalid_count` 大于 0，表示有无效项。核对前缀格式及出站策略。若 `data` 为空，表示全部无效，否则仍可使用列出的网关。
+
+1. 系统 Admin 在「模型服务」核对获批的服务地址和完整发现路径，输入本次 API Key。`POST /api/v1/bank/space/admin/model-discovery` 仅接收 `base_url`、`models_url`、`api_key`。服务端重新核对两个地址与当前名单完全匹配后，仅用本次输入的 Key 请求一次，不读取已存凭据，不跟随重定向或自动翻页。
+   请求超时为 10 秒，响应体上限为 1 MiB。`data.models` 返回最多 512 个去重后的有效模型 ID。若还有有效 ID 未返回，或上游用 `has_more: true`、非空字符串 `next`、`next_cursor`、`next_page_token` 提示有下一页，`data.truncated` 为 `true`。未列出某个 ID 时仍可手动配置并检测。
 2. 逐项选用途，向量模型填写服务商声明的维度。列表仅表明有此模型，能力和维度以检测为准。只有第二次确认后才会通过原生接口为勾选的模型分别保存本次凭据并检测。保存成功而检测失败的项目仍在当前工作区，可修改、重测或删除。
 3. 发现不会发布为全行模型或改默认。员工使用的全行模型仍按上节部署和选择。若要停用发现，移除该变量并重新创建应用容器。已保存的模型与凭据单独管理。
 

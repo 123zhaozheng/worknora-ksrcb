@@ -59,6 +59,7 @@ services:
       DOCREADER_ADDR: docreader:50051
       DOCREADER_TRANSPORT: grpc
       OLLAMA_OPTIONAL: "true"
+      KXZ_MODEL_DISCOVERY_GATEWAYS: "${KXZ_MODEL_DISCOVERY_GATEWAYS:-}"
       SYSTEM_AES_KEY: ${KXZ_AES_KEY:?use windows-selftest.ps1}
       SYSTEM_SIGNING_KEY: ${KXZ_SIGNING_KEY:?use windows-selftest.ps1}
       JWT_SECRET: ${KXZ_JWT_SECRET:?use windows-selftest.ps1}

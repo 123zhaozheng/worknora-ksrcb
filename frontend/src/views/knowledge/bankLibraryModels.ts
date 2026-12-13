@@ -20,7 +20,7 @@ const sources = {
 }
 const labels = { text: '文本', embedding: '向量', rerank: '提问时重排' }
 const slots = ['text', 'embedding', 'rerank'] as const
-type ModelSlot = { id?: string; name?: string; dimension?: number; source: keyof typeof sources; error?: string }
+type ModelSlot = { id?: string; name?: string; provider?: string; dimension?: number; source: keyof typeof sources; error?: string }
 export type ModelUsage = Record<typeof slots[number], ModelSlot>
 type ModelScope = 'personal' | { department_id: string } | { kb_id: string }
 
@@ -33,6 +33,7 @@ export function modelRows(usage: ModelUsage) {
     const slot = usage[key]
     return {
       label: labels[key],
+      provider: slot.provider,
       name: slot.name || (unavailable(slot) ? '—' : '已配置'),
       dimension: key === 'embedding' && slot.dimension && slot.dimension > 0 ? `${slot.dimension} 维` : '',
       source: slot.error && slot.source !== 'missing' ? '不可用' : sources[slot.source],
@@ -44,7 +45,7 @@ export function modelRows(usage: ModelUsage) {
 function changedSlots(before: ModelUsage, after: ModelUsage) {
   return slots.filter(key => {
     const prev = before[key], next = after[key]
-    return prev.id !== next.id || prev.source !== next.source || prev.name !== next.name ||
+    return prev.id !== next.id || prev.source !== next.source || prev.name !== next.name || prev.provider !== next.provider ||
       prev.dimension !== next.dimension || unavailable(prev) !== unavailable(next)
   }).map(key => labels[key])
 }

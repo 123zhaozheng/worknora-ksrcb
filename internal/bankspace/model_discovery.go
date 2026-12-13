@@ -32,6 +32,11 @@ type discoveryGateway struct {
 	ModelsURL string `json:"models_url"`
 }
 
+type discoveryResult struct {
+	Models    []string `json:"models"`
+	Truncated bool     `json:"truncated"`
+}
+
 var (
 	discoveryHostLabel = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$`)
 	discoveryNumeric   = regexp.MustCompile(`(?i)^(?:0x[0-9a-f]+|[0-9]+)(?:\.(?:0x[0-9a-f]+|[0-9]+))*$`)
@@ -45,9 +50,15 @@ func validDiscoveryBase(raw string) bool {
 		return false
 	}
 	base, err := url.Parse(raw)
-	if err != nil || base.User != nil || base.Hostname() == "" || base.String() != raw ||
-		!discoveryPath.MatchString(base.Path) || path.Clean(base.Path) != base.Path ||
-		strings.EqualFold(path.Base(base.Path), "models") || strings.HasSuffix(base.Host, ":") {
+	if err != nil || base.User != nil || base.Hostname() == "" || base.String() != raw || strings.HasSuffix(base.Host, ":") {
+		return false
+	}
+	if base.Path == "" {
+		if base.Scheme != "https" {
+			return false
+		}
+	} else if !discoveryPath.MatchString(base.Path) || path.Clean(base.Path) != base.Path ||
+		strings.EqualFold(path.Base(base.Path), "models") {
 		return false
 	}
 	if port := base.Port(); port != "" {
@@ -78,17 +89,27 @@ func validDiscoveryBase(raw string) bool {
 	return base.Scheme == "https" && utils.CheckSSRFWhitelistOnly(host) == nil
 }
 
-func discoveryGateways() []discoveryGateway {
+func discoveryGateways() ([]discoveryGateway, int) {
 	gateways := []discoveryGateway{}
+	invalidCount := 0
 	seen := make(map[string]bool)
 	for _, entry := range strings.Split(os.Getenv("KXZ_MODEL_DISCOVERY_GATEWAYS"), ",") {
-		base := strings.TrimSuffix(strings.TrimSpace(entry), "/")
-		if !seen[base] && validDiscoveryBase(base) {
-			seen[base] = true
-			gateways = append(gateways, discoveryGateway{BaseURL: base, ModelsURL: base + "/models"})
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
 		}
+		base := strings.TrimSuffix(entry, "/")
+		if seen[base] {
+			continue
+		}
+		if !validDiscoveryBase(base) {
+			invalidCount++
+			continue
+		}
+		seen[base] = true
+		gateways = append(gateways, discoveryGateway{BaseURL: base, ModelsURL: base + "/models"})
 	}
-	return gateways
+	return gateways, invalidCount
 }
 
 func (s *Service) registerModelDiscovery(g *gin.RouterGroup) {
@@ -98,7 +119,9 @@ func (s *Service) registerModelDiscovery(g *gin.RouterGroup) {
 		}
 	}
 	g.GET("/admin/gateways", admin, func(c *gin.Context) {
-		ok(c, discoveryGateways())
+		gateways, invalidCount := discoveryGateways()
+		c.Header("Cache-Control", "private, no-store")
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": gateways, "invalid_count": invalidCount})
 	})
 	g.POST("/admin/model-discovery", admin, func(c *gin.Context) {
 		c.Header("Cache-Control", "private, no-store")
@@ -106,11 +129,11 @@ func (s *Service) registerModelDiscovery(g *gin.RouterGroup) {
 			fail(c, ErrUnavailable)
 			return
 		}
-		models, status, message := discoverModels(c)
+		result, status, message := discoverModels(c)
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 3*time.Second)
 		defer cancel()
 		err := s.policyAudit(ctx, s.db.WithContext(ctx), actorOf(c), "bank.model.discovery", "discovery",
-			map[string]any{"ok": status == http.StatusOK, "status": status, "count": len(models)})
+			map[string]any{"ok": status == http.StatusOK, "status": status, "count": len(result.Models)})
 		if err != nil {
 			fail(c, ErrUnavailable)
 			return
@@ -119,11 +142,11 @@ func (s *Service) registerModelDiscovery(g *gin.RouterGroup) {
 			c.AbortWithStatusJSON(status, gin.H{"success": false, "message": message})
 			return
 		}
-		ok(c, gin.H{"models": models})
+		ok(c, result)
 	})
 }
 
-func discoverModels(c *gin.Context) ([]string, int, string) {
+func discoverModels(c *gin.Context) (discoveryResult, int, string) {
 	var input struct {
 		discoveryGateway
 		APIKey string `json:"api_key"`
@@ -131,17 +154,18 @@ func discoverModels(c *gin.Context) ([]string, int, string) {
 	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 8<<10))
 	decoder.DisallowUnknownFields()
 	if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
-		return nil, http.StatusBadRequest, "请求格式错误或内容过大"
+		return discoveryResult{}, http.StatusBadRequest, "请求格式错误或内容过大"
 	}
 	if len(input.APIKey) > 4096 || !discoveryKey.MatchString(input.APIKey) {
-		return nil, http.StatusBadRequest, "请填写有效的 API Key"
+		return discoveryResult{}, http.StatusBadRequest, "请填写有效的 API Key"
 	}
-	for _, gateway := range discoveryGateways() {
+	gateways, _ := discoveryGateways()
+	for _, gateway := range gateways {
 		if input.discoveryGateway == gateway {
 			return fetchDiscoveryModels(c.Request.Context(), gateway.ModelsURL, input.APIKey)
 		}
 	}
-	return nil, http.StatusBadRequest, "请选择已获批的网关和模型列表地址"
+	return discoveryResult{}, http.StatusBadRequest, "请选择已获批的网关和模型列表地址"
 }
 
 func dialPrivateGateway(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -171,12 +195,12 @@ func dialPrivateGateway(ctx context.Context, network, addr string) (net.Conn, er
 	return nil, ErrUnavailable
 }
 
-func fetchDiscoveryModels(ctx context.Context, endpoint, key string) ([]string, int, string) {
+func fetchDiscoveryModels(ctx context.Context, endpoint, key string) (discoveryResult, int, string) {
 	ctx, cancel := context.WithTimeout(ctx, discoveryTimeout)
 	defer cancel()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
-		return nil, http.StatusBadRequest, "网关配置无效"
+		return discoveryResult{}, http.StatusBadRequest, "网关配置无效"
 	}
 	request.Header.Set("Authorization", "Bearer "+key)
 	request.Header.Set("Accept", "application/json")
@@ -196,33 +220,44 @@ func fetchDiscoveryModels(ctx context.Context, endpoint, key string) ([]string, 
 	switch response.StatusCode {
 	case http.StatusOK:
 	case http.StatusUnauthorized, http.StatusForbidden:
-		return nil, http.StatusBadRequest, "网关认证失败，请检查 API Key 和访问权限"
+		return discoveryResult{}, http.StatusBadRequest, "网关认证失败，请检查 API Key 和访问权限"
 	case http.StatusNotFound:
-		return nil, http.StatusBadGateway, "网关未提供该模型列表接口，请核对地址前缀"
+		return discoveryResult{}, http.StatusBadGateway, "网关未提供该模型列表接口，请核对地址前缀"
 	case http.StatusRequestTimeout, http.StatusGatewayTimeout:
 		return discoveryNetworkError(context.DeadlineExceeded)
 	case http.StatusTooManyRequests:
-		return nil, http.StatusTooManyRequests, "网关请求过于频繁，请稍后重试"
+		return discoveryResult{}, http.StatusTooManyRequests, "网关请求过于频繁，请稍后重试"
 	default:
 		if response.StatusCode >= 300 && response.StatusCode < 400 {
-			return nil, http.StatusBadGateway, "网关要求重定向，请配置最终地址"
+			return discoveryResult{}, http.StatusBadGateway, "网关要求重定向，请配置最终地址"
 		}
-		return nil, http.StatusBadGateway, "网关暂时无法提供模型列表"
+		return discoveryResult{}, http.StatusBadGateway, "网关暂时无法提供模型列表"
 	}
 	body, err := io.ReadAll(io.LimitReader(response.Body, discoveryBodyMax+1))
 	if err != nil {
 		return discoveryNetworkError(err)
 	}
 	if len(body) > discoveryBodyMax {
-		return nil, http.StatusBadGateway, "网关返回的模型列表过大"
+		return discoveryResult{}, http.StatusBadGateway, "网关返回的模型列表过大"
 	}
 	var list struct {
-		Data []json.RawMessage `json:"data"`
+		Data          []json.RawMessage `json:"data"`
+		HasMore       json.RawMessage   `json:"has_more"`
+		Next          json.RawMessage   `json:"next"`
+		NextCursor    json.RawMessage   `json:"next_cursor"`
+		NextPageToken json.RawMessage   `json:"next_page_token"`
 	}
 	if json.Unmarshal(body, &list) != nil || list.Data == nil {
-		return nil, http.StatusBadGateway, "网关返回的模型列表格式无效"
+		return discoveryResult{}, http.StatusBadGateway, "网关返回的模型列表格式无效"
 	}
-	models := []string{}
+	result := discoveryResult{Models: []string{}, Truncated: string(list.HasMore) == "true"}
+	for _, raw := range []json.RawMessage{list.Next, list.NextCursor, list.NextPageToken} {
+		var token string
+		if len(raw) > 0 && json.Unmarshal(raw, &token) == nil && strings.TrimSpace(token) != "" {
+			result.Truncated = true
+			break
+		}
+	}
 	seen := make(map[string]bool)
 	key = strings.ToLower(key)
 	for _, item := range list.Data {
@@ -237,18 +272,19 @@ func fetchDiscoveryModels(ctx context.Context, endpoint, key string) ([]string, 
 			strings.Contains(id, "//") || path.Clean(id) != id {
 			continue
 		}
-		seen[id] = true
-		models = append(models, id)
-		if len(models) == discoveryModelMax {
+		if len(result.Models) == discoveryModelMax {
+			result.Truncated = true
 			break
 		}
+		seen[id] = true
+		result.Models = append(result.Models, id)
 	}
-	return models, http.StatusOK, ""
+	return result, http.StatusOK, ""
 }
 
-func discoveryNetworkError(err error) ([]string, int, string) {
+func discoveryNetworkError(err error) (discoveryResult, int, string) {
 	if errors.Is(err, context.DeadlineExceeded) || os.IsTimeout(err) {
-		return nil, http.StatusGatewayTimeout, "网关请求超时，请稍后重试"
+		return discoveryResult{}, http.StatusGatewayTimeout, "网关请求超时，请稍后重试"
 	}
-	return nil, http.StatusBadGateway, "无法连接网关，请检查网络、证书及出站访问策略"
+	return discoveryResult{}, http.StatusBadGateway, "无法连接网关，请检查网络、证书及出站访问策略"
 }

@@ -33,13 +33,14 @@ async function drawer(context: TestContext, options: {
   const onClose = context.mock.fn()
   const { default: component } = host.evaluate(`import { URL } from 'url'\n${script.content}`, {
     vue, url: { URL }, '@/api/model': { createModel }, '@/utils/request': { get, post },
-    '@/components/settings/SettingDrawer.vue': {},
+    '@/components/settings/SettingDrawer.vue': {}, '@/components/BankModelIcon.vue': { default: () => vue.h('svg') },
   })
   const mounted = host.mount(component, { existing: options.existing ?? [], onClose, onCompleted })
   const vm = mounted.vm.$.setupState
   const render = host.evaluate(template.code, { vue }).render
   const html = () => {
     const app = vue.createSSRApp({ render: () => render(vm, []) })
+    app.component('BankModelIcon', () => vue.h('svg'))
     app.component('SettingDrawer', { setup: (_props: unknown, { slots }: vue.SetupContext) => () => vue.h('aside', [
       slots.default?.(), slots['footer-extra']?.(), slots['footer-right']?.(),
     ]) })
@@ -63,7 +64,8 @@ test('只有管理员可打开发现抽屉，保留原生添加入口，导入�
   const parent = readFileSync(new URL('./ModelSettings.vue', import.meta.url), 'utf8')
   assert.match(parent, /v-if="authStore\.isSystemAdmin" id="model-discovery-open"/)
   assert.match(parent, /<BankModelDiscovery v-if="authStore\.isSystemAdmin && showDiscovery"[\s\S]*?@completed="loadModels"/)
-  assert.match(parent, /data-guide="settings-add-model"[\s\S]*?@click="openAddDialog"/)
+  assert.match(parent, /data-guide="settings-add-model"[\s\S]*?@click="openDiscovery\(\)"/)
+  assert.match(parent, /@manual="openAddDialog(?:\(\))?"/)
   assert.doesNotMatch(source, /copyModel|updateModel|model-policy|localStorage|sessionStorage|console\.|v-html/)
 })
 
@@ -102,9 +104,29 @@ test('仅使用获批地址，先确认完整路径才出现密钥输入，切�
   assert.equal(vm.keyInput.value, '')
 })
 
-test('没有获批网关时不接受手工地址，空列表、重复名称和回显密钥的条目安全处理', async context => {
+test('地址可以手填但未获批不得输入密钥，刷新后按最新名单重新确认', async context => {
+  const { vm, get, html, enterKey } = await drawer(context)
+  vm.selectedGateway = 'https://team.example/v1/'
+  assert.match(await html(), /KXZ_MODEL_DISCOVERY_GATEWAYS=https:\/\/team.example\/v1/)
+  assert.doesNotMatch(await html(), /id="discovery-key"/)
+  vm.selectedGateway = 'https://admin:unsafe@team.example/v1?key=unsafe'
+  assert.equal(vm.registration, '')
+  vm.selectedGateway = first.base_url
+  vm.pathConfirmed = true
+  enterKey()
+  get.mock.mockImplementationOnce(async () => ({ success: true, data: [], invalid_count: 2 }))
+  await vm.loadGateways()
+  assert.equal(vm.pathConfirmed, false)
+  assert.equal(vm.keyInput.value, '')
+  assert.match(await html(), /2 项部署配置无效/)
+})
+
+test('没有获批网关时不可请求，空列表、重复名称和回显密钥的条目安全处理', async context => {
   const options = { gateways: [{ ...first, models_url: second.models_url }], models: [] as string[] }
   const { vm, discover, html, createModel } = await drawer(context, options)
+  assert.match(await html(), /部署配置无效/)
+  options.gateways.splice(0)
+  await vm.loadGateways()
   assert.match(await html(), /暂无获批网关/)
   options.gateways.push(first)
   await vm.loadGateways()
@@ -138,6 +160,19 @@ test('固定认证、重定向和接口错误精确匹配，未知消息一律�
     assert.equal(vm.keyInput.value, '')
     assert.equal(vm.candidates.length, 0)
   }
+})
+
+test('发现会话超时后清除本次凭据、候选与确认', async context => {
+  const { vm, discover, createModel } = await drawer(context)
+  await discover()
+  Object.assign(vm.candidates[0], { selected: true, type: 'KnowledgeQA' })
+  vm.confirmed = true
+  context.mock.timers.tick(600_000)
+  assert.equal(vm.pathConfirmed, false)
+  assert.equal(vm.candidates.length, 0)
+  assert.equal(vm.confirmed, false)
+  await vm.importSelected()
+  assert.equal(createModel.mock.callCount(), 0)
 })
 
 test('同地址同用途的私有模型不重复创建，切换用途或调整维度后必须重新确认', async context => {
