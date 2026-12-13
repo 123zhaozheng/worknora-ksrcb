@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, reactive, onBeforeUnmount, onMounted, nextTick, watch } from 'vue'
-import { bankSpace, type ManagedFile, type DocumentSource } from '@/api/bankSpace'
+import { bankSpace, type ManagedFile, type DocumentSource, type MyAccess } from '@/api/bankSpace'
+import PreviewWatermark from '@/components/bank/PreviewWatermark.vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { DATES, REVIEW, VERSIONS, documentStatus } from './documentPolicy'
 import StatusBadge from '@/components/bank/StatusBadge.vue'
 
-const props = defineProps<{ file:ManagedFile; policy:number; kbId:string; manager:boolean; today:string }>()
+const props = defineProps<{ file:ManagedFile; policy:number; kbId:string; manager:boolean; today:string; access?: MyAccess | null }>()
 const emit = defineEmits<{close:[];changed:[]}>()
 const doc = props.file, info = doc.details, flags = doc.document_features ?? 0
 const pending = ['pending','suggested'].includes(doc.document_state || '')
@@ -56,7 +57,7 @@ const abort = new AbortController()
 const before = computed(()=>history.value.find(d=>d.id===form.previous))
 const previous = computed(()=>source.value?.related?.find(d=>d.id===form.previous))
 const next = computed(()=>source.value?.related?.find(d=>d.id===info.next))
-const actionNames: Record<string,string> = {manage:'加入管理',confirm:'确认属性',approve:'复核通过',reject:'退回',replace:'被新版替代',withdraw:'废止',ignore:'保留为普通文件'}
+const actionNames: Record<string,string> = {manage:'加入管理',confirm:'确认属性',approve:'入库复核通过',reject:'退回',replace:'被新版替代',withdraw:'废止',ignore:'保留为普通文件',classification:'调整密级标注',periodic_review:'完成周期复核'}
 function normalTitle(title:string) {
   return title.replace(/\.[a-z0-9]+$/i,'').replace(/(?:[（(【\[]?(?:20\d{2}年?|v\d+(?:\.\d+)*)(?:修订|修正)?版?[)）】\]]?|[\s_\-])/gi,'')
 }
@@ -140,7 +141,8 @@ onBeforeUnmount(()=>abort.abort())
 <template>
   <t-dialog attach="body" placement="center" :visible="dialogOpen" :header="pending ? '确认文档属性' : doc.document_state==='review' ? '入库复核' : '文档记录'"
     width="min(680px,96vw)" :close-on-overlay-click="false" @close="closeDialog">
-    <div class="review">
+    <div class="review" :class="{ restricted: access?.can_print === false }">
+      <PreviewWatermark v-if="access?.watermark" />
       <div class="heading"><strong>{{doc.title}}</strong><StatusBadge :label="documentStatus(doc,today)||'普通文件'" /></div>
       <p v-if="info.comment">处理意见 · {{info.comment}}</p>
       <p v-if="!ready">解析完成后可确认属性。若解析失败，请先重新解析。</p>
@@ -227,6 +229,8 @@ onBeforeUnmount(()=>abort.abort())
   </t-dialog>
 </template>
 <style scoped>
+.review{position:relative}
+@media print{.review.restricted{display:none}}
 .review{display:grid;gap:var(--app-space-4);padding:var(--app-space-1) var(--app-space-2);color:var(--app-ink);font-size:var(--app-text-base);overflow-wrap:anywhere}
 .heading,.version,.review-actions{display:flex;gap:var(--app-space-3);align-items:center;justify-content:space-between;flex-wrap:wrap}
 .review-actions{justify-content:flex-end;gap:var(--app-space-2)}

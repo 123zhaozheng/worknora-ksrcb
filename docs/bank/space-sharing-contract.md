@@ -19,7 +19,7 @@
 | --- | --- | --- |
 | `search_only` | 仅检索 | 对话/检索可命中并引用切片；可看库名与文档标题列表；**不能**预览原文、查看文档全文/切片列表、下载 |
 | `read` | 可阅读 | + 在线预览原文、文档详情 |
-| `download` | 可下载 | + 下载原文件 |
+| `download` | 可下载 | 行内允许下载。实际下载还须通过原生租户角色、跨租户 Editor 校验与本库输出限制 |
 | `edit` | 可编辑 | + 上传、修改、删除文档（原生 Editor） |
 | `manage` | 管理（只出现在 `my_level`，不可授予） | 库主人 / 部门知识库的部门管理员：可改共享设置 |
 
@@ -83,7 +83,10 @@ bank_enrollments  + comment NULL                       -- 注册申请沿用，�
 - 个人库创建沿用原生创建接口。
 
 ### 3.4 单库访问
-- `GET /libraries/:kb_id/my-access` → `{ level: AccessLevel, watermark, can_preview, can_download, can_edit, can_manage }`（原生详情页据此隐藏按钮）
+- `GET /libraries/:kb_id/my-access` → `{ level: AccessLevel, watermark, can_preview, can_download, can_edit, can_manage, can_govern?, can_print, output?, parsed_only?, notices?, labels?, has_managed?, native_only? }`。`can_govern` 仅可管理文档库返回。`parsed_only` 表示原件受限。下载取行内授权、租户角色、原生下载校验和本库限制的交集。`native_only` 表示仅通过原生组织共享访问，沿用原有权限，不能管理行内治理。
+- `GET /libraries/:kb_id/governance` 返回原有 `policy`、治理设置 `governance` 和有序密级 `labels`。只有管理者可读写。`PUT /libraries/:kb_id/documents/policy` 可附带完整的 `governance`，与原策略、可选的存量扫描和事件同事务保存。`expected` 或 `governance.revision` 过时返回 409。旧请求省略 `governance` 时保留已有配置。
+- `POST /libraries/:kb_id/governance/documents` 按 `ids` 批量返回当前可见文档的标注与提示，每次最多 100 份。仅编辑和管理者收到敏感提示。`review_only` 用于周期队列，不触发敏感扫描。库摘要 `review_enabled` 仅开放给已启用周期提醒的可编辑库，`classified` 标识密级管理。
+- `PUT /libraries/:kb_id/governance/documents/:doc` 接受 `revision`、`config_revision`、`updated_at` 以及 `classification` 或 `reviewed: true`，仅限编辑及以上。`POST /libraries/:kb_id/governance/documents/:doc/print` 携带阅读时的 `updated_at`，按现有访问级别、文档可见性和库策略重新校验应用内打印。
 - `GET /libraries/:kb_id/access` → `{ kb_id, name, space, my_level, can_manage, can_reshare, grants: Grant[], department_request: ShareRequest|null, plaza_request: ShareRequest|null, policy:{ plaza_max_level, plaza_watermark } }`
   - `grants` 含 user/group/department/plaza 四类已生效授权；`*_request` 为最近一次该类申请（任意状态），没有则 null。
 - `Grant { id, subject:{type, id, name, detail?}, level, watermark, reshare, category?, created_by_name, created_at }`（detail：用户的部门名 / 用户组人数 / 部门人数）

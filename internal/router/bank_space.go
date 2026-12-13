@@ -2,6 +2,7 @@ package router
 
 import (
 	"context"
+	"os"
 	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/repository"
@@ -22,7 +23,9 @@ import (
 func newBankSpace(params RouterParams) *bankspace.Service {
 	native, _ := params.KBService.(bankspace.NativeKBPreparer)
 	return bankspace.New(params.BankDB, bankspace.Options{
-		NativeKB: withLibraryEmbedding(native, params.ModelService),
+		ClassificationLabels: strings.Split(os.Getenv("KXZ_CLASSIFICATION_LABELS"), ","),
+		Shares:               params.KBShareService,
+		NativeKB:             withLibraryEmbedding(native, params.ModelService),
 		Enrollment: func(c context.Context) *bankenrollment.Store {
 			if params.AuthHandler == nil {
 				return nil

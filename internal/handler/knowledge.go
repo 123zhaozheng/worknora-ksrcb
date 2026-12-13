@@ -681,6 +681,11 @@ func (h *KnowledgeHandler) GetKnowledge(c *gin.Context) {
 	}
 
 	logger.Infof(ctx, "Knowledge retrieved successfully, ID: %s", secutils.SanitizeForLog(knowledge.ID))
+	rows := []*types.Knowledge{knowledge}
+	if !h.limitReaderFields(c, rows) {
+		return
+	}
+	knowledge = rows[0]
 	// Only reader-facing attributes belong in this response. Audit comments
 	// and the identities of the uploader and reviewers stay private.
 	d := knowledge.DocumentDetails
@@ -2983,7 +2988,7 @@ func (h *KnowledgeHandler) visibleDocument(ctx context.Context, doc *types.Knowl
 func (h *KnowledgeHandler) limitReaderFields(c *gin.Context, rows any) bool {
 	ctx := c.Request.Context()
 	policy, ok := h.kbShareService.(types.ReaderFieldPolicy)
-	if !ok || types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceWeb || rows == nil {
+	if !ok || rows == nil {
 		return true
 	}
 	docs, ok := rows.([]*types.Knowledge)

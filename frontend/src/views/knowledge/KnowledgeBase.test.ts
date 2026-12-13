@@ -20,6 +20,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     return { success: true, data: hook.cardList.value.filter(card => ids.includes(card.id)).map(card => ({ ...card })) }
   })
   const fetchKnowledgeBaseById = t.mock.fn(async (_id: string, _force: boolean) => ({ id: 'kb', type: 'document' }))
+  const myAccess = t.mock.fn(async () => ({ can_preview: true, can_download: true, can_manage: true, can_edit: true }))
   let settle: () => void = () => {}
   const waitForKnowledgeDeletion = t.mock.fn((_ids: string[]) => new Promise<string>((resolve) => {
     settle = () => resolve('completed')
@@ -29,6 +30,8 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     'vue-i18n': { useI18n: () => ({ t: translate }) },
     'tdesign-vue-next': { MessagePlugin: { success() {}, error() {}, info() {}, warning() {} } },
     '@/hooks/useKnowledgeBase': () => hook,
+    '@/components/bank/documentNotices': { provideNotices: () => ({}) },
+    '@/api/bankSpace': { bankSpace: { myAccess } },
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {} }) },
     '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], getKBPermission: () => 'owner' }) },
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
@@ -55,10 +58,28 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
   listKnowledgeFolders.mock.resetCalls()
   fetchKnowledgeBaseById.mock.resetCalls()
   return {
-    ...f, ...page, route, hook, listKnowledgeFolders, fetchKnowledgeBaseById, waitForKnowledgeDeletion, batchQueryKnowledge,
+    ...f, ...page, route, hook, myAccess, listKnowledgeFolders, fetchKnowledgeBaseById, waitForKnowledgeDeletion, batchQueryKnowledge,
     settleDeletion: () => settle(),
   }
 }
+
+test('原件受限时隐藏图册，刷新失败时关闭阅读器并保留水印', async context => {
+  const { vm, myAccess } = await setup(context)
+  vm.bankAccess = { can_preview: true, can_manage: false, can_download: false, parsed_only: true, watermark: true }
+  vm.activeKbTab = 'gallery'
+  assert.equal(vm.shownKbTab, 'documents')
+  myAccess.mock.mockImplementationOnce(async () => { throw new Error('offline') })
+  vm.onBankAccessChanged()
+  assert.equal(vm.bankAccess.watermark, true)
+  await flush()
+  assert.equal(vm.isCardDetails, false)
+  assert.equal(vm.accessFailed, true)
+  assert.equal(vm.canDownloadKnowledge, false)
+  assert.equal(vm.bankAccess.watermark, true)
+  vm.onBankAccessChanged()
+  await flush()
+  assert.equal(vm.accessFailed, false)
+})
 
 test('sharing opens one dialog with an access destination, while readers go straight to their permissions', async t => {
   const { vm } = await setup(t)

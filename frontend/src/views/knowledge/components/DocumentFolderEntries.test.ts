@@ -77,6 +77,7 @@ function loadView(file: URL, extraDependencies: Record<string, unknown> = {}): a
     '@/utils/referenceSources': referenceSources,
     '@/utils/knowledgeProcessingStall': processingStall,
     '../documentPolicy': policy,
+    '@/components/bank/DocumentNotices.vue': noopComponent,
     '@/components/bank/StatusBadge.vue': file.pathname.endsWith('/StatusBadge.vue')
       ? noopComponent : loadView(new URL('../../../components/bank/StatusBadge.vue', import.meta.url)),
     './KnowledgeTagPopover.vue': noopComponent,

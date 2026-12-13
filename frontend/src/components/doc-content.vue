@@ -25,6 +25,7 @@ import { useI18n } from 'vue-i18n';
 import { useAuthStore } from '@/stores/auth';
 import ReadingDialog from '@/components/ReadingDialog.vue';
 import ReaderLayout from '@/components/bank/ReaderLayout.vue'
+import { bankSpace } from '@/api/bankSpace'
 import { readerSource } from '@/components/bank/readerSource'
 import DocumentPreview from '@/components/document-preview.vue';
 import PreviewWatermark from '@/components/bank/PreviewWatermark.vue';
@@ -109,8 +110,11 @@ const makeMetadataRow = (key = '', value: unknown = ''): MetadataDraftRow => {
   };
 };
 
+const governedKey = (key: string) => props.bankAccess && ['classification', '密级', 'security_level'].includes(key)
+const metadataFields = computed(() => Object.entries(props.details?.custom_metadata || {}).filter(([key]) => !governedKey(key)))
+const reservedFields = computed(() => Object.entries(props.details?.custom_metadata || {}).filter(([key]) => governedKey(key)))
 const syncMetadataDraft = () => {
-  metadataDraft.value = Object.entries(props.details?.custom_metadata || {})
+  metadataDraft.value = metadataFields.value
     .map(([key, value]) => makeMetadataRow(key, value));
 };
 
@@ -121,7 +125,7 @@ const startMetadataEdit = () => {
 };
 
 const addMetadataRow = () => {
-  if (metadataDraft.value.length >= 20) return;
+  if (metadataDraft.value.length + reservedFields.value.length >= 20) return;
   metadataDraft.value.push(makeMetadataRow());
 };
 
@@ -150,9 +154,10 @@ const formatMetadataValue = (value: unknown) => {
 
 const saveMetadata = async () => {
   try {
-    const value: Record<string, unknown> = {};
+    const value: Record<string, unknown> = Object.fromEntries(reservedFields.value)
     for (const row of metadataDraft.value) {
       const key = row.key.trim();
+      if (governedKey(key)) throw new Error('密级由知识库的文档治理设置管理。')
       if (!key) throw new Error(t('knowledgeBase.metadataKeyRequired'));
       if (Object.prototype.hasOwnProperty.call(value, key)) {
         throw new Error(t('knowledgeBase.metadataKeyDuplicate', { key }));
@@ -244,8 +249,29 @@ mermaid.initialize({
     topPadding: 50
   }
 });
-const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canDownloadKB", "parse_status", "kbId", "watermark", "documents", "libraryName"]);
-const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange", "selectDocument"]);
+const props = defineProps(["visible", "details", "knowledgeType", "sourceInfo", "canEditKB", "canDownloadKB", "parse_status", "kbId", "watermark", "documents", "libraryName", "bankAccess"]);
+const emit = defineEmits(["closeDoc", "getDoc", "questionDeleted", "summaryStateChange", "selectDocument", "refreshAccess"]);
+const printing = ref(false)
+async function printView() {
+  const kb = props.kbId, id = props.details.id, version = props.details.updated_at
+  if (!id || !props.bankAccess?.can_print || printing.value) return
+  printing.value = true
+  try {
+    const access = await bankSpace.printAccess(kb, id, version)
+    if (!props.visible || inspector.value || props.kbId !== kb || props.details.id !== id || props.details.updated_at !== version) return
+    if (!access.can_print || access.watermark !== props.watermark || access.parsed_only !== props.bankAccess?.parsed_only) {
+      emit('refreshAccess')
+      MessagePlugin.warning('权限已变化，请核对后重试。')
+      return
+    }
+    window.print()
+  } catch {
+    emit('refreshAccess')
+    MessagePlugin.warning('未能确认打印权限，请刷新后重试。')
+  } finally {
+    printing.value = false
+  }
+}
 const inspector = ref(false);
 const readerToolbar = ref<HTMLElement | null>(null);
 const readerMarkdown = ref<HTMLElement | null>(null);
@@ -771,6 +797,7 @@ const processedChunks = computed(() => {
 });
 
 const canPreview = (): boolean => {
+  if (props.bankAccess?.parsed_only) return false;
   if (props.details?.type !== 'file') return false;
   const ft = resolveFilePreviewExt(props.details?.title, props.details?.file_type);
   if (!ft) return false;
@@ -817,7 +844,7 @@ const audioBlobUrl = ref('');
 const audioLoading = ref(false);
 
 const loadAudioPreview = async () => {
-  if (!props.details?.id || audioBlobUrl.value) return;
+  if (!props.details?.id || audioBlobUrl.value || props.bankAccess?.parsed_only) return;
   audioLoading.value = true;
   try {
     const blob = await previewKnowledgeFile(props.details.id);
@@ -1613,7 +1640,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
         <button v-if="canPreview() && useParsedFallback" type="button" class="reading-control" @click="useParsedFallback = false">查看原件</button>
         <span ref="readerToolbar" class="reading-controls"></span>
         <div v-if="details.id && (!canPreview() || useParsedFallback)" class="reading-controls">
-          <small v-if="useParsedFallback" class="reading-mode-label">{{ $t('preview.parsedCopy') }}</small>
+          <small v-if="useParsedFallback || bankAccess?.parsed_only" class="reading-mode-label">{{ $t('preview.parsedCopy') }}</small>
           <template v-if="details.total > CHUNK_PAGE_SIZE">
             <button class="reading-control" type="button" :aria-label="$t('chat.referenceSourcePrevious')" :disabled="props.details.chunkLoading || loadedChunkPage <= 1" @click="readChunkPage(loadedChunkPage - 1)"><t-icon name="chevron-left" /></button>
             <span>{{ loadedChunkPage }} / {{ Math.ceil(details.total / CHUNK_PAGE_SIZE) }}</span>
@@ -1624,11 +1651,15 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           <button class="reading-control" type="button" :disabled="readerZoom >= 180" :aria-label="$t('preview.zoomIn')" :title="$t('preview.zoomIn')" @click="readerZoom += 20"><t-icon name="add" /></button>
         </div>
         <div class="reading-controls reading-tools-end">
+          <button v-if="details.id && bankAccess?.can_print !== undefined" class="reading-control" type="button" :disabled="!bankAccess.can_print || printing"
+            :title="bankAccess.can_print ? '打印当前阅读视图' : '仅管理者可打印'" @click="printView">
+            {{ bankAccess.can_print ? '打印当前视图' : '打印受限' }}
+          </button>
           <button v-if="details.id && canDownloadKB && (details.type === 'file' || details.type === 'manual')" type="button" class="reading-control" :aria-label="$t('common.download')" :title="$t('common.download')" @click="downloadFile"><t-icon name="download" /></button>
           <button v-if="details.id" type="button" class="reading-control" :aria-label="$t('knowledgeBase.detailSectionMeta')" :title="$t('knowledgeBase.detailSectionMeta')" @click="inspector=true"><t-icon name="info-circle" /></button>
         </div>
       </template>
-      <ReaderLayout :documents="documents" :library-name="libraryName" :details="details" @select="item => emit('selectDocument', item)">
+      <ReaderLayout :documents="documents" :library-name="libraryName" :details="details" :class="{ 'print-restricted': bankAccess?.output && !bankAccess.can_print }" @select="item => emit('selectDocument', item)">
       <p v-if="details.detailLoadError || (!details.detailLoading && !details.id)" class="reading-status" role="alert">{{ $t('preview.loadFailed') }}</p>
       <p v-else-if="!details.id" class="reading-status" role="status">{{ $t('preview.loading') }}</p>
       <DocumentPreview v-else-if="canPreview() && !useParsedFallback" @parsed-fallback="useParsedFallback=true" :key="details.id" :knowledge-id="details.id" :file-type="details.file_type" :file-name="details.title"
@@ -1638,7 +1669,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
         <p v-else-if="details.chunkLoadError" class="reading-status" role="alert">{{ $t('knowledgeBase.chunkLoadFailed') }}</p>
         <article v-else class="reading-paper">
           <h3>{{ getDisplayTitle() }}</h3>
-          <audio v-if="audioBlobUrl && isAudioFile(details.file_type)" controls :src="audioBlobUrl" />
+          <audio v-if="!bankAccess?.parsed_only && audioBlobUrl && isAudioFile(details.file_type)" controls :src="audioBlobUrl" />
           <div v-if="mergedContent" ref="readerMarkdown" class="md-content" :style="{fontSize:readerZoom+'%'}" v-html="processMarkdown(mergedContent)" />
           <p v-else>{{ $t('common.noData') }}</p>
         </article>
@@ -1754,8 +1785,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
               <t-tooltip :content="$t('knowledgeBase.metadataCapabilityHint')" placement="top">
                 <t-icon name="info-circle" size="14px" class="metadata-capability-icon" />
               </t-tooltip>
-              <span v-if="Object.keys(details.custom_metadata || {}).length" class="metadata-count">
-                {{ Object.keys(details.custom_metadata || {}).length }}/20
+              <span v-if="metadataFields.length" class="metadata-count">
+                {{ metadataFields.length }}/{{ 20 - reservedFields.length }}
               </span>
             </h4>
             <t-tooltip v-if="canEditContent && !metadataEditing" :content="$t('common.edit')" placement="top">
@@ -1766,8 +1797,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           </div>
 
           <div v-if="!metadataEditing" class="metadata-display">
-            <div v-if="Object.keys(details.custom_metadata || {}).length" class="metadata-grid">
-              <div v-for="(value, key) in (details.custom_metadata || {})" :key="key" class="metadata-item">
+            <div v-if="metadataFields.length" class="metadata-grid">
+              <div v-for="[key, value] in metadataFields" :key="key" class="metadata-item">
                 <span class="metadata-item-key">{{ key }}</span>
                 <span class="metadata-item-value">{{ formatMetadataValue(value) }}</span>
               </div>
@@ -1795,7 +1826,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                 </t-button>
               </t-tooltip>
             </div>
-            <button v-if="metadataDraft.length < 20" type="button" class="metadata-add-row" @click="addMetadataRow">
+            <button v-if="metadataDraft.length + reservedFields.length < 20" type="button" class="metadata-add-row" @click="addMetadataRow">
               <t-icon name="add" size="15px" />
               <span>{{ $t('knowledgeBase.addMetadataField') }}</span>
             </button>
@@ -1913,7 +1944,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           </div>
 
           <!-- 音频播放器（音频文件时固定显示在内容区顶部） -->
-          <div v-if="isAudioFile(details.file_type)" class="audio-player-section">
+          <div v-if="!bankAccess?.parsed_only && isAudioFile(details.file_type)" class="audio-player-section">
             <div v-if="audioLoading" class="audio-loading">
               <t-loading size="small" />
               <span>{{ $t('preview.audioLoading') }}</span>
@@ -2207,7 +2238,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
               @change="handleChunkPageChange" />
           </div>
 
-          <div v-else-if="visible && inspector && viewMode === 'preview'">
+          <div v-else-if="visible && inspector && viewMode === 'preview' && canPreview()">
             <DocumentPreview :knowledgeId="details.id" :fileType="details.file_type" :fileName="details.title"
               :active="viewMode === 'preview'" />
           </div>
@@ -3311,6 +3342,12 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
      content background need to be flushed for the timeline to fill
      edge-to-edge. -->
 <style lang="less">
+@media print {
+  body:has(.reading-dialog[open]) > :not(.reading-dialog) { display:none !important }
+  .reading-dialog[open] { width:100%; height:100%; border:none; box-shadow:none }
+  .reading-dialog .reading-toolbar,.reading-dialog .reading-titlebar button,.reading-dialog nav { display:none }
+  .reading-dialog:has(.print-restricted) { display:none !important }
+}
 .t-drawer.doc-main-drawer {
   .t-drawer__header {
     padding: 14px 18px;

@@ -61,6 +61,19 @@ function detail(id: string, revision = 'current') {
 
 const chunkPage = (content: string) => ({ success: true, data: [{ id: content, content }], total: 50 })
 
+test('跨库直达不能用当前库的水印或打印权限显示另一库的正文', async context => {
+  const { hook, metadata, chunks } = setup(context)
+  hook.getCardDetails({ id: 'doc' })
+  const result = detail('doc')
+  metadata[0].resolve({ ...result, data: { ...result.data, knowledge_base_id: 'other' } })
+  await flush()
+  chunks[0].resolve(chunkPage('other-source'))
+  await flush()
+  assert.equal(hook.details.detailLoadError, true)
+  assert.equal(hook.details.id, '')
+  assert.equal(hook.details.md.length, 0)
+})
+
 test('late metadata and chunks from a previous document cannot replace the current document', async t => {
   const { hook, metadata, chunks } = setup(t)
   hook.getCardDetails({ id: 'a' })

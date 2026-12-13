@@ -44,6 +44,8 @@ type LibrarySummary struct {
 	UpdatedAt     time.Time  `json:"updated_at"`
 	MyLevel       Level      `json:"my_level"`
 	Watermark     bool       `json:"watermark"`
+	Classified    bool       `json:"classified,omitempty"`
+	ReviewEnabled bool       `json:"review_enabled,omitempty"`
 	Category      string     `json:"category,omitempty"`
 	ShareState    ShareState `json:"share_state"`
 
@@ -74,13 +76,20 @@ type Paged[T any] struct {
 }
 
 type MyAccess struct {
-	Level       Level `json:"level"`
-	Watermark   bool  `json:"watermark"`
-	CanPreview  bool  `json:"can_preview"`
-	CanDownload bool  `json:"can_download"`
-	CanEdit     bool  `json:"can_edit"`
-	CanManage   bool  `json:"can_manage"`
-	HasManaged  bool  `json:"has_managed,omitempty"`
+	Level       Level    `json:"level"`
+	Watermark   bool     `json:"watermark"`
+	CanPreview  bool     `json:"can_preview"`
+	CanDownload bool     `json:"can_download"`
+	CanPrint    bool     `json:"can_print"`
+	Output      bool     `json:"output,omitempty"`
+	ParsedOnly  bool     `json:"parsed_only,omitempty"`
+	Notices     bool     `json:"notices,omitempty"`
+	Labels      []string `json:"labels,omitempty"`
+	CanEdit     bool     `json:"can_edit"`
+	CanManage   bool     `json:"can_manage"`
+	CanGovern   bool     `json:"can_govern,omitempty"`
+	NativeOnly  bool     `json:"native_only,omitempty"`
+	HasManaged  bool     `json:"has_managed,omitempty"`
 }
 
 // homeDepartment is the department page's department: the member department,
@@ -180,6 +189,10 @@ func (s *Service) summaries(db *gorm.DB, d *decision, kbs []kbRow, space func(kb
 	if err != nil {
 		return nil, err
 	}
+	configs, err := governanceFor(db, ids)
+	if err != nil {
+		return nil, err
+	}
 	var grants []struct {
 		KBID        string `gorm:"column:kb_id"`
 		SubjectType string
@@ -234,9 +247,11 @@ func (s *Service) summaries(db *gorm.DB, d *decision, kbs []kbRow, space func(kb
 		} else if !ok {
 			owner = Owner{Name: "—"}
 		}
+		config := configs[kb.ID]
 		out = append(out, LibrarySummary{
 			KBID: kb.ID, Name: kb.Name, Description: kb.Description, Type: libraryType(kb.Type), Space: space(kb),
-			Owner: owner, DocumentCount: counts[kb.ID], UpdatedAt: kb.UpdatedAt, MyLevel: a.Level, Watermark: a.Watermark,
+			Owner: owner, DocumentCount: counts[kb.ID], UpdatedAt: kb.UpdatedAt, MyLevel: a.Level, Watermark: a.Watermark || config.forceWatermark(),
+			Classified: config.Classification, ReviewEnabled: config.Review && a.Level.AtLeast(LevelEdit),
 			Category: categories[kb.ID], ShareState: *state(kb.ID), popularity: popularity[kb.ID],
 		})
 	}
@@ -440,27 +455,70 @@ func (s *Service) libraryFor(db *gorm.DB, v *viewer, kbID string) (kbRow, *decis
 	return kb, d, d.access(kb), nil
 }
 
-// MyAccess answers GET /libraries/:kb_id/my-access.
+func (s *Service) nativeReadRole(ctx context.Context, actor Actor, id string) types.OrgMemberRole {
+	viewer, web := WebActor(ctx)
+	if !web || viewer != actor || s.shares == nil {
+		return ""
+	}
+	role, shared, err := s.shares.CheckTenantKBPermission(ctx, id, actor.TenantID, types.CallerFromContext(ctx).Role)
+	if err != nil || !shared || !role.HasPermission(types.OrgRoleViewer) {
+		return ""
+	}
+	return role
+}
+
 func (s *Service) MyAccess(ctx context.Context, actor Actor, kbID string) (*MyAccess, error) {
 	db, v, err := s.session(ctx, actor)
 	if err != nil {
 		return nil, err
 	}
-	_, _, a, err := s.libraryFor(db, v, kbID)
+	kb, _, a, err := s.libraryFor(db, v, kbID)
 	if err != nil {
 		return nil, err
 	}
-	if a.Level == LevelNone {
-		return nil, ErrForbidden
+	nativeOnly := a.Level == LevelNone
+	if nativeOnly {
+		role := s.nativeReadRole(ctx, actor, kbID)
+		if role == "" {
+			return nil, ErrForbidden
+		}
+		a.Level = LevelRead
+		if role.HasPermission(types.OrgRoleEditor) {
+			a.Level = LevelEdit
+		}
 	}
 	var hasManaged bool
-	if a.Level.AtLeast(LevelEdit) {
+	if !nativeOnly && a.Level.AtLeast(LevelEdit) {
 		if err := db.Raw("SELECT EXISTS(SELECT 1 FROM knowledges WHERE knowledge_base_id=? AND deleted_at IS NULL AND document_state<>'')", kbID).Scan(&hasManaged).Error; err != nil {
 			return nil, err
 		}
 	}
-	return &MyAccess{Level: a.Level, HasManaged: hasManaged, Watermark: a.Watermark, CanPreview: a.Level.AtLeast(LevelRead),
-		CanDownload: a.Level.AtLeast(LevelDownload), CanEdit: a.Level.AtLeast(LevelEdit), CanManage: a.Level == LevelManage}, nil
+	configs, err := governanceFor(db, []string{kbID})
+	if err != nil {
+		return nil, err
+	}
+	config := configs[kbID]
+	out := &MyAccess{
+		Level: a.Level, HasManaged: hasManaged, NativeOnly: nativeOnly,
+		Watermark:   a.Watermark || config.forceWatermark(),
+		CanPreview:  a.Level.AtLeast(LevelRead),
+		CanGovern:   a.Level == LevelManage && (kb.Type == "" || kb.Type == types.KnowledgeBaseTypeDocument),
+		CanDownload: a.Level.AtLeast(LevelDownload) && !config.blocksDownload(a.Level),
+		CanEdit:     a.Level.AtLeast(LevelEdit), CanManage: a.Level == LevelManage,
+		CanPrint: a.Level.AtLeast(LevelRead) && !config.blocksPrint(a.Level),
+		Output:   config.Output, ParsedOnly: config.blocksDownload(a.Level),
+		Notices: config.Classification || config.Review || (config.Sensitive && !nativeOnly && a.Level.AtLeast(LevelEdit)),
+	}
+	if config.Classification {
+		out.Labels = s.labels
+	}
+	if caller, ok := ctx.Value(types.CallerContextKey).(types.Caller); ok && out.CanDownload {
+		out.CanDownload = caller.Role.HasPermission(types.TenantRoleContributor)
+		if out.CanDownload && a.Level == LevelDownload {
+			out.CanDownload = s.nativeReadRole(ctx, actor, kbID).HasPermission(types.OrgRoleEditor)
+		}
+	}
+	return out, nil
 }
 
 type departmentTarget struct {

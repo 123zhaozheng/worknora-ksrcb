@@ -8,6 +8,7 @@ import (
 
 	"github.com/Tencent/WeKnora/internal/bankenrollment"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"gorm.io/gorm"
 	"gorm.io/gorm/logger"
 )
@@ -27,7 +28,9 @@ type Options struct {
 	// provisioning bound for this request (resolved outside transactions).
 	Enrollment func(context.Context) *bankenrollment.Store
 	// Now is a clock for tests; nil means time.Now.
-	Now func() time.Time
+	Now                  func() time.Time
+	ClassificationLabels []string
+	Shares               interfaces.KBShareService
 }
 
 // Service is the bank space store and policy engine.
@@ -38,6 +41,8 @@ type Service struct {
 	now        func() time.Time
 	scans      documentScans
 	search     *searchServices
+	labels     []string
+	shares     interfaces.KBShareService
 }
 
 // New builds a Service on the native database.
@@ -45,7 +50,8 @@ func New(db *gorm.DB, o Options) *Service {
 	if o.Now == nil {
 		o.Now = time.Now
 	}
-	return &Service{db: db.Session(&gorm.Session{Logger: logger.Discard}), native: o.NativeKB, enrollment: o.Enrollment, now: o.Now}
+	return &Service{db: db.Session(&gorm.Session{Logger: logger.Discard}), native: o.NativeKB, enrollment: o.Enrollment, now: o.Now,
+		labels: classificationLabels(o.ClassificationLabels), shares: o.Shares}
 }
 
 // Actor is a verified interactive Web user.

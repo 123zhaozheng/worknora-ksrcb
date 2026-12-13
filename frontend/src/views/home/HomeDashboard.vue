@@ -3,7 +3,6 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { bankSpace, useBankMe, type LibrarySummary, type Overview, type DocumentTasks } from '@/api/bankSpace'
 import AccessLevelTag from '@/components/bank/AccessLevelTag.vue'
-import ClassificationBadge from '@/components/bank/ClassificationBadge.vue'
 import ShareStateDot from '@/components/bank/ShareStateDot.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLibraryActions } from '@/views/platform/libraryActions'
@@ -101,10 +100,10 @@ onBeforeUnmount(() => {
           <t-icon name="folder" /> 暂无可查看的知识库 <RouterLink :to="{ name: 'plaza' }">浏览共享广场</RouterLink>
         </div>
         <div v-else class="updates">
-          <div class="line captions"><span>知识库</span><span>密级</span><span>空间 / 所属部门</span><span>共享状态</span><span>更新时间</span><span>我的权限</span></div>
+          <div class="line captions"><span>知识库</span><span>文档</span><span>空间 / 所属部门</span><span>共享状态</span><span>更新时间</span><span>我的权限</span></div>
           <RouterLink v-for="item in expanded ? recent : recent.slice(0, 6)" :key="item.kb_id" :to="detail(item)" class="line entry">
             <span class="name"><t-icon :name="item.type === 'faq' ? 'chat' : 'folder'" size="16px" /><strong :title="item.name">{{ item.name }}</strong></span>
-            <ClassificationBadge class="classification" :source="item" />
+            <span class="document-count">{{ item.document_count }} 篇</span>
             <span class="owner" :title="department(item)">{{ t(`bankHome.search.scope.${item.space}`) }}<template v-if="department(item)"> · {{ department(item) }}</template></span>
             <ShareStateDot v-bind="shareStateOf(item, t)" />
             <time :datetime="item.updated_at" :title="item.updated_at">{{ formatUpdated(item.updated_at, t) || '—' }}</time>
@@ -189,7 +188,7 @@ strong{font-size:var(--app-text-base);font-weight:500;color:var(--app-ink)}
   .line{padding-inline:0;grid-template-columns:minmax(0,1fr) auto auto}
   .name{grid-column:1/3}
   .owner{grid-area:2/1/3/3}
-  .classification{grid-area:3/1}
+  .document-count{grid-area:3/1}
   .entry :deep(.share-state-dot){grid-area:3/2/4/4;justify-self:end}
   .todo{padding:var(--app-space-2) 0}
 }

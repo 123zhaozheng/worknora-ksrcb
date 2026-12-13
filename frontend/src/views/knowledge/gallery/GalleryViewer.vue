@@ -5,6 +5,7 @@ import type { ImageAsset } from '@/api/image-gallery'
 import { copyWithToast } from '@/utils/clipboard'
 import { renderDocumentPreviewMarkdown } from '@/utils/documentPreviewMarkdown'
 import ImageEvidenceEditor from './ImageEvidenceEditor.vue'
+import PreviewWatermark from '@/components/bank/PreviewWatermark.vue'
 
 export interface GalleryAttrRow {
   key: string
@@ -13,6 +14,8 @@ export interface GalleryAttrRow {
 }
 
 const props = defineProps<{
+  watermark?: boolean
+  printRestricted?: boolean
   /** The loaded images; the viewer walks them in order. */
   items: ImageAsset[]
   index: number
@@ -245,7 +248,7 @@ async function download(): Promise<void> {
 }
 
 function openOriginal(): void {
-  if (src.value) window.open(src.value, '_blank', 'noopener')
+  if (!props.watermark && src.value) window.open(src.value, '_blank', 'noopener')
 }
 
 const copyText = (text: string) => copyWithToast(text, 'common.copySuccess')
@@ -333,7 +336,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 
 <template>
   <Teleport to="body">
-    <div class="igv" :class="{ 'has-info': showInfo }" role="dialog" aria-modal="true" :aria-label="current?.caption || t(`${NS}.title`)">
+    <div class="igv" :class="{ 'has-info': showInfo, restricted: printRestricted }" role="dialog" aria-modal="true" :aria-label="current?.caption || t(`${NS}.title`)">
+      <PreviewWatermark v-if="watermark" />
       <div class="igv-main">
         <header class="igv-topbar">
           <div class="igv-topbar__title">
@@ -368,7 +372,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                 <t-icon name="download" />
               </button>
             </t-tooltip>
-            <t-tooltip :content="t(`${NS}.openOriginal`)">
+            <t-tooltip v-if="!watermark" :content="t(`${NS}.openOriginal`)">
               <button type="button" class="igv-tool" :disabled="!src" :aria-label="t(`${NS}.openOriginal`)" @click="openOriginal">
                 <t-icon name="jump" />
               </button>
@@ -565,6 +569,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </template>
 
 <style scoped lang="less">
+@media print { .igv.restricted { display: none } }
 // The stage is always dark, whatever the app theme: images read best on a
 // neutral dark ground, and the controls over it are sized for that.
 .igv {

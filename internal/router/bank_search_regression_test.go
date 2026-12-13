@@ -139,9 +139,16 @@ func (fixture *bankSearchFixture) grant(t *testing.T, owner bankspace.Actor, bas
 func (fixture *bankSearchFixture) request(t *testing.T, actor bankspace.Actor, path string, body any, status int) []byte {
 	t.Helper()
 	method := http.MethodGet
-	var payload []byte
 	if body != nil {
 		method = http.MethodPost
+	}
+	return fixture.requestMethod(t, actor, method, path, body, status)
+}
+
+func (fixture *bankSearchFixture) requestMethod(t *testing.T, actor bankspace.Actor, method, path string, body any, status int) []byte {
+	t.Helper()
+	var payload []byte
+	if body != nil {
 		var err error
 		payload, err = json.Marshal(body)
 		require.NoError(t, err)
@@ -315,6 +322,16 @@ func TestBankRegressionReaderFields(t *testing.T) {
 		require.Contains(t, string(fixture.request(t, owner, list, nil, http.StatusOK)), "private-body")
 		reader := fixture.user(t, "reader", false)
 		fixture.grant(t, owner, base, bankspace.SubjectUser, reader.UserID, bankspace.LevelRead)
+		require.NoError(t, fixture.db.Create(&bankspace.Governance{
+			KBID: base.ID, TenantID: base.TenantID, Revision: 1, Output: true, RestrictDownload: true,
+		}).Error)
+		for _, path := range []string{list, batch, "/knowledge/" + doc.ID, "/knowledge/search?query=" + url.QueryEscape(bankSearchTerm)} {
+			raw := string(fixture.request(t, reader, path, nil, http.StatusOK))
+			require.Contains(t, raw, doc.Title, path)
+			require.NotContains(t, raw, "private-body", path)
+			require.NotContains(t, raw, "private-path", path)
+		}
+		require.Contains(t, string(fixture.request(t, owner, "/knowledge/"+doc.ID, nil, http.StatusOK)), "private-body")
 		block := &types.Chunk{ID: uuid.NewString(), KnowledgeID: draft.ID, KnowledgeBaseID: base.ID,
 			TenantID: base.TenantID, ChunkType: types.ChunkTypeText, Content: "private-body", IsEnabled: true, IndexStatus: "ready"}
 		require.NoError(t, fixture.db.Create(block).Error)

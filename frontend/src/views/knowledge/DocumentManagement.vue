@@ -1,23 +1,22 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { MessagePlugin } from 'tdesign-vue-next'
-import { bankSpace, type DocumentPage, type ManagedFile } from '@/api/bankSpace'
+import { bankSpace, type DocumentPage, type ManagedFile, type MyAccess } from '@/api/bankSpace'
+import { provideNotices } from '@/components/bank/documentNotices'
+import DocumentNotices from '@/components/bank/DocumentNotices.vue'
+import { governanceSaved } from '@/api/bankGovernance'
+import { useUIStore } from '@/stores/ui'
 import { describePolicy, documentStatus, features } from './documentPolicy'
 import StatusBadge from '@/components/bank/StatusBadge.vue'
-import DocumentOptions from './DocumentOptions.vue'
 import DocumentReview from './DocumentReview.vue'
 
-const props = defineProps<{ kbId:string; manager:boolean; initialFilter?:string }>()
+const props = defineProps<{ kbId:string; manager:boolean; initialFilter?:string; access?:MyAccess | null }>()
 const emit = defineEmits<{ changed: [] }>()
+const uiStore = useUIStore()
 const results = ref<DocumentPage>()
+const notices = provideNotices(() => props.kbId, () => props.access, () => results.value?.items ?? [])
 const loading = ref(true), failed = ref(false), filter = ref('all'), q = ref(''), day = ref(''), page = ref(1)
-const editing = ref(false), draft = ref(0), scan = ref(false), saving = ref(false), error = ref('')
 const selected = ref<ManagedFile>()
 const calendarOpen = ref(false)
-const errorMessage = ref<HTMLElement>()
-watch(error, text => {
-  if (text) errorMessage.value?.scrollIntoView({ block: 'nearest' })
-}, { flush: 'post' })
 const filters = [
   {value:'all',label:'全部受管文档'}, {value:'pending',label:'待确认'}, {value:'review',label:'待复核'},
   {value:'current',label:'按日期查有效版本'}, {value:'expiring',label:'30 天内到期'}, {value:'ordinary',label:'普通文件'},
@@ -56,34 +55,31 @@ async function load() {
   } catch { if (!call.signal.aborted) failed.value = true }
   finally { if (!call.signal.aborted) loading.value = false }
 }
-watch([filter, day, page], load, {immediate:true})
+const refreshKey = ref(0)
+watch(governanceSaved, change => {
+  if (!change || change.kbId !== props.kbId || !props.manager) return
+  governanceSaved.value = undefined
+  retries = 0
+  if (change.queued) {
+    q.value = ''
+    clearTimeout(timer)
+    filter.value = 'pending'
+    page.value = 1
+  }
+  refreshKey.value++
+}, { immediate: true })
 watch([filter,day], () => { page.value=1; calendarOpen.value=false })
-watch(q, () => { clearTimeout(timer); timer=setTimeout(()=>{ if (page.value===1) void load(); else page.value=1 },240) })
+watch([filter, day, page, refreshKey], load, {immediate:true})
+watch(q, () => { clearTimeout(timer); timer=setTimeout(()=>{ if (page.value===1) void load(); else page.value=1 },240) }, {flush:'sync'})
 onBeforeUnmount(()=>{ request?.abort();clearTimeout(timer);clearTimeout(refresh) })
 function configure() {
-  draft.value = results.value?.policy ?? 0
-  error.value = ''
-  scan.value = false
-  editing.value = true
+  if (props.manager) uiStore.openKBSettings(props.kbId, 'governance')
 }
 function changed() {
   retries=0
   selected.value = undefined
   emit('changed')
   void load()
-}
-async function save() {
-  if (saving.value || !results.value) return
-  saving.value = true
-  error.value = ''
-  try {
-    const { queued } = await bankSpace.changePolicy(props.kbId,{policy:draft.value,expected:results.value.policy,scan:!!draft.value && scan.value})
-    editing.value = false
-    MessagePlugin.success(queued ? '已保存，'+queued+' 份存量文件待确认' : '文档管理设置已保存')
-    if (queued) { q.value='';filter.value='pending';page.value=1 }
-    changed()
-  } catch(e:any) { error.value=e?.error?.message || e?.message || '保存失败，请刷新后重试。' }
-  finally { saving.value=false }
 }
 </script>
 
@@ -93,11 +89,11 @@ async function save() {
     <template v-else-if="results">
       <header class="policy-head">
         <div>
-          <h3>{{ enabled || '暂未开启高级功能' }}</h3>
+          <h3>{{ enabled || '暂未开启入库规则' }}</h3>
           <p>{{ enabled ? describePolicy(results.policy) : '按需开启有效期、版本管理或入库复核。已管理的文档保留原有规则。' }}</p>
         </div>
-        <t-button v-if="manager" :variant="enabled ? 'outline' : 'base'" :theme="enabled ? 'default' : 'primary'" @click="configure">
-          <template #icon><t-icon name="setting"/></template>{{ enabled ? '管理设置' : '开启高级功能' }}
+        <t-button v-if="manager && access?.can_govern" variant="outline" theme="default" @click="configure">
+          <template #icon><t-icon name="setting"/></template>管理设置
         </t-button>
       </header>
       <div class="toolbar">
@@ -124,6 +120,7 @@ async function save() {
         <button v-for="file in results.items" :key="file.id" type="button" @click="selected=file">
           <t-icon name="file" size="18px" />
           <div class="file-name"><strong>{{ file.title }}</strong>
+            <DocumentNotices :id="file.id" />
             <small>{{ [file.details.issuer || file.suggestion?.issuer, file.details.number || file.suggestion?.number, file.details.version || file.suggestion?.version].filter(Boolean).join(' · ') || (file.document_state==='suggested' ? '存量文件 · 确认前保留原可见范围' : '') }}</small>
           </div>
           <div class="term">
@@ -138,21 +135,10 @@ async function save() {
           <t-icon name="chevron-right" />
         </button>
       </div>
+      <button v-if="notices.failed.value" type="button" @click="notices.refresh()">治理提示加载失败，重试</button>
       <t-pagination v-if="results.total>25" v-model:current="page" :total="results.total" :page-size="25" :show-page-size="false" size="small" />
-      <DocumentReview v-if="selected" :kb-id="kbId" :file="selected" :policy="results.policy" :today="results.today" :manager="manager"
+      <DocumentReview v-if="selected" :kb-id="kbId" :file="selected" :policy="results.policy" :today="results.today" :manager="manager" :access="access"
         @close="selected=undefined" @changed="changed"/>
-      <t-dialog attach="body" placement="center" :visible="editing" destroy-on-close header="文档管理设置" width="min(536px,95vw)" :close-on-overlay-click="false"
-        :confirm-btn="{content:'保存设置',loading:saving}" @close="!saving && (editing=false)" @confirm="save">
-        <div class="edit-policy">
-          <DocumentOptions v-model="draft" />
-          <template v-if="draft">
-            <t-checkbox v-model="scan">同时扫描现有文件</t-checkbox>
-            <p>{{ scan ? '尚未管理的文件进入待确认列表，确认前保持原有可见范围。' : '只应用于新上传的文件，已有版本和待办保持不变。' }}</p>
-          </template>
-          <p v-else>关闭只影响新上传的文件。历史版本、已设定的效期和待复核记录都会保留。</p>
-          <p v-if="error" ref="errorMessage" class="error" role="alert">{{error}}</p>
-        </div>
-      </t-dialog>
     </template>
     <div v-else class="notice"><t-loading size="small"/></div>
   </section>
@@ -176,9 +162,6 @@ p,small{display:block;color:var(--app-ink-2);font-size:var(--app-text-md);margin
 .term{width:190px;font-size:var(--app-text-md);font-variant-numeric:tabular-nums}
 .state{font-size:var(--app-text-md);min-width:84px;gap:var(--app-space-2)}
 .notice{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--app-space-3);padding:var(--app-space-10) 0;color:var(--app-ink-2)}
-.edit-policy{padding:var(--app-space-2) var(--app-space-1)}
-.edit-policy :deep(.t-checkbox){margin-top:var(--app-space-4)}
-.error{color:var(--app-status-danger)}
 @container kb-page (max-width: 670px) {
   .term, .records button > .t-icon:first-child { display:none }
   .records button { padding-inline:0; gap:var(--app-space-2) }

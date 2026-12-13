@@ -22,6 +22,7 @@ import KnowledgeAccessPanel from './access/KnowledgeAccessPanel.vue';
 import DocumentManagement from './DocumentManagement.vue';
 import ShareDialog from '@/components/bank/ShareDialog.vue';
 import type { MyAccess } from '@/api/bankSpace';
+import { provideNotices } from '@/components/bank/documentNotices'
 const uiStore = useUIStore();
 const orgStore = useOrganizationStore();
 const authStore = useAuthStore();
@@ -132,10 +133,11 @@ const kbViewTabs = computed(() => {
       { key: 'graph', icon: 'relation', label: t(`${w}.tabGraph`), indexing },
     )
   }
-  tabs.push({ key: 'gallery', icon: 'image', label: t(`${w}.tabGallery`) })
-  // Managers use the same entry before and after configuring advanced features.
   const access = bankAccess.value
-  if (!isFAQ.value && access?.can_edit &&
+  if (!access?.parsed_only && access?.can_preview !== false && !accessFailed.value) {
+    tabs.push({ key: 'gallery', icon: 'image', label: t(`${w}.tabGallery`) })
+  }
+  if (!isFAQ.value && access?.can_edit && !access.native_only &&
       (access.can_manage || kbInfo.value?.document_policy || access.has_managed || activeKbTab.value === 'management')) {
     tabs.push({ key: 'management', icon: 'file-setting', label: t('knowledgeBase.documentManagement') })
   }
@@ -323,32 +325,40 @@ const currentSharedKb = computed(() =>
 // in the share list is the authoritative signal.
 const isViaShare = computed(() => !!currentSharedKb.value);
 
-// Bank space-sharing access (docs/bank/space-sharing-contract.md §3.4). Until it
-// loads (or when the endpoint is unavailable) the native gates below decide.
 const bankAccess = ref<MyAccess | null>(null);
+const accessFailed = ref(false)
+const accessLoading = ref(true)
 const bankCanReshare = ref(false);
 const bankAccessRefresh = ref(0);
 const shareDialogVisible = ref(false);
 let bankAccessGeneration = 0;
 const loadBankAccess = async (targetKbId: string) => {
   const generation = ++bankAccessGeneration;
-  bankAccess.value = null;
+  accessLoading.value = true
   bankCanReshare.value = false;
   if (!targetKbId) return;
   try {
     const { bankSpace } = await import('@/api/bankSpace');
     const access = await bankSpace.myAccess(targetKbId);
-    if (generation !== bankAccessGeneration) return;
+    if (generation !== bankAccessGeneration || kbId.value !== targetKbId) return;
     bankAccess.value = access;
-    if (!access.can_manage) {
+    accessFailed.value = false
+    accessLoading.value = false
+    if (!access.can_preview) isCardDetails.value = false
+    if (!access.can_manage && !access.native_only) {
       const full = await bankSpace.access(targetKbId).catch(() => null);
       if (generation === bankAccessGeneration) bankCanReshare.value = !!full?.can_reshare;
     }
-  } catch {
-    // Keep the native permission gates.
+  } catch (reason: any) {
+    if (generation !== bankAccessGeneration) return
+    accessLoading.value = false
+    const status = reason?.$httpStatus ?? reason?.status
+    if (status === 404 && !bankAccess.value && !accessFailed.value) return
+    accessFailed.value = true
+    isCardDetails.value = false
   }
 };
-const canShareLibrary = computed(() => !!bankAccess.value?.can_manage || bankCanReshare.value);
+const canShareLibrary = computed(() => !accessFailed.value && (!!bankAccess.value?.can_manage || bankCanReshare.value));
 const shareLabel = computed(() => canShareLibrary.value ? t('bankShare.tab') : t('bankShare.readonly.title'))
 const openAccess = () => {
   shareDialogVisible.value = false
@@ -398,7 +408,7 @@ const canEdit = computed(() => {
 // shared KBs only an 'admin' share grant qualifies — editor/viewer (and
 // even being the creator viewed via share) never grant delete/settings.
 const canManage = computed(() => {
-  if (bankAccess.value && !bankAccess.value.can_manage) return false;
+  if (bankAccess.value && !bankAccess.value.native_only && !bankAccess.value.can_manage) return false;
   const permission = effectiveKBPermission.value;
   if (permission) return permissionCanManageKB(permission);
   if (isViaShare.value) return orgStore.canManageKB(kbId.value, false);
@@ -430,6 +440,7 @@ const canMutateKnowledge = computed(() => {
 // Viewer can never download; for cross-tenant KBs the effective share
 // permission must additionally be Editor or Admin.
 const canDownloadKnowledge = computed(() => {
+  if (accessLoading.value || accessFailed.value) return false
   // A bank grant decides download on its own: `download` maps to a native viewer share.
   if (bankAccess.value) return bankAccess.value.can_download;
   if (!authStore.hasRole('contributor')) return false;
@@ -499,6 +510,10 @@ const onCardMoreVisibleChange = (visible: boolean, item: KnowledgeCard) => {
   }
 };
 let isCardDetails = ref(false);
+const notices = provideNotices(() => kbId.value, () => bankAccess.value, () => {
+  const current = isCardDetails.value && details.id ? [{ id: details.id, parse_status: details.parse_status, updated_at: details.updated_at }] : []
+  return shownKbTab.value === 'documents' ? [...current, ...cardList.value] : current
+})
 const STATUS_POLL_INTERVAL_MS = 1500;
 // UUID 放在 GET 查询串中，限制单次长度，避免大批量重建触发代理的请求行上限。
 const STATUS_QUERY_BATCH_SIZE = 100;
@@ -1263,7 +1278,12 @@ watch(() => route.query.tab, (tab) => {
   if (tab === 'access' && activeKbTab.value !== 'access') activeKbTab.value = 'access'
   if (tab === 'management') activeKbTab.value = 'management'
 })
-watch(() => kbId.value, (id) => { void loadBankAccess(id) }, { immediate: true })
+watch([kbId, () => authStore.currentUserId, () => authStore.effectiveTenantId], ([id]) => {
+  bankAccess.value = null
+  accessFailed.value = false
+  isCardDetails.value = false
+  void loadBankAccess(id)
+}, { immediate: true, flush: 'sync' })
 
 watch(() => kbId.value, (newKbId, oldKbId) => {
   if (!newKbId) {
@@ -1396,6 +1416,7 @@ let autoOpenRequest = 0;
 const tryAutoOpenDocument = async () => {
   if (!pendingKnowledgeId.value) return;
   const targetId = pendingKnowledgeId.value;
+  const targetKB = kbId.value
   pendingKnowledgeId.value = null;
   const request = ++autoOpenRequest;
   const card = cardList.value.find((c: KnowledgeCard) => c.id === targetId);
@@ -1410,6 +1431,10 @@ const tryAutoOpenDocument = async () => {
     if (request !== autoOpenRequest) return;
     const detail = response?.data || response;
     if (detail && typeof detail === 'object') {
+      if (detail.knowledge_base_id && detail.knowledge_base_id !== targetKB) {
+        MessagePlugin.warning('文档与当前知识库不匹配，请重新打开来源。')
+        return
+      }
       target = { ...target, ...detail, id: targetId } as KnowledgeCard;
       selectedFolderPath.value = detail.folder_path || ROOT_FOLDER_PATH;
     }
@@ -1421,6 +1446,7 @@ const tryAutoOpenDocument = async () => {
 
   if (request !== autoOpenRequest) return;
   await nextTick();
+  if (targetKB !== kbId.value || request !== autoOpenRequest) return
   openCardDetails(target);
 };
 
@@ -1713,13 +1739,17 @@ const settleThenReload = async (
 };
 
 const blockSearchOnlyPreview = () => {
+  if (accessFailed.value) {
+    MessagePlugin.warning('暂时无法确认阅读权限，请重试。')
+    return true
+  }
   if (!bankPreviewBlocked.value) return false;
   MessagePlugin.info(t('bankSpace.searchOnlyBlocked'));
   return true;
 };
 
 const openCardDetails = (item: KnowledgeCard) => {
-  if (blockSearchOnlyPreview()) return;
+  if (blockSearchOnlyPreview() || (item.knowledge_base_id && item.knowledge_base_id !== kbId.value)) return;
   isCardDetails.value = true;
   getCardDetails(item);
 };
@@ -2494,6 +2524,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   chatResources.invalidate('knowledgeBases');
   loadKnowledgeList();
   if (kbIdValue === kbId.value) {
+    onBankAccessChanged();
     loadKnowledgeBaseInfo(kbIdValue, true);
   }
 };
@@ -2524,6 +2555,8 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
         </div>
 
         <div class="kb-status">
+          <button v-if="accessFailed" type="button" class="storage-engine-warning" @click="onBankAccessChanged">无法确认阅读权限，重试</button>
+          <button v-if="notices.failed.value" type="button" class="storage-engine-warning" @click="notices.refresh()">治理提示加载失败，重试</button>
           <p v-if="shownKbTab==='documents' && authStore.isSystemAdmin && canEdit && unsupportedFileTypes.length" class="parser-hint">
             <AppIconButton icon="error-circle" size="16px" class="kb-parser-button" placement="bottom-right"
               :label="parserHint" :aria-description="parserExtensions"
@@ -2558,14 +2591,15 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
       </div>
 
       <!-- Image Gallery (4th tab) -->
-      <ImageGallery v-if="activeKbTab === 'gallery' && kbId" :knowledge-base-id="kbId" :can-edit="canEdit" @open-source-doc="openSourceDoc" />
+      <ImageGallery v-if="shownKbTab === 'gallery' && kbId && !accessLoading" :key="kbId" :knowledge-base-id="kbId" :can-edit="canEdit"
+        :watermark="bankAccess?.watermark" :print-restricted="bankAccess?.can_print === false" @open-source-doc="openSourceDoc" />
 
-      <KnowledgeAccessPanel v-if="activeKbTab === 'access' && kbId" :kb-id="kbId" :kb-name="kbInfo?.name"
+      <KnowledgeAccessPanel v-if="activeKbTab === 'access' && kbId" :kb-id="kbId" :kb-name="kbInfo?.name" :effective="bankAccess"
         :refresh-key="bankAccessRefresh" @changed="onBankAccessChanged" />
 
       <!-- wiki/graph tabs only exist on wiki KBs; a stale tab (?tab= or one
            carried over from a previous KB) falls back to documents. -->
-      <DocumentManagement v-if="shownKbTab==='management' && kbId" :key="kbId" :kb-id="kbId" :manager="!!bankAccess?.can_manage"
+      <DocumentManagement v-if="shownKbTab==='management' && kbId" :key="kbId" :kb-id="kbId" :manager="!!bankAccess?.can_manage" :access="bankAccess"
         :initial-filter="String(route.query.docFilter || '')" @changed="loadKnowledgeBaseInfo(kbId,true)" />
       <template v-if="shownKbTab === 'documents'">
         <div class="knowledge-main">
@@ -2833,9 +2867,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
       </template>
 
       <!-- DocContent drawer (shared by documents tab and wiki source refs) -->
-      <DocContent ref="docContentRef" :visible="isCardDetails" :details="details" :canEditKB="canEdit"
+      <DocContent ref="docContentRef" :visible="isCardDetails && !accessFailed && !bankPreviewBlocked && (!!bankAccess || !accessLoading)" :details="details" :canEditKB="canEdit"
         :documents="cardList" :library-name="kbInfo?.name" @select-document="openKnowledgeItem"
-        :canDownloadKB="canDownloadKnowledge" :kbId="kbId" :watermark="!!bankAccess?.watermark"
+        :canDownloadKB="canDownloadKnowledge" :kbId="kbId" :watermark="!!bankAccess?.watermark" :bank-access="bankAccess" @refresh-access="onBankAccessChanged"
         @closeDoc="closeDoc" @getDoc="getDoc" @summaryStateChange="syncDocumentSummaryState">
       </DocContent>
     </div>

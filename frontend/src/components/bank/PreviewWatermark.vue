@@ -49,5 +49,5 @@ const style = computed(() => ({ WebkitMaskImage: mask.value, maskImage: mask.val
 .preview-watermark{position:absolute;inset:0;z-index:20;pointer-events:none;user-select:none;
   background:var(--app-ink);opacity:.07;-webkit-mask-repeat:repeat;mask-repeat:repeat;-webkit-mask-size:320px 200px;mask-size:320px 200px}
 .preview-watermark.is-viewport{position:fixed;z-index:2400}
-@media print{.preview-watermark{opacity:.12}}
+@media print{.preview-watermark{opacity:.12;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 </style>

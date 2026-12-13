@@ -31,8 +31,6 @@ type fixture struct {
 	clock time.Time
 }
 
-// newFixture migrates a SQLite database through every bank migration up to
-// 000062 on top of the native identity tables.
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "space.sqlite")+"?_foreign_keys=on&_busy_timeout=15000"), &gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
@@ -58,7 +56,7 @@ func newFixture(t *testing.T) *fixture {
 		require.NoError(t, db.Exec(string(b)).Error, f)
 		n++
 	}
-	require.Equal(t, 9, n, "bank migrations 000054..000062")
+	require.Equal(t, 10, n, "bank migrations 000054..000062 and 000065")
 	f := &fixture{t: t, db: db, clock: time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local)}
 	f.svc = New(db, Options{Now: func() time.Time { return f.clock }, Enrollment: func(context.Context) *bankenrollment.Store {
 		return &bankenrollment.Store{DB: db, AllowFirstAdmin: true, CreatePartition: f.partition}
@@ -467,6 +465,7 @@ func TestLevelGates(t *testing.T) {
 		return g, ok && g != nil
 	}
 	r.GET("/preview", f.svc.RequireLevel(grantOf, LevelRead, types.OrgRoleViewer), func(c *gin.Context) { c.String(200, "ok") })
+	r.GET("/files", f.svc.RequireLevel(grantOf, LevelRead, types.OrgRoleViewer), func(request *gin.Context) { request.String(200, "ok") })
 	r.GET("/download", f.svc.RequireLevel(grantOf, LevelDownload, types.OrgRoleEditor), func(c *gin.Context) { c.String(200, "ok") })
 	call := func(path string, who Actor, api bool) (int, string) {
 		req := httptest.NewRequest(http.MethodGet, path, nil)
@@ -498,6 +497,15 @@ func TestLevelGates(t *testing.T) {
 	require.Equal(t, 403, code)
 	code, _ = call("/preview", owner, false)
 	require.Equal(t, 200, code, "own tenant passes untouched")
+	require.NoError(t, f.db.Create(&Governance{KBID: kb, TenantID: owner.TenantID, Revision: 1, Output: true, RestrictDownload: true}).Error)
+	for _, path := range []string{"/files", "/preview", "/download"} {
+		code, _ = call(path, reader, false)
+		require.Equal(t, 403, code)
+		code, _ = call(path, owner, true)
+		require.Equal(t, 403, code)
+		code, _ = call(path, owner, false)
+		require.Equal(t, 200, code)
+	}
 
 	// The share decorator reports bank access to native guards for Web callers only.
 	web := types.WithPrincipalAuthSource(types.WithPrincipal(types.WithCaller(context.Background(),

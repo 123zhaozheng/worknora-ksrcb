@@ -7,6 +7,7 @@ export type Space = 'personal' | 'department' | 'plaza'
 export type AnswerDocument = {
   id: string; kb_id: string; title: string; library: string; readable: boolean
   department?: string; version?: string; number?: string; revision: number; updated_at: string
+  classification?: string; overdue?: boolean; valid_through?: string
 }
 export type AnswerCitation = {
   document_id: string; chunk_id: string; chunk_index: number; revision: number
@@ -18,6 +19,7 @@ export type Answer = {
   outcome: 'answer' | 'related' | 'none' | 'unavailable'
   documents: AnswerDocument[]; retrieved?: AnswerDocument[]; citations: AnswerCitation[]; feedback?: Feedback
   partial: boolean; degraded: boolean; watermarked: boolean
+  classification?: string; unclassified?: boolean; mixed?: boolean; print_restricted?: boolean
 }
 export type GrantLevel = 'search_only' | 'read' | 'download' | 'edit'
 export type AccessLevel = GrantLevel | 'manage'
@@ -44,12 +46,21 @@ export type LibrarySummary = {
   owner: { user_id?: string; name: string; department_name?: string }
   document_count: number; updated_at: string; my_level: AccessLevel; watermark: boolean; category?: string
   share_state: ShareState
+  classified?: boolean; review_enabled?: boolean
 }
 export type Section = { total: number; items: LibrarySummary[] }
 export type Overview = { personal: Section; department: Section & { department: Dept | null }; plaza: Section; recent: LibrarySummary[] }
 export type LibraryQuery = { space: Space; q?: string; category?: string; sort?: 'updated' | 'popular' | 'name'; page?: number; page_size?: number }
 export type Paged<T> = { total: number; items: T[] }
-export type MyAccess = { level: AccessLevel; watermark: boolean; can_preview: boolean; can_download: boolean; can_edit: boolean; can_manage: boolean; has_managed?: boolean }
+export type MyAccess = {
+  level: AccessLevel; watermark: boolean; can_preview: boolean; can_download: boolean; can_edit: boolean; can_manage: boolean; has_managed?: boolean
+  can_govern?: boolean; native_only?: boolean; notices?: boolean; labels?: string[]; output?: boolean; parsed_only?: boolean; can_print?: boolean
+}
+export type DocumentNotice = {
+  revision: number; config_revision: number; classification?: string
+  review?: { owner?: string; last?: string; next?: string; overdue: boolean }
+  sensitive?: { status: 'complete' | 'pending' | 'partial' | 'failed'; identity: number; bank_card: number }
+}
 export type Grant = {
   id: string; subject: { type: SubjectType; id: string; name: string; detail?: string }
   level: GrantLevel; watermark: boolean; reshare: boolean; category?: string; created_by_name: string; created_at: string
@@ -150,6 +161,11 @@ const pu = async <T>(url: string, body: object) => unpack(await put<Envelope<T>>
 const d = async <T = null>(url: string) => unpack(await del<Envelope<T>>(url))
 
 export const bankSpace = {
+  notices: async (kb: string, ids: string[], signal: AbortSignal, reviewOnly = false) =>
+    unpack(await post<Envelope<Record<string, DocumentNotice>>>(`${BASE}/libraries/${enc(kb)}/governance/documents`, { ids, review_only: reviewOnly }, { signal })),
+  mark: (kb: string, id: string, change: Pick<DocumentNotice, 'revision' | 'config_revision'> & { updated_at: string } & ({ classification: string } | { reviewed: true })) =>
+    pu<unknown>(`${BASE}/libraries/${enc(kb)}/governance/documents/${enc(id)}`, change),
+  printAccess: (kb: string, id: string, updated_at: string) => p<MyAccess>(`${BASE}/libraries/${enc(kb)}/governance/documents/${enc(id)}/print`, { updated_at }),
   ask: async (query: string, scope: Space | 'all', signal: AbortSignal) =>
     unpack(await post<Envelope<Answer>>(`${BASE}/answers`, { query, scope }, { signal })),
   answerHistory: (signal?: AbortSignal) => g<Answer[]>(`${BASE}/answers`, signal),

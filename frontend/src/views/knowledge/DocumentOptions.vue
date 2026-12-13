@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ALL_FILES, DATES, features } from './documentPolicy'
+import { ALL_FILES, DATES, features, POLICY_FEATURES, policyPresets } from './documentPolicy'
+defineProps<{ presetsOnly?: boolean }>()
 const policy = defineModel<number>({ required: true })
 function preset(mask: number) {
   policy.value = mask ? (policy.value & ALL_FILES) | mask : 0
@@ -8,29 +9,29 @@ function preset(mask: number) {
 
 <template>
   <div class="policy-options">
-    <div class="quick-picks">
-      <t-button v-for="item in [{value: DATES, label: '时效资料', icon:'calendar'}, {value:7, label:'制度规范',icon:'file-paste'}]"
-        :key="item.value" :variant="(policy & 7) === item.value ? 'base' : 'outline'"
-        :theme="(policy & 7) === item.value ? 'primary' : 'default'" :aria-pressed="(policy & 7) === item.value"
+    <div class="quick-picks" role="group" aria-label="入库预设">
+      <t-button v-for="item in policyPresets"
+        :key="item.value" :variant="(policy & POLICY_FEATURES) === item.value ? 'base' : 'outline'"
+        :theme="(policy & POLICY_FEATURES) === item.value ? 'primary' : 'default'" :aria-pressed="(policy & POLICY_FEATURES) === item.value"
         @click="preset(item.value)">
         <template #icon><t-icon :name="item.icon" /></template>{{ item.label }}
       </t-button>
-      <t-button theme="default" variant="text" :disabled="!policy" @click="preset(0)">全部关闭</t-button>
     </div>
-    <div class="feature-list">
+    <p v-if="presetsOnly">时效资料仅开启有效期管理。制度规范同时开启有效期管理、版本管理和入库复核。</p>
+    <div v-else class="feature-list">
       <div v-for="f in features" :key="f.bit" class="feature">
         <t-icon :name="f.icon" size="18px" />
         <div><strong>{{ f.label }}</strong><p>{{ f.help }}</p></div>
-        <t-switch :aria-label="f.label" :value="!!(policy & f.bit)" @change="preset((policy & 7) ^ f.bit)" />
+        <t-switch :aria-label="f.label" :value="!!(policy & f.bit)" @change="preset((policy & POLICY_FEATURES) ^ f.bit)" />
       </div>
     </div>
-    <div class="scope">
+    <div v-if="policy || !presetsOnly" class="scope">
       <div v-if="policy" class="scope-row">
         <strong>适用范围</strong>
         <t-select aria-label="适用范围" :value="policy & ALL_FILES" :options="[{value:0,label:'按文档选择'}, {value:ALL_FILES,label:'全库统一'}]"
-          @change="(v: any) => policy = (policy & 7) | Number(v)" />
+          @change="(v: any) => policy = (policy & POLICY_FEATURES) | Number(v)" />
       </div>
-      <p>{{ !policy ? '高级功能均已关闭。可单独开启，也可选择上方预设。' : policy & ALL_FILES ? '每份新上传的文件都执行所选规则，适合专门的制度库。' : '上传时按需选择，普通资料照常入库。' }}</p>
+      <p>{{ !policy ? '入库规则均已关闭。可单独开启，也可选择上方预设。' : policy & ALL_FILES ? '每份新上传的文件都执行所选规则，适合专门的制度库。' : '上传时按需选择，普通资料照常入库。' }}</p>
     </div>
   </div>
 </template>
@@ -52,4 +53,5 @@ p{font-size:var(--app-text-sm);color:var(--app-ink-2);line-height:1.65;margin:va
 .scope-row{justify-content:space-between;margin-bottom:var(--app-space-2)}
 .scope-row :deep(.t-select__wrap){width:128px}
 @media(max-width:440px){.quick-picks :deep(.t-button){padding:0 var(--app-space-2);font-size:var(--app-text-md);min-height:40px}.quick-picks :deep(.t-icon){display:none}.feature>.t-icon{display:none}.feature>div{font-size:var(--app-text-base)}}
+@media(max-width:355px){.quick-picks :deep(.t-button){padding-inline:var(--app-space-1)}}
 </style>

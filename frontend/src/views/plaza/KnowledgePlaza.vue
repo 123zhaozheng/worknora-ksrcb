@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { bankSpace, PLAZA_CATEGORIES, type AccessLevel, type LibraryQuery, type LibrarySummary } from '@/api/bankSpace'
 import { useAuthStore } from '@/stores/auth'
 import AccessLevelTag from '@/components/bank/AccessLevelTag.vue'
-import ClassificationBadge from '@/components/bank/ClassificationBadge.vue'
+import StatusBadge from '@/components/bank/StatusBadge.vue'
 import WaterTown from '@/components/bank/WaterTown.vue'
 import { formatUpdated, visibleLibrary } from '@/views/spaces/libraryDisplay'
 import { listKnowledgeFiles } from '@/api/knowledge-base'
@@ -210,7 +210,7 @@ function next() {
           <div v-else class="card__desc">{{ kb.my_level === 'search_only' ? t('bankShare.plazaPage.searchOnly') : previews[kb.kb_id] === null ? '预览暂不可用，打开知识库查看' : kb.description || '打开知识库查看详情' }}</div>
           <div class="card__foot">
             <AccessLevelTag :level="kb.my_level" hint />
-            <ClassificationBadge :source="kb" />
+            <StatusBadge v-if="kb.classified" label="按文档定级" />
             <span class="card__cat">{{ kb.category || '其他' }}</span>
           </div>
         </li>

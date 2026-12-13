@@ -183,7 +183,8 @@ func newFileServeHandler(
 			c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized: workspace context missing"})
 			return
 		}
-		filePath, resourceResolved, ok := resolveCatalogResource(c, resourceCatalog, filePath, tenant.ID)
+		reference := filePath
+		filePath, resourceResolved, ok := resolveCatalogResource(c, resourceCatalog, reference, tenant.ID)
 		if !ok {
 			return
 		}
@@ -201,6 +202,10 @@ func newFileServeHandler(
 			}
 		}
 
+		cacheControl, allowed := checkBankFile(c, tenant.ID, reference, filePath, false)
+		if !allowed {
+			return
+		}
 		backendID, provider := parseStorageTarget(filePath)
 		fileSvc, resolvedProvider, ok := filesvc.ResolveTenantFileServiceWithFallback(
 			c.Request.Context(), "/files", tenant, backendID, provider, absDir, storageResolver, globalFileService)
@@ -218,7 +223,7 @@ func newFileServeHandler(
 		}
 
 		contentType, inline := secutils.SafeContentTypeByFilename(filePath)
-		streamStoredFile(c, reader, contentType, inline, "public, max-age=86400", "/files", filePath)
+		streamStoredFile(c, reader, contentType, inline, cacheControl, "/files", filePath)
 	}
 }
 
@@ -273,6 +278,9 @@ func serveResourceGrants(
 		resource, err := resourceCatalog.ResolveAccessGrant(ctx, c.Param("token"))
 		if err != nil || resource == nil {
 			c.Status(http.StatusNotFound)
+			return
+		}
+		if _, allowed := checkBankFile(c, resource.TenantID, types.BuildResourcePath(resource.Handle), resource.PhysicalPath, true); !allowed {
 			return
 		}
 		tenant, err := tenantService.GetTenantByID(ctx, resource.TenantID)
@@ -423,6 +431,9 @@ func newMessageScopedFileServeHandler(
 func serveAuthorizedFile(c *gin.Context, file access.FileAccess, tenants interfaces.TenantService,
 	global interfaces.FileService, resolver interfaces.StorageBackendResolver, tag string,
 ) {
+	if _, allowed := checkBankFile(c, file.OwnerTenantID, c.Query("file_path"), file.Path, false); !allowed {
+		return
+	}
 	ctx := types.WithExecutionTenant(c.Request.Context(), file.OwnerTenantID)
 	tenant, err := tenants.GetTenantByID(ctx, file.OwnerTenantID)
 	if err != nil || tenant == nil {
@@ -550,6 +561,9 @@ func presignedFileHandler(tenantService interfaces.TenantService, absDir string,
 			return
 		}
 
+		if _, allowed := checkBankFile(c, tenantID, filePath, filePath, true); !allowed {
+			return
+		}
 		tenant, err := tenantService.GetTenantByID(ctx, tenantID)
 		if err != nil {
 			logger.Warnf(ctx, "[Router] /files/presigned tenant lookup failed: client_ip=%s tenant_id=%d err=%v", clientIP, tenantID, err)
@@ -627,7 +641,7 @@ func servePresignedPreview(
 
 			// Sign the original reference so a resource keeps its /r/ grant
 			// form; the resolved physical path is only used for the check.
-			_, resourceResolved, ok := resolveCatalogResource(c, resourceCatalog, filePath, tenant.ID)
+			physical, resourceResolved, ok := resolveCatalogResource(c, resourceCatalog, filePath, tenant.ID)
 			if !ok {
 				return
 			}
@@ -638,6 +652,9 @@ func servePresignedPreview(
 				}
 			}
 
+			if _, allowed := checkBankFile(c, tenant.ID, filePath, physical, true); !allowed {
+				return
+			}
 			backendID, provider := parseStorageTarget(filePath)
 			fileSvc, resolvedProvider, err := resolveFileService(ctx, tenant, backendID, provider, absDir, storageResolver)
 			if err != nil {

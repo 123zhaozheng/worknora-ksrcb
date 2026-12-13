@@ -4,6 +4,7 @@ import { useRouter } from 'vue-router'
 import { bankSpace, type Answer, type AnswerDocument, type AnswerCitation, type Feedback } from '@/api/bankSpace'
 import { readerSource } from '@/components/bank/readerSource'
 import PreviewWatermark from '@/components/bank/PreviewWatermark.vue'
+import StatusBadge from '@/components/bank/StatusBadge.vue'
 import { citedSentences } from './evidence'
 import type { Scope } from './useKnowledgeSearch'
 
@@ -60,7 +61,7 @@ async function openSource(doc: AnswerDocument, citation?: AnswerCitation) {
 </script>
 
 <template>
-  <section class="answer" aria-label="原文摘答" aria-live="polite">
+  <section class="answer" :class="{ restricted: answer?.print_restricted }" aria-label="原文摘答" aria-live="polite">
     <header>
       <strong>原文摘答</strong>
       <span v-if="pending">正在检索当前范围内有权限的文档，核对原文和版本…</span>
@@ -70,7 +71,14 @@ async function openSource(doc: AnswerDocument, citation?: AnswerCitation) {
       <span v-else-if="citations.length">基于你有权限的 {{ citations.length }} 篇文档</span>
       <span v-else-if="answer.outcome === 'related'">找到相关文档，原文依据不足。</span>
       <span v-else>在你有权限的范围内未找到依据。</span>
+      <StatusBadge v-if="answer?.classification" :label="answer.classification" title="已启用密级的引用中最高级别" />
+      <StatusBadge v-else-if="answer?.unclassified" label="未标注" />
     </header>
+    <p v-if="answer?.mixed || answer?.unclassified || citations.some(item => item.document.overdue)" class="warning">
+      <span v-if="answer?.mixed">密级仅覆盖已开启管理的来源。</span>
+      <span v-if="answer?.unclassified">有引用尚未标注密级。</span>
+      <span v-if="citations.some(item => item.document.overdue)">引用中有周期复核逾期的文档，请核对原文。</span>
+    </p>
     <p v-if="answer?.partial && answer.outcome !== 'unavailable'" class="warning">部分来源未完成检索，结果可能不完整。</p>
     <p v-if="answer?.degraded" class="warning">重排未完整生效，请核对来源。</p>
     <div v-for="({ document: doc, citation }, index) in citations" :key="citation.chunk_id" class="claim">
@@ -81,6 +89,9 @@ async function openSource(doc: AnswerDocument, citation?: AnswerCitation) {
         <button v-if="doc.readable" class="link" @click="openSource(doc, citation)">{{ doc.title }} <t-icon name="arrow-right" /></button>
         <span v-else>{{ doc.title }} · 仅检索</span>
         <div>{{ [doc.library, doc.department, doc.number, doc.version, doc.updated_at.slice(0,10)].filter(Boolean).join(' · ') }}</div>
+        <StatusBadge v-if="doc.classification !== undefined" :label="doc.classification || '未标注'" />
+        <StatusBadge v-if="doc.overdue" label="周期复核逾期" />
+        <span v-if="doc.valid_through"> 有效至 {{ doc.valid_through }}</span>
         <blockquote>{{ citation.sentence }}</blockquote>
       </div>
     </div>
@@ -89,6 +100,8 @@ async function openSource(doc: AnswerDocument, citation?: AnswerCitation) {
         <button v-if="doc.readable" class="link" @click="openSource(doc)">{{ doc.title }}</button>
         <span v-else>{{ doc.title }} · 仅检索</span>
         <span> · {{ doc.library }}</span>
+        <StatusBadge v-if="doc.classification !== undefined" :label="doc.classification || '未标注'" />
+        <StatusBadge v-if="doc.overdue" label="周期复核逾期" />
       </div>
     </template>
     <button v-if="answer?.outcome === 'none'" class="link" @click="emit('reset')">换个关键词</button>
@@ -103,6 +116,7 @@ async function openSource(doc: AnswerDocument, citation?: AnswerCitation) {
 </template>
 
 <style scoped>
+@media print{.answer.restricted{display:none}}
 .answer{position:relative;margin:var(--app-space-1);padding:var(--app-space-3) var(--app-space-4);background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-lg);font-size:var(--app-text-base);line-height:1.7;overflow-wrap:anywhere}
 header,.feedback{display:flex;align-items:center;gap:var(--app-space-2);flex-wrap:wrap;color:var(--app-ink-2);font-size:var(--app-text-sm)}
 strong{font-size:var(--app-text-base);color:var(--app-ink);font-weight:600}

@@ -10,7 +10,7 @@ const text = computed(() => props.label === '已失效' ? '已过期' : props.la
 const color = computed(() => {
   if (props.tone) return props.tone
   if (['机密', '已驳回', '解析失败'].includes(text.value)) return 'danger'
-  if (['待复核', '已过期', '即将到期', '待确认', '审批中', '秘密'].includes(text.value)) return 'pending'
+  if (['待复核', '周期复核逾期', '已过期', '即将到期', '待确认', '审批中', '秘密'].includes(text.value)) return 'pending'
   if (['可编辑', '已授权', '已通过', '现行有效', '已复核'].includes(text.value)) return 'ok'
   return 'idle'
 })

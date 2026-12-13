@@ -12,6 +12,7 @@ import { shownStall } from '@/utils/knowledgeProcessingStall';
 import type { FolderEntry } from '../folderTree';
 import { documentStatus, type Controlled } from '../documentPolicy';
 import StatusBadge from '@/components/bank/StatusBadge.vue'
+import DocumentNotices from '@/components/bank/DocumentNotices.vue'
 
 interface KnowledgeCard extends Controlled {
   id: string;
@@ -522,6 +523,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
           </t-popup>
         </div>
 
+        <DocumentNotices :id="item.id" />
         <div class="card-preview" @mouseenter="onCardMouseEnter($event, item)" @mouseleave="onCardMouseLeave">
         <!-- Parse status display -->
         <div v-if="isParseInFlight(item.parse_status)" class="card-analyze card-analyze-trace"

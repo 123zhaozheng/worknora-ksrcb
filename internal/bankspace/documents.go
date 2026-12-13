@@ -19,9 +19,10 @@ import (
 // its own immutable feature snapshot, so turning a feature off cannot make
 // queued or expired material visible.
 type policyChange struct {
-	Policy   types.DocumentPolicy `json:"policy"`
-	Expected types.DocumentPolicy `json:"expected"`
-	Scan     bool                 `json:"scan"`
+	Policy     types.DocumentPolicy `json:"policy"`
+	Expected   types.DocumentPolicy `json:"expected"`
+	Scan       bool                 `json:"scan"`
+	Governance *Governance          `json:"governance,omitempty"`
 }
 type documentChange struct {
 	Action   string `json:"action"`
@@ -122,6 +123,11 @@ func (s *Service) changePolicy(ctx context.Context, actor Actor, id string, in p
 		}
 		if res.RowsAffected != 1 {
 			return ErrConflict
+		}
+		if in.Governance != nil {
+			if err := saveGovernance(db, kb, *in.Governance); err != nil {
+				return err
+			}
 		}
 		if in.Scan {
 			// Tag existing files atomically. Extraction happens after commit.
@@ -480,6 +486,7 @@ func (s *Service) changeDocument(ctx context.Context, actor Actor, kbid, id stri
 }
 
 func (s *Service) registerDocuments(g *gin.RouterGroup) {
+	s.registerGovernance(g.Group("/libraries/:kb_id/governance"))
 	g.GET("/document-tasks", func(c *gin.Context) {
 		data, err := s.documentTasks(c.Request.Context(), actorOf(c))
 		reply(c, data, err)

@@ -15,6 +15,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/Tencent/WeKnora/internal/bankconnector"
+	"github.com/Tencent/WeKnora/internal/bankspace"
 	"github.com/Tencent/WeKnora/internal/config"
 	"github.com/Tencent/WeKnora/internal/handler"
 	"github.com/Tencent/WeKnora/internal/logger"
@@ -139,8 +140,11 @@ func NewRouter(params RouterParams) *gin.Engine {
 	// Workspace MCP server surface (/mcp/:endpoint_id): bearer-token auth per
 	// endpoint, so it must precede the global Auth middleware.
 	RegisterMCPServerRoutes(r, params.MCPServer, params.MCPEndpointService, params.TenantService)
+	var space *bankspace.Service
 	if params.BankDB != nil {
 		bankconnector.New(params.BankDB).RegisterPublic(r, params.RedisClient)
+		space = newBankSpace(params)
+		r.Use(bankFilePolicy(space))
 	}
 
 	// Short-lived capability URLs (e.g. MCP resource links) for clients that cannot attach
@@ -194,8 +198,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		if params.AuthHandler != nil {
 			params.AuthHandler.EnableBankEnrollment(params.BankDB)
 		}
-		if params.BankDB != nil {
-			space := newBankSpace(params)
+		if space != nil {
 			rbacGuards.installBankSpace(space)
 			registerBankSpace(v1, params, space)
 			bankconnector.New(params.BankDB).RegisterManagement(v1)

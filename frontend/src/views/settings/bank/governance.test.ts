@@ -12,15 +12,9 @@ test('only organization-wide grant exceptions are listed for manual review', () 
   assert.equal(grantConcern(grant('group','edit'), settings), '')
 })
 
-test('unknown review dates are not overdue and issuer is not the owner', () => {
-  const inspect = (custom_metadata: Record<string,string>) =>
-    documentConcerns({id:'doc', knowledge_base_id:'kb', custom_metadata}, '2026-12-12')
-  assert.equal(inspect({issuer:'部门', last_review:'2026-02-30'}).overdue, false)
-  assert.equal(inspect({issuer:'部门'}).owner, false)
-  assert.equal(inspect({responsible_person:'张三'}).owner, true)
-  assert.equal(inspect({last_review:'2025-12-11'}).overdue, true)
-  assert.equal(inspect({last_review:'2025-12-12'}).overdue, false)
-  assert.equal(inspect({next_review:'2026-12-12',last_review:'2024-12-01'}).overdue, false)
-  assert.equal(inspect({next_review:'2026-12-11'}).overdue, true)
-  assert.equal(inspect({下次复核:'2026-12-11'}).overdue, true)
+test('周期队列沿用服务端按库判定的逾期和责任人，不再按固定天数推断', () => {
+  assert.equal(documentConcerns({ overdue:false, owner:' ' }).owner, false)
+  assert.equal(documentConcerns({ overdue:false, owner:'运营岗' }).owner, true)
+  assert.equal(documentConcerns({ overdue:false, last:'2020-12-11' }).overdue, false)
+  assert.equal(documentConcerns({ overdue:true, next:'2026-12-11' }).overdue, true)
 })

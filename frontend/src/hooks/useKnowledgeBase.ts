@@ -22,6 +22,7 @@ export default function (knowledgeBaseId?: string) {
     title: "",
     documentLabel: "",
     documentInfo: {} as Record<string, unknown>,
+    updated_at: "",
     time: "",
     md: [] as any[],
     id: "",
@@ -104,6 +105,7 @@ export default function (knowledgeBaseId?: string) {
       detailLoadError: false,
       documentLabel: "",
       documentInfo: {},
+      updated_at: "",
       total: 0,
       title: "",
       time: "",
@@ -126,9 +128,19 @@ export default function (knowledgeBaseId?: string) {
         if (requestGeneration !== detailRequestGeneration || activeKnowledgeId !== item.id) return;
         if (result.success && result.data) {
           const { data } = result;
+          const currentKB = route.params?.kbId
+          if (currentKB && data.knowledge_base_id && data.knowledge_base_id !== currentKB) {
+            chunkRequestGeneration++
+            details.md = []
+            details.chunkLoading = false
+            details.total = 0
+            details.detailLoadError = true
+            return
+          }
           Object.assign(details, {
             title: data.file_name || data.title || data.source || t('knowledgeBase.untitledDocument'),
             time: formatStringDate(new Date(data.updated_at)),
+            updated_at: data.updated_at,
             documentInfo: {
               ...data.custom_metadata,
               document_state: data.document_state, document_features: data.document_features,
@@ -137,7 +149,6 @@ export default function (knowledgeBaseId?: string) {
               document_number: data.document_number || data.custom_metadata?.document_number,
               document_version: data.document_version || data.custom_metadata?.document_version,
               document_issuer: data.document_issuer || data.custom_metadata?.document_issuer,
-              classification: data.classification || data.custom_metadata?.classification,
             },
             documentLabel: data.document_state ? [
               documentStatus(data), data.document_version, data.document_issuer, data.document_number,

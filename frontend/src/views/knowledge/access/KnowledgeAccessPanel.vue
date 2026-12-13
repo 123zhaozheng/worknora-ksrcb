@@ -14,7 +14,7 @@ import StatusBadge from '@/components/bank/StatusBadge.vue'
 import ShareDialog from '@/components/bank/ShareDialog.vue'
 import { errorText, grantableLevels, httpStatus, initials, requestTone, shortTime, type ShareMode } from '@/components/bank/shareModel'
 
-const props = withDefaults(defineProps<{ kbId: string; kbName?: string; refreshKey?: number; backLabel?: string }>(), {
+const props = withDefaults(defineProps<{ kbId: string; kbName?: string; refreshKey?: number; backLabel?: string; effective?: MyAccess | null }>(), {
   kbName: '', refreshKey: 0, backLabel: '',
 })
 const emit = defineEmits<{ back: []; changed: [] }>()
@@ -244,9 +244,11 @@ const plazaPending = computed(() => plazaRequest.value?.status === 'pending')
 const ladder = [...GRANT_LEVELS].reverse()
 // Readers (no share list, or a list they cannot change) see one calm panel: their level and the scale.
 const readonlyLevel = computed<AccessLevel | null>(() => (mine.value && !access.value ? mine.value.level : access.value && !canGrant.value ? access.value.my_level : null))
-const readonlyWatermark = computed(() => !!mine.value?.watermark && !access.value)
+const effective = computed(() => mine.value || props.effective)
+const restricted = computed(() => effective.value?.can_download === false && atLeast(readonlyLevel.value, 'download'))
 const capabilities = computed(() => (['search_only', 'read', 'download', 'edit'] as GrantLevel[]).map(level => ({
-  level, on: atLeast(readonlyLevel.value, level), text: t(`bankShare.readonly.cap.${level}`),
+  level, on: atLeast(readonlyLevel.value, level) && (level !== 'download' || !restricted.value),
+  text: level === 'read' && effective.value?.parsed_only ? '阅读解析正文' : t(`bankShare.readonly.cap.${level}`),
 })))
 </script>
 
@@ -282,8 +284,11 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
             <div class="access-panel__title"><h2 id="kb-access-mine-title">{{ t('bankShare.readonly.title') }}</h2><span class="title-note">{{ t('bankShare.readonly.note') }}</span></div>
           </header>
           <div class="readonly-hero">
-            <AccessLevelTag :level="readonlyLevel" size="medium" />
-            <span class="readonly-hero__text">{{ t(`bankSpace.levelHint.${readonlyLevel}`) }}</span>
+            <StatusBadge v-if="restricted && readonlyLevel === 'download'" label="可阅读" />
+            <AccessLevelTag v-else :level="readonlyLevel" size="medium" />
+            <span v-if="effective?.parsed_only && effective.can_preview" class="readonly-hero__text">可阅读解析正文，原件预览和下载受限。</span>
+            <span v-else-if="restricted" class="readonly-hero__text">当前权限不允许下载原件。</span>
+            <span v-else class="readonly-hero__text">{{ t(`bankSpace.levelHint.${readonlyLevel}`) }}</span>
           </div>
           <ul class="readonly-caps" :aria-label="t('bankShare.readonly.capsLabel')">
             <li v-for="c in capabilities" :key="c.level" :class="{ 'is-on': c.on }">
@@ -292,7 +297,8 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
               <span class="sr-only">{{ c.on ? t('bankShare.readonly.capOn') : t('bankShare.readonly.capOff') }}</span>
             </li>
           </ul>
-          <p v-if="readonlyWatermark" class="readonly-flag"><t-icon name="secured" size="14px" />{{ t('bankShare.readonly.watermarkOn') }}</p>
+          <p v-if="effective?.watermark" class="readonly-flag"><t-icon name="secured" size="14px" />{{ t('bankShare.readonly.watermarkOn') }}</p>
+          <p v-if="effective?.can_preview && effective.can_print === false" class="readonly-flag">应用内打印受限</p>
           <div class="readonly-scale">
             <h3 class="readonly-scale__title">{{ t('bankShare.readonly.scaleTitle') }}</h3>
             <ol class="ladder ladder--row">

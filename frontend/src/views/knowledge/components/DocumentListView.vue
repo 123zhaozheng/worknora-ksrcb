@@ -10,6 +10,7 @@ import { shownStall } from '@/utils/knowledgeProcessingStall';
 import type { FolderEntry } from '../folderTree';
 import { documentStatus, type Controlled } from '../documentPolicy';
 import StatusBadge from '@/components/bank/StatusBadge.vue'
+import DocumentNotices from '@/components/bank/DocumentNotices.vue'
 
 interface Tag {
   id: string;
@@ -347,6 +348,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
               <span class="meta-sep" aria-hidden="true">·</span>
               <span :title="t('knowledgeBase.columnUpdatedAt')">{{ formatTime(item.updated_at) }}</span>
             </span>
+            <DocumentNotices :id="item.id" />
             <button v-if="showFolderPath && item.folder_path" type="button" class="row-file-folder"
               :title="item.folder_path" @click.stop="emit('open-folder', item.folder_path)">
               <t-icon name="folder" />

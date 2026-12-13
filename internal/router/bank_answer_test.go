@@ -243,7 +243,7 @@ func TestBankAnswerAudit(t *testing.T) {
 		grant := fixture.grant(t, owner, lib, bankspace.SubjectUser, reader.UserID, bankspace.LevelRead)
 		doc := fixture.document(t, lib, "账户核对", types.DocumentControl{
 			DocumentRevision: 3, DocumentDetails: types.DocumentDetails{Version: "v2", Number: "测试〔2026〕1号"}})
-		indexEvidence(t, fixture, index, doc, "办理前准备。账户核对应核验预留电话 13800000000。")
+		indexEvidence(t, fixture, index, doc, "办理前准备。账户核对应核验预留电话 13800000000、合成卡号 ４１１１　11１１－1111-1111。")
 		const question = "账户核对"
 		const secret = "13800000000"
 		require.Equal(t, "none", submitQuestion(t, fixture, reader, question, "plaza").Outcome)
@@ -267,6 +267,11 @@ func TestBankAnswerAudit(t *testing.T) {
 		require.Contains(t, own, "有帮助")
 		require.Contains(t, own, "〔已脱敏〕")
 		require.NotContains(t, own, secret)
+		require.NotContains(t, own, "４１１１")
+		var payload string
+		require.NoError(t, fixture.db.Table("bank_answer_audits").Select("payload").Where("request_id=?", answer.ID).Row().Scan(&payload))
+		require.NotContains(t, payload, "４１１１")
+		require.NotContains(t, payload, secret)
 		require.NotContains(t, history(admin), answer.ID)
 		require.NotContains(t, history(owner), answer.ID)
 		var events []types.AuditLog

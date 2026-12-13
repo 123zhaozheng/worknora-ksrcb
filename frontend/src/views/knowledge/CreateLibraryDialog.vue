@@ -6,7 +6,7 @@ import { bankSpace, useBankMe } from '@/api/bankSpace'
 import { createKnowledgeBase } from '@/api/knowledge-base'
 import { selectInitialModelId } from '@/utils/modelDefaults'
 import DocumentOptions from './DocumentOptions.vue'
-import { describePolicy } from './documentPolicy'
+import { POLICY_FEATURES, policyPresets, policySummary } from './documentPolicy'
 
 const props = defineProps<{ department?: boolean; initialType?: 'document' | 'faq' }>()
 const emit = defineEmits<{ close: []; success: [id:string] }>()
@@ -39,6 +39,10 @@ const options = [
   { value: 'faq', label: '常见问答库', icon: 'chat-bubble-help', help: '维护标准问题和答案' },
 ] as const
 const applied = computed(() => kind.value === 'document' ? policy.value : 0)
+const presetSummary = computed(() => {
+  const preset = policyPresets.find(item => item.value === (applied.value & POLICY_FEATURES))
+  return [preset?.label, policySummary(applied.value).scope].filter(Boolean).join(' · ')
+})
 function back(apply = false) {
   if (apply) policy.value = draft.value
   advanced.value = false
@@ -93,7 +97,7 @@ async function submit() {
         <button v-if="advanced" ref="backButton" type="button" aria-label="返回" class="create-back" @click="back()"><t-icon name="arrow-left" size="19px"/></button>
         <span v-else class="create-glyph"><t-icon name="book-open" size="23px" /></span>
         <div class="create-heading">
-          <h2>{{ advanced ? '高级功能' : '新建知识库' }}</h2>
+          <h2>{{ advanced ? '入库预设' : '新建知识库' }}</h2>
           <div v-if="advanced" class="create-sub create-sub--name" :title="name.trim()">{{ name.trim() || '文档库' }}</div>
           <div v-else-if="department" class="create-sub">
             <select v-if="departments.length > 1" v-model="departmentId" aria-label="所属部门" :disabled="saving">
@@ -105,7 +109,10 @@ async function submit() {
         </div>
       </div>
     </template>
-    <DocumentOptions v-if="advanced" v-model="draft" class="app-enter" />
+    <div v-if="advanced" class="create-field app-enter">
+      <DocumentOptions v-model="draft" presets-only />
+      <p class="create-sub">建库后可在「文档管理 → 管理设置」中调整单项规则和其他治理设置。</p>
+    </div>
     <form v-else class="create-body app-enter" @submit.prevent="submit">
       <div class="create-field">
         <div class="create-label">
@@ -129,7 +136,7 @@ async function submit() {
         </div>
       </div>
       <button v-if="kind==='document'" ref="more" class="create-more" type="button" :disabled="saving" @click="draft=policy;advanced=true">
-        <t-icon name="control-platform" size="18px"/><span>高级功能</span><small>{{ describePolicy(policy) }}</small><t-icon name="chevron-right" size="16px"/>
+        <t-icon name="control-platform" size="18px"/><span>入库预设</span><small>{{ presetSummary }}</small><t-icon name="chevron-right" size="16px"/>
       </button>
       <span v-else class="create-sub">创建后可逐条添加或批量导入问答。</span>
       <p v-if="error" ref="errorMessage" class="create-error" role="alert">{{ error }}</p>

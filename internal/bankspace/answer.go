@@ -25,16 +25,19 @@ type Question struct {
 }
 
 type AnswerDocument struct {
-	ID         string    `json:"id"`
-	KBID       string    `json:"kb_id"`
-	Title      string    `json:"title"`
-	Library    string    `json:"library"`
-	Department string    `json:"department,omitempty"`
-	Version    string    `json:"version,omitempty"`
-	Number     string    `json:"number,omitempty"`
-	Revision   int       `json:"revision"`
-	UpdatedAt  time.Time `json:"updated_at"`
-	Readable   bool      `json:"readable"`
+	ID             string    `json:"id"`
+	KBID           string    `json:"kb_id"`
+	Title          string    `json:"title"`
+	Library        string    `json:"library"`
+	Department     string    `json:"department,omitempty"`
+	Version        string    `json:"version,omitempty"`
+	Number         string    `json:"number,omitempty"`
+	Revision       int       `json:"revision"`
+	UpdatedAt      time.Time `json:"updated_at"`
+	Readable       bool      `json:"readable"`
+	Classification *string   `json:"classification,omitempty"`
+	Overdue        bool      `json:"overdue,omitempty"`
+	ValidThrough   string    `json:"valid_through,omitempty"`
 }
 
 type Citation struct {
@@ -48,18 +51,22 @@ type Citation struct {
 }
 
 type Answer struct {
-	ID          string           `json:"id"`
-	Question    string           `json:"question"`
-	Scope       string           `json:"scope"`
-	Time        time.Time        `json:"time"`
-	Outcome     string           `json:"outcome"`
-	Partial     bool             `json:"partial"`
-	Degraded    bool             `json:"degraded"`
-	Retrieved   []AnswerDocument `json:"retrieved,omitempty"`
-	Documents   []AnswerDocument `json:"documents"`
-	Citations   []Citation       `json:"citations"`
-	Watermarked bool             `json:"watermarked"`
-	Feedback    string           `json:"feedback,omitempty"`
+	ID              string           `json:"id"`
+	Question        string           `json:"question"`
+	Scope           string           `json:"scope"`
+	Time            time.Time        `json:"time"`
+	Outcome         string           `json:"outcome"`
+	Partial         bool             `json:"partial"`
+	Degraded        bool             `json:"degraded"`
+	Retrieved       []AnswerDocument `json:"retrieved,omitempty"`
+	Documents       []AnswerDocument `json:"documents"`
+	Citations       []Citation       `json:"citations"`
+	Watermarked     bool             `json:"watermarked"`
+	Feedback        string           `json:"feedback,omitempty"`
+	Classification  string           `json:"classification,omitempty"`
+	Unclassified    bool             `json:"unclassified,omitempty"`
+	Mixed           bool             `json:"mixed,omitempty"`
+	PrintRestricted bool             `json:"print_restricted,omitempty"`
 }
 
 type searchLibrary struct {
@@ -194,7 +201,7 @@ func (s *Service) currentSources(ctx context.Context, docIDs, chunkIDs []string)
 	if len(docIDs) > 0 {
 		var rows []types.Knowledge
 		predicate, values := types.ReaderDocumentSQL("", types.BankDay(s.now()))
-		err := db.Select("id, tenant_id, knowledge_base_id, title, file_name, updated_at, document_revision, document_details").
+		err := db.Select("id, tenant_id, knowledge_base_id, title, file_name, updated_at, created_at, custom_metadata, valid_through, document_revision, document_details").
 			Where("id IN ? AND parse_status = ? AND enable_status = ?", docIDs, types.ParseStatusCompleted, "enabled").
 			Where(predicate, values...).Find(&rows).Error
 		if err != nil {
@@ -285,7 +292,7 @@ func (s *Service) selectEvidence(ctx context.Context, actor Actor, answer *Answe
 			include(doc, true)
 		}
 	}
-	return nil
+	return s.applyAnswerGovernance(ctx, []*Answer{answer}, docs, libs)
 }
 
 func firstText(primary, fallback string) string {

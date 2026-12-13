@@ -13,11 +13,14 @@ import { updateMyPreferences } from '@/api/auth'
 import { toolbarPopupOptions } from '../toolbarPopup'
 import AppIconButton from '@/components/AppIconButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import PreviewWatermark from '@/components/bank/PreviewWatermark.vue'
 import { galleryImageRequest } from './galleryImageSrc'
 import GalleryViewer, { type GalleryAttrRow } from './GalleryViewer.vue'
 import GallerySourcePicker from './GallerySourcePicker.vue'
 
 const props = defineProps<{
+  watermark?: boolean
+  printRestricted?: boolean
   knowledgeBaseId: string
   canEdit?: boolean
 }>()
@@ -693,7 +696,8 @@ watch(
 </script>
 
 <template>
-  <div class="image-gallery">
+  <div class="image-gallery" :class="{ restricted: printRestricted }">
+    <PreviewWatermark v-if="watermark" />
     <!-- Same shape as the documents tab: what is listed on the left, the
          controls that narrow and order it on the right. -->
     <div class="ig-toolbar">
@@ -953,6 +957,8 @@ watch(
     </div>
 
     <GalleryViewer
+      :watermark="watermark"
+      :print-restricted="printRestricted"
       v-if="viewerOpen && items.length"
       :items="items"
       :index="viewerIndex"
@@ -984,7 +990,9 @@ watch(
 </style>
 
 <style scoped lang="less">
+@media print { .image-gallery.restricted { display: none } }
 .image-gallery {
+  position: relative;
   display: flex;
   flex-direction: column;
   flex: 1;

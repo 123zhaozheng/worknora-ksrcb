@@ -80,6 +80,7 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     'tdesign-vue-next': { MessagePlugin: messages },
     '@/hooks/useKnowledgeBase': () => hook,
+    '@/components/bank/documentNotices': { provideNotices: () => ({}) },
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {} }) },
     '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], getKBPermission: () => 'owner' }) },
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },

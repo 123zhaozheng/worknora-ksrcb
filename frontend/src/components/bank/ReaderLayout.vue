@@ -1,22 +1,19 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { bankDate, documentStatus, type Controlled } from '@/views/knowledge/documentPolicy'
-import ClassificationBadge from './ClassificationBadge.vue'
+import { documentStatus, type Controlled } from '@/views/knowledge/documentPolicy'
+import DocumentNotices from './DocumentNotices.vue'
 import StatusBadge from './StatusBadge.vue'
 import { highlightSource, readerSource } from './readerSource'
-import { reviewDates } from './reviewDates'
 
 type DocumentRow = { id: string; file_name?: string; title?: string; folder_path?: string; parse_status?: string }
 const props = defineProps<{
   documents?: DocumentRow[]
   libraryName?: string
-  details: { id: string; title: string; documentInfo?: Controlled & Record<string, string>; chunkLoading?: boolean }
+  details: { id: string; title: string; documentInfo?: Controlled & Record<string, string>; chunkLoading?: boolean; parse_status?: string; updated_at?: string }
 }>()
 defineEmits<{ select: [document: DocumentRow] }>()
 const info = computed(() => props.details.documentInfo ?? {})
 const status = computed(() => documentStatus(info.value))
-const review = computed(() => reviewDates(info.value))
-const overdue = computed(() => !!review.value.next && review.value.next < bankDate())
 const directory = computed(() => {
   const rows = [...(props.documents ?? [])].filter(row => row.parse_status !== 'draft')
   if (props.details.id && !rows.some(row => row.id === props.details.id)) rows.unshift(props.details)
@@ -76,14 +73,11 @@ onBeforeUnmount(() => {
       <div v-if="details.id" class="facts">
         <span>责任部门 <b>{{ info.responsible_department || info['责任部门'] || info.department || '未标注' }}</b></span>
         <span>生效 <b>{{ info.effective_from || info['生效日期'] || '—' }}</b></span>
-        <span>上次复核 <b>{{ review.last || '—' }}</b></span>
-        <span>下次复核 <b>{{ review.next || '—' }}</b></span>
-        <span>密级 <ClassificationBadge :source="info" /></span>
+        <DocumentNotices :id="details.id" reader :completed="details.parse_status === 'completed'" :updated-at="details.updated_at" />
         <span>版本 / 文号 <code>{{ [info.document_version || info['版本'], info.document_number || info['文号']].filter(Boolean).join(' / ') || '—' }}</code></span>
         <span v-if="info.document_issuer">发文单位 <b>{{ info.document_issuer }}</b></span>
         <span v-if="info.valid_through">有效至 <b>{{ info.valid_through }}</b></span>
-        <StatusBadge v-if="status && !(overdue && status === '现行有效')" :label="status" />
-        <StatusBadge v-if="overdue && status !== '待复核'" label="待复核" />
+        <StatusBadge v-if="status" :label="status" />
         <span v-if="targetMissed" role="status">原文有变动，未找到引用句。</span>
       </div>
       <div ref="paper" class="paper" :class="{ script: /话术/.test(details.title) }"><slot /></div>

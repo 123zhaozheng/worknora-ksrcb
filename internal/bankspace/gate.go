@@ -2,6 +2,7 @@ package bankspace
 
 import (
 	"net/http"
+	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	"github.com/Tencent/WeKnora/internal/types"
@@ -16,12 +17,37 @@ import (
 func (s *Service) RequireLevel(grantOf func(*gin.Context) (*access.KBAccess, bool), min Level, nativeMin types.OrgMemberRole) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		grant, ok := grantOf(c)
-		if !ok || grant.KnowledgeBase == nil || grant.KnowledgeBase.TenantID == grant.Caller.TenantID {
+		if !ok || grant.KnowledgeBase == nil {
+			c.Next()
+			return
+		}
+		ctx := c.Request.Context()
+		actor, web := WebActor(ctx)
+		web = web && actor.TenantID == grant.Caller.TenantID
+		if min == LevelDownload || strings.HasSuffix(c.FullPath(), "/preview") || strings.HasSuffix(c.FullPath(), "/files") {
+			id := grant.KnowledgeBase.ID
+			configs, err := governanceFor(s.db.WithContext(ctx), []string{id})
+			if err != nil {
+				fail(c, err)
+				return
+			}
+			if configs[id].blocksDownload(LevelNone) {
+				if !web {
+					fail(c, forbidden(MessageNoDownload))
+					return
+				}
+				if _, err := s.documentScope(s.db.WithContext(ctx), actor, id, LevelManage); err != nil {
+					fail(c, forbidden(MessageNoDownload))
+					return
+				}
+			}
+		}
+		if grant.KnowledgeBase.TenantID == grant.Caller.TenantID {
 			c.Next()
 			return
 		}
 		level := LevelNone
-		if actor, web := WebActor(c.Request.Context()); web && actor.TenantID == grant.Caller.TenantID {
+		if web {
 			a, err := s.Effective(c.Request.Context(), actor.UserID, grant.KnowledgeBase.ID)
 			if err != nil {
 				c.AbortWithStatusJSON(http.StatusServiceUnavailable, gin.H{"success": false, "message": ErrUnavailable.Error()})

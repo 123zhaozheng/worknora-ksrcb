@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -26,7 +27,7 @@ type answerAudit struct {
 
 func (answerAudit) TableName() string { return "bank_answer_audits" }
 
-var sensitiveText = regexp.MustCompile(`(?i)(?:\d[ -]?){10,}\d[x]?|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}`)
+var sensitiveText = regexp.MustCompile(`(?i)(?:[0-9０-９][ 　－-]?){10,}[0-9０-９][xＸ]?|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}`)
 
 func maskAnswer(answer Answer) Answer {
 	mask := func(value string) string { return sensitiveText.ReplaceAllString(value, "〔已脱敏〕") }
@@ -107,8 +108,10 @@ func (s *Service) answerHistory(ctx context.Context, actor Actor, id string) ([]
 		}
 		answer.Feedback = row.Feedback
 		answers = append(answers, answer)
-		for _, doc := range append(answer.Documents, answer.Retrieved...) {
-			docIDs = append(docIDs, doc.ID)
+		for _, group := range [][]AnswerDocument{answer.Documents, answer.Retrieved} {
+			for _, doc := range group {
+				docIDs = append(docIDs, doc.ID)
+			}
 		}
 		for _, citation := range answer.Citations {
 			chunkIDs = append(chunkIDs, citation.ChunkID)
@@ -121,7 +124,7 @@ func (s *Service) answerHistory(ctx context.Context, actor Actor, id string) ([]
 	visible := make([]Answer, 0, len(answers))
 nextRecord:
 	for _, answer := range answers {
-		for _, source := range append(answer.Documents, answer.Retrieved...) {
+		for _, source := range slices.Concat(answer.Documents, answer.Retrieved) {
 			lib, ok := libs[source.KBID]
 			doc := docs[source.ID]
 			if !ok || doc.KnowledgeBaseID != lib.ID || doc.TenantID != lib.TenantID || source.Revision != doc.DocumentRevision ||
@@ -138,6 +141,13 @@ nextRecord:
 			}
 		}
 		visible = append(visible, answer)
+	}
+	records := make([]*Answer, len(visible))
+	for index := range visible {
+		records[index] = &visible[index]
+	}
+	if err := s.applyAnswerGovernance(ctx, records, docs, libs); err != nil {
+		return nil, ErrUnavailable
 	}
 	return visible, nil
 }

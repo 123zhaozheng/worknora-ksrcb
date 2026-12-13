@@ -180,6 +180,17 @@ func (scope *retrievalScope) review(results []*types.SearchResult, final bool) (
 		}
 	}
 	seen := make(map[string]bool)
+	var configs map[string]Governance
+	if final {
+		libraries := make([]string, 0, len(levels))
+		for id := range levels {
+			libraries = append(libraries, id)
+		}
+		configs, err = governanceFor(scope.lookup.space.db.WithContext(scope.ctx), libraries)
+		if err != nil {
+			return nil, scopeUnavailable()
+		}
+	}
 	out := make([]*types.SearchResult, 0, len(chunks))
 	for _, hit := range results {
 		if hit == nil || !valid[revision{hit.ID, hit.ContentRevision, hit.KnowledgeID}] ||
@@ -192,6 +203,11 @@ func (scope *retrievalScope) review(results []*types.SearchResult, final bool) (
 			}
 			hit = retrievalExcerpt(hit)
 			seen[hit.KnowledgeID] = final
+		} else if configs[hit.KnowledgeBaseID].blocksDownload(levels[hit.KnowledgeBaseID]) {
+			view := *hit
+			view.Metadata, view.EvidenceHandles, view.ChunkMetadata = nil, nil, nil
+			view.KnowledgeSource, view.ImageInfo, view.KnowledgeCustomMetadata = "", "", ""
+			hit = &view
 		}
 		out = append(out, hit)
 	}

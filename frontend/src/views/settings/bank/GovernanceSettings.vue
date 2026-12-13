@@ -7,7 +7,6 @@ import { useUIStore } from '@/stores/ui'
 import AccessLevelTag from '@/components/bank/AccessLevelTag.vue'
 import StatusBadge from '@/components/bank/StatusBadge.vue'
 import PreviewWatermark from '@/components/bank/PreviewWatermark.vue'
-import { bankDate } from '@/views/knowledge/documentPolicy'
 import { visibleLibrary } from '@/views/spaces/libraryDisplay'
 import type { Answer } from '@/api/bankSpace'
 import { useAuthStore } from '@/stores/auth'
@@ -73,7 +72,6 @@ async function load() {
   queue.value = []
   files.value = []
   grants.value = []
-  const today = bankDate()
   const warnings: GrantRow[] = []
   const documents: FileRow[] = []
   const recordFailure = () => { if (!signal.aborted) failures.value++ }
@@ -104,15 +102,19 @@ async function load() {
           }
         } catch { recordFailure() }
       }
-      if (kb.type !== 'document' || !kb.document_count) continue
+      if (kb.type !== 'document' || !kb.review_enabled || !kb.document_count) continue
       try {
         let count = 0
         for (let page = 1; !signal.aborted; page++) {
           const result = await listKnowledgeFiles(kb.kb_id, { page, page_size: 100 }, { signal })
           if (!result.success || !Array.isArray(result.data)) throw new Error('文档列表不可用')
-          for (const file of result.data as SourceDocument[]) {
-            if (file.document_state === 'withdrawn' || (file.replaced_on && file.replaced_on <= today)) continue
-            documents.push({ kb, file, dates: documentConcerns(file, today) })
+          const rows = result.data as SourceDocument[]
+          if (!rows.length) break
+          const notices = await bankSpace.notices(kb.kb_id, rows.map(file => file.id), signal, true)
+          for (const file of rows) {
+            const review = notices[file.id]?.review
+            if (!review) continue
+            documents.push({ kb, file, dates: documentConcerns(review) })
           }
           count += result.data.length
           if (!result.data.length || count >= result.total) break
@@ -158,10 +160,13 @@ function openSpace() {
         <t-icon name="history" /> 暂无可查看的问答记录。
         <button @click="ui.closeSettings(); router.push({name:'home'})">前往提问</button>
       </div>
-      <details v-for="entry in answerHistory" :key="entry.id" class="record">
+      <details v-for="entry in answerHistory" :key="entry.id" class="record" :class="{restricted:entry.print_restricted}">
         <summary>{{ entry.question }} <time>{{ new Date(entry.time).toLocaleString('zh-CN', { hour12: false }) }}</time></summary>
         <dl>
-          <dt>检索候选</dt><dd><div v-for="doc in entry.retrieved" :key="doc.id">{{ doc.title }} · {{ doc.library }} {{ doc.version }}</div><span v-if="!entry.retrieved?.length">未命中</span></dd>
+          <dt>检索候选</dt><dd><div v-for="doc in entry.retrieved" :key="doc.id">{{ doc.title }} · {{ doc.library }} {{ doc.version }}
+            <StatusBadge v-if="doc.classification !== undefined" :label="doc.classification || '未标注'" />
+            <StatusBadge v-if="doc.overdue" label="周期复核逾期" />
+          </div><span v-if="!entry.retrieved?.length">未命中</span></dd>
           <dt>原文摘答</dt><dd><div v-for="(item, index) in citedSentences(entry)" :key="item.citation.chunk_id">{{ item.citation.sentence }} [{{ index + 1 }}]</div>
             <span v-if="!entry.citations.length">{{ entry.outcome === 'unavailable' ? '检索暂时不可用' : entry.outcome === 'related' ? '仅找到相关文档' : '未找到依据' }}</span>
           </dd>
@@ -175,7 +180,7 @@ function openSpace() {
       <p v-if="busy" role="status">正在核对可管理的授权和文档…</p>
       <p v-else>当前账号可编辑 {{ inspected }} 个知识库。仅检查可管理的授权和可编辑库中的文档。</p>
       <p v-if="failures" class="warning" role="alert">有 {{ failures }} 项数据未能读取，筛查结果可能不完整。请刷新重试。</p>
-      <h3>待复核队列</h3>
+      <h3>入库复核队列</h3>
       <div v-if="queueFailed" class="empty" role="alert">待办读取失败 <button @click="load">重试</button></div>
       <div v-else-if="!queue.length && !busy" class="empty"><t-icon name="task-checked" /> 当前没有需要你复核的文档。<button @click="openSpace">查看知识库</button></div>
       <div v-for="item in queue" :key="item.kb_id" class="queue">
@@ -198,8 +203,8 @@ function openSpace() {
         </table>
         <template v-for="group in [{title:'长期未复核文档', rows:stale}, {title:'无责任人文档', rows:unassigned}]" :key="group.title">
           <h3>{{ group.title }}</h3>
-          <p v-if="group.rows === stale">已过下次复核日，或未约定日期且距上次复核超过 365 天。{{ undated ? `${undated} 篇缺少日期，未纳入判断。` : '' }}</p>
-          <p v-else>列出文档元数据中未登记责任人的条目，打开文档核对属性。</p>
+          <p v-if="group.rows === stale">仅检查开启复核提醒的知识库。按各库周期计算，超过下次复核日才标记。{{ undated ? `${undated} 篇缺少日期，未纳入判断。` : '' }}</p>
+          <p v-else>仅列出开启提醒且文档与知识库均未指定责任人的条目。</p>
           <table :aria-label="group.title">
             <thead><tr><th>文档</th><th>所属知识库</th><th>上次复核</th><th>下次复核</th></tr></thead>
             <tbody>
@@ -217,6 +222,7 @@ function openSpace() {
 </template>
 
 <style scoped>
+@media print{.record.restricted{display:none}}
 .governance{font-size:var(--app-text-base);line-height:1.65;color:var(--app-ink);overflow-wrap:anywhere}
 header,.queue,.switcher,.empty{display:flex;align-items:center;flex-wrap:wrap;gap:var(--app-space-2)}
 header{justify-content:space-between}

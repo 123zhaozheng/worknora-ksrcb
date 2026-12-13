@@ -1,7 +1,7 @@
 <template>
   <SettingsModalShell :visible="visible"
     :title="editorMode === 'create' ? $t('knowledgeEditor.titleCreate') : $t('knowledgeEditor.titleEdit')"
-    v-model="currentSection" :nav-groups="navGroups" :loading="loading" :z-index="1000"
+    :model-value="currentSection" @update:model-value="selectSection" :nav-groups="navGroups" :loading="loading" :z-index="1000"
     nav-guide="kb-editor-sidebar" nav-item-guide-prefix="kb-editor-nav" @close="modalShell.requestClose">
     <div class="content-wrapper">
       <!-- 基本信息 -->
@@ -568,6 +568,13 @@
         />
       </div>
 
+      <div v-if="canGovern && activeKbId && currentSection === 'governance'" class="section section-content">
+        <div class="section-header">
+          <h3 class="section-title">文档治理</h3>
+        </div>
+        <DocumentGovernance ref="governance" :kb-id="activeKbId" @saved="governanceUpdated" />
+      </div>
+
       <!-- 活动记录（仅编辑模式，KB 所属租户内 Owner/Admin） -->
       <div v-if="editorMode === 'edit' && activeKbId && canViewActivity && currentSection === 'activity'" class="section">
         <KnowledgeBaseActivitySettings :kb-id="activeKbId" :active="currentSection === 'activity'" />
@@ -575,7 +582,8 @@
     </div>
 
     <template #footer-note>
-      <p v-if="isPostCreateSession" class="settings-footer-note">
+      <p v-if="currentSection === 'governance'" class="settings-footer-note">仅保存文档治理设置，其他修改需另行保存。</p>
+      <p v-else-if="isPostCreateSession" class="settings-footer-note">
         <t-icon name="check-circle-filled" class="settings-footer-note__icon" />
         <span>
           <strong>{{ $t('knowledgeEditor.postCreateHint.title') }}</strong>
@@ -588,7 +596,12 @@
       </p>
     </template>
     <template #footer>
-      <t-button v-if="isInstantSection" theme="default" variant="outline" @click="modalShell.requestClose">
+      <template v-if="currentSection === 'governance'">
+        <t-button theme="default" variant="outline" :disabled="governance?.saving" @click="modalShell.requestClose">取消</t-button>
+        <t-button theme="primary" :loading="governance?.saving" :disabled="!governance?.canSave"
+          @click="governance?.save()">保存治理设置</t-button>
+      </template>
+      <t-button v-else-if="isInstantSection" theme="default" variant="outline" @click="modalShell.requestClose">
         {{ $t('common.close') }}
       </t-button>
       <template v-else>
@@ -614,6 +627,8 @@ import { KB_EDITOR_FOCUS_SECTION_EVENT, markContextualGuideDone } from '@/config
 import { MessagePlugin, DialogPlugin } from 'tdesign-vue-next'
 import { useModalShell } from '@/composables/useModalShell'
 import SettingsModalShell from '@/components/SettingsModalShell.vue'
+import { bankSpace } from '@/api/bankSpace'
+import DocumentGovernance from './DocumentGovernance.vue'
 import {
   createKnowledgeBase,
   getKnowledgeBaseById,
@@ -720,15 +735,47 @@ const copyKbId = async () => {
 }
 
 const currentSection = ref<string>('basic')
+const governance = ref<InstanceType<typeof DocumentGovernance>>()
+const canGovern = ref(false)
 
 // Legacy links can name a removed section or one unavailable to this library.
 function focusVisibleSection(section: string) {
   currentSection.value = navItems.value.some(item => item.key === section) ? section : 'basic'
 }
 
+function selectSection(section: string) {
+  if (saving.value || governance.value?.saving || currentSection.value === section) return
+  if (governance.value?.dirty) {
+    const generation = kbEditorLoadGeneration
+    const dialog = DialogPlugin.confirm({
+      header: '放弃文档治理修改？',
+      body: '离开此分组会放弃未保存的治理设置，其他分组的修改会保留。',
+      confirmBtn: '放弃修改',
+      cancelBtn: '继续编辑',
+      onConfirm: () => {
+        dialog.destroy()
+        if (generation === kbEditorLoadGeneration && props.visible) focusVisibleSection(section)
+      },
+      onClose: () => dialog.destroy(),
+    })
+    return
+  }
+  if (section) focusVisibleSection(section)
+}
+
+function governanceUpdated(kbId: string) {
+  emit('success', kbId)
+  if (modalShell.isDirty()) {
+    currentSection.value = 'basic'
+    MessagePlugin.info('其他知识库设置尚未保存。')
+  } else {
+    handleClose()
+  }
+}
+
 const onKbEditorFocusSection = (event: Event) => {
   const section = (event as CustomEvent<{ section?: string }>).detail?.section
-  if (section) focusVisibleSection(section)
+  if (section) selectSection(section)
 }
 
 onMounted(() => {
@@ -736,6 +783,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  kbEditorLoadGeneration++
   window.removeEventListener(KB_EDITOR_FOCUS_SECTION_EVENT, onKbEditorFocusSection)
 })
 const saving = ref(false)
@@ -825,6 +873,9 @@ const navItems = computed(() => {
       { key: 'advanced', icon: 'setting', label: t('knowledgeEditor.sidebar.advanced') }
     )
   }
+  if (canGovern.value) {
+    items.push({ key: 'governance', icon: 'file-setting', label: '文档治理' })
+  }
   if (canViewActivity.value) {
     items.push({ key: 'activity', icon: 'history', label: t('knowledgeEditor.sidebar.activity') })
   }
@@ -855,7 +906,7 @@ const navGroups = computed(() => {
     {
       key: 'management',
       label: t('knowledgeEditor.navGroups.management'),
-      items: pickItems(['activity']),
+      items: pickItems(['governance', 'activity']),
     },
   ].filter((group) => group.items.length > 0)
 })
@@ -1217,6 +1268,12 @@ const loadKBData = async (
     loadImageAttrSchema(kbId)
     initialStorageProvider.value = formData.value.storageProvider
     initialIndexingStrategy.value = { ...formData.value.indexingStrategy }
+    if (kbType === 'document') {
+      const access = bankSpace.myAccess(kbId).then(result => {
+        if (isCurrentKBLoad(generation, kbId)) canGovern.value = result.can_manage && !!result.can_govern
+      }).catch(() => {})
+      if (uiStore.kbEditorInitialSection === 'governance') await access
+    }
   } catch (error) {
     if (!isCurrentKBLoad(generation, kbId)) return
     console.error('Failed to load knowledge base data:', error)
@@ -1685,6 +1742,7 @@ const buildSubmitData = () => {
 
 // 提交表单
 const handleSubmit = async () => {
+  if (currentSection.value === 'governance' || saving.value || loading.value) return
   if (!validateForm()) {
     return
   }
@@ -1697,6 +1755,7 @@ const handleSubmit = async () => {
     initialStorageProvider.value &&
     formData.value.storageProvider !== initialStorageProvider.value
   ) {
+    const generation = kbEditorLoadGeneration
     const dialog = DialogPlugin.confirm({
       header: t('common.confirm'),
       body: t('knowledgeEditor.messages.storageChangeConfirm'),
@@ -1704,7 +1763,7 @@ const handleSubmit = async () => {
       cancelBtn: t('common.cancel'),
       onConfirm: () => {
         dialog.destroy()
-        doSubmit()
+        if (generation === kbEditorLoadGeneration) doSubmit()
       },
       onCancel: () => {
         dialog.destroy()
@@ -1717,6 +1776,7 @@ const handleSubmit = async () => {
 }
 
 const doSubmit = async () => {
+  if (!props.visible || currentSection.value === 'governance' || saving.value) return
   saving.value = true
   try {
     const data = buildSubmitData()
@@ -1896,6 +1956,7 @@ const doSubmit = async () => {
 // 重置所有状态
 const resetState = () => {
   savedKbId.value = null
+  canGovern.value = false
   currentSection.value = 'basic'
   formData.value = null
   hasFiles.value = false
@@ -1919,13 +1980,13 @@ const handleClose = () => {
 }
 
 const modalShell = useModalShell({
-  visible: () => props.visible,
+  visible: () => props.visible && !governance.value?.saving,
   close: handleClose,
-  snapshot: () => formData.value,
+  snapshot: () => [formData.value, !!governance.value?.dirty],
 })
 
 // 监听弹窗打开/关闭
-watch(() => props.visible, async (newVal) => {
+watch([() => props.visible, () => props.kbId, () => props.mode, () => authStore.currentUserId, () => authStore.effectiveTenantId], async ([newVal]) => {
   const generation = ++kbEditorLoadGeneration
   if (newVal) {
     // 打开弹窗时，先重置状态
