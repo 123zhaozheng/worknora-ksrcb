@@ -26,6 +26,7 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     settle = () => resolve('completed')
   }))
   const page = f.component(new URL('./KnowledgeBase.vue', import.meta.url), {
+    './utils/uploadSources': { useUploadFileSelection: () => (files: File[]) => files },
     'vue-router': { useRoute: () => route, useRouter: () => ({ replace() {} }) },
     'vue-i18n': { useI18n: () => ({ t: translate }) },
     'tdesign-vue-next': { MessagePlugin: { success() {}, error() {}, info() {}, warning() {} } },

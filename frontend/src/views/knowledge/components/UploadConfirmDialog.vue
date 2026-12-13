@@ -1,7 +1,7 @@
 <template>
   <Teleport to="body">
     <Transition name="modal">
-      <div v-if="dialogVisible" class="upload-confirm-overlay">
+      <div v-if="dialogVisible" v-show="!uiStore.showSettingsModal" class="upload-confirm-overlay">
         <div ref="modal" class="upload-confirm-modal" role="dialog" aria-modal="true" tabindex="-1"
           :aria-label="dialogTitle" @keydown.esc="onEscape">
           <button class="close-btn" type="button" :aria-label="t('general.close')" @click="handleCancel">
@@ -18,8 +18,8 @@
                   <div v-if="mode === 'file'" class="sidebar-header-actions">
                     <span class="files-count">{{ batchItemCount }}</span>
                     <KbUploadSourceDropdown
-                      :accept-file-types="acceptFileTypes"
-                      :supported-file-types="supportedFileTypes"
+                      :accept-file-types="currentAccept"
+                      :supported-file-types="currentTypes"
                       :tooltip="t('uploadConfirm.continueAdd')"
                       :dialog-z-index="3200"
                       placement="bottom-left"
@@ -196,6 +196,7 @@
 
                   <div v-show="activeSection === 'parser'" class="section">
                     <KBParserSettings
+                      embedded
                       :relevant-extensions="batchFileExts"
                       :parser-engine-rules="uiState.chunkingConfig.parserEngineRules"
                       @update:parser-engine-rules="handleParserEngineRulesUpdate"
@@ -681,6 +682,7 @@ import KBParserSettings from '../settings/KBParserSettings.vue'
 import GraphSettings from '../settings/GraphSettings.vue'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { useEditorResourcesStore } from '@/stores/editorResources'
+import { supportedParserTypes } from '../utils/parserAvailability'
 import { useUIStore } from '@/stores/ui'
 import { formatFileSize, getFileIcon } from '@/utils/files'
 import { getUploadFileKey } from '../utils/uploadSources'
@@ -820,6 +822,12 @@ const imageAttrConditionDisplays = computed(() =>
 )
 const chatResources = useChatResourcesStore()
 const editorResources = useEditorResourcesStore()
+const currentTypes = computed(() => editorResources.parserEngines.length
+  ? [...supportedParserTypes(editorResources.parserEngines, props.kbInfo?.chunking_config?.parser_engine_rules)]
+  : props.supportedFileTypes)
+const currentAccept = computed(() => editorResources.parserEngines.length
+  ? currentTypes.value.map(ext => `.${ext}`).join(',')
+  : props.acceptFileTypes)
 const uiStore = useUIStore()
 
 const allModels = ref<any[]>([])

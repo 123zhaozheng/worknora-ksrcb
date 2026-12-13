@@ -74,7 +74,7 @@ import { ref, computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { AddIcon, FileAddIcon, UploadIcon, FolderAddIcon, LinkIcon, EditIcon } from 'tdesign-icons-vue-next'
-import { filterUploadFiles } from '../utils/uploadSources'
+import { useUploadFileSelection } from '../utils/uploadSources'
 
 const props = withDefaults(defineProps<{
   acceptFileTypes?: string
@@ -173,40 +173,15 @@ const handleActionSelect = (data: { value: string }) => {
   }
 }
 
-const notifyFilterResult = (result: ReturnType<typeof filterUploadFiles>, emptyAllSkippedKey: string) => {
-  const { validFiles, skippedCount, videoFilteredCount } = result
-  if (validFiles.length === 0) {
-    if (skippedCount > 0) {
-      MessagePlugin.warning(t(emptyAllSkippedKey))
-    }
-    return false
-  }
-  if (videoFilteredCount > 0) {
-    MessagePlugin.warning(t('knowledgeBase.videosFilteredNoVLM', { count: videoFilteredCount }))
-  }
-  if (skippedCount > 0) {
-    MessagePlugin.warning(t('knowledgeBase.filesSkippedNoEngine', { count: skippedCount }))
-  }
-  return true
-}
+const selectFiles = useUploadFileSelection()
 
 const handleFilesChange = (event: Event, fromFolder: boolean) => {
   const input = event.target as HTMLInputElement
   const files = input.files
   if (!files || files.length === 0) return
 
-  const result = filterUploadFiles(files, {
-    supportedFileTypes: props.supportedFileTypes,
-    fromFolder,
-    multiFile: files.length > 1,
-  })
-
-  if (!notifyFilterResult(result, 'knowledgeBase.allFilesSkippedNoEngine')) {
-    input.value = ''
-    return
-  }
-
-  emit('files', result.validFiles)
+  const selected = selectFiles(files, props.supportedFileTypes, fromFolder)
+  if (selected.length) emit('files', selected)
   input.value = ''
 }
 

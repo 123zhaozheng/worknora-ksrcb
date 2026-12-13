@@ -926,7 +926,7 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
 
 .bank-model-scope {
   color: var(--app-ink-2);
-  font-size: 14px;
+  font-size: var(--app-text-base);
   line-height: 1.6;
   margin: 0 0 12px;
 }

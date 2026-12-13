@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
+import { compileScript, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
+import { renderToString } from 'vue/server-renderer'
 import type { DocumentNotice } from '../../api/bankSpace.ts'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
 
@@ -10,6 +12,31 @@ type Rows = Record<string, DocumentNotice>
 type Request = { kb: string; ids: string[]; signal: AbortSignal; resolve: (rows: Rows) => void; reject: () => void }
 const source = readFileSync(new URL('./documentNotices.ts', import.meta.url), 'utf8')
 const notice = (revision: number): DocumentNotice => ({ revision, config_revision: 1 })
+
+test('扫描提示只随授权结果展示，待解析、失败和不完整均不提示未发现', async context => {
+  const host = fixture(context)
+  const { descriptor } = parse(readFileSync(new URL('./DocumentNotices.vue', import.meta.url), 'utf8'))
+  const { content } = compileScript(descriptor, { id: 'notices', inlineTemplate: true })
+  const row = vue.ref<DocumentNotice>(notice(1))
+  const component = host.evaluate(content, {
+    vue, './StatusBadge.vue': {}, '@/api/bankSpace': {},
+    './documentNotices': { useNotices: () => ({ notice: row }) },
+  }).default
+  const render = (reader = true) => renderToString(vue.createSSRApp(component, { id: 'test', reader }))
+  assert.doesNotMatch(await render(), /扫描|校验|疑似/)
+  for (const [status, label] of [['pending', '等待解析'], ['partial', '扫描不完整'], ['failed', '扫描失败']] as const) {
+    row.value.sensitive = { status, identity: 0, bank_card: 0 }
+    const html = await render()
+    assert.ok(html.includes(label))
+    assert.doesNotMatch(html, /未发现/)
+  }
+  row.value.sensitive = { status: 'complete', identity: 0, bank_card: 0 }
+  assert.match(await render(), /未发现疑似号码.*已解析文本.*出生日期.*校验位.*Luhn.*未命中仍可能有遗漏/s)
+  assert.doesNotMatch(await render(false), /扫描|校验|疑似/)
+  row.value.sensitive = { status: 'partial', identity: 2, bank_card: 1 }
+  assert.match(await render(false), /疑似身份证号 2 处.*疑似银行卡号 1 处.*扫描不完整/)
+  assert.doesNotMatch(await render(), /未发现/)
+})
 
 function setup(context: TestContext, initial: FileRow[], enabled = true) {
   const host = fixture(context)

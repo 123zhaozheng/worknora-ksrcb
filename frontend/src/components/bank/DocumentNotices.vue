@@ -10,6 +10,7 @@ const saving = ref(false)
 const error = ref('')
 const review = computed(() => notice.value?.review)
 const editable = computed(() => props.reader && props.updatedAt && state?.access()?.can_edit && !state.access()?.native_only)
+const scanHelp = '仅检查已解析文本。身份证号需通过出生日期和校验位检查，银行卡号需通过 Luhn 校验。命中仅供核对，未命中仍可能有遗漏。'
 const scan = computed(() => {
   const result = notice.value?.sensitive
   if (!result) return ''
@@ -19,7 +20,7 @@ const scan = computed(() => {
   if (result.status === 'failed') messages.push('敏感信息扫描失败')
   if (result.status === 'partial') messages.push('敏感信息扫描不完整')
   if (result.status === 'pending') messages.push('等待解析后扫描')
-  if (props.reader && !messages.length) messages.push('已扫描解析文本，未发现疑似号码')
+  if (props.reader && result.status === 'complete' && !messages.length) messages.push('已扫描解析文本，未发现疑似号码')
   return messages.join(' · ')
 })
 watch(() => props.id, () => { error.value = '' })
@@ -62,7 +63,11 @@ async function save(change: { classification: string } | { reviewed: true }) {
       <span>下次复核 {{ review.next || '—' }}</span>
       <button v-if="editable && completed" type="button" :disabled="saving" @click="save({ reviewed: true })">确认已复核</button>
     </template>
-    <span v-if="scan" class="scan" :class="{ warning: notice?.sensitive?.status !== 'complete' || notice?.sensitive?.identity || notice?.sensitive?.bank_card }" role="status">{{ scan }}</span>
+    <template v-if="scan">
+      <span class="scan" :class="{ warning: notice?.sensitive?.status !== 'complete' || notice?.sensitive?.identity || notice?.sensitive?.bank_card }"
+        :title="reader ? undefined : scanHelp" role="status">{{ scan }}</span>
+      <span v-if="reader" class="scan-help">{{ scanHelp }}</span>
+    </template>
     <span v-if="error" role="alert">{{ error }}</span>
     <button v-if="reader && state?.failed.value" type="button" @click="state.refresh()">治理提示加载失败，重试</button>
   </span>
@@ -74,5 +79,6 @@ async function save(change: { classification: string } | { reviewed: true }) {
 select,button{border:1px solid var(--app-line-strong);color:var(--app-ink);border-radius:var(--app-radius-sm);background:var(--app-bg);font:inherit;cursor:pointer;min-height:26px;padding:0 var(--app-space-2)}
 .warning,[role=alert]{color:var(--app-status-pending)}
 .scan{overflow-wrap:anywhere}
+.scan-help{flex-basis:100%;font-size:var(--app-text-sm);color:var(--app-ink-2)}
 @media print{button{display:none}}
 </style>

@@ -124,7 +124,10 @@ defineExpose({ ready, dirty, saving, canSave, save })
               <t-switch v-model="settings[group.key]" :aria-label="group.title" />
             </div>
             <p v-if="group.key === 'classification'">密级从低到高依次为{{ original.labels.join('、') }}。新旧文档均可标注，未设置密级的文档显示“未标注”。密级仅作提示，不改变访问权限。关闭后隐藏密级，保留已有标注。</p>
-            <p v-else-if="group.key === 'sensitive'">管理者和编辑查看文档时，按需检测已解析的文本，含存量文档。仅展示脱敏提示，不保存样本，不拦截上传。关闭后停止检测。</p>
+            <template v-else-if="group.key === 'sensitive'">
+              <p>管理者和编辑查看新旧文档时，系统仅检查已解析文本。关闭后停止检测。系统只显示疑似号码的类型和数量，不保存样本，不拦截上传。</p>
+              <p>18 位身份证号需通过首位、出生日期和校验位检查，13 至 19 位银行卡号需通过 Luhn 校验。命中仅供核对，无法确认号码真伪。未命中仍可能有遗漏。</p>
+            </template>
             <template v-else-if="group.key === 'review'">
               <p>新旧文档从最近确认日算起，未确认的从创建日算起。文档更新后需重新确认。文档已有责任人时优先沿用。逾期仅提醒，不影响入库复核和文档效期。关闭后停止提醒。</p>
               <div v-if="settings.review" class="fields">

@@ -3,6 +3,10 @@
     <div v-if="!embedded" class="section-header">
       <h2>{{ $t('kbSettings.parser.title') }}</h2>
       <p class="section-description">{{ $t('kbSettings.parser.description') }}</p>
+      <p v-if="pendingTypes.length" class="no-engine-warning" role="status">
+        {{ $t('knowledgeBase.unsupportedTypesHint', { types: pendingTypes.length }) }}
+        {{ pendingTypes.map(ext => `.${ext}`).join('、') }}
+      </p>
     </div>
 
     <div v-if="loading" class="loading-inline">
@@ -56,7 +60,8 @@
               {{ $t('kbSettings.parser.xlsxFirstRowAsHeader') }}
             </t-checkbox>
             <div v-if="!hasAvailableEngine(group.extensions)" class="no-engine-warning">
-              <a class="go-settings" @click.prevent="goToParserSettings">{{ $t('kbSettings.parser.goConfig') }}</a>
+              <button v-if="authStore.isSystemAdmin" type="button" class="go-settings" @click="goToParserSettings">{{ $t('kbSettings.parser.goConfig') }}</button>
+              <span v-else>请联系系统管理员配置解析引擎。</span>
             </div>
           </div>
         </div>
@@ -70,11 +75,14 @@ import { ref, watch, computed, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { type ParserEngineInfo } from '@/api/system'
 import { useEditorResourcesStore } from '@/stores/editorResources'
+import { useAuthStore } from '@/stores/auth'
 import { useUIStore } from '@/stores/ui'
+import { missingParserTypes, supportedParserTypes } from '@/views/knowledge/utils/parserAvailability'
 import { storeToRefs } from 'pinia'
 
 const { t } = useI18n()
 const editorResources = useEditorResourcesStore()
+const authStore = useAuthStore()
 
 function getEngineDisplayName(engineName: string): string {
   const key = `kbSettings.parser.engines.${engineName}.name`
@@ -121,6 +129,11 @@ const uiStore = useUIStore()
 const localEngineRules = ref<ParserEngineRule[]>([...props.parserEngineRules])
 const parserEngines = ref<ParserEngineInfo[]>([])
 const loading = ref(true)
+
+const pendingTypes = computed(() => {
+  if (props.embedded || loading.value || !authStore.isSystemAdmin) return []
+  return missingParserTypes(parserEngines.value, supportedParserTypes(parserEngines.value, localEngineRules.value))
+})
 
 const allFileTypes = computed(() => {
   const s = new Set<string>()
@@ -178,17 +191,27 @@ const fileTypeGroups = computed(() => {
     groups.push({ key: `dynamic-${ext}`, label: ext.toUpperCase(), icon: 'file-code', extensions: [ext] })
   }
 
-  const rel = props.relevantExtensions
-  if (!rel?.length) return groups
-  const relSet = new Set(rel)
-  const filtered = groups.filter(g => g.extensions.some(e => relSet.has(e)))
-  return filtered.length > 0 ? filtered : groups
+  const relevant = new Set(props.relevantExtensions)
+  return groups.flatMap(group => {
+    const partitions = new Map<string, string[]>()
+    for (const ext of group.extensions) {
+      if (relevant.size && !relevant.has(ext)) continue
+      const available = getEngineOptions([ext]).map(option => option.value)
+      const key = JSON.stringify([available, getEngineForGroup([ext])])
+      const members = partitions.get(key) ?? []
+      members.push(ext)
+      partitions.set(key, members)
+    }
+    return [...partitions.values()].map(extensions => ({
+      ...group, key: `${group.key}-${extensions[0]}`, extensions,
+    }))
+  })
 })
 
 function getEngineOptions(extensions: string[]): EngineOption[] {
   const raw: { name: string; desc: string; fileTypes: string[]; available: boolean; reason: string }[] = []
   for (const engine of parserEngines.value) {
-    const supports = extensions.some(ext => (engine.FileTypes || []).includes(ext))
+    const supports = extensions.every(ext => (engine.FileTypes || []).includes(ext))
     if (supports) {
       raw.push({
         name: engine.Name,
@@ -276,9 +299,9 @@ function getEngineForGroup(extensions: string[]): string {
 
 function handleEngineChange(extensions: string[], engine: string) {
   const currentRule = getRuleForGroup(extensions)
-  const otherRules = localEngineRules.value.filter(
-    r => !r.file_types.some(ft => extensions.includes(ft))
-  )
+  const otherRules = localEngineRules.value
+    .map(rule => ({ ...rule, file_types: rule.file_types.filter(ext => !extensions.includes(ext)) }))
+    .filter(rule => rule.file_types.length > 0)
   if (engine) {
     otherRules.push({
       file_types: [...extensions],
@@ -313,7 +336,10 @@ function handleXLSXFirstRowAsHeaderChange(extensions: string[], checked: boolean
 }
 
 function buildCompleteRules(): ParserEngineRule[] {
-  const rules: ParserEngineRule[] = []
+  const visibleTypes = new Set(fileTypeGroups.value.flatMap(group => group.extensions))
+  const rules = localEngineRules.value
+    .map(rule => ({ ...rule, file_types: rule.file_types.filter(ext => !visibleTypes.has(ext)) }))
+    .filter(rule => rule.file_types.length > 0)
   for (const group of fileTypeGroups.value) {
     const engine = getEngineForGroup(group.extensions)
     if (engine) {
@@ -331,7 +357,7 @@ function buildCompleteRules(): ParserEngineRule[] {
 }
 
 function goToParserSettings() {
-  uiStore.openSettings('parser')
+  if (authStore.isSystemAdmin) uiStore.openSettings('parser')
 }
 
 async function loadEngines(force = false) {
@@ -507,6 +533,10 @@ watch(() => props.parserEngineRules, (v) => {
   line-height: 1.4;
 
   .go-settings {
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
     color: var(--td-brand-color);
     cursor: pointer;
     white-space: nowrap;

@@ -8,6 +8,13 @@ const host = readFileSync(new URL('../../../components/UploadConfirmHost.vue', i
 const knowledgeBase = readFileSync(new URL('../KnowledgeBase.vue', import.meta.url), 'utf8')
 const platform = readFileSync(new URL('../../platform/index.vue', import.meta.url), 'utf8')
 
+test('opening parser settings preserves the batch and refreshes the upload choices on return', () => {
+  assert.match(dialog, /<KBParserSettings\s+embedded\s+:relevant-extensions="batchFileExts"/)
+  assert.match(dialog, /v-show="!uiStore\.showSettingsModal"/)
+  assert.match(dialog, /:supported-file-types="currentTypes"/)
+  assert.match(knowledgeBase, /watch\(\(\) => uiStore\.showSettingsModal,[\s\S]*?ensureParserEngines\(true\)/)
+})
+
 test('selects multiple document tags and returns them with the confirmation result', () => {
   assert.match(host, /:tag-ids="uploadConfirmStore\.tagIds"/)
   assert.match(dialog, /v-model="selectedTagIds"/)
@@ -67,7 +74,8 @@ test('calls out directory uploads via relative paths in the file list', () => {
 test('routes global knowledge file drops through the upload confirmation flow', () => {
   assert.match(platform, /weknora:knowledge-file-drop/)
   assert.match(knowledgeBase, /handleKnowledgeFileDrop/)
-  assert.match(knowledgeBase, /handleUploadSourceFiles\(files\)/)
+  assert.match(knowledgeBase, /const selected = selectDroppedFiles\(files, supportedFileTypes.value\)/)
+  assert.match(knowledgeBase, /if \(selected.length\) handleUploadSourceFiles\(selected\)/)
 })
 
 test('uses section navigation with inline chunking controls and advanced options grouped', () => {

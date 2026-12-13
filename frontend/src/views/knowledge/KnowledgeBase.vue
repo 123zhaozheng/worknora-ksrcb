@@ -93,7 +93,8 @@ import {
 } from './documentSorting';
 import { useI18n } from 'vue-i18n';
 import { useMarqueeSelect } from '@/hooks/useMarqueeSelect';
-import type { ParserEngineInfo } from '@/api/system';
+import { supportedParserTypes } from './utils/parserAvailability';
+import { useUploadFileSelection } from './utils/uploadSources';
 const route = useRoute();
 const { t } = useI18n();
 const kbId = computed(() => (route.params as any).kbId as string || '');
@@ -224,67 +225,23 @@ const missingStorageEngine = computed(() => {
   const spc = kbInfo.value.storage_provider_config
   return !spc || !spc.provider
 })
-const parserEngines = computed<ParserEngineInfo[]>(() => editorResources.parserEngines);
+const supportedFileTypes = computed(() =>
+  supportedParserTypes(editorResources.parserEngines, kbInfo.value?.chunking_config?.parser_engine_rules || [])
+)
 
-const supportedFileTypes = computed<Set<string>>(() => {
-  const engines = parserEngines.value
-  if (!engines.length) return new Set<string>()
-
-  const rules: { file_types: string[]; engine: string }[] =
-    kbInfo.value?.chunking_config?.parser_engine_rules || []
-
-  const ruleMap = new Map<string, string>()
-  for (const r of rules) {
-    for (const ft of r.file_types) ruleMap.set(ft, r.engine)
-  }
-
-  const available = new Set<string>()
-  const availableEngineNames = new Set(
-    engines.filter(e => e.Available !== false).map(e => e.Name)
-  )
-
-  for (const engine of engines) {
-    for (const ft of engine.FileTypes || []) {
-      if (available.has(ft)) continue
-
-      const explicitEngine = ruleMap.get(ft)
-      if (explicitEngine) {
-        if (availableEngineNames.has(explicitEngine)) available.add(ft)
-      } else {
-        if (engine.Available !== false) available.add(ft)
-      }
+watch(() => uiStore.showSettingsModal, async (open, wasOpen) => {
+  if (wasOpen && !open && authStore.isSystemAdmin) {
+    try {
+      await editorResources.ensureParserEngines(true)
+    } catch {
+      MessagePlugin.warning('解析引擎状态刷新失败，请刷新页面后重试。')
     }
   }
-  return available
 })
 
 const acceptFileTypes = computed(() =>
   [...supportedFileTypes.value].map(t => '.' + t).join(',')
 )
-
-const unsupportedFileTypes = computed<string[]>(() => {
-  const engines = parserEngines.value
-  if (!engines.length) return []
-
-  const allTypes = new Set<string>()
-  for (const engine of engines) {
-    for (const ft of engine.FileTypes || []) allTypes.add(ft)
-  }
-
-  const supported = supportedFileTypes.value
-  return [...allTypes].filter(ft => !supported.has(ft)).sort()
-})
-
-const parserHint = computed(() =>
-  t('knowledgeBase.unsupportedTypesHint', { types: unsupportedFileTypes.value.length }) + ' · ' + t('knowledgeBase.goToParserSettings'),
-)
-const parserExtensions = computed(() => unsupportedFileTypes.value.map(ext => '.' + ext).join('、'))
-
-const goToParserSettings = () => {
-  if (kbId.value) {
-    uiStore.openKBSettings(kbId.value, 'parser')
-  }
-}
 
 // Permission control: check if current user owns this KB or has edit/manage permission
 //
@@ -1394,11 +1351,13 @@ const handleOpenURLImportDialog = (event: CustomEvent) => {
 // Global file drops are captured by the platform shell. Route them back into
 // the same confirmation flow as the page upload button so tags and per-batch
 // processing settings are never skipped.
+const selectDroppedFiles = useUploadFileSelection()
 const handleKnowledgeFileDrop = (event: CustomEvent) => {
   const eventKbId = event.detail?.kbId;
   const files = Array.isArray(event.detail?.files) ? event.detail.files : [];
-  if (eventKbId !== kbId.value || isFAQ.value || files.length === 0) return;
-  handleUploadSourceFiles(files);
+  if (eventKbId !== kbId.value || isFAQ.value || !canEdit.value || files.length === 0) return;
+  const selected = selectDroppedFiles(files, supportedFileTypes.value);
+  if (selected.length) handleUploadSourceFiles(selected);
 };
 
 // Auto-open document detail when navigated with ?knowledge_id=xxx.
@@ -2557,13 +2516,6 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
         <div class="kb-status">
           <button v-if="accessFailed" type="button" class="storage-engine-warning" @click="onBankAccessChanged">无法确认阅读权限，重试</button>
           <button v-if="notices.failed.value" type="button" class="storage-engine-warning" @click="notices.refresh()">治理提示加载失败，重试</button>
-          <p v-if="shownKbTab==='documents' && authStore.isSystemAdmin && canEdit && unsupportedFileTypes.length" class="parser-hint">
-            <AppIconButton icon="error-circle" size="16px" class="kb-parser-button" placement="bottom-right"
-              :label="parserHint" :aria-description="parserExtensions"
-              :tip="parserHint + '\n' + parserExtensions" @click="goToParserSettings">
-              <span>{{ $t('knowledgeBase.parserPending', { types: unsupportedFileTypes.length }) }}</span>
-            </AppIconButton>
-          </p>
         </div>
 
         <div class="kb-title-actions">
@@ -2990,13 +2942,6 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 .kb-status {
   grid-area: status;
   justify-self: end;
-  .parser-hint { margin: 0; }
-  :deep(.kb-parser-button) {
-    padding: 0 var(--app-space-2);
-    font-size: var(--app-text-sm);
-    white-space: nowrap;
-  }
-  :deep(.t-icon) { color: var(--app-status-pending); }
 }
 
 .document-subtitle {

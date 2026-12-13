@@ -1,4 +1,11 @@
+import { h } from 'vue'
+import { useI18n } from 'vue-i18n'
+import { MessagePlugin } from 'tdesign-vue-next'
+import { useAuthStore } from '@/stores/auth'
+import { useEditorResourcesStore } from '@/stores/editorResources'
+import { useUIStore } from '@/stores/ui'
 import { kbFileTypeVerification } from '@/utils'
+import { missingParserTypes } from './parserAvailability'
 
 export const UPLOAD_VIDEO_EXTENSIONS = ['mp4', 'mov', 'avi', 'mkv', 'webm', 'wmv', 'flv']
 
@@ -15,12 +22,14 @@ export function getUploadFileKey(file: File): string {
 
 export interface FilterUploadFilesOptions {
   supportedFileTypes?: Set<string> | string[]
+  missingTypes?: Set<string>
   fromFolder?: boolean
   multiFile?: boolean
 }
 
 export interface FilterUploadFilesResult {
   validFiles: File[]
+  missingExtensions: string[]
   skippedCount: number
   videoFilteredCount: number
   hiddenFileCount: number
@@ -42,6 +51,7 @@ export function filterUploadFiles(
   const dynamicTypes = dynamicTypesRaw && dynamicTypesRaw.size > 0 ? dynamicTypesRaw : undefined
 
   const validFiles: File[] = []
+  const missingExtensions: string[] = []
   let skippedCount = 0
   let videoFilteredCount = 0
   let hiddenFileCount = 0
@@ -62,6 +72,11 @@ export function filterUploadFiles(
       continue
     }
 
+    if (options.missingTypes?.has(fileExt)) {
+      missingExtensions.push(fileExt)
+      continue
+    }
+
     if (kbFileTypeVerification(file, multiFile, dynamicTypes)) {
       skippedCount++
       continue
@@ -70,5 +85,44 @@ export function filterUploadFiles(
     validFiles.push(file)
   }
 
-  return { validFiles, skippedCount, videoFilteredCount, hiddenFileCount }
+  return { validFiles, missingExtensions, skippedCount, videoFilteredCount, hiddenFileCount }
+}
+
+export function useUploadFileSelection() {
+  const { t } = useI18n()
+  const auth = useAuthStore()
+  const ui = useUIStore()
+  const resources = useEditorResourcesStore()
+
+  return (files: FileList | File[], supported: Set<string> | string[], fromFolder = false) => {
+    const missingTypes = new Set(missingParserTypes(resources.parserEngines, new Set(supported)))
+    const { validFiles, missingExtensions, skippedCount, videoFilteredCount } = filterUploadFiles(files, {
+      supportedFileTypes: supported, missingTypes, fromFolder,
+    })
+    if (missingExtensions.length) {
+      const extensions = [...new Set(missingExtensions)].map(ext => `.${ext}`).join('、')
+      const message = t('knowledgeBase.filesSkippedNoEngine', { count: missingExtensions.length })
+      MessagePlugin.warning({
+        duration: 8000,
+        closeBtn: true,
+        content: () => h('span', [
+          `${message}（${extensions}）。`,
+          auth.isSystemAdmin
+            ? h('button', {
+                type: 'button',
+                style: { color: 'var(--td-brand-color)', cursor: 'pointer', background: 'none', border: 0, padding: 0 },
+                onClick: () => { if (auth.isSystemAdmin) ui.openSettings('parser') },
+              }, t('knowledgeBase.goToParserSettings'))
+            : '请联系系统管理员配置解析引擎。',
+        ]),
+      })
+    }
+    if (videoFilteredCount) {
+      MessagePlugin.warning(t('knowledgeBase.videosFilteredNoVLM', { count: videoFilteredCount }))
+    }
+    if (skippedCount && files.length > 1) {
+      MessagePlugin.warning(`已跳过 ${skippedCount} 个文件，请检查文件格式和大小。`)
+    }
+    return validFiles
+  }
 }
