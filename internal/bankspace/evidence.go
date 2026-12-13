@@ -8,6 +8,8 @@ import (
 	"unicode/utf8"
 )
 
+const documentHeading = `[^《》。，？?]{1,50}?(?:制度|办法|细则|材料|要点|报告|说明书|通知|方案|指引)`
+
 var (
 	documentNumber = regexp.MustCompile(`[\p{Han}A-Za-z]{1,12}[〔【\[]\d{4}[〕】\]]\s*\d+\s*号`)
 	timeValue      = regexp.MustCompile(`([0-9一二三四五六七八九十百两半]+(个)?(工作日|自然日|小时|分钟|年|月|日|天|周|时|点)|当日|次日|当天|即时|实时|长期|[0-9]{1,2}:[0-9]{2})`)
@@ -24,8 +26,15 @@ var (
 	maxTermLabel   = regexp.MustCompile(`^(?:最长(?:贷款)?期限|(?:贷款)?期限最长|(?:最长|最多)(?:可以|能|可)?(?:贷款|贷|借))`)
 	rateValue      = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?[%％]$`)
 	fieldQuestion  = regexp.MustCompile(`(年化利率|年利率|年化|利率|(?:最长)?(?:贷款)?期限(?:最长)?|(?:最长|最多)?(?:可以|能|可)(?:贷款|贷|借)|(?:最长|最多)(?:贷款|贷|借)|最长)(?:分别|各)?(?:是|为|有)?(?:多少(?:年|个月|天|个点)?|几个点|几年|几个月|几天|多久|多长时间|多长|怎么样)?$`)
-	launchQuestion = regexp.MustCompile(`(?:是)?(?:在|于)?(?:什么时间|什么时候|何时|哪天|哪一天|几月几[日号])(?:正式)?((?:面向[\p{Han}]{2,8})?(?:上线|发布|启用|生效))$|(?:正式)?(上线|发布|启用|生效)(?:的?时间|日期)?(?:是|在)?(?:什么时间|什么时候|何时|哪天|哪一天|几月几[日号])$`)
-	scopedQuestion = regexp.MustCompile(`^(.{3,50}?(?:材料|要点|报告|说明书|通知|方案|指引))(?:里|中|的)(.+)$`)
+	launchQuestion = regexp.MustCompile(`(?:是)?(?:在|于)?(?:什么时间|什么时候|何时|哪天|哪一天|几月几[日号])(?:正式)?((?:面向[\p{Han}]{2,8})?(?:上线|发布|启用|生效))$|(?:正式)?((?:面向[\p{Han}]{2,8})?(?:上线|发布|启用|生效))(?:的?(?:时间|日期))?(?:是|在)?(?:什么时间|什么时候|何时|哪天|哪一天|几月几[日号])$`)
+	enumeration    = regexp.MustCompile(`^(?:文中|原文中|文中所)?(?:列举|列出|列明|提及)了?哪些([\p{Han}]{2,15})$`)
+	leadUnit       = regexp.MustCompile(`^(?:该|本)?项目由(?:哪家单位|哪个单位|谁)牵头$`)
+	scopedQuestion = regexp.MustCompile(`^《?(` + documentHeading + `)》?(?:里|中|的)(.+)$`)
+	headingLine    = regexp.MustCompile(`^` + documentHeading + `$`)
+	articlePrefix  = regexp.MustCompile(`^第[零〇一二三四五六七八九十百千两0-9]{1,7}条(?:之[一二三四五六七八九十0-9]+)?[、：:]?`)
+	periodQuestion = regexp.MustCompile(`^(.{1,20}周期)(?:是|为|有)?(?:多久|多长时间|多长|几个月|几年|多少个月)$`)
+	caseQuestion   = regexp.MustCompile(`^(?:该|本|此)案例(?:中|列出|采用)?的?担保方式(?:是|为)?(?:什么|哪种|哪些)$`)
+	caseValue      = regexp.MustCompile(`^(?:该|本|此)案例(?:中|列出|采用)?的?担保方式(?:是|为|：|:)([^，。；]{2,30})$`)
 	countQuestion  = regexp.MustCompile(`^(上线|发布|新增|启用)了?多少[项个种类]([\p{Han}]{2,10}?)(?:和|及|与|、)([\p{Han}]{2,10})$`)
 	countPair      = regexp.MustCompile(`(上线|发布|新增|启用)了?\d+[项个种类]([\p{Han}]{2,10}?)[、，和及与]\d+[项个种类]([\p{Han}]{2,10})(?:[，。；]|$)`)
 	countLead      = regexp.MustCompile(`^(?:截至[，,]?|目前[，,]?)?(?:平台|系统)?(?:已|共|累计|已累计)?$`)
@@ -74,6 +83,7 @@ type evidenceQuestion struct {
 	tier    string
 	event   string
 	label   string
+	scope   string
 }
 
 func durationKey(value string) string {
@@ -91,7 +101,13 @@ func durationKey(value string) string {
 func parseQuestion(query string) evidenceQuestion {
 	text := strings.TrimSuffix(compactText(trimQuestion(query)), "的")
 	part := evidenceQuestion{query: query, subject: compactText(questionTopic(query))}
-	if label := fieldQuestion.FindStringSubmatch(text); label != nil {
+	if list := enumeration.FindStringSubmatch(text); list != nil {
+		part.field, part.subject = "list", list[1]
+	} else if period := periodQuestion.FindStringSubmatch(text); period != nil {
+		part.field, part.subject = "period", period[1]
+	} else if caseQuestion.MatchString(text) {
+		part.field, part.subject = "case", "担保方式"
+	} else if label := fieldQuestion.FindStringSubmatch(text); label != nil {
 		part.subject = strings.TrimSuffix(strings.TrimSuffix(text, label[0]), "的")
 		switch {
 		case annualLabel.MatchString(label[1]):
@@ -131,16 +147,32 @@ func evidenceQuestions(query string) []evidenceQuestion {
 		return topics
 	}
 	if scope := scopedQuestion.FindStringSubmatch(compactText(text)); scope != nil {
+		parts := questionClauses(strings.TrimLeft(scope[2], "，,"))
+		if len(parts) > 0 && parts[0].field != "" {
+			for index := range parts {
+				parts[index].scope = scope[1]
+				if parts[index].field == "" {
+					parts[index].field = "related"
+				}
+			}
+			return parts
+		}
 		var topics []evidenceQuestion
 		for _, clause := range strings.FieldsFunc(scope[2], func(char rune) bool { return strings.ContainsRune("，,；;？?", char) }) {
 			part := evidenceQuestion{query: clause, subject: scope[1], field: "related"}
-			if label, found := strings.CutSuffix(clause, "是谁"); found && utf8.RuneCountInString(label) >= 2 {
+			if leadUnit.MatchString(clause) {
+				part.field, part.label = "label", "牵头单位"
+			} else if label, found := strings.CutSuffix(clause, "是谁"); found && utf8.RuneCountInString(label) >= 2 {
 				part.field, part.label = "label", label
 			}
 			topics = append(topics, part)
 		}
 		return topics
 	}
+	return questionClauses(text)
+}
+
+func questionClauses(text string) []evidenceQuestion {
 	if offset := strings.IndexAny(text, "，,；;？?。！!\n"); offset > 0 && (text[offset] == ',' || strings.HasPrefix(text[offset:], "，")) {
 		lead := text[:offset]
 		if parseQuestion(lead).field == "" && !questionEnd.MatchString(lead) {
@@ -206,6 +238,9 @@ func relatedText(query, title, body string) bool {
 }
 
 func relatedParts(parts []evidenceQuestion, title, body string) bool {
+	if len(parts) > 0 && parts[0].scope != "" && !matchesDocumentScope(parts[0].scope, title, body) {
+		return false
+	}
 	title, body = compactText(title), compactText(body)
 	stripped := dateValue.ReplaceAllString(body, "")
 	for _, part := range parts {
@@ -225,6 +260,18 @@ func relatedParts(parts []evidenceQuestion, title, body string) bool {
 	return false
 }
 
+func matchesDocumentScope(scope, title, body string) bool {
+	name := compactText(title)
+	for _, ext := range []string{".docx", ".doc", ".pdf", ".txt", ".md"} {
+		name = strings.TrimSuffix(name, ext)
+	}
+	if strings.Trim(name, "《》") == scope {
+		return true
+	}
+	first, _, _ := strings.Cut(strings.TrimSpace(body), "\n")
+	return strings.Trim(compactText(first), "\ufeff*#《》") == scope
+}
+
 func (part evidenceQuestion) value(text string) string {
 	if part.field == "related" || part.field == "label" || part.field == "count" {
 		return ""
@@ -237,6 +284,12 @@ func (part evidenceQuestion) value(text string) string {
 			return ""
 		}
 	}
+	if part.field == "case" {
+		if match := caseValue.FindStringSubmatch(text); match != nil {
+			return match[1]
+		}
+		return ""
+	}
 	if !strings.HasPrefix(text, part.subject) && strings.HasPrefix(text, "本行") {
 		text = strings.TrimPrefix(text, "本行的")
 		text = strings.TrimPrefix(text, "本行")
@@ -245,6 +298,13 @@ func (part evidenceQuestion) value(text string) string {
 		return ""
 	}
 	rest := text[len(part.subject):]
+	if part.field == "list" {
+		if !strings.Contains(rest, "、") || !strings.HasPrefix(rest, "：") && !strings.HasPrefix(rest, ":") &&
+			!strings.HasPrefix(rest, "包括") && !strings.HasPrefix(rest, "有") {
+			return ""
+		}
+		return text
+	}
 	last, _ := utf8.DecodeLastRuneInString(part.subject)
 	next, _ := utf8.DecodeRuneInString(rest)
 	if unicode.IsDigit(last) && (unicode.IsDigit(next) || next == '.') {
@@ -253,6 +313,9 @@ func (part evidenceQuestion) value(text string) string {
 	rest = strings.TrimLeft(rest, "的：:")
 	if rest == "" {
 		return ""
+	}
+	if part.field == "period" {
+		return durationKey(strings.TrimLeft(rest, "为是"))
 	}
 	if part.field == "annual_rate" || part.field == "rate" || part.field == "term" || part.field == "max_term" {
 		if part.tier != "" {
@@ -428,7 +491,10 @@ type evidenceSpan struct {
 	values []string
 }
 
-func scanEvidence(parts []evidenceQuestion, content string, readable bool, accept func(evidenceSpan)) {
+func scanEvidence(parts []evidenceQuestion, title, content string, readable bool, accept func(evidenceSpan)) {
+	if len(parts) > 0 && parts[0].scope != "" && !matchesDocumentScope(parts[0].scope, title, content) {
+		return
+	}
 	limit := 240
 	if !readable {
 		limit = 100
@@ -437,6 +503,7 @@ func scanEvidence(parts []evidenceQuestion, content string, readable bool, accep
 	var headerStart int
 	var previous string
 	var scope string
+	base := 0
 	check := func(raw string, offset int, row []string) {
 		sentence := strings.TrimSpace(raw)
 		if sentence == "" {
@@ -457,6 +524,9 @@ func scanEvidence(parts []evidenceQuestion, content string, readable bool, accep
 				return
 			}
 			text = strings.TrimRight(text, "。！.")
+			if offset == base {
+				text = strings.TrimPrefix(text, articlePrefix.FindString(text))
+			}
 		}
 		var values []string
 		for index, part := range parts {
@@ -497,9 +567,14 @@ func scanEvidence(parts []evidenceQuestion, content string, readable bool, accep
 		}
 		accept(evidenceSpan{sentence, proof, position, values})
 	}
-	base := 0
 	for raw := range strings.SplitSeq(content, "\n") {
 		line := strings.TrimSpace(raw)
+		if len(parts) > 0 && parts[0].scope != "" && line != "" {
+			heading := strings.Trim(compactText(line), "*#《》")
+			if headingLine.MatchString(heading) && heading != parts[0].scope {
+				return
+			}
+		}
 		row := tableCells(line)
 		if len(row) >= 2 {
 			switch {
@@ -534,7 +609,7 @@ func quotedEvidence(query, content string, readable bool) string {
 	parts := evidenceQuestions(query)
 	var first evidenceSpan
 	var conflict bool
-	scanEvidence(parts, content, readable, func(span evidenceSpan) {
+	scanEvidence(parts, "", content, readable, func(span evidenceSpan) {
 		if span.values[0] != "" {
 			if first.text == "" {
 				first = span

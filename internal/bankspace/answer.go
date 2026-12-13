@@ -183,6 +183,9 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 	}) {
 		topic = parts[0].subject
 	}
+	if len(parts) > 0 && parts[0].scope != "" {
+		topic = parts[0].scope
+	}
 	if topic == "" {
 		return nil, nil
 	}
@@ -361,11 +364,12 @@ func collectEvidence(answer *Answer, hits []*types.SearchResult, titles []*types
 			continue
 		}
 		stats.verified++
-		if !include(doc, relatedParts(parts, doc.Title, hit.Content)) {
+		title := firstText(doc.Title, doc.FileName)
+		if !include(doc, relatedParts(parts, title, hit.Content)) {
 			continue
 		}
 		stats.related++
-		scanEvidence(parts, chunk.Content, lib.Level.AtLeast(LevelRead), func(span evidenceSpan) {
+		scanEvidence(parts, title, chunk.Content, lib.Level.AtLeast(LevelRead), func(span evidenceSpan) {
 			stats.quotable++
 			if !strings.Contains(hit.Content, span.proof) {
 				return
