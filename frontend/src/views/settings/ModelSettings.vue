@@ -3,7 +3,7 @@
     <div class="section-header">
       <div class="section-header__top">
         <div class="model-title">
-          <h2>{{ $t('modelSettings.title') }}</h2>
+          <h2>模型服务</h2>
           <t-popup placement="bottom-left" trigger="hover" show-arrow>
             <button type="button" class="model-title-help" :aria-label="$t('modelSettings.builtinModels.title')">
               <t-icon name="help-circle" size="16px" />
@@ -38,143 +38,124 @@
             <template #icon><play-circle-icon /></template>
             {{ $t('modelSettings.actions.debugModel') }}
           </t-button>
-          <t-button v-if="authStore.hasRole('admin')" theme="default" variant="text" size="small"
-            class="model-header-action" @click="openAddDialog">
+          <t-button v-if="authStore.hasRole('admin')" size="small" data-guide="settings-add-model"
+            class="add-model" @click="openAddDialog">
             <template #icon><add-icon /></template>
             {{ $t('modelSettings.actions.addModel') }}
           </t-button>
         </div>
       </div>
-      <p class="section-description">{{ $t('modelSettings.description') }}</p>
+      <p class="bank-model-scope">新增模型仅供当前工作区使用。修改内置模型会影响全行使用它的知识库，请勿直接更换已有索引的向量模型或维度。</p>
     </div>
 
-    <p v-if="authStore.isSystemAdmin" class="bank-model-scope">
-      修改内置模型会影响全行使用该模型的知识库。新增模型仅供当前工作区使用。已有索引请勿直接更换向量模型或维度。
-    </p>
-    <div class="model-tabbar" data-guide="settings-models">
-      <t-tabs v-model="activeTypeFilter" class="model-type-tabs">
-        <t-tab-panel v-for="tab in modelTypeTabs" :key="tab.value" :value="tab.value">
-          <template #label>
-            <span class="model-type-tab">
-              <t-icon :name="tab.icon" size="16px" />
-              <span>{{ tab.label }}</span>
-              <span class="model-tab-count">{{ tab.count }}</span>
-            </span>
-          </template>
-        </t-tab-panel>
-      </t-tabs>
-      <t-input v-model="modelQuery" class="model-search" :placeholder="$t('menu.search')"
-        :aria-label="$t('menu.search')" clearable>
-        <template #prefix-icon><t-icon name="search" size="16px" /></template>
-      </t-input>
+    <div v-if="loading" class="empty-state" role="status">正在加载模型服务…</div>
+    <div v-else-if="loadError" class="empty-state" role="alert">
+      未能加载模型列表
+      <t-button theme="default" variant="outline" size="small" @click="loadModels">重新加载</t-button>
     </div>
-
-    <div class="model-list">
-      <t-loading :loading="loading" size="small" class="model-list-loading">
-        <div v-if="!loading && filteredModels.length === 0 && modelQuery.trim()" class="empty-state">
-          <t-empty :description="$t('common.noResult')" />
-          <t-button variant="outline" @click="modelQuery = ''">{{ $t('common.clear') }}</t-button>
-        </div>
-        <div v-else-if="!loading && filteredModels.length === 0 && !authStore.hasRole('admin')" class="empty-state">
-          <t-empty :description="emptyHint" />
-        </div>
-        <div v-else-if="!loading" class="model-grid">
-          <div v-for="model in filteredModels" :key="`${model._modelType}-${model.id}`" class="model-card" :class="[
-            `model-card--${model._modelType}`,
-            {
-              'model-card--builtin': model.isBuiltin,
-              'model-card--clickable': isModelCardClickable(model),
-            },
-          ]" :role="isModelCardClickable(model) ? 'button' : undefined"
-            :tabindex="isModelCardClickable(model) ? 0 : undefined"
-            @click="onModelCardClick($event, model._modelType, model)"
-            @keydown.enter="onModelCardClick($event, model._modelType, model)">
-            <div class="model-card__badge" :aria-label="typeLabel(model._modelType)">
-              <t-icon :name="typeIcon(model._modelType)" size="16px" />
-            </div>
-            <div class="model-card__body">
-              <div class="model-card__header">
-                <h3 class="model-card__title" :title="modelDisplayName(model)">{{ modelDisplayName(model) }}</h3>
-                <span v-if="model.isBuiltin" class="model-card__lock" :title="$t('modelSettings.builtinTag')"
-                  :aria-label="$t('modelSettings.builtinTag')">
-                  <t-icon :name="authStore.isSystemAdmin ? 'edit-1' : 'lock-on'" />
-                </span>
-                <div v-if="canManageModel(model)" class="model-card__actions" @click.stop>
-                  <t-dropdown :options="getModelOptions(model._modelType, model)" placement="bottom-right" attach="body"
-                    trigger="click"
-                    @click="(data: any) => handleMenuAction({ value: data.value }, model._modelType, model)">
-                    <t-button variant="text" shape="square" size="small" class="model-card__action-btn model-card__more"
-                      :aria-label="$t('bankHome.spaces.more')" :title="$t('bankHome.spaces.more')">
-                      <t-icon name="ellipsis" />
-                    </t-button>
-                  </t-dropdown>
-                  <t-popconfirm
-                    v-if="canDeleteModel(model)"
-                    :content="$t('modelSettings.confirmDelete', { name: modelDisplayName(model) })"
-                    :confirm-btn="{ content: $t('common.delete'), theme: 'danger' }"
-                    :cancel-btn="{ content: $t('common.cancel') }"
-                    placement="bottom-right"
-                    @confirm="deleteModel(model._modelType, model.id)"
-                  >
-                    <t-tooltip :content="$t('common.delete')" placement="top">
-                      <t-button
-                        theme="danger"
-                        shape="square"
-                        variant="text"
-                        size="small"
-                        class="model-card__action-btn model-card__delete" :aria-label="$t('common.delete')"
-                        @click.stop
-                      >
-                        <template #icon><t-icon name="delete" /></template>
-                      </t-button>
-                    </t-tooltip>
-                  </t-popconfirm>
-                </div>
-              </div>
-              <p class="model-card__subtitle">
-                <span>{{ model.isBuiltin ? '全行使用' : '当前工作区' }} · </span>
-                <span class="model-card__vendor">
-                  <img v-if="vendorIcon(model)" :src="vendorIcon(model)" class="model-card__vendor-icon" alt="" />
-                  <span>{{ vendorLabel(model) }}</span>
-                </span>
-                <template v-if="model._modelType === 'embedding' && model.dimension">
-                  <span class="model-card__sep">·</span>
-                  <span>{{ $t('model.editor.dimensionLabel') }} {{ model.dimension }}</span>
-                </template>
-                <template v-if="model._modelType === 'chat' || model._modelType === 'vllm'">
-                  <span class="model-card__sep">·</span>
-                  <span
-                    class="model-card__ctx"
-                    :class="{ 'model-card__ctx--default': isDefaultContextWindow(model.contextWindow) }"
-                    :title="contextWindowTitle(model.contextWindow)"
-                  >{{ formatContextWindow(model.contextWindow) }}</span>
-                </template>
-                <template v-if="(model._modelType === 'chat' && model.supportsVision)
-                  || (model._modelType === 'embedding' && model.capabilities?.input?.includes('image'))">
-                  <span class="model-card__sep">·</span>
-                  <span class="model-card__vision" :title="$t('model.editor.supportsVisionLabel')"
-                    :aria-label="$t('model.editor.supportsVisionLabel')">
-                    <t-icon name="image" size="12px" />
-                  </span>
-                </template>
-              </p>
-            </div>
+    <template v-else>
+      <BankModelDefaults v-if="authStore.isSystemAdmin" :state="state" :models="allModels"
+        :connections="connections" @save="saveDefaults" @reload="loadModels" />
+      <section class="providers" data-guide="settings-models" aria-label="服务商">
+        <header class="provider-tools">
+          <h3>服务商</h3>
+          <span class="provider-count">{{ filteredGroups.length }} 个连接</span>
+          <div class="provider-filters">
+            <select v-model="activeTypeFilter" aria-label="筛选模型用途">
+              <option value="all">全部用途</option>
+              <option v-for="type in MODEL_TAB_TYPES" :key="type" :value="type">{{ typeLabel(type) }}</option>
+            </select>
+            <t-input v-model="modelQuery" placeholder="搜索服务商、模型或域名" aria-label="搜索服务商、模型或域名" clearable>
+              <template #prefix-icon><t-icon name="search" size="16px" /></template>
+            </t-input>
           </div>
-          <button
-            v-if="authStore.hasRole('admin')"
-            type="button"
-            class="model-card model-card--add"
-            data-guide="settings-add-model"
-            @click="openAddDialog"
-          >
-            <span class="model-card--add__icon" aria-hidden="true">
-              <add-icon />
-            </span>
-            <span class="model-card--add__label">{{ $t('modelSettings.actions.addModel') }}</span>
-          </button>
+        </header>
+        <div v-if="!filteredGroups.length" class="empty-state">
+          {{ allModels.length ? '没有匹配的模型' : '暂无模型服务，可添加工作区私有模型。' }}
+          <t-button v-if="allModels.length" variant="text" theme="default" size="small"
+            @click="modelQuery = ''; activeTypeFilter = 'all'">清除筛选</t-button>
         </div>
-      </t-loading>
-    </div>
+        <article v-for="group in filteredGroups" :key="group.key" class="provider-card">
+          <header class="provider-header">
+            <img v-if="group.icon" :src="group.icon" alt="" />
+            <t-icon v-else name="server" size="18px" aria-hidden="true" />
+            <div class="provider-name">
+              <strong>{{ group.vendor }}</strong>
+              <span :title="group.host">{{ group.host }}</span>
+            </div>
+            <t-button size="small" variant="outline" theme="default" :aria-label="`配置 ${group.vendor} ${group.host}`"
+              @click="openGroup = group.key">
+              <template #icon><t-icon name="setting" /></template>配置
+            </t-button>
+          </header>
+          <div v-for="model in group.items" :key="model.id" class="model-row">
+            <button type="button" class="model-card"
+              :class="[`model-card--${model._modelType}`, { 'model-card--builtin': model.isBuiltin }]"
+              :disabled="!canEditModel(model) || state.saving" :aria-label="`编辑${typeLabel(model._modelType)}模型 ${modelDisplayName(model)}`"
+              @click="editModel(model._modelType, model)">
+              <span class="model-purpose">{{ typeLabel(model._modelType) }}</span>
+              <span class="model-info">
+                <span class="model-card__title" :title="modelDisplayName(model)">{{ modelDisplayName(model) }}</span>
+                <span class="model-spec">
+                  <span v-if="model._modelType === 'embedding'">{{ model.dimension ? `${model.dimension} 维` : '维度未知' }}</span>
+                  <span v-if="model._modelType === 'chat' || model._modelType === 'vllm'" :title="contextWindowTitle(model.contextWindow)">
+                    {{ formatContextWindow(model.contextWindow) }} 上下文
+                  </span>
+                  <span v-if="model.supportsVision || model.capabilities?.input?.includes('image')">支持图像</span>
+                  <span v-if="model.defaultFor.length">工作区默认</span>
+                </span>
+              </span>
+              <span class="scope" :class="{ 'scope-default': isBankDefault(model) }">{{ scopeLabel(model) }}</span>
+              <span class="row-status">
+                <span class="activation" :class="{ active: model.status === 'active' }">{{ modelStatus(model.status) }}</span>
+                <ModelCheckStatus v-if="model.purpose && authStore.isSystemAdmin" :state="state" :id="model.id" />
+              </span>
+              <t-icon class="edit-icon" name="edit-1" aria-hidden="true" />
+            </button>
+            <t-popconfirm v-if="canDeleteModel(model)"
+              :content="$t('modelSettings.confirmDelete', { name: modelDisplayName(model) })"
+              :confirm-btn="{ content: $t('common.delete'), theme: 'danger' }"
+              :cancel-btn="{ content: $t('common.cancel') }" placement="bottom-right"
+              @confirm="deleteModel(model._modelType, model.id)">
+              <t-button theme="default" shape="square" variant="text" size="small"
+                :aria-label="`删除 ${modelDisplayName(model)}`">
+                <template #icon><t-icon name="delete" /></template>
+              </t-button>
+            </t-popconfirm>
+          </div>
+        </article>
+      </section>
+    </template>
+
+    <SettingDrawer :visible="!!currentGroup" title="服务商配置" :description="currentGroup?.label"
+      :z-index="2200" width="520px" hide-footer @update:visible="visible => { if (!visible) openGroup = '' }">
+      <div v-if="currentGroup" class="connection-panel">
+        <p>每个模型单独管理凭据。检测使用已保存的配置，编辑器内的测试仅验证草稿。</p>
+        <article v-for="model in currentGroup.items" :key="model.id" class="connection-item">
+          <div class="connection-title">
+            <span class="model-purpose">{{ typeLabel(model._modelType) }}</span>
+            <strong>{{ modelDisplayName(model) }}</strong>
+            <t-button size="small" variant="outline" theme="default" :disabled="!canEditModel(model) || state.saving"
+              @click="editModel(model._modelType, model)">编辑</t-button>
+          </div>
+          <div class="connection-details">
+            <span>{{ scopeLabel(model) }}</span>
+            <span class="activation" :class="{ active: model.status === 'active' }">{{ modelStatus(model.status) }}</span>
+            <span v-if="model.dimension">{{ model.dimension }} 维</span>
+            <span v-if="model.credentials?.api_key">密钥{{ model.credentials.api_key.configured ? '已配置' : '未配置' }}</span>
+            <span v-if="model.credentials?.app_secret?.configured">应用密钥已配置</span>
+          </div>
+          <div v-if="model.purpose && authStore.isSystemAdmin" class="connection-check">
+            <ModelCheckStatus v-slot="{ latency }" :state="state" :id="model.id">{{ latency }} 毫秒</ModelCheckStatus>
+            <t-button size="small" theme="default" variant="text" :loading="state.checking.has(model.id)"
+              :disabled="!state.policy || state.saving || !!state.error" :aria-label="`检测 ${modelDisplayName(model)}`"
+              @click="state.check(model.id)">检测</t-button>
+          </div>
+          <p v-else>请在编辑器内测试连接。</p>
+        </article>
+        <p v-if="state.error" role="alert">{{ state.error }}</p>
+      </div>
+    </SettingDrawer>
 
     <t-dialog
       attach="body" placement="center"
@@ -289,24 +270,27 @@
 
     <!-- 模型编辑器抽屉 -->
     <ModelEditorDialog v-model:visible="showDialog" :model-type="currentModelType" :model-data="editingModel"
-      :save-model="handleModelSave" />
+      :save-model="handleModelSave" @credentials-changed="loadModels" />
     <ModelDebugDrawer v-model:visible="showDebugDrawer" :models="allModels" />
 
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, computed, nextTick, onMounted, watch } from 'vue'
+import { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { AddIcon, PlayCircleIcon } from 'tdesign-icons-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 import ModelEditorDialog from '@/components/ModelEditorDialog.vue'
 import ModelDebugDrawer from '@/components/ModelDebugDrawer.vue'
+import SettingDrawer from '@/components/settings/SettingDrawer.vue'
+import BankModelDefaults from './BankModelDefaults.vue'
+import ModelCheckStatus from './ModelCheckStatus.vue'
+import { groupConnections, modelStatus, purposes, useBankModelPolicy } from './bankModelPolicy'
 import {
   listModels,
   createModel,
-  copyModelConfig,
   updateModel as updateModelAPI,
   deleteModel as deleteModelAPI,
   ModelInUseError,
@@ -320,7 +304,6 @@ import {
   type ModelUsageResourceKind,
 } from '@/api/model'
 import { useAuthStore } from '@/stores/auth'
-import { generateCopyDisplayName, modelCopyLabel } from '@/utils/modelCopyName'
 import { useUIStore } from '@/stores/ui'
 import { focusKbEditorSection } from '@/config/contextualGuides'
 import { useChatResourcesStore } from '@/stores/chatResources'
@@ -378,7 +361,13 @@ watch(
 
 // 模型列表数据
 const allModels = ref<ModelConfig[]>([])
-const copyingModelId = ref<string | null>(null)
+const loadError = ref(false)
+const openGroup = ref('')
+const state = reactive(useBankModelPolicy(() => authStore.isSystemAdmin, () => allModels.value))
+
+async function saveDefaults() {
+  if (await state.save()) MessagePlugin.success('已更新全行默认模型')
+}
 
 // 后端 type → 前端分组 type 的映射
 const backendTypeToModelType: Record<string, ModelType> = {
@@ -407,6 +396,9 @@ function convertToLegacyFormat(model: ModelConfig) {
     dimension: model.parameters.embedding_parameters?.dimension,
     supportsDimensionOverride: model.parameters.embedding_parameters?.supports_dimension_override || false,
     isBuiltin: model.is_builtin || false,
+    purpose: purposes.find(item => item.type === model.type)?.key,
+    status: model.status,
+    defaultFor: model.default_for ?? [],
     supportsVision: model.parameters.supports_vision || false,
     contextWindow: model.parameters.context_window || undefined,
     maxConcurrency: model.parameters.max_concurrency,
@@ -428,39 +420,20 @@ function convertToLegacyFormat(model: ModelConfig) {
   }
 }
 
-// 平铺 + 过滤
+type ModelRow = ReturnType<typeof convertToLegacyFormat>
 const allLegacyModels = computed(() => allModels.value.map(convertToLegacyFormat))
-const filteredModels = computed(() => allLegacyModels.value.filter(model =>
-  (activeTypeFilter.value === 'all' || model._modelType === activeTypeFilter.value)
-  && matchesResourceQuery({ name: modelDisplayName(model), description: vendorLabel(model) }, modelQuery.value),
-))
+const isBankDefault = (model: ModelRow) => !!model.isBuiltin && !!model.purpose &&
+  !!model.id && state.policy?.defaults[model.purpose] === model.id
 
-const modelTypeTabs = computed(() => [
-  { value: 'all', label: t('common.all'), icon: 'view-module', count: allLegacyModels.value.length },
-  ...MODEL_TAB_TYPES.map(value => ({ value, label: typeLabel(value), icon: typeIcon(value), count: countByType(value) })),
-])
-
-const countByType = (type: ModelType) => allLegacyModels.value.filter(m => m._modelType === type).length
-
-// 类型徽章图标。沿用 TDesign 自带 icon name，避免再引第三方图标包。
-const typeIcon = (type: ModelType): string => {
-  const map: Record<ModelType, string> = {
-    chat: 'chat',
-    embedding: 'chart-bubble',
-    rerank: 'filter-sort',
-    vllm: 'image',
-    asr: 'sound',
-  }
-  return map[type]
+const scopeLabel = (model: ModelRow) => {
+  if (!model.isBuiltin) return '工作区私有'
+  if (isBankDefault(model)) return '全行默认'
+  return model.status === 'active' ? '全行可用' : '全行内置'
 }
 
 const typeLabel = (type: ModelType) => {
   const map: Record<ModelType, string> = {
-    chat: t('modelSettings.typeShort.chat'),
-    embedding: t('modelSettings.typeShort.embedding'),
-    rerank: t('modelSettings.typeShort.rerank'),
-    vllm: t('modelSettings.typeShort.vllm'),
-    asr: t('modelSettings.typeShort.asr')
+    chat: '文本', embedding: '向量', rerank: '重排', vllm: '视觉', asr: '语音',
   }
   return map[type]
 }
@@ -519,34 +492,47 @@ const contextWindowTitle = (tokens?: number) => {
   return t('model.editor.contextWindowTokens', { count: effectiveContextWindow(tokens) })
 }
 
-const emptyHint = computed(() => {
-  if (activeTypeFilter.value === 'all') return t('modelSettings.chat.empty')
-  const map: Record<ModelType, string> = {
-    chat: t('modelSettings.chat.empty'),
-    embedding: t('modelSettings.embedding.empty'),
-    rerank: t('modelSettings.rerank.empty'),
-    vllm: t('modelSettings.vllm.empty'),
-    asr: t('modelSettings.asr.empty')
+const groups = computed(() => groupConnections(allLegacyModels.value).map(group => {
+  const first = group.items[0]
+  const vendor = vendorLabel(first)
+  return { ...group, vendor, icon: vendorIcon(first), label: `${vendor} · ${group.host}` }
+}))
+const currentGroup = computed(() => groups.value.find(group => group.key === openGroup.value))
+const connections = computed(() => {
+  const labels = new Map<string, string>()
+  for (const group of groups.value) {
+    for (const model of group.items) labels.set(model.id, group.label)
   }
-  return map[activeTypeFilter.value as ModelType]
+  return labels
 })
+const filteredGroups = computed(() => groups.value.map(group => ({
+  ...group,
+  items: group.items.filter(model =>
+    (activeTypeFilter.value === 'all' || model._modelType === activeTypeFilter.value) &&
+    matchesResourceQuery({ name: modelDisplayName(model), description: `${group.label} ${model.name}` }, modelQuery.value)),
+})).filter(group => group.items.length))
 
-// 加载模型列表
+let listGeneration = 0
+onBeforeUnmount(() => { listGeneration++ })
 const loadModels = async () => {
+  const turn = ++listGeneration
   loading.value = true
-  // 厂商图标 / 本地化名称来自目录 store；与模型列表并行加载，失败不影响卡片渲染。
+  loadError.value = false
+  openGroup.value = ''
   void providersStore.ensureLoaded('').catch(() => {})
   try {
-    const models = await listModels()
+    const [models] = await Promise.all([listModels(), state.load()])
+    if (turn !== listGeneration) return
     allModels.value = models
     // 设置页自己 listModels 之后立刻写回全行级缓存。否则对话输入栏 /
     // 智能体编辑器会继续拿 60s TTL 里的旧 context_window，刷新页面才对。
     chatResources.replaceModels(models)
-  } catch (error: any) {
-    console.error('加载模型列表失败:', error)
-    MessagePlugin.error(error.message)
+  } catch {
+    if (turn !== listGeneration) return
+    allModels.value = []
+    loadError.value = true
   } finally {
-    loading.value = false
+    if (turn === listGeneration) loading.value = false
   }
 }
 
@@ -562,26 +548,10 @@ const openAddDialog = () => {
 const canEditModel = (model: any) =>
   model.isBuiltin ? authStore.isSystemAdmin : authStore.hasRole('admin')
 
-const isModelCardClickable = (model: any) => canEditModel(model)
-
-const canManageModel = (model: any) => canEditModel(model)
-
 // Built-in lifecycle remains deployment-managed (YAML / SQL). The UI only
 // exposes configuration and credential editing to SystemAdmin.
 const canDeleteModel = (model: any) =>
   authStore.hasRole('admin') && !model.isBuiltin
-
-const onModelCardClick = (event: Event, type: ModelType, model: any) => {
-  if (!isModelCardClickable(model)) return
-  if (event.type === 'keydown') {
-    const ke = event as KeyboardEvent
-    if (ke.key !== 'Enter' && ke.key !== ' ') return
-    ke.preventDefault()
-  }
-  const target = event.target as HTMLElement | null
-  if (target?.closest('.model-card__actions')) return
-  editModel(type, model)
-}
 
 // 编辑模型
 const editModel = (type: ModelType, model: any) => {
@@ -592,6 +562,7 @@ const editModel = (type: ModelType, model: any) => {
   if (!model.isBuiltin && !authStore.hasRole('admin')) {
     return
   }
+  openGroup.value = ''
   currentModelType.value = type
   editingModel.value = { ...model }
   showDialog.value = true
@@ -745,7 +716,6 @@ const handleModelSave = async (modelData: any) => {
 
     await loadModels()
   } catch (error: any) {
-    console.error('保存模型失败:', error)
     throw error
   }
 }
@@ -814,81 +784,6 @@ const openUsageResource = async (
   }
 }
 
-// 获取模型操作菜单选项
-const getModelOptions = (type: ModelType, model: any) => {
-  const options: any[] = []
-
-  if (model.isBuiltin) {
-    if (authStore.isSystemAdmin) {
-      options.push({
-        content: t('common.edit'),
-        value: `edit-${type}-${model.id}`
-      })
-    }
-    return options
-  }
-
-  // Models are tenant-wide infrastructure (LLM credentials); the
-  // backend gates every mutation behind Admin+ (see RegisterModelRoutes).
-  // Non-Admins get an empty action menu — viewing is fine, but editing,
-  // copying (POST /models/:id/copy), and deleting are not.
-  if (!authStore.hasRole('admin')) {
-    return options
-  }
-
-  options.push({
-    content: t('common.edit'),
-    value: `edit-${type}-${model.id}`
-  })
-
-  options.push({
-    content: t('common.copy'),
-    value: `copy-${type}-${model.id}`
-  })
-
-  return options
-}
-
-// 处理菜单操作
-const handleMenuAction = (data: { value: string }, type: ModelType, model: any) => {
-  const value = data.value
-
-  if (value.indexOf('edit-') === 0) {
-    editModel(type, model)
-  } else if (value.indexOf('copy-') === 0) {
-    copyModel(type, model.id)
-  }
-}
-
-// 复制模型。name 与凭证由服务端从源记录复制；这里只生成不重复的展示名。
-const copyModel = async (_type: ModelType, modelId: string) => {
-  const source = allModels.value.find(m => m.id === modelId)
-  if (!source?.id || copyingModelId.value) {
-    return
-  }
-  if (source.is_builtin) {
-    MessagePlugin.warning(t('modelSettings.toasts.builtinCannotCopy'))
-    return
-  }
-
-  copyingModelId.value = modelId
-  try {
-    const displayName = generateCopyDisplayName(
-      modelCopyLabel(source),
-      allModels.value.map(model => modelCopyLabel(model)),
-      t('modelSettings.copySuffix'),
-    )
-    await copyModelConfig(source.id, displayName)
-    MessagePlugin.success(t('modelSettings.toasts.copied'))
-    await loadModels()
-  } catch (error: any) {
-    console.error('复制模型失败:', error)
-    MessagePlugin.error(error.message || t('modelSettings.toasts.copyFailed'))
-  } finally {
-    copyingModelId.value = null
-  }
-}
-
 // 获取后端模型类型
 function getModelType(type: ModelType): 'KnowledgeQA' | 'Embedding' | 'Rerank' | 'VLLM' | 'ASR' {
   const typeMap = {
@@ -921,23 +816,20 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
 </script>
 
 <style lang="less" scoped>
-@import (reference) '@/components/css/provider-card.less';
 @import (reference) '@/components/css/settings-section.less';
 
 .bank-model-scope {
   color: var(--app-ink-2);
-  font-size: var(--app-text-base);
+  font-size: var(--app-text-sm);
   line-height: 1.6;
-  margin: 0 0 12px;
+  margin: var(--app-space-1) 0 0;
 }
 .model-settings {
   width: 100%;
-  height: 100%;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-  color: var(--td-text-color-primary);
+  min-width: 0;
+  color: var(--app-ink);
   container-type: inline-size;
+  padding-bottom: var(--app-space-6);
 }
 
 .section-header {
@@ -954,7 +846,6 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
     justify-content: space-between;
     flex-wrap: wrap;
     gap: 12px;
-    // 为设置弹窗右上角的关闭按钮留出机构。
     padding-right: 32px;
   }
 
@@ -979,6 +870,18 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.add-model.t-button {
+  min-height: 32px;
+  padding-inline: var(--app-space-3);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-ink);
+  color: var(--app-surface);
+  border-color: var(--app-ink);
+  font-size: var(--app-text-md);
+
+  &:hover { opacity: .86; }
 }
 
 .model-header-action.t-button {
@@ -1037,341 +940,181 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   &:hover { text-decoration: underline; }
 }
 
-.model-tabbar {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  border-bottom: 1px solid var(--td-component-stroke);
-}
-
-.model-type-tabs {
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-
-  :deep(.t-tabs__nav-container) { background: transparent; }
-  :deep(.t-tabs__nav-container.t-is-top::after) { display: none; }
-  :deep(.t-tabs__nav-item) {
-    height: 44px;
-    padding: 0;
-    margin-right: 24px;
-    font-size: var(--app-text-base);
-    font-weight: 500;
-    color: var(--td-text-color-secondary);
-
-    &:last-child { margin-right: 0; }
-    &:hover { background: transparent; color: var(--td-text-color-primary); }
-  }
-  :deep(.t-tabs__nav-item-wrapper) { padding: 0 2px; margin: 0; }
-  :deep(.t-tabs__nav-item:not(.t-is-disabled):hover .t-tabs__nav-item-wrapper) { background: transparent; }
-  :deep(.t-tabs__bar) { display: none; }
-  :deep(.t-tabs__nav-item.t-is-active) {
-    color: var(--td-text-color-primary);
-    text-shadow: none;
-    &::after {
-      content: '';
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      height: 2px;
-      border-radius: var(--app-radius-pill);
-      background: var(--td-brand-color);
-    }
-    .t-icon { color: var(--td-brand-color); }
-    .model-tab-count {
-      background: var(--td-brand-color-light);
-      color: var(--td-brand-color);
-    }
-  }
-  :deep(.t-tabs__operations) { background: var(--app-surface); }
-  :deep(.t-tabs__nav-scroll) {
-    overflow-x: auto;
-    scrollbar-width: none;
-    &::-webkit-scrollbar { display: none; }
-  }
-  :deep(.t-tabs__content) { display: none; }
-}
-
-.model-type-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.model-tab-count {
-  min-width: 20px;
-  height: 20px;
-  box-sizing: border-box;
-  padding: 0 6px;
-  border-radius: var(--app-radius-pill);
-  background: var(--td-bg-color-secondarycontainer);
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-xs);
-  font-weight: 500;
-  line-height: 20px;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-.model-search {
-  flex: 0 0 240px;
-  width: 240px;
-  :deep(.t-input) { border-radius: var(--app-radius-sm); }
-}
-
-.model-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding: var(--app-space-4) 0 var(--app-space-8);
-}
-
-.model-list-loading {
-  display: block;
-  min-height: 120px;
-}
-
-.model-grid {
+.providers, .connection-panel {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
-  gap: 10px;
-  align-items: stretch;
-
-  .model-card--add { width: 100%; height: 100%; }
-}
-
-@container (max-width: 900px) {
-  .model-tabbar { flex-wrap: wrap; gap: 0; }
-  .model-type-tabs { flex-basis: 100%; }
-  .model-search { flex: 1 1 100%; width: 100%; margin: 8px 0; }
-}
-
-// 模型卡片沿用工具箱的紧凑间距、圆角和悬浮反馈。
-.model-card {
-  .provider-card();
-  align-items: center;
-  min-height: 88px;
-  padding: 12px;
-  gap: 10px;
-  box-sizing: border-box;
-  border-radius: var(--app-radius-md);
-
-  &--add {
-    .provider-card-add();
-    min-height: 88px;
-    gap: 6px;
-
-    &:hover,
-    &:focus-visible {
-      box-shadow: none;
-    }
-
-    &__icon {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      width: 32px;
-      height: 32px;
-      border-radius: var(--app-radius-md);
-      background: var(--td-bg-color-secondarycontainer);
-      color: var(--td-text-color-secondary);
-      font-size: var(--app-text-2xl);
-    }
-
-    &__label {
-      font-size: var(--app-text-md);
-      font-weight: 500;
-      line-height: 1.4;
-    }
-  }
-
-  &--clickable {
-    .provider-card-interactive();
-
-    &:hover {
-      border-color: color-mix(in srgb, var(--td-brand-color) 40%, var(--td-component-stroke));
-      box-shadow: 0 3px 12px color-mix(in srgb, var(--td-text-color-primary) 6%, transparent);
-    }
-  }
-}
-
-.model-card__badge {
-  .provider-card-badge(28px, 8px);
-  .provider-card-badge-color(#0052d9);
-}
-
-// 5 种类型的徽章配色 —— 比原 tag 配色饱和度低一档，避免炫光
-.model-card--chat .model-card__badge {
-  .provider-card-badge-color(#0052d9);
-}
-
-.model-card--embedding .model-card__badge {
-  .provider-card-badge-color(#6235bb);
-}
-
-.model-card--rerank .model-card__badge {
-  .provider-card-badge-color(#b85c00);
-}
-
-.model-card--vllm .model-card__badge {
-  .provider-card-badge-color(#c93e3e);
-}
-
-.model-card--asr .model-card__badge {
-  .provider-card-badge-color(#118053);
-}
-
-.model-card__body {
-  .provider-card-body();
-}
-
-.model-card__header {
-  .provider-card-header();
-}
-
-.model-card__title {
-  .provider-card-title();
-}
-
-/*
-  Built-in lock indicator. Most cards in a typical install ARE built-in,
-  so loud styling everywhere becomes noise — instead the lock is muted
-  and small by default, and lights up on hover. The signal that matters
-  to users is "which models did I add" → user-added cards stand out by
-  the absence of the lock.
-*/
-.model-card__lock {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  color: var(--td-text-color-placeholder);
-  opacity: 0.6;
-  transition: color var(--app-motion-fast) ease, opacity var(--app-motion-fast) ease;
-
-  .t-icon {
-    font-size: var(--app-text-md);
-  }
-}
-
-.model-card:hover .model-card__lock {
-  opacity: 1;
-  color: var(--td-text-color-secondary);
-}
-
-.model-card__subtitle {
-  // A flex row, not inline text: .model-card__vendor is an inline-flex box
-  // whose baseline comes from its first item — the 14px icon, whose baseline
-  // is its bottom edge — so as inline content it sat a couple of pixels off
-  // the "· 200K" beside it. Aligning the row by centre instead of by
-  // baseline puts every part of the line on one optical line.
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  margin: 2px 0 0;
-  font-size: var(--app-text-sm);
-  line-height: 1.5;
-  color: var(--td-text-color-secondary);
-}
-
-.model-card__vendor {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-
-  // The vendor name is the only part long enough to need truncating; the
-  // context window and the badges after it must stay readable.
-  > span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-}
-
-.model-card__sep,
-.model-card__ctx,
-.model-card__vision {
-  flex: none;
-  white-space: nowrap;
-}
-
-.model-card__vendor-icon {
-  width: 14px;
-  height: 14px;
-  flex-shrink: 0;
-  border-radius: 3px;
-  object-fit: contain;
-}
-
-.model-card__sep {
-  margin: 0 4px;
-  color: var(--td-text-color-placeholder);
-}
-
-.model-card__vision {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.model-card__ctx {
-  font-variant-numeric: tabular-nums;
-}
-
-.model-card__ctx--default {
-  color: var(--td-text-color-placeholder);
-}
-
-.model-card__actions {
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.model-card__action-btn {
-  border-radius: var(--app-radius-pill);
-  flex-shrink: 0;
-  padding: 2px;
-  opacity: 0;
-  transition: opacity var(--app-motion-fast) ease;
-}
-
-@media (hover: none), (max-width: 720px) {
-  .model-card .model-card__action-btn { opacity: 1; width: var(--app-control-h); height: var(--app-control-h); }
-}
-.model-card__more {
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--app-space-3);
   color: var(--app-ink-2);
-
-  &:hover,
-  &:focus-visible {
-    background: var(--td-bg-color-secondarycontainer);
-    color: var(--td-text-color-primary);
-  }
+  font-size: var(--app-text-sm);
+  line-height: 1.6;
 }
 
-// Hover / 键盘焦点 时显示操作按钮，避免静态卡片上有"杂物"。
-.model-card:hover .model-card__action-btn,
-.model-card:focus-within .model-card__action-btn,
-.model-card__actions:focus-within .model-card__action-btn {
-  opacity: 1;
+.providers { margin-top: var(--app-space-5); }
+
+.provider-tools, .provider-header, .provider-name, .model-spec,
+.connection-title, .connection-details, .connection-check, .empty-state {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.provider-tools h3 {
+  color: var(--app-ink);
+  font-size: var(--app-text-lg);
+  font-weight: 600;
+  margin: 0;
+}
+
+.provider-filters {
+  margin-left: auto;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: var(--app-space-2);
+  width: min(100%, 330px);
+  select {
+    height: 32px;
+    padding: 0 var(--app-space-2);
+    background: var(--app-surface);
+    border: 1px solid var(--app-line-strong);
+    border-radius: var(--app-radius-md);
+    color: var(--app-ink);
+    font: inherit;
+    cursor: pointer;
+  }
+  :deep(.t-input__wrap) { min-width: 0; width: 100%; }
+  :deep(.t-input) { height: 32px; border-radius: var(--app-radius-md); font-size: var(--app-text-sm); }
+}
+
+.provider-card, .connection-item, .empty-state {
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-lg);
+  overflow: hidden;
+  background: var(--app-surface);
 }
 
 .empty-state {
-  padding: 64px 0;
-  text-align: center;
+  justify-content: center;
+  padding: var(--app-space-5) var(--app-space-2);
+  font-size: var(--app-text-base);
+}
 
-  :deep(.t-empty__description) {
-    font-size: var(--app-text-base);
-    color: var(--td-text-color-placeholder);
-    margin-bottom: 16px;
+.provider-header {
+  padding: var(--app-space-2) var(--app-space-4);
+  background: var(--app-bg);
+  min-height: 28px;
+  img { width: 18px; height: 18px; object-fit: contain; filter: grayscale(1); }
+  img, .t-icon, .t-button { flex: none; }
+}
+
+.provider-name, .connection-title strong {
+  flex: 1;
+  min-width: 0;
+}
+
+.provider-name strong, .connection-title strong, .model-card__title {
+  color: var(--app-ink);
+  font-weight: 500;
+  font-size: var(--app-text-base);
+}
+
+.provider-name > *, .model-card__title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.model-row {
+  position: relative;
+  border-top: 1px solid var(--app-line);
+  &:hover, &:focus-within { background: var(--app-hover); }
+  > :deep(.t-button) {
+    position: absolute;
+    right: var(--app-space-2);
+    top: 50%;
+    transform: translateY(-50%);
   }
+}
+
+.model-card {
+  width: 100%;
+  box-sizing: border-box;
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr) 84px 164px 18px;
+  align-items: center;
+  gap: var(--app-space-3);
+  text-align: left;
+  padding: var(--app-space-2) 40px var(--app-space-2) var(--app-space-4);
+  min-height: 58px;
+  background: transparent;
+  border: 0;
+  font: inherit;
+  color: inherit;
+  &:enabled { cursor: pointer; }
+  &:focus-visible { outline: 2px solid var(--app-ink); outline-offset: -2px; }
+}
+
+.model-purpose, .scope {
+  justify-self: start;
+  padding: 2px 6px;
+  border-radius: var(--app-radius-sm);
+  background: var(--app-bg);
+  white-space: nowrap;
+  font-size: var(--app-text-sm);
+}
+
+.model-purpose { color: var(--app-ink); }
+.scope-default { color: var(--app-ink); background: var(--app-selected); font-weight: 500; }
+.model-info, .row-status { display: grid; grid-template-columns: minmax(0, 1fr); }
+.model-spec { flex-wrap: wrap; row-gap: 0; font-variant-numeric: tabular-nums; }
+.edit-icon { font-size: var(--app-text-lg); }
+.activation {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  &::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    border: 1px solid var(--app-ink-2);
+  }
+  &.active::before { background: var(--app-ink-2); }
+}
+
+.connection-panel p { margin: 0; }
+.connection-item { padding: var(--app-space-3) var(--app-space-4); }
+.connection-title strong { overflow-wrap: anywhere; }
+.connection-details {
+  gap: var(--app-space-1) var(--app-space-3);
+  flex-wrap: wrap;
+  margin-block: var(--app-space-2);
+}
+.connection-check {
+  border-top: 1px solid var(--app-line);
+  padding-top: var(--app-space-2);
+  justify-content: space-between;
+  .t-button { flex: none; }
+}
+
+@container (max-width: 580px) {
+  .provider-tools { flex-wrap: wrap; }
+  .provider-filters { width: 100%; }
+  .provider-header { padding-inline: var(--app-space-3); }
+  .provider-name { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .model-card {
+    grid-template-columns: 36px minmax(0, 1fr) auto 16px;
+    padding-left: var(--app-space-3);
+    gap: var(--app-space-1) var(--app-space-2);
+  }
+  .row-status { grid-column: 2/-1; display: flex; flex-wrap: wrap; gap: 0 var(--app-space-3); }
+  .edit-icon { grid-column: 4; grid-row: 1; }
+}
+
+@container (max-width: 380px) {
+  .model-card { grid-template-columns: 36px minmax(0, 1fr) 16px; }
+  .edit-icon { grid-column: 3; }
+  .scope { grid-column: 2/-1; }
+  .provider-filters { grid-template-columns: 84px minmax(0, 1fr); }
 }
 
 .model-usage-dialog__description {
@@ -1458,72 +1201,4 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   margin-top: 20px;
 }
 
-// ── 列表化（参考 ima / Linear 设置）：多条模型记录用一块平面上的轻列表，
-//    类型图标统一为低饱和中性色，靠文字和图标区分类型，不再用彩色徽章。
-.model-grid {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface);
-  overflow: hidden;
-
-  .model-card--add { width: 100%; height: auto; }
-}
-
-.model-card {
-  min-height: 56px;
-  padding: var(--app-space-2) var(--app-space-4);
-  gap: var(--app-space-3);
-  border: 0;
-  border-bottom: 1px solid var(--app-line);
-  border-radius: 0;
-  box-shadow: none;
-  background: transparent;
-
-  &:last-child { border-bottom: 0; }
-
-  &--clickable:hover,
-  &--clickable:focus-visible {
-    border-color: var(--app-line);
-    box-shadow: none;
-    background: var(--app-hover);
-    transform: none;
-  }
-
-  &--add {
-    flex-direction: row;
-    justify-content: flex-start;
-    min-height: 48px;
-    border-style: solid;
-    color: var(--app-on-selected);
-    background: transparent;
-
-    &:hover { background: var(--app-hover); }
-
-    &__icon {
-      width: 28px;
-      height: 28px;
-      background: var(--app-selected);
-      color: var(--app-on-selected);
-      font-size: var(--app-text-xl);
-    }
-  }
-}
-
-.model-card .model-card__badge,
-.model-card--chat .model-card__badge,
-.model-card--embedding .model-card__badge,
-.model-card--rerank .model-card__badge,
-.model-card--vllm .model-card__badge,
-.model-card--asr .model-card__badge {
-  width: 28px;
-  height: 28px;
-  background: var(--app-sidebar);
-  color: var(--app-ink-2);
-}
-
-.model-card__title { font-size: var(--app-text-base); font-weight: 500; }
-.model-card__subtitle { color: var(--app-ink-3); }
 </style>

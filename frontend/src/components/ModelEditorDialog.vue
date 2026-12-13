@@ -4,12 +4,12 @@
     :description="getModalDescription()" :icon="modelTypeIcon" :confirm-loading="saving" :cancel-disabled="saving"
     :confirm-text="$t('model.editor.saveAndClose')"
     :close-on-overlay-click="!saving" :close-on-esc-keydown="!saving"
-    :confirm-disabled="formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured'"
+    :confirm-disabled="credentialWrites > 0 || (formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured')"
     @update:visible="(v: boolean) => dialogVisible = v" @confirm="handleConfirm" @cancel="handleCancel">
 
     <template v-if="formData.source === 'remote'" #footer-left>
       <t-button variant="outline" @click="checkRemoteAPI" :loading="checking"
-        :disabled="saving || !formData.modelName || (!formData.baseUrl && formData.provider !== 'weknoracloud') || (formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured')">
+        :disabled="saving || credentialWrites > 0 || !formData.modelName || (!formData.baseUrl && formData.provider !== 'weknoracloud') || (formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured')">
         <template #icon>
           <t-icon v-if="!checking && remoteChecked && remoteAvailable" name="check-circle-filled"
             class="status-icon available" />
@@ -85,6 +85,7 @@
               type="button"
               class="source-option"
               :class="{ 'is-active': formData.source === 'remote' }"
+              :disabled="connectionLocked"
               role="radio"
               :aria-checked="formData.source === 'remote'"
               @click="formData.source = 'remote'"
@@ -97,7 +98,7 @@
               type="button"
               class="source-option"
               :class="{ 'is-active': formData.source === 'local', 'is-disabled': ollamaServiceStatus === false }"
-              :disabled="ollamaServiceStatus === false"
+              :disabled="connectionLocked || ollamaServiceStatus === false"
               role="radio"
               :aria-checked="formData.source === 'local'"
               @click="formData.source = 'local'"
@@ -106,6 +107,17 @@
               <span class="source-option__label">{{ $t('model.editor.sourceLocal') }}</span>
             </button>
           </div>
+          <p v-if="hasLegacyCredential" class="form-desc" role="status">
+            此模型另存有厂商凭据，当前页面无法移除。如需变更连接，请先联系部署管理员清除旧凭据。
+          </p>
+          <p v-else-if="connectionLocked" class="form-desc" role="status">
+            {{ credentialWrites ? '正在更新凭据，请稍候。' : '已保存凭据。如需更改来源、厂商或地址，请先移除该模型的全部凭据。' }}
+          </p>
+          <p v-else-if="connectionChanged" class="form-desc" role="status">
+            连接已更改。请先保存模型，再重新打开编辑并配置新连接的凭据。
+          </p>
+          <CredentialResource v-if="props.modelData?.id && hiddenCredentials.length" :key="props.modelData.id"
+            :api="credentialApi" :fields="hiddenCredentials" :meta="credentialMeta" />
 
           <!-- Ollama不可用时的提示信息 -->
           <div v-if="shouldShowOllamaUnavailableTip(formData.source, activeModelType, ollamaServiceStatus)"
@@ -169,7 +181,7 @@
           <div class="form-item">
             <label class="form-label">{{ $t('model.editor.providerLabel') }}</label>
             <t-select v-model="formData.provider" :placeholder="$t('model.editor.providerPlaceholder')"
-              :loading="loadingProviders" filterable
+              :loading="loadingProviders" :disabled="connectionLocked" filterable
               @change="handleProviderChange"
               :popup-props="{ overlayClassName: 'wk-popover provider-select-popup', overlayInnerStyle: matchTriggerWidth }">
               <!--
@@ -303,7 +315,7 @@
 
           <div v-if="formData.provider !== 'weknoracloud'" class="form-item">
             <label class="form-label required">{{ $t('model.editor.baseUrlLabel') }}</label>
-            <t-input v-model="formData.baseUrl" :placeholder="getBaseUrlPlaceholder()" />
+            <t-input v-model="formData.baseUrl" :disabled="connectionLocked" :placeholder="getBaseUrlPlaceholder()" />
           </div>
 
           <div v-if="formData.provider !== 'weknoracloud'" class="form-item">
@@ -319,8 +331,9 @@
               plain password input with a leading lock icon; TDesign's password
               input provides the show/hide toggle.
             -->
-            <CredentialResource v-if="isEdit && props.modelData?.id" :api="credentialApi" :fields="credentialFields"
-              :meta="credentialMeta" @changed="invalidateConnectionTest()" />
+            <p v-if="connectionChanged" class="form-desc">保存新连接后可配置凭据。</p>
+            <CredentialResource v-else-if="isEdit && props.modelData?.id" :key="props.modelData.id"
+              :api="credentialApi" :fields="credentialFields" :meta="credentialMeta" />
             <t-input v-else v-model="formData.apiKey" type="password"
               :placeholder="apiKeyPlaceholder"
               class="api-key-input" autocomplete="new-password" spellcheck="false">
@@ -619,6 +632,7 @@ import {
   putModelCredentials,
   deleteModelCredentialField,
   type ModelCredentialField,
+  type ModelCredentialsResponse,
   type ModelSpecOverride,
 } from '@/api/model'
 import { useI18n } from 'vue-i18n'
@@ -654,6 +668,7 @@ interface CustomHeaderItem {
 
 interface ModelFormData {
   id: string
+  credentials?: ModelCredentialsResponse['fields']
   name: string
   source: 'local' | 'remote'
   provider?: string // Provider identifier: openai, aliyun, zhipu, generic, etc.
@@ -733,6 +748,7 @@ const props = withDefaults(defineProps<Props>(), {
 
 const emit = defineEmits<{
   'update:visible': [value: boolean]
+  'credentials-changed': [id: string]
 }>()
 
 const draftModelType = ref<EditorModelType>(props.modelType)
@@ -1171,7 +1187,7 @@ const credentialFields = computed<CredentialFieldDef<ModelCredentialField>[]>(()
   const fields: CredentialFieldDef<ModelCredentialField>[] = [
     { key: 'api_key', label: t('model.editor.apiKeyOptional') as string },
   ]
-  if (formData.value.provider === 'weknoracloud') {
+  if (formData.value.provider === 'weknoracloud' || (!secretExtraField.value && credentialMeta.value.app_secret?.configured)) {
     fields.push({ key: 'app_secret', label: 'App Secret' })
   } else if (secretExtraField.value) {
     fields.push({ key: 'app_secret', label: extraFieldDisplayLabel(secretExtraField.value) })
@@ -1179,25 +1195,53 @@ const credentialFields = computed<CredentialFieldDef<ModelCredentialField>[]>(()
   return fields
 })
 
-const credentialApi = computed<CredentialResourceApi<ModelCredentialField>>(() => {
-  const id = props.modelData?.id ?? ''
-  return {
-    save: async (patch) => {
-      const meta = await putModelCredentials(id, patch)
-      return meta.fields
-    },
-    remove: async (field) => {
-      await deleteModelCredentialField(id, field)
-    },
-  }
-})
-
-// Initial credential metadata. ModelSettings.convertToLegacyFormat
-// preserves `credentials` from the main ListModels response so the card
-// renders the correct "Configured" state on dialog open.
-const credentialMeta = computed(() => (props.modelData as any)?.credentials ?? {
+const credentialWrites = ref(0)
+const updatedCredentials = ref<ModelCredentialsResponse['fields']>()
+watch([() => props.visible, () => props.modelData?.id], () => { updatedCredentials.value = undefined })
+const credentialMeta = computed(() => updatedCredentials.value ?? props.modelData?.credentials ?? {
   api_key: { configured: false },
   app_secret: { configured: false },
+})
+const hiddenCredentials = computed(() => formData.value.source === 'local' || formData.value.provider === 'weknoracloud'
+  ? credentialFields.value.filter(field => credentialMeta.value[field.key]?.configured) : [])
+const hasLegacyCredential = computed(() => Object.entries(props.modelData?.credentials ?? {})
+  .some(([field, meta]) => field !== 'api_key' && field !== 'app_secret' && meta?.configured))
+const connectionLocked = computed(() => isEdit.value && (credentialWrites.value > 0 || hasLegacyCredential.value ||
+  !!credentialMeta.value.api_key?.configured || !!credentialMeta.value.app_secret?.configured))
+const connectionChanged = computed(() => {
+  const original = props.modelData
+  return !!original && (original.source !== formData.value.source ||
+    (original.provider ?? '') !== (formData.value.provider ?? '') ||
+    (original.baseUrl ?? '').trim() !== (formData.value.baseUrl ?? '').trim())
+})
+
+const credentialApi = computed<CredentialResourceApi<ModelCredentialField>>(() => {
+  const id = props.modelData?.id ?? ''
+  async function write(update: () => Promise<ModelCredentialsResponse['fields']>) {
+    if (credentialWrites.value || saving.value) throw new Error('正在保存，请稍后再试。')
+    if (!id || props.modelData?.id !== id || connectionChanged.value) throw new Error('请先保存新连接，再配置凭据。')
+    credentialWrites.value++
+    try {
+      const fields = await update()
+      if (props.modelData?.id === id) {
+        updatedCredentials.value = fields
+        invalidateConnectionTest()
+      }
+      emit('credentials-changed', id)
+      return fields
+    } finally {
+      credentialWrites.value--
+    }
+  }
+  return {
+    save: patch => write(async () => (await putModelCredentials(id, patch)).fields),
+    remove: async (field) => {
+      await write(async () => {
+        await deleteModelCredentialField(id, field)
+        return { ...credentialMeta.value, [field]: { configured: false } }
+      })
+    },
+  }
 })
 
 // Placeholder hint for the create-mode API key input. Edit mode replaces
@@ -1654,6 +1698,7 @@ const resetModelSelectionForVendor = () => {
 }
 
 const handleProviderChange = (value: string) => {
+  if (connectionLocked.value) return
   const provider = providerOptions.value.find(opt => opt.value === value)
   // Older catalogs omit inherited type URLs. Mirror GetDefaultURL's chat
   // fallback, preserving an explicitly empty URL and never the previous vendor's.
@@ -1840,7 +1885,7 @@ const buildExtraConfig = (): Record<string, string> => {
 
 // 检查 Remote API 连接（根据模型类型调用不同的接口）
 const checkRemoteAPI = async () => {
-  if (checking.value || saving.value) return
+  if (checking.value || saving.value || credentialWrites.value) return
   if (!formData.value.modelName || (!formData.value.baseUrl && formData.value.provider !== 'weknoracloud')) {
     MessagePlugin.warning(t('model.editor.fillModelAndUrl'))
     return
@@ -1875,7 +1920,7 @@ const checkRemoteAPI = async () => {
     // 编辑模式下 apiKey 由 <CredentialResource> 独立管理、不在 formData 里。
     // 把 modelId 透传给后端，让它在 apiKey 为空时自动用存储的解密值兜底，
     // 避免出现"测试连接没带 apiKey 直接失败"的情况。
-    const idPayload = isEdit.value && props.modelData?.id
+    const idPayload = isEdit.value && props.modelData?.id && !connectionChanged.value
       ? { modelId: props.modelData.id as string }
       : {}
 
@@ -1984,6 +2029,10 @@ const checkRemoteAPI = async () => {
 // 确认保存
 const handleConfirm = async () => {
   if (saving.value) return
+  if (credentialWrites.value || (connectionLocked.value && connectionChanged.value)) {
+    MessagePlugin.warning(credentialWrites.value ? '请等待凭据更新完成。' : '请先移除已保存的凭据，再更改连接。')
+    return
+  }
   saving.value = true
   if (checking.value) invalidateConnectionTest()
   saveError.value = ''
@@ -2318,7 +2367,7 @@ const handleCancel = () => {
 
 .source-option {
   // 外观来自上面那条共用规则；这里只补禁用态（Ollama 未就绪 / rerank 不支持）。
-  &.is-disabled {
+  &.is-disabled, &:disabled:not(.is-active) {
     cursor: not-allowed;
     opacity: 0.45;
   }

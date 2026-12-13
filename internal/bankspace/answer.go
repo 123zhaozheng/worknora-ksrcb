@@ -221,6 +221,14 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 	}
 	var hits []*types.SearchResult
 	var rankID, rankSource string
+	var policy modelPolicy
+	if s.models != nil {
+		policy, err = s.readPolicy(ctx)
+		if err != nil {
+			answer.Partial = true
+			return nil, titles
+		}
+	}
 	for modelID, group := range groups {
 		for _, query := range queries {
 			if ctx.Err() != nil {
@@ -228,7 +236,7 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 				break
 			}
 			params := types.SearchParams{QueryText: query, MatchCount: 10, KnowledgeBaseIDs: group,
-				SkipContextEnrichment: true, Rerank: &types.RerankOptions{}, DisableVectorMatch: modelID == ""}
+				SkipContextEnrichment: true, Rerank: &types.RerankOptions{ModelID: policy.Defaults.Rerank}, DisableVectorMatch: modelID == ""}
 			result, err := s.search.libraries.HybridSearchWithRerank(ctx, group[0], params)
 			if err != nil || result == nil {
 				answer.Partial = true
@@ -249,6 +257,9 @@ func (s *Service) retrieve(ctx context.Context, libs map[string]searchLibrary, a
 		}
 	}
 	if rankID != "" && s.models != nil {
+		if rankID == policy.Defaults.Rerank {
+			rankSource = "bank"
+		}
 		if model, err := s.models.GetModelByID(ctx, rankID); err == nil && model != nil && model.Type == types.ModelTypeRerank {
 			selected := modelSlot(model, rankSource)
 			answer.RerankModel = &selected

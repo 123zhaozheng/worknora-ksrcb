@@ -1,10 +1,15 @@
 package bankspace
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
 	"slices"
 
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/gin-gonic/gin"
 )
 
 type ModelSlot struct {
@@ -86,6 +91,45 @@ func rerankSlot(ctx context.Context, list []*types.Model) ModelSlot {
 	return modelSlot(model, source)
 }
 
+func policySlot(list []*types.Model, kind types.ModelType, id string) ModelSlot {
+	if id == "" {
+		return LibraryModel(list, kind)
+	}
+	for _, model := range list {
+		if model != nil && model.Type == kind && model.ID == id && model.IsBuiltin {
+			return modelSlot(model, "bank")
+		}
+	}
+	return ModelSlot{Source: "unavailable", Error: "指定的全行模型不可用"}
+}
+
+func (s *Service) validateLibraryBinding(c *gin.Context) {
+	if c.Request.Method != http.MethodPost || c.FullPath() != "/api/v1/knowledge-bases" {
+		return
+	}
+	ctx := c.Request.Context()
+	actor, web := WebActor(ctx)
+	if !web {
+		return
+	}
+	body, err := io.ReadAll(http.MaxBytesReader(c.Writer, c.Request.Body, 1<<20))
+	var request types.KnowledgeBase
+	if err != nil || json.Unmarshal(body, &request) != nil {
+		fail(c, invalid("知识库参数无效"))
+		return
+	}
+	c.Request.Body = io.NopCloser(bytes.NewReader(body))
+	usage, err := s.modelUsage(ctx, actor, "", "")
+	if err != nil {
+		fail(c, err)
+		return
+	}
+	if usage.Text.ID == "" || usage.Embedding.ID == "" ||
+		request.EmbeddingModelID != usage.Embedding.ID || request.SummaryModelID != usage.Text.ID {
+		fail(c, detailed{ErrConflict, "模型配置已变化或未就绪，请刷新建库预览后重试"})
+	}
+}
+
 func (s *Service) modelUsage(ctx context.Context, actor Actor, kbID, departmentID string) (*modelUsage, error) {
 	if s.models == nil {
 		return nil, ErrUnavailable
@@ -102,6 +146,13 @@ func (s *Service) modelUsage(ctx context.Context, actor Actor, kbID, departmentI
 		return nil, ErrUnavailable
 	}
 	usage := &modelUsage{Rerank: rerankSlot(ctx, list)}
+	policy, err := s.readPolicy(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if policy.Defaults.Rerank != "" {
+		usage.Rerank = policySlot(list, types.ModelTypeRerank, policy.Defaults.Rerank)
+	}
 	if kbID != "" {
 		access, err := s.MyAccess(ctx, actor, kbID)
 		if err != nil || !access.CanEdit {
@@ -133,7 +184,7 @@ func (s *Service) modelUsage(ctx context.Context, actor Actor, kbID, departmentI
 			return nil, ErrUnavailable
 		}
 	}
-	usage.Text = LibraryModel(list, types.ModelTypeKnowledgeQA)
-	usage.Embedding = LibraryModel(list, types.ModelTypeEmbedding)
+	usage.Text = policySlot(list, types.ModelTypeKnowledgeQA, policy.Defaults.Text)
+	usage.Embedding = policySlot(list, types.ModelTypeEmbedding, policy.Defaults.Embedding)
 	return usage, nil
 }

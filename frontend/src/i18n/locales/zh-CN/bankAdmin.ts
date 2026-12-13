@@ -208,7 +208,7 @@ export default {
       navMembers: '成员与角色',
       navGovernance: '知识治理',
       navAudit: '操作日志',
-      navModels: '知识处理模型',
+      navModels: '模型服务',
       navParser: '文档解析',
       registration: {
         title: '注册与审批',

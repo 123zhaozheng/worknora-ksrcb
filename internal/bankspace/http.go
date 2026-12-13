@@ -72,7 +72,11 @@ func atoi(s string) int { n, _ := strconv.Atoi(s); return n }
 
 // Register mounts /api/v1/bank/space on an authenticated /api/v1 group.
 func (s *Service) Register(v1 *gin.RouterGroup) {
+	if s.models != nil {
+		v1.Use(s.auditModelWrite, s.validateLibraryBinding)
+	}
 	g := v1.Group("/bank/space", requireWeb)
+	s.registerModelPolicy(g)
 	s.registerDocuments(g)
 	g.GET("/model-usage", func(c *gin.Context) {
 		usage, err := s.modelUsage(c.Request.Context(), actorOf(c), c.Query("kb_id"), c.Query("department_id"))

@@ -615,6 +615,16 @@ func (s *Service) createDepartmentLibrary(ctx context.Context, actor Actor, depa
 	}
 	nctx := context.WithValue(types.WithExecutionTenant(ctx, tenantID), types.TenantInfoContextKey, &tenant)
 	kb := types.KnowledgeBase{ID: uuid.NewString(), Name: name, Description: description, Type: types.KnowledgeBaseTypeDocument, DocumentPolicy: types.DocumentPolicy(policy)}
+	if s.models != nil {
+		usage, err := s.modelUsage(ctx, actor, "", departmentID)
+		if err != nil {
+			return "", err
+		}
+		if usage.Text.ID == "" || usage.Embedding.ID == "" {
+			return "", invalid("请联系管理员检查部门库的文本与向量默认模型")
+		}
+		kb.SummaryModelID, kb.EmbeddingModelID = usage.Text.ID, usage.Embedding.ID
+	}
 	if err := s.native.PrepareKnowledgeBase(nctx, &kb); err != nil {
 		return "", detailed{ErrInvalid, fmt.Sprintf("无法创建知识库：%v", err)}
 	}
