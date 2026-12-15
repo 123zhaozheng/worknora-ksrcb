@@ -59,6 +59,7 @@ func TestBankModelPolicyFirstSaveChecksInheritedSlots(test *testing.T) {
 	require.NoError(test, err)
 	require.Equal(test, models.model.ID, policy.Defaults.Text)
 	policy.Defaults.Embedding = vector.ID
+	policy.EmbeddingChange = &modelEmbeddingChange{From: "", To: vector.ID, Acknowledged: true}
 	require.NoError(test, fixture.db.Create(&modelCheck{
 		ModelID: vector.ID, ModelVersion: vector.UpdatedAt.UnixMicro(), OK: true, At: fixture.clock,
 	}).Error)

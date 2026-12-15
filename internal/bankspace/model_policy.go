@@ -22,11 +22,18 @@ type modelDefaults struct {
 	Rerank    string `json:"rerank" gorm:"column:rerank_id"`
 }
 
+type modelEmbeddingChange struct {
+	From         string `json:"from"`
+	To           string `json:"to"`
+	Acknowledged bool   `json:"acknowledged"`
+}
+
 type modelPolicy struct {
-	Revision int                   `json:"revision"`
-	Defaults modelDefaults         `json:"defaults" gorm:"embedded"`
-	Checks   map[string]modelCheck `json:"checks" gorm:"-"`
-	Origin   string                `json:"origin" gorm:"-"`
+	Revision        int                   `json:"revision"`
+	Defaults        modelDefaults         `json:"defaults" gorm:"embedded"`
+	Checks          map[string]modelCheck `json:"checks" gorm:"-"`
+	Origin          string                `json:"origin" gorm:"-"`
+	EmbeddingChange *modelEmbeddingChange `json:"embedding_change,omitempty" gorm:"-"`
 }
 
 func (s *Service) policyAudit(ctx context.Context, tx *gorm.DB, actor Actor, action types.AuditAction, id string, details map[string]any) error {
@@ -124,6 +131,15 @@ func (s *Service) saveModelPolicy(ctx context.Context, actor Actor, input modelP
 	if before == after {
 		return current, nil
 	}
+	embeddingChanged := before.Embedding != after.Embedding
+	if embeddingChanged {
+		change := input.EmbeddingChange
+		if change == nil || !change.Acknowledged ||
+			change.From != before.Embedding ||
+			(change.To != "" && change.To != after.Embedding) {
+			return nil, invalid("更换全行默认向量模型需要二次确认，且确认的原模型与目标模型必须与当前一致")
+		}
+	}
 	var verified []*types.Model
 	for _, change := range []struct {
 		kind     types.ModelType
@@ -170,8 +186,13 @@ func (s *Service) saveModelPolicy(ctx context.Context, actor Actor, input modelP
 		if result.RowsAffected != 1 {
 			return ErrConflict
 		}
-		return s.policyAudit(ctx, tx, actor, "bank.model.defaults", "defaults",
-			map[string]any{"before": before, "after": after, "revision": current.Revision + 1})
+		details := map[string]any{"before": before, "after": after, "revision": current.Revision + 1}
+		if embeddingChanged {
+			details["embedding_change"] = map[string]any{
+				"from": before.Embedding, "to": after.Embedding, "acknowledged": true,
+			}
+		}
+		return s.policyAudit(ctx, tx, actor, "bank.model.defaults", "defaults", details)
 	})
 	if err != nil {
 		return nil, err
@@ -229,8 +250,10 @@ func (s *Service) auditModelWrite(c *gin.Context) {
 	if path == "/api/v1/models/:id/copy" {
 		fail(c, forbidden("请新建模型并单独配置凭据"))
 	} else if path == "/api/v1/models/:id" && c.Request.Method == http.MethodPut {
-		if err := s.checkCredentialTarget(c, false); err != nil {
-			fail(c, err)
+		if s.guardUpstreamEmbeddingModelUpdate(c) {
+			if err := s.checkCredentialTarget(c, false); err != nil {
+				fail(c, err)
+			}
 		}
 	}
 	if !c.IsAborted() {
