@@ -149,6 +149,42 @@ func TestAgentAnswerCorrectsUnverifiedClaimOnce(t *testing.T) {
 	}
 }
 
+func TestAgentAnswerVerifiedSupplement(t *testing.T) {
+	spans := []toolSpan{
+		groundAgentTestSpan("e1", "a", "早班9时开始。", 1, true),
+		groundAgentTestSpan("e2", "b", "晚班16时开始。值班期间不得离岗。", 7, true),
+	}
+	const draft = `{"claims":[{"text":"早班9时开始。","evidence":["e1"]},{"text":"晚班16时开始。","evidence":["e2"]}],"missing":[]}`
+	snapshots, err := groundAgentAnswer(Answer{}, draft, spans)
+	require.NoError(t, err)
+	require.True(t, needsAnswerReview(snapshots))
+	require.NotContains(t, answerReviewPrompt(snapshots[1]), "[1]")
+	combined, ok := supplementAnswer(draft, `{"claims":[{"text":"值班期间不得离岗。","evidence":["e2"]}],"missing":[]}`)
+	require.True(t, ok)
+	checked, err := groundAgentAnswer(Answer{}, combined, spans)
+	require.NoError(t, err)
+	require.Len(t, checked, 3)
+	require.Contains(t, checked[2].GeneratedAnswer, "值班期间不得离岗。")
+	for _, bad := range []string{
+		`{"claims":[{"text":"值班期间可以离岗。","evidence":["e2"]}],"missing":[]}`,
+		`{"claims":[{"text":"值班期间不得离岗。","evidence":["e3"]}],"missing":[]}`,
+	} {
+		combined, ok = supplementAnswer(draft, bad)
+		require.True(t, ok)
+		_, err = groundAgentAnswer(Answer{}, combined, spans)
+		require.Error(t, err)
+	}
+	for _, empty := range []string{
+		`{"claims":[],"missing":[]}`, draft,
+		`{"claims":[{"limit":"可以离岗","evidence":["e2"]}],"missing":[]}`,
+	} {
+		_, ok = supplementAnswer(draft, empty)
+		require.False(t, ok)
+	}
+	snapshots[1].Documents[0].Readable = false
+	require.False(t, needsAnswerReview(snapshots))
+}
+
 func TestAgentAnswerEmptyScopeSkipsModel(t *testing.T) {
 	f, actor, executor, client := newAgentAnswerTest(t)
 	ctx := retrievalWebContext(t, actor, actor.TenantID)

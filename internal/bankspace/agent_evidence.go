@@ -92,7 +92,7 @@ var (
 		{groundAgentForecast, regexp.MustCompile(`预计|预期|预估|预测|初步预计|据预计|估计`)},
 		{groundAgentUpper, regexp.MustCompile(`不超过|不高于|最多|至多|最高|上限|封顶`)},
 		{groundAgentLower, regexp.MustCompile(`不低于|不少于|至少|最少|最低|下限`)},
-		{groundAgentTarget, regexp.MustCompile(`力争|争取|目标值|目标为|目标达|建议值|建议为|建议是|暂定|暂按|指导性`)},
+		{groundAgentTarget, regexp.MustCompile(`力争|争取|目标值|目标为|目标达|建议值|建议目标|建议为|建议是|暂定|暂按|指导性`)},
 		{groundAgentPossible, regexp.MustCompile(`可能|或许|也许`)},
 	}
 	groundAgentStopTokens = map[string]struct{}{
@@ -725,6 +725,7 @@ func groundAgentValidateSupport(claim, question string, regions []string) error 
 		return groundAgentValidateBoundary(subject, question, source)
 	}
 	contexts := groundAgentSourceContexts(regions)
+	statement := groundAgentSignalsFromText(claim)
 	for _, clause := range groundAgentClauses(claim) {
 		actual := groundAgentSignalsFromText(clause)
 		words := groundAgentWordTokens(clause)
@@ -761,6 +762,12 @@ func groundAgentValidateSupport(claim, question string, regions []string) error 
 		if keys[0] == "" && groundAgentMaskRE.MatchString(source) &&
 			!strings.Contains(clause, "脱敏") && actual.qualifiers&(groundAgentUpper|groundAgentLower) == 0 {
 			expected.qualifiers &^= groundAgentUpper | groundAgentLower
+		}
+		// In a descriptive list a single goal or estimate may introduce
+		// several clauses. Numeric assertions still carry their own limits.
+		if keys[0] == "" && !strings.Contains(clause, "已") && !strings.Contains(clause, "实际") {
+			shared := statement.qualifiers & (groundAgentTarget | groundAgentForecast | groundAgentApprox)
+			actual.qualifiers |= expected.qualifiers & shared
 		}
 		if actual != expected {
 			if keys[0] != "" {
