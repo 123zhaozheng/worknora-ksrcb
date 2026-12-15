@@ -95,9 +95,10 @@ var versionedSQLiteColumns = map[string][]string{
 	"tenant_user_env_vars": {
 		"principal_type", "principal_id", "sandbox_config_id", "skill_id", "name", "value",
 	}, // 000028
+	"bank_model_connection": {"key_ciphertext"}, // 000069
 }
 
-const expectedSQLiteMigrationVersion = 67
+const expectedSQLiteMigrationVersion = 69
 
 func TestSQLiteMigrationsCreateVersionedSchema(t *testing.T) {
 	repoRoot := sqliteRepoRoot(t)

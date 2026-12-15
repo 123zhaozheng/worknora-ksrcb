@@ -82,7 +82,6 @@ const normalizeBase = (value: string) => value.trim().replace(/\/+$/, '')
 const models = computed(() => props.connection.models || [])
 const legacyModels = computed(() => props.connection.legacyModels || [])
 const totalModelCount = computed(() => models.value.length + legacyModels.value.length)
-const keyPendingOnly = computed(() => props.connection.key_configured && totalModelCount.value === 0)
 const isEditable = computed(() => props.connection.editable)
 const scopeLabel = computed(() => props.connection.scope === 'bank'
   ? t('bankAdmin.modelService.providerDetail.scopeBank')
@@ -196,9 +195,6 @@ const keySubmitLabel = computed(() => {
 
 const results = computed<CredentialSyncResultItem[]>(() =>
   keyOutcome.value ? keyOutcome.value.results : props.syncResults)
-const showKeyPendingHint = computed(() => keyPendingOnly.value &&
-  !keyEditing.value &&
-  !(keyOutcome.value?.status === 'done' && !results.value.length))
 const checks = computed(() => keyOutcome.value?.checks ?? {})
 const failedSyncItems = computed(() => results.value.filter(item => !item.ok))
 const failedCheckIds = computed(() => results.value
@@ -574,9 +570,6 @@ onBeforeUnmount(() => {
           </t-button>
         </div>
       </div>
-      <p v-if="showKeyPendingHint" class="muted">
-        {{ $t('bankAdmin.modelService.providerDetail.keyPendingOnly') }}
-      </p>
       <p v-if="dirty && isEditable" class="muted">
         {{ $t('bankAdmin.modelService.common.saveDraftFirst') }}
       </p>
@@ -604,7 +597,7 @@ onBeforeUnmount(() => {
             {{ $t('bankAdmin.modelService.providerDetail.keySyncTitle', { count: targetModels.length }) }}
           </template>
           <template v-else>
-            {{ $t('bankAdmin.modelService.providerDetail.keyNoModels') }}
+            {{ $t('bankAdmin.modelService.common.keyPersistenceHint') }}
           </template>
         </p>
         <ul v-if="targetModels.length" class="target-list">
@@ -634,9 +627,7 @@ onBeforeUnmount(() => {
           <span v-if="syncSummary">{{ syncSummary }}</span>
         </div>
         <p v-if="!results.length" class="muted">
-          {{ totalModelCount
-            ? $t('bankAdmin.modelService.providerDetail.keySaved')
-            : $t('bankAdmin.modelService.providerDetail.keySavedPending') }}
+          {{ $t('bankAdmin.modelService.providerDetail.keySaved') }}
         </p>
         <ul v-else class="result-list">
           <li v-for="item in results" :key="item.model_id">

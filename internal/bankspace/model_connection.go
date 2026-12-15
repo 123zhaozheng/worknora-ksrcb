@@ -16,6 +16,7 @@ import (
 	apperrors "github.com/Tencent/WeKnora/internal/errors"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -29,20 +30,21 @@ const (
 )
 
 type modelConnection struct {
-	ID          string     `gorm:"column:id;primaryKey"`
-	Scope       string     `gorm:"column:scope"`
-	TenantID    *uint64    `gorm:"column:tenant_id"`
-	Provider    string     `gorm:"column:provider"`
-	DisplayName string     `gorm:"column:display_name"`
-	BaseURL     string     `gorm:"column:base_url"`
-	Enabled     bool       `gorm:"column:enabled"`
-	KeySetAt    *time.Time `gorm:"column:key_set_at"`
-	LastFetchAt *time.Time `gorm:"column:last_fetch_at"`
-	CreatedBy   string     `gorm:"column:created_by"`
-	UpdatedBy   string     `gorm:"column:updated_by"`
-	CreatedAt   time.Time  `gorm:"column:created_at"`
-	UpdatedAt   time.Time  `gorm:"column:updated_at"`
-	DeletedAt   *time.Time `gorm:"column:deleted_at"`
+	ID            string     `gorm:"column:id;primaryKey"`
+	Scope         string     `gorm:"column:scope"`
+	TenantID      *uint64    `gorm:"column:tenant_id"`
+	Provider      string     `gorm:"column:provider"`
+	DisplayName   string     `gorm:"column:display_name"`
+	BaseURL       string     `gorm:"column:base_url"`
+	Enabled       bool       `gorm:"column:enabled"`
+	KeySetAt      *time.Time `gorm:"column:key_set_at"`
+	KeyCiphertext string     `gorm:"column:key_ciphertext" json:"-"`
+	LastFetchAt   *time.Time `gorm:"column:last_fetch_at"`
+	CreatedBy     string     `gorm:"column:created_by"`
+	UpdatedBy     string     `gorm:"column:updated_by"`
+	CreatedAt     time.Time  `gorm:"column:created_at"`
+	UpdatedAt     time.Time  `gorm:"column:updated_at"`
+	DeletedAt     *time.Time `gorm:"column:deleted_at"`
 }
 
 func (modelConnection) TableName() string { return "bank_model_connection" }
@@ -185,29 +187,6 @@ type mcUsageData struct {
 
 var modelConnectionBackfillMu sync.Mutex
 
-var mcPendingKeyMu sync.Mutex
-var mcPendingKeys = map[string]string{}
-
-func mcSetPendingKey(connectionID, key string) {
-	mcPendingKeyMu.Lock()
-	defer mcPendingKeyMu.Unlock()
-	if key == "" {
-		delete(mcPendingKeys, connectionID)
-		return
-	}
-	mcPendingKeys[connectionID] = key
-}
-
-func mcGetPendingKey(connectionID string) string {
-	mcPendingKeyMu.Lock()
-	defer mcPendingKeyMu.Unlock()
-	return mcPendingKeys[connectionID]
-}
-
-func mcDeletePendingKey(connectionID string) {
-	mcSetPendingKey(connectionID, "")
-}
-
 type mcFailedSyncState struct {
 	failedIDs []string
 	key       string
@@ -248,6 +227,29 @@ func mcModelContext(ctx context.Context, actor Actor) context.Context {
 
 func mcCanonicalBase(raw string) string {
 	return strings.TrimRight(strings.TrimSpace(raw), "/")
+}
+
+func mcEncryptConnectionKey(key string) (string, error) {
+	aesKey := utils.GetAESKey()
+	if aesKey == nil {
+		return "", invalid("SYSTEM_AES_KEY 未配置或长度不是 32 字节，无法加密保存连接密钥")
+	}
+	ciphertext, err := utils.EncryptAESGCM(key, aesKey)
+	if err != nil {
+		return "", ErrUnavailable
+	}
+	return ciphertext, nil
+}
+
+func mcDecryptConnectionKey(ciphertext string) (string, bool) {
+	if !strings.HasPrefix(ciphertext, utils.EncPrefix) {
+		return "", false
+	}
+	plain, err := utils.DecryptStoredSecret(ciphertext)
+	if err != nil || plain == "" {
+		return "", false
+	}
+	return plain, true
 }
 
 // mcGroupBase mirrors the frontend groupConnections key baseUrl.trim().
@@ -912,7 +914,7 @@ func (s *Service) mcBuildConnectionViews(ctx context.Context, conns []modelConne
 		if conn.BaseURL != "" {
 			view.ModelsURL = mcCanonicalBase(conn.BaseURL) + "/models"
 		}
-		if mcGetPendingKey(conn.ID) != "" {
+		if _, ok := mcDecryptConnectionKey(conn.KeyCiphertext); ok {
 			view.KeyConfigured = true
 		}
 		for j := range list {
@@ -1018,7 +1020,7 @@ func (s *Service) connectionStoredKey(conn *modelConnection, models []types.Mode
 			return sorted[i].Parameters.APIKey
 		}
 	}
-	if key := mcGetPendingKey(conn.ID); key != "" {
+	if key, ok := mcDecryptConnectionKey(conn.KeyCiphertext); ok {
 		return key
 	}
 	return ""
@@ -1137,9 +1139,14 @@ func (s *Service) createModelConnection(ctx context.Context, actor Actor, input 
 		return nil, err
 	}
 	key := strings.TrimSpace(input.APIKey)
+	keyCiphertext := ""
 	if key != "" {
 		if len(key) > 4096 || !discoveryKey.MatchString(key) {
 			return nil, invalid("请填写有效的 API Key")
+		}
+		keyCiphertext, err = mcEncryptConnectionKey(key)
+		if err != nil {
+			return nil, err
 		}
 	}
 	scope := input.Scope
@@ -1162,6 +1169,7 @@ func (s *Service) createModelConnection(ctx context.Context, actor Actor, input 
 	}
 	if key != "" {
 		conn.KeySetAt = &now
+		conn.KeyCiphertext = keyCiphertext
 	}
 	if input.Enabled != nil {
 		conn.Enabled = *input.Enabled
@@ -1181,9 +1189,6 @@ func (s *Service) createModelConnection(ctx context.Context, actor Actor, input 
 	})
 	if err != nil {
 		return nil, err
-	}
-	if key != "" {
-		mcSetPendingKey(conn.ID, key)
 	}
 	return s.connectionViewByID(ctx, conn.ID)
 }
@@ -1344,6 +1349,10 @@ func (s *Service) updateModelConnection(ctx context.Context, actor Actor, id str
 			return nil, invalid("请填写有效的 API Key")
 		}
 		if len(models) == 0 {
+			keyCiphertext, encErr := mcEncryptConnectionKey(newKey)
+			if encErr != nil {
+				return nil, encErr
+			}
 			now := s.now().UTC()
 			updated.KeySetAt = &now
 			err = s.tx(ctx, func(tx *gorm.DB) error {
@@ -1351,7 +1360,11 @@ func (s *Service) updateModelConnection(ctx context.Context, actor Actor, id str
 					return err
 				}
 				if err := tx.Model(&modelConnection{}).Where("id = ? AND deleted_at IS NULL", conn.ID).
-					Updates(map[string]any{"key_set_at": now, "updated_at": now, "updated_by": actor.UserID}).Error; err != nil {
+					Updates(map[string]any{
+						"display_name": updated.DisplayName, "base_url": updated.BaseURL, "enabled": updated.Enabled,
+						"key_set_at": now, "key_ciphertext": keyCiphertext,
+						"updated_at": now, "updated_by": actor.UserID,
+					}).Error; err != nil {
 					return err
 				}
 				return s.connectionAudit(ctx, tx, actor, "bank.model.connection.update", conn.ID,
@@ -1360,7 +1373,6 @@ func (s *Service) updateModelConnection(ctx context.Context, actor Actor, id str
 			if err != nil {
 				return nil, err
 			}
-			mcSetPendingKey(conn.ID, newKey)
 			mcDeleteFailedSync(conn.ID)
 			view, err := s.connectionViewByID(ctx, conn.ID)
 			if err != nil {
@@ -1450,15 +1462,6 @@ func (s *Service) updateModelConnection(ctx context.Context, actor Actor, id str
 	now := s.now().UTC()
 	updated.UpdatedBy = actor.UserID
 	updated.UpdatedAt = now
-	values := map[string]any{
-		"display_name": updated.DisplayName, "base_url": updated.BaseURL, "enabled": updated.Enabled,
-		"updated_by": updated.UpdatedBy, "updated_at": updated.UpdatedAt,
-	}
-	if keyRequested && keySuccesses > 0 {
-		updated.KeySetAt = &now
-		values["key_set_at"] = now
-		mcSetPendingKey(conn.ID, newKey)
-	}
 	allSyncOK := true
 	failedCount := 0
 	for _, result := range syncResults {
@@ -1466,6 +1469,23 @@ func (s *Service) updateModelConnection(ctx context.Context, actor Actor, id str
 			allSyncOK = false
 			failedCount++
 		}
+	}
+	values := map[string]any{
+		"display_name": updated.DisplayName, "base_url": updated.BaseURL, "enabled": updated.Enabled,
+		"updated_by": updated.UpdatedBy, "updated_at": updated.UpdatedAt,
+	}
+	if keyRequested && keySuccesses > 0 {
+		updated.KeySetAt = &now
+		values["key_set_at"] = now
+	}
+	if addressChanged && !keyRequested {
+		values["key_ciphertext"] = ""
+		if len(models) == 0 {
+			values["key_set_at"] = nil
+		}
+	}
+	if keyRequested && (addressChanged || (keySuccesses > 0 && failedCount == 0)) {
+		values["key_ciphertext"] = ""
 	}
 	err = s.tx(ctx, func(tx *gorm.DB) error {
 		if _, err := s.systemAdmin(tx, actor); err != nil {
@@ -1486,6 +1506,9 @@ func (s *Service) updateModelConnection(ctx context.Context, actor Actor, id str
 	if err != nil {
 		return nil, err
 	}
+	if addressChanged {
+		mcDeleteFailedSync(conn.ID)
+	}
 	if keyRequested && len(syncResults) > 0 {
 		failedIDs := []string{}
 		for _, item := range syncResults {
@@ -1494,9 +1517,6 @@ func (s *Service) updateModelConnection(ctx context.Context, actor Actor, id str
 			}
 		}
 		mcSetFailedSync(conn.ID, failedIDs, newKey)
-	}
-	if keyRequested && keySuccesses > 0 && failedCount == 0 {
-		mcDeletePendingKey(conn.ID)
 	}
 	view, err := s.connectionViewByID(ctx, conn.ID)
 	if err != nil {
@@ -1613,7 +1633,10 @@ func (s *Service) deleteModelConnection(ctx context.Context, actor Actor, id str
 			return err
 		}
 		if err := tx.Model(&modelConnection{}).Where("id = ? AND deleted_at IS NULL", conn.ID).
-			Updates(map[string]any{"deleted_at": now, "updated_at": now, "updated_by": actor.UserID}).Error; err != nil {
+			Updates(map[string]any{
+				"deleted_at": now, "updated_at": now, "updated_by": actor.UserID,
+				"key_ciphertext": "",
+			}).Error; err != nil {
 			return err
 		}
 		return s.connectionAudit(ctx, tx, actor, "bank.model.connection.delete", conn.ID,
@@ -1622,7 +1645,6 @@ func (s *Service) deleteModelConnection(ctx context.Context, actor Actor, id str
 	if err != nil {
 		return nil, err
 	}
-	mcDeletePendingKey(conn.ID)
 	mcDeleteFailedSync(conn.ID)
 	return &modelConnectionView{ID: conn.ID}, nil
 }

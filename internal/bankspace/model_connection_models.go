@@ -144,6 +144,8 @@ func (s *Service) addConnectionModels(ctx context.Context, actor Actor, id strin
 	response := &mcBatchCreateResponse{Results: []mcBatchItemResult{}}
 	modelCtx := mcModelContext(ctx, actor)
 	keySaved := false
+	storedKey, hasStoredKey := mcDecryptConnectionKey(conn.KeyCiphertext)
+	storedKeySaved := false
 	for _, item := range items {
 		result := mcBatchItemResult{Name: strings.TrimSpace(item.Name), Type: item.Type,
 			DisplayName: strings.TrimSpace(item.DisplayName)}
@@ -265,6 +267,9 @@ func (s *Service) addConnectionModels(ctx context.Context, actor Actor, id strin
 		response.Created++
 		if key != "" {
 			keySaved = true
+			if hasStoredKey && key == storedKey {
+				storedKeySaved = true
+			}
 		}
 	}
 	now := s.now().UTC()
@@ -273,8 +278,13 @@ func (s *Service) addConnectionModels(ctx context.Context, actor Actor, id strin
 			return err
 		}
 		if keySaved && response.Created > 0 {
-			if err := tx.Model(&modelConnection{}).Where("id = ? AND deleted_at IS NULL", conn.ID).
-				Updates(map[string]any{"key_set_at": now, "updated_at": now, "updated_by": actor.UserID}).Error; err != nil {
+			updates := map[string]any{"key_set_at": now, "updated_at": now, "updated_by": actor.UserID}
+			query := tx.Model(&modelConnection{}).Where("id = ? AND deleted_at IS NULL", conn.ID)
+			if storedKeySaved {
+				updates["key_ciphertext"] = ""
+				query = query.Where("key_ciphertext = ?", conn.KeyCiphertext)
+			}
+			if err := query.Updates(updates).Error; err != nil {
 				return err
 			}
 		}
@@ -284,9 +294,6 @@ func (s *Service) addConnectionModels(ctx context.Context, actor Actor, id strin
 	})
 	if err != nil {
 		return nil, err
-	}
-	if keySaved && response.Created > 0 {
-		mcDeletePendingKey(conn.ID)
 	}
 	return response, nil
 }

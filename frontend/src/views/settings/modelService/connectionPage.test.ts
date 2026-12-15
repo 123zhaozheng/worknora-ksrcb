@@ -139,6 +139,35 @@ test('被使用的向量模型锁定连接地址，未保存连接草稿时禁�
   assert.match(vm.keyNotice, /先保存或撤销连接信息修改/)
 })
 
+test('空连接保存密钥后继续锁定地址', async context => {
+  const connection = makeConnection([], { key_configured: false, editable: true })
+  const { vm, connection: liveConnection, draft, submitKey } = detail(context, { connection })
+  assert.equal(vm.addressLockedByKey, false)
+
+  vm.startKeyChange()
+  assert.equal(vm.keyEditing, true)
+  assert.deepEqual(plain(vm.targetModels), [])
+  const secret = 'sk-empty-save-42'
+  vm.keyInput = { value: secret, focus() {} }
+  vm.onKeyInput({ target: { value: secret } })
+  const pending = vm.submitKey()
+  assert.equal(submitKey.mock.callCount(), 1)
+  assert.equal(submitKey.mock.calls[0].arguments[0], secret)
+  assert.deepEqual(plain(submitKey.mock.calls[0].arguments[1]), [])
+  assert.equal(vm.keyInput.value, '')
+  await pending
+  assert.equal(vm.keyEditing, false)
+  assert.equal(vm.keyOutcome.status, 'done')
+  assert.equal(vm.results.length, 0)
+
+  liveConnection.key_configured = true
+  draft.base_url = 'https://other.example/v1'
+  await flush()
+  assert.equal(vm.addressLockedByKey, true)
+  assert.equal(vm.addressInputDisabled, true)
+  assert.equal(vm.addressBlocked, true)
+})
+
 test('密钥只在提交瞬间读取并清空，按服务端清单确认且只重试失败项', async context => {
   const models = [
     makeModel('chat-1', 'KnowledgeQA'),

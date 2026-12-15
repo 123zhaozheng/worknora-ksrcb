@@ -720,7 +720,7 @@ useAssistantDataChange(() => {
           <span>{{ $t('bankAdmin.modelService.page.addKey') }}</span>
           <input ref="addKeyInput" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off"
             :placeholder="$t('bankAdmin.modelService.page.addKeyPlaceholder')" :disabled="addSaving" />
-          <small>{{ $t('bankAdmin.modelService.page.addKeyHint') }}</small>
+          <small>{{ $t('bankAdmin.modelService.common.keyPersistenceHint') }}</small>
         </label>
         <p v-if="addError" class="notice notice--error" role="alert">{{ addError }}</p>
         <div class="dialog-actions">
