@@ -440,3 +440,26 @@ func TestGroundAgentAnswerCorrectionContext(t *testing.T) {
 		require.NotContains(t, hint, sensitive)
 	}
 }
+
+func TestGroundAgentAnswerCrossDocumentScope(t *testing.T) {
+	exhibit := groundAgentTestSpan("e1", "doc-exhibit", "展品经核验后在分馆间流转。", 0, true)
+	outcome := groundAgentTestSpan("e2", "doc-outcome", "成果经核验后对外展示。", 0, true)
+	spans := []toolSpan{exhibit, outcome}
+	base := Answer{Question: "两个项目都经核验后对外展示吗？"}
+	rejected := `{"claims":[{"text":"两个项目均经核验后对外展示。","evidence":["e1","e2"]}],"missing":[]}`
+	snapshots, err := groundAgentAnswer(base, rejected, spans)
+	require.Error(t, err)
+	require.Nil(t, snapshots)
+	accepted := `{"claims":[` +
+		`{"text":"两个项目都需先核验。","evidence":["e1","e2"]},` +
+		`{"text":"成果经核验后对外展示。","evidence":["e2"]},` +
+		`{"limit":"两个项目均对外展示","evidence":["e1","e2"]}` +
+		`],"missing":[]}`
+	snapshots, err = groundAgentAnswer(base, accepted, spans)
+	require.NoError(t, err)
+	require.Len(t, snapshots, 3)
+	want := "两个项目都需先核验。[1][2]\n" +
+		"成果经核验后对外展示。[2]\n" +
+		"据此无法认定两个项目均对外展示。[1][2]"
+	require.Equal(t, want, snapshots[2].GeneratedAnswer)
+}

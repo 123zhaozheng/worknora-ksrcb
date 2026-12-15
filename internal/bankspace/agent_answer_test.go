@@ -302,3 +302,22 @@ func TestAgentAnswerReviewNotes(t *testing.T) {
 	require.True(t, snapshots[1].Documents[0].Readable)
 	require.Equal(t, []answerTableNote{{Text: "工单金额须依照维保费率折算。", Evidence: "e-fee"}}, answerReviewNotes(snapshots[1], spans))
 }
+
+func TestAgentAnswerCorrectionPreservesLimits(t *testing.T) {
+	const (
+		firstLimit  = "核验合成甲条件是否满足"
+		wrongNumber = "98765"
+		wrongText   = "合成丙指标为98765元。"
+		secondLimit = "核验合成乙条件是否满足"
+	)
+	raw := fmt.Sprintf(`{"claims":[{"limit":%q,"evidence":["e1"]},{"text":%q,"evidence":["e1"]},{"limit":%q,"evidence":["e1"]}],"missing":[]}`, firstLimit, wrongText, secondLimit)
+	spans := []toolSpan{groundAgentTestSpan("e1", "synthetic-limit", "合成资料记载基准值为12项。", 0, true)}
+	_, err := groundAgentAnswer(Answer{Question: "请核对合成指标。"}, raw, spans)
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "unsupported number")
+	prompt := answerCorrectionPrompt(raw, err)
+	require.Contains(t, prompt, "2 项")
+	for _, leaked := range []string{wrongNumber, wrongText, firstLimit, secondLimit} {
+		require.NotContains(t, prompt, leaked)
+	}
+}
