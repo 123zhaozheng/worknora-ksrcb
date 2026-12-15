@@ -118,6 +118,10 @@ function create() { if (isDept.value) actions.createDepartment(); else actions.c
 const open = (kb: LibrarySummary) => router.push({ name: 'knowledgeBaseDetail', params: { kbId: kb.kb_id } })
 const share = (kb: LibrarySummary) => router.push({ name: 'knowledgeBaseDetail', params: { kbId: kb.kb_id }, query: { tab: 'access' } })
 const canShare = (kb: LibrarySummary) => kb.my_level === 'manage'
+const rows = computed(() => visible.value.map(kb => {
+  const state = shareStateOf(kb, t)
+  return { kb, state, showShareState: canShare(kb) || state.tone === 'pending' }
+}))
 const rowMenu = (kb: LibrarySummary) => [
   { content: t('bankHome.spaces.copyLink'), value: 'copy' },
   ...(canShare(kb) ? [{ content: t('bankHome.spaces.accessSettings'), value: 'access' }] : []),
@@ -205,7 +209,7 @@ const owner = (kb: LibrarySummary) => kb.owner?.department_name ||
             <span role="columnheader" class="c-act"><span class="sr-only">{{ t('bankHome.spaces.columns.actions') }}</span></span>
           </div>
           <div class="lrows" :class="{ 'app-stagger': firstPaint }">
-            <div v-for="(kb, i) in visible" :key="kb.kb_id" class="lrow app-reveal-host" role="row" :style="{ '--i': i }" @click="open(kb)">
+            <div v-for="({ kb, state, showShareState }, i) in rows" :key="kb.kb_id" class="lrow app-reveal-host" role="row" :style="{ '--i': i }" @click="open(kb)">
               <span role="cell" class="c-name">
                 <span class="glyph" aria-hidden="true"><t-icon :name="kb.type === 'faq' ? 'chat-bubble-help' : 'book'" size="16px" /></span>
                 <span class="c-text">
@@ -217,7 +221,7 @@ const owner = (kb: LibrarySummary) => kb.owner?.department_name ||
               <span role="cell" class="c-owner"><span class="ellipsis" :title="owner(kb)">{{ owner(kb) }}</span></span>
               <span role="cell" class="c-status">
                 <AccessLevelTag :level="kb.my_level" hint />
-                <ShareStateDot v-if="canShare(kb) || shareStateOf(kb, t).tone === 'pending'" v-bind="shareStateOf(kb, t)" />
+                <ShareStateDot v-if="showShareState" v-bind="state" />
               </span>
               <span role="cell" class="c-num">{{ kb.document_count ?? 0 }}</span>
               <span role="cell" class="c-num c-time">{{ formatUpdated(kb.updated_at, t) }}</span>
@@ -235,7 +239,7 @@ const owner = (kb: LibrarySummary) => kb.owner?.department_name ||
         </div>
 
         <ul v-else class="grid" :class="{ 'app-stagger': firstPaint }">
-          <li v-for="(kb, i) in visible" :key="kb.kb_id" class="card app-lift" :style="{ '--i': i }">
+          <li v-for="({ kb, state, showShareState }, i) in rows" :key="kb.kb_id" class="card app-lift" :style="{ '--i': i }">
             <RouterLink class="card__main" :to="{ name: 'knowledgeBaseDetail', params: { kbId: kb.kb_id } }">
               <span class="card__top">
                 <span class="glyph glyph--lg" aria-hidden="true"><t-icon :name="kb.type === 'faq' ? 'chat-bubble-help' : 'book'" size="18px" /></span>
@@ -247,7 +251,7 @@ const owner = (kb: LibrarySummary) => kb.owner?.department_name ||
             </RouterLink>
             <div class="card__foot">
               <AccessLevelTag :level="kb.my_level" hint />
-              <ShareStateDot v-if="canShare(kb)" v-bind="shareStateOf(kb, t)" />
+              <ShareStateDot v-if="showShareState" v-bind="state" />
               <span class="card__actions">
                 <AppIconButton v-if="canShare(kb)" icon="share" :label="t('bankHome.spaces.accessSettings')" @click="share(kb)" />
                 <AppIconButton icon="link" :label="t('bankHome.spaces.copyLink')" @click="onRowMenu(kb, 'copy')" />
