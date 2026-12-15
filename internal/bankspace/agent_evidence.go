@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -86,7 +87,7 @@ var (
 	)
 	groundAgentQualifierClean = strings.NewReplacer("不仅", "", "不但", "", "不只", "", "节约", "", "签约", "", "合约", "", "制约", "")
 	groundAgentQualifierRules = []groundAgentQualifierRule{
-		{groundAgentApprox, regexp.MustCompile(`约为|大约|约莫|约计|约合|约【|约已脱敏|约若干|约一定|约…|约[0-9０-９一二三四五六七八九十百千万亿半]|大概|大致`)},
+		{groundAgentApprox, regexp.MustCompile(`约为|大约|约莫|约计|约合|约【|约已?脱敏|约若干|约一定|约…|约[0-9０-９一二三四五六七八九十百千万亿半]|大概|大致`)},
 		{groundAgentPrinciple, regexp.MustCompile(`原则上|原则而言|按原则|一般原则`)},
 		{groundAgentForecast, regexp.MustCompile(`预计|预期|预估|预测|初步预计|据预计|估计`)},
 		{groundAgentUpper, regexp.MustCompile(`不超过|不高于|最多|至多|最高|上限|封顶`)},
@@ -590,7 +591,7 @@ func groundAgentSelectCitation(claim string, span toolSpan) (Citation, string, e
 			continue
 		}
 		candidate := string(runes[trimmed.start:trimmed.end])
-		if groundAgentUnsafe(candidate) {
+		if groundAgentUnsafe(candidate) || strings.HasPrefix(candidate, "# ") || strings.HasPrefix(candidate, "##") {
 			continue
 		}
 		if !strings.HasPrefix(candidate, "|") {
@@ -657,7 +658,7 @@ func groundAgentClauses(text string) []string {
 			continue
 		}
 		var prefix string
-		for _, part := range strings.Split(sentence, "，") {
+		for _, part := range strings.FieldsFunc(sentence, func(r rune) bool { return r == '，' || r == '：' }) {
 			part = prefix + strings.TrimSpace(part)
 			prefix = ""
 			if part == "原则上" || part == "预计" || part == "按原则" || part == "据预计" || part == "一般原则" {
@@ -937,7 +938,21 @@ func groundAgentAnswer(base Answer, raw string, spans []toolSpan) ([]Answer, err
 					return nil, groundAgentErr("search-only answer exceeds the excerpt limit")
 				}
 			}
-			citation, region, selectErr := groundAgentSelectCitation(claim.text, span)
+			// A limit is about information absent from the source. Locate it
+			// using the facts it relies on instead of the absent proposition.
+			anchor := claim.text
+			if strings.HasPrefix(claim.text, groundAgentLimitPrefix) {
+				var facts []string
+				for _, other := range modelOutput.claims {
+					if !strings.HasPrefix(other.text, groundAgentLimitPrefix) && slices.Contains(other.evidence, evidenceID) {
+						facts = append(facts, other.text)
+					}
+				}
+				if len(facts) > 0 {
+					anchor = strings.Join(facts, " ")
+				}
+			}
+			citation, region, selectErr := groundAgentSelectCitation(anchor, span)
 			if selectErr != nil {
 				return nil, selectErr
 			}

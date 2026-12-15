@@ -169,6 +169,9 @@ func TestGroundAgentClauseScope(t *testing.T) {
 		source, claim string
 		ok            bool
 	}{
+		{"说明（签署前删除）：以下数值为建议值。", "说明要求签署前删除。", true},
+		{"本月可节约约【时长已脱敏】小时。", "本月可节约约脱敏值小时。", true},
+		{"原则上：受理后5个工作日内回复。", "受理后5个工作日内回复。", false},
 		{"旧方案不再受理，新方案期限为6个月。", "新方案期限为6个月。", true},
 		{"旧方案预计为3个月，新方案期限为6个月。", "新方案期限为6个月。", true},
 		{"旧方案期限为6个月，新方案预计为6个月。", "新方案为6个月。", false},
@@ -198,11 +201,12 @@ func TestGroundAgentClauseScope(t *testing.T) {
 }
 
 func TestGroundAgentDistinguishesLimitsFromFacts(t *testing.T) {
-	span := groundAgentTestSpan("e1", "doc", "计划受理新申请。", 0, true)
+	span := groundAgentTestSpan("e1", "doc", "# 本月已批准申请\n计划受理新申请。", 0, true)
 	base := Answer{Question: "是否已经批准新申请？"}
 	raw := `{"claims":[{"text":"计划受理新申请。","evidence":["e1"]},{"limit":"已经批准新申请","evidence":["e1"]}],"missing":[]}`
 	answers, err := groundAgentAnswer(base, raw, []toolSpan{span})
 	require.NoError(t, err)
+	require.Equal(t, "计划受理新申请。", answers[1].Citations[0].Sentence)
 	require.Equal(t, "计划受理新申请。[1]\n据此无法认定已经批准新申请。[1]", answers[1].GeneratedAnswer)
 	withoutMissing := strings.Replace(raw, `,"missing":[]`, "", 1)
 	again, err := groundAgentAnswer(base, withoutMissing, []toolSpan{span})
