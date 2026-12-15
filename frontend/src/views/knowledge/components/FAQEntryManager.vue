@@ -139,7 +139,7 @@
                       <div class="faq-question" :title="entry.standard_question">
                         {{ entry.standard_question }}
                       </div>
-                      <div class="faq-card-actions">
+                      <div class="faq-card-actions" @click.stop>
                         <t-popup v-if="canManage" v-model="entry.showMore" overlayClassName="card-more-popup"
                           trigger="click" destroy-on-close placement="bottom-right"
                           @visible-change="(visible: boolean) => (entry.showMore = visible)">
@@ -1236,7 +1236,7 @@ const handleEntryTagChange = async (entryId: number, value?: string) => {
   }
   try {
     await updateFAQEntryTagBatch(props.kbId, { updates: { [entryId]: normalizedValue } })
-    MessagePlugin.success(t('knowledgeEditor.messages.updateSuccess'))
+    MessagePlugin.success(t('common.updateSuccess'))
     await loadEntries()
     await loadTags(true)
   } catch (error: any) {
@@ -1518,10 +1518,10 @@ const handleSubmitEntry = async () => {
     }
     if (editorMode.value === 'create') {
       await createFAQEntry(props.kbId, payload)
-      MessagePlugin.success(t('knowledgeEditor.messages.createSuccess'))
+      MessagePlugin.success(t('common.createSuccess'))
     } else if (currentEntryId.value) {
       await updateFAQEntry(props.kbId, currentEntryId.value, payload)
-      MessagePlugin.success(t('knowledgeEditor.messages.updateSuccess'))
+      MessagePlugin.success(t('common.saveSuccess'))
     }
     editorVisible.value = false
     await loadEntries()
@@ -1568,7 +1568,7 @@ const handleBatchTag = async () => {
       updates[id] = batchTagValue.value ? Number(batchTagValue.value) : null
     })
     await updateFAQEntryTagBatch(props.kbId, { updates })
-    MessagePlugin.success(t('knowledgeEditor.messages.updateSuccess'))
+    MessagePlugin.success(t('common.updateSuccess'))
     batchTagDialogVisible.value = false
     selectedRowKeys.value = []
     await loadEntries()
