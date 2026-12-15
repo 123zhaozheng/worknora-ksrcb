@@ -378,19 +378,23 @@ func groundAgentCanonicalDecimal(value string) string {
 	return canonical
 }
 
+func groundAgentDateKey(year, month, day string) string {
+	return "date:" + year + "-" + strings.TrimPrefix(month, "0") + "-" + strings.TrimPrefix(day, "0")
+}
+
 func groundAgentNormalizeNumber(raw string) (string, bool) {
 	normalized := strings.ReplaceAll(groundAgentNormalizeFullwidth(raw), " ", "")
 	if matches := groundAgentDateCNRE.FindStringSubmatch(normalized); matches != nil {
 		if matches[3] == "" {
-			return fmt.Sprintf("date:%s-%s:", matches[1], matches[2]), true
+			return groundAgentDateKey(matches[1], matches[2], ""), true
 		}
-		return fmt.Sprintf("date:%s-%s-%s", matches[1], matches[2], matches[3]), true
+		return groundAgentDateKey(matches[1], matches[2], matches[3]), true
 	}
 	if matches := groundAgentDateOnlyCNRE.FindStringSubmatch(normalized); matches != nil {
 		return "year:" + matches[1], true
 	}
 	if matches := groundAgentDateSepRE.FindStringSubmatch(normalized); matches != nil {
-		return fmt.Sprintf("date:%s-%s-%s", matches[1], matches[2], matches[3]), true
+		return groundAgentDateKey(matches[1], matches[2], matches[3]), true
 	}
 	if matches := groundAgentDateMDRE.FindStringSubmatch(normalized); matches != nil {
 		return fmt.Sprintf("monthday:%s-%s", matches[1], matches[2]), true

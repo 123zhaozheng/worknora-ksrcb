@@ -3,7 +3,6 @@ package bankspace
 import (
 	"context"
 	"math"
-	"strconv"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -46,7 +45,14 @@ func TestBankRetrievalRequest(t *testing.T) {
 	for _, mode := range []string{"hybrid", "keyword", "vector"} {
 		settings.Mode = mode
 		require.NoError(t, settings.validate())
-		params := settings.params("问题", []string{"allowed"}, "vector", "bank-rank")
+		effective := mode
+		if mode == "vector" {
+			effective = ToolModeSemantic
+		}
+		group := toolSearchGroup{matchCount: settings.Recall, kbIDs: []string{"allowed"}, documents: []string{"visible"}}
+		setup := toolSearchRerankSetup{modelID: "bank-rank", valid: true, threshold: settings.Threshold}
+		params := toolSearchSearchParams("问题", effective, group, toolSearchRerankOptions(setup, settings.Rerank, settings.TopK))
+		require.Equal(t, []string{"visible"}, params.KnowledgeIDs)
 		require.Equal(t, 40, params.MatchCount)
 		require.Equal(t, 2, params.Rerank.TopK)
 		require.Zero(t, *params.Rerank.Threshold)
@@ -57,9 +63,8 @@ func TestBankRetrievalRequest(t *testing.T) {
 		require.Equal(t, mode == "vector", params.DisableKeywordsMatch)
 	}
 	settings.Rerank = false
-	params := settings.params("问题", nil, "vector", "bank-rank")
-	require.False(t, params.Rerank.IsEnabled())
-	require.Empty(t, params.Rerank.ModelID)
+	params := toolSearchSearchParams("问题", ToolModeHybrid, toolSearchGroup{matchCount: settings.TopK}, toolSearchRerankOptions(toolSearchRerankSetup{valid: true}, settings.Rerank, settings.TopK))
+	require.Nil(t, params.Rerank)
 	require.Equal(t, 2, params.MatchCount)
 	for _, change := range []func(*retrievalPolicy){
 		func(input *retrievalPolicy) { input.Mode = "unknown" },
@@ -77,30 +82,16 @@ func TestBankRetrievalRequest(t *testing.T) {
 	}
 }
 
-func TestBankRetrievalCheckOnly(t *testing.T) {
-	fixture := newBankClauseFixture()
-	first := fixture.hit("first", bankClauseTitle, bankClauseSentence)
-	other := fixture.hit("other", bankClauseTitle, bankClauseOther)
-	libs := map[string]searchLibrary{"rules": {kbRow: kbRow{ID: "rules", TenantID: 1}, Access: Access{Level: LevelRead}}}
-	answer := Answer{Question: bankClauseQuestion}
-	collectEvidence(&answer, []*types.SearchResult{first}, nil, fixture.docs, fixture.chunks, libs, other)
-	require.Empty(t, answer.Citations)
-	require.Len(t, answer.Documents, 1)
-	require.Equal(t, first.KnowledgeID, answer.Documents[0].ID)
-	many := []*types.SearchResult{first}
-	for index := 1; index < 10; index++ {
-		many = append(many, fixture.hit(strconv.Itoa(index), bankClauseTitle, bankClauseSentence))
-	}
-	overflow := Answer{Question: bankClauseQuestion}
-	collectEvidence(&overflow, append(many, other), nil, fixture.docs, fixture.chunks, libs)
-	require.Empty(t, overflow.Citations)
-	require.Len(t, overflow.Documents, 10)
-	empty := Answer{Question: bankClauseQuestion}
-	collectEvidence(&empty, nil, nil, fixture.docs, fixture.chunks, libs, other)
-	require.Empty(t, empty.Citations)
-	require.Empty(t, empty.Documents)
-	other.ContentRevision--
-	current := Answer{Question: bankClauseQuestion}
-	collectEvidence(&current, []*types.SearchResult{first}, nil, fixture.docs, fixture.chunks, libs, other)
-	require.Len(t, current.Citations, 1)
+func TestBankRetrievalRequiresCitedFacts(t *testing.T) {
+	first := b11ClauseSpan("e1", "first", 0, 1, bankClauseSentence, false)
+	other := b11ClauseSpan("e2", "other", 1, 1, "第二条 经营贷年化利率为4.20%，最长期限为12个月。", false)
+	base := Answer{Question: bankClauseQuestion}
+	// A retrieved but uncited passage cannot supply numbers for a claim.
+	_, err := groundAgentAnswer(base, b11OneClaimRaw(t, bankClauseSentence, "e2"), []toolSpan{first, other})
+	require.Error(t, err)
+	snapshots, err := groundAgentAnswer(base, b11OneClaimRaw(t, bankClauseSentence, "e1"), []toolSpan{first, other})
+	require.NoError(t, err)
+	answer := b11LastAnswer(t, snapshots)
+	require.Len(t, answer.Citations, 1)
+	require.Equal(t, "first", answer.Citations[0].ChunkID)
 }

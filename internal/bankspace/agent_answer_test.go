@@ -113,6 +113,42 @@ func TestAgentAnswerAuditsBeforeSegmentsAndReplaysOnce(t *testing.T) {
 	require.Empty(t, executor.memory.history(ctx, f.svc, actor, "personal", question.SessionID))
 }
 
+func TestAgentAnswerCorrectsUnverifiedClaimOnce(t *testing.T) {
+	for _, valid := range []bool{true, false} {
+		f, actor, executor, client := newAgentAnswerTest(t)
+		ctx := retrievalWebContext(t, actor, actor.TenantID)
+		normal := client.streamFn
+		const wrong = `{"claims":[{"text":"登记日为2026年6月8日。","evidence":["e1"]}],"missing":[]}`
+		client.streamFn = func(ctx context.Context, input []chat.Message, opts chat.ChatOptions, send func(types.StreamResponse) bool) error {
+			if input[len(input)-1].ToolCallID == "doc-read" {
+				return qaRunnerSend(ctx, send, qaRunnerFinalFrames(wrong)...)
+			}
+			return normal(ctx, input, opts, send)
+		}
+		client.chatFn = func(ctx context.Context, input []chat.Message, opts chat.ChatOptions) (*types.ChatResponse, error) {
+			require.Empty(t, opts.Tools)
+			require.NotContains(t, fmt.Sprint(input), "6月8日")
+			text := wrong
+			if valid {
+				text = strings.ReplaceAll(wrong, "6月8日", "6月2日")
+			}
+			return &types.ChatResponse{Content: text, FinishReason: "stop"}, nil
+		}
+		answer, err := executor.run(ctx, actor, sampleAgentQuestion("correction"), nil)
+		require.Len(t, client.chatCalls, 1)
+		if valid {
+			require.NoError(t, err)
+			require.Contains(t, answer.GeneratedAnswer, "6月2日")
+		} else {
+			require.ErrorIs(t, err, ErrUnavailable)
+			require.Empty(t, answer.GeneratedAnswer)
+		}
+		var attempts int64
+		require.NoError(t, f.db.Table("bank_agent_tool_attempts").Where("tool = ?", "chat_model").Count(&attempts).Error)
+		require.Equal(t, int64(4), attempts)
+	}
+}
+
 func TestAgentAnswerEmptyScopeSkipsModel(t *testing.T) {
 	f, actor, executor, client := newAgentAnswerTest(t)
 	ctx := retrievalWebContext(t, actor, actor.TenantID)

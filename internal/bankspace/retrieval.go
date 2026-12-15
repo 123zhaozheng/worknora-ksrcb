@@ -5,7 +5,6 @@ import (
 	"math"
 	"net/http"
 
-	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
@@ -99,16 +98,4 @@ func (s *Service) registerRetrieval(group *gin.RouterGroup) {
 			reply(c, settings, err)
 		}
 	})
-}
-
-func (policy retrievalPolicy) params(query string, group []string, embeddingID, rerankID string) types.SearchParams {
-	count := policy.Recall
-	if !policy.Rerank {
-		count, rerankID = policy.TopK, ""
-	}
-	return types.SearchParams{
-		QueryText: query, MatchCount: count, KnowledgeBaseIDs: group, SkipContextEnrichment: true,
-		DisableVectorMatch: embeddingID == "" || policy.Mode == "keyword", DisableKeywordsMatch: policy.Mode == "vector",
-		Rerank: &types.RerankOptions{Enabled: &policy.Rerank, ModelID: rerankID, TopK: policy.TopK, Threshold: &policy.Threshold},
-	}
 }

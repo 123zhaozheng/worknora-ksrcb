@@ -39,7 +39,7 @@ func newBankSpace(params RouterParams) *bankspace.Service {
 // registerBankSpace mounts /api/v1/bank/space and the public registration
 // status routes, and wires the space levels into the native route guards.
 func registerBankSpace(v1 *gin.RouterGroup, params RouterParams, space *bankspace.Service) {
-	space.RegisterSearch(v1, params.KBService, params.KnowledgeService, bankSearchAudit)
+	space.RegisterSearch(v1, params.KBService, params.KnowledgeService, bankSearchAudit, params.ChunkService)
 	space.Register(v1)
 	public := v1.Group("", middleware.PublicAuthRateLimit())
 	bankspace.RegisterPublic(public, func(c *gin.Context) *bankenrollment.Store {

@@ -3,6 +3,7 @@ package bankspace
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -63,12 +64,13 @@ func gatewayChat(t *testing.T) (chat.Chat, chat.ChatOptions) {
 	if err != nil {
 		t.Fatal("cannot read QA sampling profile")
 	}
-	client, err := models.GetChatModel(ctx, model.ID)
+	client, err := s.answerChat(ctx, model)
 	if err != nil || client == nil {
 		t.Fatal("cannot initialize the configured QA model")
 	}
 	options := *answerGenerationOptions(model, profile)
-	resolved, err := chat.Resolve(chat.ConfigFromModel(model, "", ""))
+	config, specialized := answerChatConfig(model)
+	resolved, err := chat.Resolve(config)
 	if err != nil || resolved.API != api.APIOpenAICompletions || mcCanonicalBase(resolved.BaseURL) != base {
 		t.Fatal("unexpected gateway protocol or destination")
 	}
@@ -84,6 +86,9 @@ func gatewayChat(t *testing.T) (chat.Chat, chat.ChatOptions) {
 		body, err := encoder.BuildRequestBody([]chat.Message{{Role: "user", Content: "test"}}, &probe, true)
 		if err != nil || body["tools"] == nil || body["stream"] != true {
 			t.Fatal("cannot serialize tool request")
+		}
+		if specialized && fmt.Sprint(body["thinking"]) != "map[type:disabled]" {
+			t.Fatal("QA reasoning switch missing")
 		}
 		t.Logf("serializer choice=%v parallel=%v temperature=%v top_p=%v max_tokens=%v max_completion_tokens=%v",
 			body["tool_choice"], body["parallel_tool_calls"], body["temperature"], body["top_p"], body["max_tokens"], body["max_completion_tokens"])

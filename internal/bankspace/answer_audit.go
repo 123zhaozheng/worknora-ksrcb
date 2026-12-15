@@ -3,10 +3,11 @@ package bankspace
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/Tencent/WeKnora/internal/types"
@@ -142,7 +143,7 @@ nextRecord:
 		for _, citation := range answer.Citations {
 			chunk := chunks[citation.ChunkID]
 			if !matchesSource(chunk, docs[citation.DocumentID]) || chunk.ContentRevision != citation.Revision ||
-				!strings.Contains(maskSensitiveText(chunk.Content), citation.Sentence) {
+				!matchesHistoricalCitation(chunk, citation) {
 				continue nextRecord
 			}
 		}
@@ -156,6 +157,16 @@ nextRecord:
 		return nil, ErrUnavailable
 	}
 	return visible, nil
+}
+
+func matchesHistoricalCitation(chunk types.Chunk, citation Citation) bool {
+	start, end := citation.Start-chunk.StartAt, citation.End-chunk.StartAt
+	text, err := safeToolSpan(chunk.Content, start, end)
+	if err != nil || chunk.ChunkIndex != citation.ChunkIndex {
+		return false
+	}
+	// Older answers used a variable-length replacement but stored the original offsets.
+	return text == citation.Sentence || maskSensitiveText(string([]rune(chunk.Content)[start:end])) == citation.Sentence
 }
 
 func (s *Service) feedback(ctx context.Context, actor Actor, id, value string) error {
@@ -189,15 +200,19 @@ func (s *Service) feedback(ctx context.Context, actor Actor, id, value string) e
 	})
 }
 
-func (s *Service) RegisterSearch(api *gin.RouterGroup, libraries interfaces.KnowledgeBaseService, documents interfaces.KnowledgeService, forDB func(*gorm.DB) interfaces.AuditLogService) {
+func (s *Service) RegisterSearch(api *gin.RouterGroup, libraries interfaces.KnowledgeBaseService, documents interfaces.KnowledgeService, forDB func(*gorm.DB) interfaces.AuditLogService, chunks ...interfaces.ChunkService) {
 	if libraries == nil || documents == nil || forDB == nil {
 		return
 	}
 	s.search = &searchServices{libraries, documents, forDB}
+	executor := &agentExecutor{service: s}
+	if len(chunks) > 0 {
+		executor.chunks = chunks[0]
+	}
 	audit := forDB(s.db)
 	api.Use(func(c *gin.Context) {
 		path := c.FullPath()
-		question := path == "/api/v1/bank/space/answers" && c.Request.Method == http.MethodPost
+		question := (path == "/api/v1/bank/space/answers" || path == "/api/v1/bank/space/answers/stream") && c.Request.Method == http.MethodPost
 		if !question && path != "/api/v1/knowledge/search" && path != "/api/v1/knowledge-bases/:id/hybrid-search" {
 			c.Next()
 			return
@@ -211,7 +226,7 @@ func (s *Service) RegisterSearch(api *gin.RouterGroup, libraries interfaces.Know
 		defer cancel()
 		outcome := types.AuditOutcomeSuccess
 		action, target := types.AuditAction("bank.search"), "retrieval"
-		if c.Writer.Status() >= 400 || len(c.Errors) > 0 {
+		if c.Writer.Status() >= 400 || len(c.Errors) > 0 || c.GetBool("bank.answer.failed") {
 			outcome = types.AuditOutcomeFailed
 		}
 		if question {
@@ -220,19 +235,19 @@ func (s *Service) RegisterSearch(api *gin.RouterGroup, libraries interfaces.Know
 			}
 			action, target = "bank.answer", "answer"
 		}
-		_ = audit.Log(ctx, &types.AuditLog{TenantID: actor.TenantID, ActorUserID: actor.UserID,
+		event := types.AuditLog{TenantID: actor.TenantID, ActorUserID: actor.UserID,
 			Action: action, TargetType: target, TargetID: uuid.NewString(),
-			RequestPath: path, RequestMethod: c.Request.Method, Outcome: outcome})
-	})
-	group := api.Group("/bank/space/answers", requireWeb)
-	group.POST("", func(c *gin.Context) {
-		var question Question
-		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
-		if bind(c, &question) {
-			answer, err := s.ask(c.Request.Context(), actorOf(c), question)
-			reply(c, answer, err)
+			RequestPath: path, RequestMethod: c.Request.Method, Outcome: outcome}
+		_ = audit.Log(ctx, &event)
+		if question {
+			event.ID = 0
+			event.Action, event.TargetType = "bank.search", "retrieval"
+			_ = audit.Log(ctx, &event)
 		}
 	})
+	group := api.Group("/bank/space/answers", requireWeb)
+	group.POST("", executor.handler(false))
+	group.POST("/stream", executor.handler(true))
 	group.GET("", func(c *gin.Context) {
 		history, err := s.answerHistory(c.Request.Context(), actorOf(c), "")
 		reply(c, history, err)
@@ -247,4 +262,48 @@ func (s *Service) RegisterSearch(api *gin.RouterGroup, libraries interfaces.Know
 			reply(c, body, err)
 		}
 	})
+}
+
+func (executor *agentExecutor) handler(streaming bool) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var input agentQuestion
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 4096)
+		decoder := json.NewDecoder(c.Request.Body)
+		decoder.DisallowUnknownFields()
+		if decoder.Decode(&input) != nil || decoder.Decode(new(any)) != io.EOF {
+			fail(c, invalid("请求参数格式错误"))
+			return
+		}
+		if input.RequestID != "" && uuid.Validate(input.RequestID) != nil {
+			fail(c, invalid("请求编号无效"))
+			return
+		}
+		var send answerSink
+		if streaming {
+			send = func(event AnswerEvent) error {
+				data, err := json.Marshal(event)
+				if err != nil {
+					return err
+				}
+				if !c.Writer.Written() {
+					c.Header("Content-Type", "text/event-stream; charset=utf-8")
+					c.Header("Cache-Control", "private, no-store, no-transform")
+					c.Header("X-Accel-Buffering", "no")
+				}
+				if _, err := fmt.Fprintf(c.Writer, "event: %s\ndata: %s\n\n", event.Kind, data); err != nil {
+					return err
+				}
+				c.Writer.Flush()
+				return nil
+			}
+		}
+		answer, err := executor.run(c.Request.Context(), actorOf(c), input, send)
+		if err != nil && c.Writer.Written() {
+			c.Set("bank.answer.failed", true)
+			return
+		}
+		if !streaming || err != nil {
+			reply(c, answer, err)
+		}
+	}
 }

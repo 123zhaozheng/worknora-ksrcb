@@ -45,6 +45,7 @@ let requestId = ''
 let controller: AbortController | undefined
 let version = 0
 let lastSeq = 0
+let restartNeeded = false
 let governance: AnswerGovernance = {}
 let governanceReady = false
 
@@ -57,6 +58,7 @@ function resetAnswer() {
   governance = {}
   governanceReady = false
   lastSeq = 0
+  restartNeeded = false
 }
 
 function errorMessage(error: unknown) {
@@ -75,6 +77,7 @@ function applySnapshot(snapshot: Answer) {
 }
 
 function handleEvent(event: AnswerStreamEvent) {
+  if (event.kind === 'interrupted' || event.kind === 'error') restartNeeded = true
   if (event.seq <= lastSeq) {
     if (event.kind === 'interrupted' || event.kind === 'error') {
       failureMessage.value = event.message || (event.kind === 'interrupted' ? '回答生成已中断，请重试。' : '回答生成失败，请重试。')
@@ -129,6 +132,7 @@ async function runStream(target: AbortController, runVersion: number, retry: boo
     })
   } catch (error) {
     if (target.signal.aborted || controller !== target || runVersion !== version) return
+    if (error && typeof error === 'object' && 'status' in error && error.status === 409) restartNeeded = true
     failureMessage.value = errorMessage(error)
   } finally {
     if (!target.signal.aborted && controller === target && runVersion === version) {
@@ -162,12 +166,19 @@ function stop() {
   controller = undefined
   pending.value = false
   failureMessage.value = ''
+  restartNeeded = true
   stopped.value = true
 }
 
 function retryStream() {
   if (pending.value || !requestId) return
   controller?.abort()
+  // A dropped connection can replay an audited result. A terminal cancellation
+  // must start a new request and receive a fresh governance event.
+  if (restartNeeded) {
+    resetAnswer()
+    requestId = newUuid()
+  }
   const target = new AbortController()
   controller = target
   const runVersion = ++version

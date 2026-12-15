@@ -76,7 +76,10 @@ type qaAgentConfig struct {
 	Tools       []chat.Tool
 	Invoke      func(ctx context.Context, name, args string) (string, error)
 	BeforeModel func(context.Context) error
-	Observe     func(context.Context, qaAgentEvent) error
+	// Review may request one tool-free correction of a complete candidate.
+	// Only the trusted instruction, never rejected model output, is replayed.
+	Review  func(context.Context, string) (string, error)
+	Observe func(context.Context, qaAgentEvent) error
 }
 
 type qaAgentTimeouts struct {
@@ -312,7 +315,20 @@ func runQAAgentWithTimeouts(ctx context.Context, cfg qaAgentConfig, timeouts qaA
 	}
 	if runErr == nil {
 		if finalMessage != nil {
-			return qaFinalText(finalMessage.Content)
+			text, err := qaFinalText(finalMessage.Content)
+			if err != nil || cfg.Review == nil {
+				return text, err
+			}
+			instruction, err := cfg.Review(runCtx, text)
+			if err != nil || instruction == "" {
+				return text, err
+			}
+			input, err := rt.buildFinalMessages(true)
+			if err != nil {
+				return "", err
+			}
+			input = append(input, schema.UserMessage(instruction))
+			return runQAAgentFinalWithMessages(runCtx, rt, chatModel, input)
 		}
 		if evidenceCtx.Err() != nil {
 			return runQAAgentFinal(runCtx, rt, chatModel)

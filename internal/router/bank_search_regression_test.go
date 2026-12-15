@@ -32,6 +32,7 @@ const bankSearchTerm = "跨行清算"
 type bankSearchFixture struct {
 	db         *gorm.DB
 	space      *bankspace.Service
+	chunks     interfaces.ChunkService
 	router     *gin.Engine
 	seq        int
 	vectorOnly bool
@@ -64,6 +65,10 @@ func runBankSearch(t *testing.T, test func(*testing.T, *bankSearchFixture)) {
 
 func (fixture *bankSearchFixture) routes(t *testing.T, models interfaces.ModelService, engines interfaces.RetrieveEngineRegistry) {
 	t.Helper()
+	if models == nil {
+		models = newEvalModels()
+	}
+	fixture.space = bankspace.New(fixture.db, bankspace.Options{Models: models})
 	enabled := true
 	cfg := &config.Config{Tenant: &config.TenantConfig{EnableRBAC: &enabled}}
 	libraries := repository.NewKnowledgeBaseRepository(fixture.db)
@@ -80,13 +85,14 @@ func (fixture *bankSearchFixture) routes(t *testing.T, models interfaces.ModelSe
 	baseHandler := handler.NewKnowledgeBaseHandler(cfg, bases, knowledge, shares, nil, nil, nil, nil, nil, nil)
 	docHandler := handler.NewKnowledgeHandler(cfg, knowledge, bases, shares, nil, nil, nil, nil, nil, nil)
 	chunkService := service.NewChunkService(chunks, docs, libraries, models, engines, nil, nil, nil)
+	fixture.chunks = chunkService
 	chunkHandler := handler.NewChunkHandler(chunkService, knowledge)
 	guards := newRBACGuards(cfg, baseHandler, docHandler, chunkHandler, nil, bases, knowledge, chunkService, shares)
 	guards.installBankSpace(fixture.space)
 	fixture.router = gin.New()
 	fixture.router.Use(middleware.ErrorHandler())
 	api := fixture.router.Group("/api/v1")
-	fixture.space.RegisterSearch(api, bases, knowledge, bankSearchAudit)
+	fixture.space.RegisterSearch(api, bases, knowledge, bankSearchAudit, chunkService)
 	RegisterKnowledgeRoutes(api, docHandler, guards)
 	RegisterChunkRoutes(api, chunkHandler, guards)
 	RegisterKnowledgeBaseRoutes(api, baseHandler, guards)
@@ -95,7 +101,14 @@ func (fixture *bankSearchFixture) routes(t *testing.T, models interfaces.ModelSe
 
 func (fixture *bankSearchFixture) user(t *testing.T, name string, admin bool) bankspace.Actor {
 	t.Helper()
-	tenant := types.Tenant{Name: name + "的个人资料", Status: "active"}
+	engine := fixture.retrieverEngine()
+	tenant := types.Tenant{
+		Name: name + "的个人资料", Status: "active",
+		RetrieverEngines: types.RetrieverEngines{Engines: []types.RetrieverEngineParams{
+			{RetrieverEngineType: engine, RetrieverType: types.VectorRetrieverType},
+			{RetrieverEngineType: engine, RetrieverType: types.KeywordsRetrieverType},
+		}},
+	}
 	require.NoError(t, fixture.db.Create(&tenant).Error)
 	user := types.User{ID: uuid.NewString(), Username: name, Email: name + "@example.invalid",
 		TenantID: tenant.ID, PasswordHash: "unused", IsActive: true, IsSystemAdmin: admin}
@@ -148,17 +161,15 @@ func (fixture *bankSearchFixture) request(t *testing.T, actor bankspace.Actor, p
 
 func (fixture *bankSearchFixture) requestMethod(t *testing.T, actor bankspace.Actor, method, path string, body any, status int) []byte {
 	t.Helper()
-	var payload []byte
-	if body != nil {
-		var err error
-		payload, err = json.Marshal(body)
-		require.NoError(t, err)
-	}
+	response := fixture.serve(t, actor, method, path, body, nil)
+	require.Equal(t, status, response.Code, "%s %s\n%s", method, path, response.Body.String())
+	return response.Body.Bytes()
+}
+
+func (fixture *bankSearchFixture) requestContext(t *testing.T, actor bankspace.Actor) context.Context {
+	t.Helper()
 	tenant := &types.Tenant{ID: actor.TenantID}
-	engine := types.SQLiteRetrieverEngineType
-	if fixture.nativePG {
-		engine = types.PostgresRetrieverEngineType
-	}
+	engine := fixture.retrieverEngine()
 	tenant.RetrieverEngines.Engines = []types.RetrieverEngineParams{
 		{RetrieverEngineType: engine, RetrieverType: types.VectorRetrieverType},
 		{RetrieverEngineType: engine, RetrieverType: types.KeywordsRetrieverType},
@@ -168,13 +179,38 @@ func (fixture *bankSearchFixture) requestMethod(t *testing.T, actor bankspace.Ac
 	ctx = context.WithValue(ctx, types.TenantInfoContextKey, tenant)
 	ctx = context.WithValue(ctx, types.UserIDContextKey, actor.UserID)
 	ctx = types.WithPrincipal(ctx, types.Principal{Type: types.PrincipalWebUser, ID: actor.UserID})
-	ctx = types.WithPrincipalAuthSource(ctx, types.AuthSourceWeb)
-	req := httptest.NewRequestWithContext(ctx, method, "/api/v1"+path, bytes.NewReader(payload))
+	return types.WithPrincipalAuthSource(ctx, types.AuthSourceWeb)
+}
+
+func (fixture *bankSearchFixture) retrieverEngine() types.RetrieverEngineType {
+	if fixture.nativePG {
+		return types.PostgresRetrieverEngineType
+	}
+	return types.SQLiteRetrieverEngineType
+}
+
+func (fixture *bankSearchFixture) serve(
+	t *testing.T,
+	actor bankspace.Actor,
+	method, path string,
+	body any,
+	headers map[string]string,
+) *httptest.ResponseRecorder {
+	t.Helper()
+	var payload []byte
+	if body != nil {
+		var err error
+		payload, err = json.Marshal(body)
+		require.NoError(t, err)
+	}
+	req := httptest.NewRequestWithContext(fixture.requestContext(t, actor), method, "/api/v1"+path, bytes.NewReader(payload))
 	req.Header.Set("Content-Type", "application/json")
+	for name, value := range headers {
+		req.Header.Set(name, value)
+	}
 	response := httptest.NewRecorder()
 	fixture.router.ServeHTTP(response, req)
-	require.Equal(t, status, response.Code, "%s %s\n%s", method, path, response.Body.String())
-	return response.Body.Bytes()
+	return response
 }
 
 func (fixture *bankSearchFixture) titles(t *testing.T, actor bankspace.Actor, want ...*types.Knowledge) {
@@ -205,6 +241,80 @@ func (fixture *bankSearchFixture) titles(t *testing.T, actor bankspace.Actor, wa
 		require.Equal(t, expected.KnowledgeBaseID, got.KnowledgeBaseID)
 		require.Equal(t, expected.KnowledgeBaseName, got.KnowledgeBaseName)
 	}
+}
+
+type bankToolCapability struct {
+	KBID           string   `json:"kb_id"`
+	AllowedActions []string `json:"allowed_actions"`
+	AvailableModes []string `json:"available_modes"`
+	ReadScope      string   `json:"read_scope"`
+	OutputPolicy   struct {
+		ExcerptOnly bool `json:"excerpt_only"`
+	} `json:"output_policy"`
+}
+
+func TestBankRegressionToolScope(t *testing.T) {
+	runBankSearch(t, func(t *testing.T, fixture *bankSearchFixture) {
+		fixture.routes(t, newEvalModels(), nil)
+		owner := fixture.user(t, "owner", false)
+		searcher := fixture.user(t, "searcher", false)
+		reader := fixture.user(t, "reader", false)
+		base := fixture.library(t, owner, "清算制度")
+		doc := fixture.document(t, base, bankSearchTerm+"操作细则", types.DocumentControl{})
+		require.NoError(t, fixture.db.Create(&types.Chunk{
+			ID: uuid.NewString(), TenantID: base.TenantID, KnowledgeBaseID: base.ID, KnowledgeID: doc.ID,
+			Content: "跨行清算须在十六时前完成。", ChunkType: types.ChunkTypeText, IsEnabled: true, IndexStatus: "ready",
+		}).Error)
+		searchGrant := fixture.grant(t, owner, base, bankspace.SubjectUser, searcher.UserID, bankspace.LevelSearchOnly)
+		fixture.grant(t, owner, base, bankspace.SubjectUser, reader.UserID, bankspace.LevelRead)
+
+		_, err := fixture.space.NewWebToolScope(context.Background(), reader, "all")
+		require.ErrorIs(t, err, bankspace.ErrForbidden)
+
+		open := func(actor bankspace.Actor) (context.Context, *bankspace.ToolSession) {
+			t.Helper()
+			ctx := fixture.requestContext(t, actor)
+			scope, scopeErr := fixture.space.NewWebToolScope(ctx, actor, "all")
+			require.NoError(t, scopeErr)
+			return ctx, bankspace.NewToolSession(scope, fixture.chunks)
+		}
+		capabilities := func(session *bankspace.ToolSession, ctx context.Context) (bankspace.ToolResult, []bankToolCapability) {
+			t.Helper()
+			result := session.Run(ctx, "list_knowledge_bases", "{}")
+			raw, marshalErr := json.Marshal(result.Items)
+			require.NoError(t, marshalErr)
+			var items []bankToolCapability
+			require.NoError(t, json.Unmarshal(raw, &items))
+			return result, items
+		}
+
+		readerCtx, readerSession := open(reader)
+		result, items := capabilities(readerSession, readerCtx)
+		require.Equal(t, "ok", result.Status)
+		require.Len(t, items, 1)
+		require.NotEmpty(t, items[0].KBID)
+		require.NotEqual(t, base.ID, items[0].KBID)
+		require.ElementsMatch(t, []string{
+			bankspace.ToolActionListDocuments, bankspace.ToolActionSearchKnowledge, bankspace.ToolActionReadDocument,
+		}, items[0].AllowedActions)
+		require.Equal(t, bankspace.ToolReadScopeContext, items[0].ReadScope)
+		require.False(t, items[0].OutputPolicy.ExcerptOnly)
+
+		searcherCtx, searcherSession := open(searcher)
+		result, items = capabilities(searcherSession, searcherCtx)
+		require.Equal(t, "ok", result.Status)
+		require.Len(t, items, 1)
+		require.ElementsMatch(t, []string{
+			bankspace.ToolActionListDocuments, bankspace.ToolActionSearchKnowledge,
+		}, items[0].AllowedActions)
+		require.Equal(t, bankspace.ToolReadScopeExcerpt, items[0].ReadScope)
+		require.True(t, items[0].OutputPolicy.ExcerptOnly)
+
+		require.NoError(t, fixture.space.DeleteGrant(t.Context(), owner, base.ID, searchGrant))
+		result, items = capabilities(searcherSession, searcherCtx)
+		require.Equal(t, "empty", result.Status)
+		require.Empty(t, items)
+	})
 }
 
 func TestBankRegressionTitleSearch(t *testing.T) {

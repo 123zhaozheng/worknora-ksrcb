@@ -66,6 +66,16 @@ func TestGroundAgentAnswerParaphraseAndRelevantCitation(t *testing.T) {
 	require.Equal(t, []AnswerPart{{Field: "", Citations: []int{0}}}, answer.Parts)
 }
 
+func TestGroundAgentAnswerEquivalentDateNotation(t *testing.T) {
+	span := groundAgentTestSpan("e1", "doc-date", "项目登记日为2025年6月3日。", 0, true)
+	for _, date := range []string{"2025-06-03", "2025年06月03日"} {
+		raw := fmt.Sprintf(`{"claims":[{"text":"登记日为%s。","evidence":["e1"]}],"missing":[]}`, date)
+		answers, err := groundAgentAnswer(Answer{}, raw, []toolSpan{span})
+		require.NoError(t, err)
+		require.Equal(t, span.Citation, answers[0].Citations[0])
+	}
+}
+
 func TestGroundAgentAnswerRetainsBothDatesInSameChunk(t *testing.T) {
 	span := groundAgentTestSpan("e1", "two-events", "首期登记日为2026年4月1日。确认日为2026年5月2日。", 20, true)
 	raw := `{"claims":[{"text":"2026年4月1日登记，2026年5月2日确认。","evidence":["e1"]}],"missing":[]}`

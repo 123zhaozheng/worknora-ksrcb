@@ -3,17 +3,16 @@ package bankspace
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"strings"
 	"testing"
 	"time"
 	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/models/api"
 	"github.com/Tencent/WeKnora/internal/models/api/openaicompletions"
+	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/stretchr/testify/require"
@@ -75,14 +74,39 @@ func TestBankAnswerGenerationHTTPBody(t *testing.T) {
 				Settings: api.DefaultOpenAICompletions(),
 			})
 
+			modelCtx, cancel := context.WithTimeout(types.WithExecutionTenant(context.Background(), actor.TenantID), 15*time.Second)
+			defer cancel()
+			model, err := fixture.svc.answerGenerationModel(modelCtx)
+			require.NoError(t, err)
+			require.NotNil(t, model)
+			profile, err := mcConnectionProfileFor(fixture.db.WithContext(modelCtx), model.ID)
+			require.NoError(t, err)
+			require.NotNil(t, profile)
+			client, err := fixture.svc.models.GetChatModel(modelCtx, model.ID)
+			require.NoError(t, err)
+			require.NotNil(t, client)
+
 			answer := answerGenerationSample()
 			answer.Question = "预留电话13800000000对应的年化利率是多少？"
 			answer.Citations[0].Sentence = "青禾经营贷年化利率为3.1%，预留电话13800000000。"
 			original := answer.Citations[0]
-			fixture.svc.generateAnswer(context.Background(), actor, &answer)
+			masked := maskAnswer(answer)
+			require.NotContains(t, masked.Question, "13800000000")
+			require.NotContains(t, masked.Citations[0].Sentence, "13800000000")
 
-			require.Equal(t, "根据[1]，青禾经营贷年化利率为3.1%。", answer.GeneratedAnswer)
+			messages := []chat.Message{
+				{Role: "system", Content: "请只依据编号引用回答。"},
+				{
+					Role: "user",
+					Content: "员工问题：\n" + masked.Question +
+						"\n\n编号引用：\n[1] " + masked.Citations[0].Sentence,
+				},
+			}
+			response, err := client.Chat(modelCtx, messages, answerGenerationOptions(model, profile))
+			require.NoError(t, err)
+			require.Equal(t, "根据[1]，青禾经营贷年化利率为3.1%。", response.Content)
 			require.Equal(t, original, answer.Citations[0])
+
 			select {
 			case body := <-received:
 				messages := body["messages"].([]any)
@@ -114,12 +138,50 @@ func TestBankAnswerGenerationSelectionAndOutputLimit(t *testing.T) {
 		calls := 0
 		models.chat = checkTestChat{run: func(context.Context) (*types.ChatResponse, error) {
 			calls++
-			return &types.ChatResponse{Content: strings.Repeat("答", answerGenerationMaxOutputRunes+10)}, nil
+			return &types.ChatResponse{Content: "已选部署默认模型"}, nil
 		}}
-		answer := answerGenerationSample()
-		fixture.svc.generateAnswer(context.Background(), fixture.user("answer-employee", false), &answer)
+		actor := fixture.user("answer-employee", false)
+		modelCtx := types.WithExecutionTenant(context.Background(), actor.TenantID)
+		model, err := fixture.svc.answerGenerationModel(modelCtx)
+		require.NoError(t, err)
+		require.NotNil(t, model)
+		require.Equal(t, models.model.ID, model.ID)
+		require.Equal(t, 1, models.lookups)
+
+		client, err := fixture.svc.models.GetChatModel(modelCtx, model.ID)
+		require.NoError(t, err)
+		require.NotNil(t, client)
+		response, err := client.Chat(
+			modelCtx,
+			[]chat.Message{{Role: "user", Content: "检查默认模型"}},
+			answerGenerationOptions(model, nil),
+		)
+		require.NoError(t, err)
+		require.Equal(t, "已选部署默认模型", response.Content)
 		require.Equal(t, 1, calls)
-		require.Len(t, []rune(answer.GeneratedAnswer), answerGenerationMaxOutputRunes)
+	})
+
+	t.Run("token cap respects deployment cap and lower model limit", func(t *testing.T) {
+		for _, example := range []struct {
+			name        string
+			modelLimit  int
+			wantMaxToks int
+		}{
+			{name: "deployment default", modelLimit: 0, wantMaxToks: answerGenerationMaxTokens},
+			{name: "lower model limit", modelLimit: 400, wantMaxToks: 400},
+			{name: "model limit above deployment cap", modelLimit: answerGenerationMaxTokens + 100, wantMaxToks: answerGenerationMaxTokens},
+		} {
+			t.Run(example.name, func(t *testing.T) {
+				model := &types.Model{Parameters: types.ModelParameters{MaxOutputTokens: example.modelLimit}}
+				require.Equal(t, example.wantMaxToks, answerGenerationOptions(model, nil).MaxTokens)
+			})
+		}
+
+		zero, topP := 0.0, 0.88
+		options := answerGenerationOptions(&types.Model{}, &modelProfile{Temperature: &zero, TopP: &topP})
+		require.True(t, options.TemperatureSet)
+		require.Zero(t, options.Temperature)
+		require.Equal(t, 0.88, options.TopP)
 	})
 
 	t.Run("explicit empty policy does not fall back", func(t *testing.T) {
@@ -132,45 +194,14 @@ func TestBankAnswerGenerationSelectionAndOutputLimit(t *testing.T) {
 			calls++
 			return &types.ChatResponse{Content: "不应回退"}, nil
 		}}
-		answer := answerGenerationSample()
-		fixture.svc.generateAnswer(context.Background(), fixture.user("answer-employee", false), &answer)
-		require.Empty(t, answer.GeneratedAnswer)
+		actor := fixture.user("answer-employee", false)
+		model, err := fixture.svc.answerGenerationModel(
+			types.WithExecutionTenant(context.Background(), actor.TenantID),
+		)
+		require.NoError(t, err)
+		require.Nil(t, model)
 		require.Zero(t, calls)
 		require.Zero(t, models.lookups)
-	})
-}
-
-func TestBankAnswerGenerationFallbacks(t *testing.T) {
-	t.Run("no evidence", func(t *testing.T) {
-		fixture, _, models := newModelCheckFixture(t)
-		configureGenerationPolicy(t, fixture, &models.model, models.model.ID)
-		calls := 0
-		models.chat = checkTestChat{run: func(context.Context) (*types.ChatResponse, error) {
-			calls++
-			return &types.ChatResponse{Content: "不应生成"}, nil
-		}}
-		answer := answerGenerationSample()
-		answer.Citations = nil
-		fixture.svc.generateAnswer(context.Background(), fixture.user("answer-employee", false), &answer)
-		require.Empty(t, answer.GeneratedAnswer)
-		require.Zero(t, calls)
-		require.Zero(t, models.lookups)
-	})
-
-	t.Run("model failure preserves evidence", func(t *testing.T) {
-		fixture, _, models := newModelCheckFixture(t)
-		configureGenerationPolicy(t, fixture, &models.model, models.model.ID)
-		models.chat = checkTestChat{run: func(ctx context.Context) (*types.ChatResponse, error) {
-			deadline, ok := ctx.Deadline()
-			require.True(t, ok)
-			require.LessOrEqual(t, time.Until(deadline), answerGenerationTimeout)
-			return nil, errors.New("private-key provider failure")
-		}}
-		answer := answerGenerationSample()
-		original := answer.Citations[0]
-		fixture.svc.generateAnswer(context.Background(), fixture.user("answer-employee", false), &answer)
-		require.Empty(t, answer.GeneratedAnswer)
-		require.Equal(t, original, answer.Citations[0])
 	})
 }
 
@@ -225,7 +256,8 @@ func TestBankAnswerGeneratedAuditAndHistory(t *testing.T) {
 	require.Equal(t, maskSensitiveText(answer.GeneratedAnswer), history[0].GeneratedAnswer)
 	require.NotContains(t, history[0].Citations[0].Sentence, "13800000000")
 
-	require.NoError(t, fixture.db.Where("kb_id = ? AND subject_id = ?", kbID, reader.UserID).Delete(&grantRow{}).Error)
+	require.NoError(t, fixture.db.Where("kb_id = ? AND subject_id = ?", kbID, reader.UserID).
+		Delete(&grantRow{}).Error)
 	history, err = fixture.svc.answerHistory(ctx, reader, "")
 	require.NoError(t, err)
 	require.Empty(t, history)

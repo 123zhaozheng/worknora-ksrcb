@@ -25,6 +25,17 @@ import (
 	"gorm.io/gorm/logger"
 )
 
+type v2TenantStub struct {
+	interfaces.TenantService
+}
+
+func (*v2TenantStub) GetTenantByID(ctx context.Context, id uint64) (*types.Tenant, error) {
+	if types.CallerFromContext(ctx).TenantID != id || types.PrincipalAuthSourceFromContext(ctx) != bankspace.ToolConnectorAuthSource {
+		return nil, denied
+	}
+	return &types.Tenant{ID: id}, nil
+}
+
 type v2ChunkStub struct {
 	interfaces.ChunkService
 }
@@ -130,7 +141,7 @@ func newConnectorV2Fixture(t *testing.T) *connectorV2Fixture {
 	space := bankspace.New(db, bankspace.Options{})
 	return &connectorV2Fixture{
 		db:             db,
-		store:          NewWithTools(db, space, &v2ChunkStub{}),
+		store:          NewWithTools(db, space, &v2ChunkStub{}, &v2TenantStub{}),
 		space:          space,
 		owner:          owner{tenant: tenantHome.ID, user: ownerUser.ID},
 		publisher:      owner{tenant: tenantPublisher.ID, user: publisherUser.ID},

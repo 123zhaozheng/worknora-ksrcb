@@ -253,6 +253,16 @@ func (s *Store) prepareV2Runtime(
 	}
 	actor := bankspace.Actor{TenantID: parent.TenantID, UserID: parent.UserID}
 	bound := connectorToolContext(ctx, actor, parent.ID, role)
+	// The public search service uses the authenticated tenant's engine settings
+	// for unbound stores. The connection remains the principal throughout.
+	tenant, err := s.tenants.GetTenantByID(bound, actor.TenantID)
+	if err != nil {
+		return nil, identity, err
+	}
+	if tenant == nil || tenant.ID != actor.TenantID {
+		return nil, identity, denied
+	}
+	bound = context.WithValue(bound, types.TenantInfoContextKey, tenant)
 	resolve := func(resolveCtx context.Context) ([]bankspace.ToolGrant, error) {
 		return s.resolveV2Grants(resolveCtx, parent.ID, parent.TenantID, parent.UserID)
 	}

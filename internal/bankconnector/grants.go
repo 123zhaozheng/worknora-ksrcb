@@ -30,6 +30,7 @@ type Store struct {
 	db        *gorm.DB
 	space     *bankspace.Service
 	chunks    interfaces.ChunkService
+	tenants   interfaces.TenantService
 	v2Enabled bool
 }
 
@@ -38,23 +39,23 @@ func New(db *gorm.DB) *Store {
 	return &Store{db: db, space: bankspace.New(db, bankspace.Options{})}
 }
 
-// NewWithTools wires the v2 bank-space tool runtime. Until both the space
-// service and chunk reader are supplied, management and MCP endpoints retain
+// NewWithTools wires the v2 bank-space tool runtime. Until space, tenant
+// and chunk services are supplied, management and MCP endpoints retain
 // their legacy behavior and refuse to issue or serve v2 connections.
-func NewWithTools(db *gorm.DB, space *bankspace.Service, chunks interfaces.ChunkService) *Store {
+func NewWithTools(db *gorm.DB, space *bankspace.Service, chunks interfaces.ChunkService, tenants interfaces.TenantService) *Store {
 	if db != nil {
 		db = db.Session(&gorm.Session{Logger: logger.Discard})
 	}
-	store := &Store{db: db, space: space, chunks: chunks}
+	store := &Store{db: db, space: space, chunks: chunks, tenants: tenants}
 	if store.space == nil && db != nil {
 		store.space = bankspace.New(db, bankspace.Options{})
 	}
-	store.v2Enabled = db != nil && space != nil && chunks != nil
+	store.v2Enabled = db != nil && space != nil && chunks != nil && tenants != nil
 	return store
 }
 
 func (s *Store) v2Wired() bool {
-	return s != nil && s.v2Enabled && s.db != nil && s.space != nil && s.chunks != nil
+	return s != nil && s.v2Enabled && s.db != nil && s.space != nil && s.chunks != nil && s.tenants != nil
 }
 
 type grant struct {

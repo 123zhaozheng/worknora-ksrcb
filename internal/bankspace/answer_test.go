@@ -1,14 +1,88 @@
 package bankspace
 
 import (
+	"crypto/sha256"
 	"encoding/json"
-	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/stretchr/testify/require"
 )
+
+type b11ModelClaim struct {
+	Text     string   `json:"text"`
+	Evidence []string `json:"evidence"`
+}
+
+type b11SpanSpec struct {
+	ID               string
+	DocumentID       string
+	KBID             string
+	Title            string
+	ChunkID          string
+	DocumentRevision int
+	ContentRevision  int
+	ChunkIndex       int
+	StartAt          int
+	Readable         bool
+	Restricted       bool
+	UpdatedAt        time.Time
+	Sentence         string
+}
+
+func b11Raw(t *testing.T, claims []b11ModelClaim, missing []string) string {
+	t.Helper()
+	if claims == nil {
+		claims = []b11ModelClaim{}
+	}
+	if missing == nil {
+		missing = []string{}
+	}
+	payload, err := json.Marshal(struct {
+		Claims  []b11ModelClaim `json:"claims"`
+		Missing []string        `json:"missing"`
+	}{Claims: claims, Missing: missing})
+	require.NoError(t, err)
+	return string(payload)
+}
+
+func b11OneClaimRaw(t *testing.T, text string, evidence ...string) string {
+	t.Helper()
+	return b11Raw(t, []b11ModelClaim{{Text: text, Evidence: evidence}}, nil)
+}
+
+func b11Span(spec b11SpanSpec) toolSpan {
+	return toolSpan{
+		ID: spec.ID,
+		Source: AnswerDocument{
+			ID: spec.DocumentID, KBID: spec.KBID, Title: spec.Title, Library: spec.Title,
+			Revision: spec.DocumentRevision, UpdatedAt: spec.UpdatedAt, Readable: spec.Readable,
+		},
+		Citation: Citation{
+			DocumentID: spec.DocumentID, ChunkID: spec.ChunkID, ChunkIndex: spec.ChunkIndex,
+			Revision: spec.ContentRevision, Start: spec.StartAt,
+			End: spec.StartAt + utf8.RuneCountInString(spec.Sentence), Sentence: spec.Sentence,
+		},
+		Digest:     sha256.Sum256([]byte(spec.Sentence)),
+		Restricted: spec.Restricted,
+	}
+}
+
+func b11DefaultSpan(id, documentID, sentence string) toolSpan {
+	return b11Span(b11SpanSpec{
+		ID: id, DocumentID: documentID, KBID: "rules", Title: "测试制度",
+		ChunkID: id + "-chunk", DocumentRevision: 9, ContentRevision: 5, ChunkIndex: 2,
+		StartAt: 37, Readable: true, Sentence: sentence,
+	})
+}
+
+func b11LastAnswer(t *testing.T, snapshots []Answer) Answer {
+	t.Helper()
+	require.NotEmpty(t, snapshots)
+	return snapshots[len(snapshots)-1]
+}
 
 func TestBankAnswerOutcomes(t *testing.T) {
 	for _, example := range []struct {
@@ -56,141 +130,315 @@ func TestBankAnswerOutcomes(t *testing.T) {
 	}
 }
 
-func TestBankAnswerEvidenceSelection(t *testing.T) {
-	const rate = "青禾经营贷年化利率为3.1%。"
-	const term = "青禾经营贷最长期限为三年。"
-	const other = "云桥周转贷年化利率为4.2%。"
-	const question = "青禾经营贷的年化利率和最长期限分别是多少？"
-	const prefix = "# " + rate + "\r\n  资料摘要。  "
-	docs := map[string]types.Knowledge{}
-	chunks := map[string]types.Chunk{}
-	libs := map[string]searchLibrary{
-		"visible": {kbRow: kbRow{ID: "visible", TenantID: 1}, Access: Access{Level: LevelRead}},
+func TestBankAnswerGroundingCumulativeSnapshots(t *testing.T) {
+	const (
+		rate     = "青禾经营贷年化利率为3.1%。"
+		term     = "青禾经营贷最长期限为三年。"
+		question = "青禾经营贷的年化利率和最长期限分别是多少？"
+	)
+	const ratePrefix = "青禾经营贷说明。\r\n  "
+	rateSpan := b11Span(b11SpanSpec{
+		ID: "e1", DocumentID: "doc-first", KBID: "kb-visible", Title: "青禾经营贷",
+		ChunkID: "chunk-rate", DocumentRevision: 9, ContentRevision: 7, ChunkIndex: 0,
+		StartAt: 17, Readable: true, Sentence: ratePrefix + rate + "\r\n资料摘要。",
+	})
+	termSpan := b11Span(b11SpanSpec{
+		ID: "e2", DocumentID: "doc-first", KBID: "kb-visible", Title: "青禾经营贷",
+		ChunkID: "chunk-term", DocumentRevision: 9, ContentRevision: 8, ChunkIndex: 1,
+		StartAt: 41, Readable: true, Sentence: term,
+	})
+	base := Answer{
+		Question: question, Scope: "all",
+		Retrieved: []AnswerDocument{{ID: "doc-first", Title: "青禾经营贷"}},
 	}
-	hit := func(id, doc, library, content string) *types.SearchResult {
-		docs[doc] = types.Knowledge{ID: doc, TenantID: 1, KnowledgeBaseID: library}
-		chunks[id] = types.Chunk{ID: id, TenantID: 1, KnowledgeBaseID: library, KnowledgeID: doc,
-			ChunkIndex: len(chunks), StartAt: 17, Content: content, ContentRevision: 7}
-		return &types.SearchResult{ID: id, KnowledgeBaseID: library, KnowledgeID: doc, Content: content, ContentRevision: 7}
+	raw := b11Raw(t, []b11ModelClaim{
+		{Text: rate, Evidence: []string{"e1"}},
+		{Text: term, Evidence: []string{"e2"}},
+	}, nil)
+
+	snapshots, err := groundAgentAnswer(base, raw, []toolSpan{rateSpan, termSpan})
+	require.NoError(t, err)
+	require.Len(t, snapshots, 2)
+
+	first := snapshots[0]
+	require.Equal(t, "answer", first.Outcome)
+	require.False(t, first.Partial)
+	require.Equal(t, rate+"[1]", first.GeneratedAnswer)
+	require.Len(t, first.Citations, 1)
+	rateStart := 17 + utf8.RuneCountInString(ratePrefix)
+	require.Equal(t, Citation{
+		DocumentID: "doc-first", ChunkID: "chunk-rate", ChunkIndex: 0, Revision: 7,
+		Start: rateStart, End: rateStart + utf8.RuneCountInString(rate), Sentence: rate,
+	}, first.Citations[0])
+	require.Len(t, first.Documents, 1)
+	require.Equal(t, []AnswerPart{
+		{Field: "", Citations: []int{0}},
+	}, first.Parts)
+
+	last := snapshots[1]
+	require.Equal(t, "answer", last.Outcome)
+	require.False(t, last.Partial)
+	require.Equal(t, rate+"[1]\n"+term+"[2]", last.GeneratedAnswer)
+	require.Equal(t, []Citation{
+		first.Citations[0],
+		{
+			DocumentID: "doc-first", ChunkID: "chunk-term", ChunkIndex: 1, Revision: 8,
+			Start: 41, End: 41 + utf8.RuneCountInString(term), Sentence: term,
+		},
+	}, last.Citations)
+	require.Len(t, last.Documents, 1)
+	require.Equal(t, []AnswerPart{
+		{Field: "", Citations: []int{0}},
+		{Field: "", Citations: []int{1}},
+	}, last.Parts)
+	require.Equal(t, base.Retrieved, last.Retrieved)
+	require.Empty(t, base.Citations)
+	require.Empty(t, base.Documents)
+}
+
+func TestBankAnswerGroundingMultiSourceClaims(t *testing.T) {
+	const (
+		report  = "报表服务V2.1于2026年5月2日上线。"
+		channel = "渠道服务V3.0于2026年3月1日正式上线。"
+	)
+	reportSpan := b11Span(b11SpanSpec{
+		ID: "e2", DocumentID: "doc-report", KBID: "kb-release", Title: "渠道服务与报表服务发布说明",
+		ChunkID: "chunk-report", DocumentRevision: 4, ContentRevision: 2, ChunkIndex: 0,
+		StartAt: 11, Readable: true, Sentence: report,
+	})
+	channelSpan := b11Span(b11SpanSpec{
+		ID: "e1", DocumentID: "doc-channel", KBID: "kb-release", Title: "渠道服务与报表服务发布说明",
+		ChunkID: "chunk-channel", DocumentRevision: 3, ContentRevision: 1, ChunkIndex: 1,
+		StartAt: 25, Readable: true, Sentence: channel,
+	})
+	base := Answer{
+		Question: "渠道服务V3.0与报表服务V2.1分别什么时候上线？",
+		Scope:    SpacePersonal,
 	}
-	replay := func(query string, hits ...*types.SearchResult) (Answer, evidenceCounts) {
-		t.Helper()
-		answer := Answer{Question: query}
-		stats := collectEvidence(&answer, hits, nil, docs, chunks, libs)
-		answer.resolveOutcome()
-		for _, citation := range answer.Citations {
-			chunk := chunks[citation.ChunkID]
-			require.Equal(t, chunk.KnowledgeID, citation.DocumentID)
-			require.Equal(t, chunk.ContentRevision, citation.Revision)
-			require.Equal(t, chunk.ChunkIndex, citation.ChunkIndex)
-			require.Equal(t, citation.Sentence, string([]rune(chunk.Content)[citation.Start-chunk.StartAt:citation.End-chunk.StartAt]))
-		}
-		t.Logf("recalled=%d verified=%d related=%d quotable=%d located=%d cited=%d",
-			stats.recalled, stats.verified, stats.related, stats.quotable, stats.located, len(answer.Citations))
-		return answer, stats
-	}
-	first := hit("rate", "first", "visible", prefix+rate)
-	second := hit("term", "first", "visible", term)
-	third := hit("other", "second", "visible", other)
-	hidden := hit("hidden", "private", "revoked", rate)
-	stale := hit("stale", "replaced", "visible", term)
-	stale.ContentRevision--
-	truncated := hit("cut", "short", "visible", rate)
-	truncated.Content = "青禾经营贷"
-	unrelated := hit("unrelated", "else", "visible", "请按日期登记。")
-	answer, stats := replay(question, hidden, stale, unrelated, truncated, second, first)
-	require.Equal(t, evidenceCounts{6, 4, 3, 3, 2}, stats)
-	require.Len(t, answer.Retrieved, 3)
-	require.Len(t, answer.Documents, 2)
-	require.Len(t, answer.Citations, 2)
-	require.Equal(t, 17+utf8.RuneCountInString(prefix), answer.Citations[0].Start)
-	require.Equal(t, rate, answer.Citations[0].Sentence)
-	require.Equal(t, term, answer.Citations[1].Sentence)
-	require.Equal(t, []AnswerPart{{"annual_rate", []int{0}}, {"max_term", []int{1}}}, answer.Parts)
-	answer, _ = replay("青禾经营贷和云桥周转贷的年化利率分别是多少？", third, first)
-	require.Len(t, answer.Citations, 2)
-	require.Equal(t, "first", answer.Citations[0].DocumentID)
-	require.Equal(t, "second", answer.Citations[1].DocumentID)
-	answer, _ = replay("青禾经营贷利率是多少，云桥周转贷最长期限呢？", first, second, third)
-	require.Len(t, answer.Citations, 1)
-	require.Len(t, answer.Parts, 2)
-	require.Empty(t, answer.Parts[1].Citations)
-	require.False(t, answer.Partial)
-	answer, _ = replay(question, hidden, stale)
-	require.Equal(t, "none", answer.Outcome)
-	require.Empty(t, answer.Retrieved)
-	require.Empty(t, answer.Documents)
-	require.Empty(t, answer.Citations)
-	conflict := hit("conflict", "different", "visible", "青禾经营贷年化利率为4.9%。")
-	answer, _ = replay("青禾经营贷年化利率是多少？", first, conflict)
-	require.Equal(t, "related", answer.Outcome)
-	require.Empty(t, answer.Citations)
-	full := hit("full", "full", "visible", "青禾经营贷年化利率为3.1%，最长期限为三年。")
-	answer, _ = replay(question, full)
-	require.Len(t, answer.Citations, 1)
-	require.Equal(t, []AnswerPart{{"annual_rate", []int{0}}, {"max_term", []int{0}}}, answer.Parts)
-	answer, _ = replay("关于青禾经营贷，年化利率和最长期限分别是多少？", full)
-	require.Equal(t, []AnswerPart{{"annual_rate", []int{0}}, {"max_term", []int{0}}}, answer.Parts)
-	answer, _ = replay(question, full, conflict)
-	require.Empty(t, answer.Citations)
-	require.Equal(t, "related", answer.Outcome)
-	answer, _ = replay("青禾经营贷，年化利率是多少？", second)
-	require.Empty(t, answer.Citations)
-	answer, _ = replay("2025年，青禾经营贷年化利率是多少？", first)
-	require.Empty(t, answer.Citations)
-	answer, _ = replay("渠道服务V3.0与报表服务V2.1分别什么时候上线？",
-		hit("launch2", "release2", "visible", "报表服务V2.1于2026年5月2日上线。"),
-		hit("launch1", "release1", "visible", "渠道服务V3.0于2026年3月1日正式上线。"))
-	require.Len(t, answer.Citations, 2)
-	require.Equal(t, "release1", answer.Citations[0].DocumentID)
-	require.Equal(t, "release2", answer.Citations[1].DocumentID)
-	const release = "服务平台V3.0于2026年3月1日面向全员上线。"
-	const counts = "截至2026年3月5日，平台已上线6项服务、4个专区。"
-	const questionCounts = "服务平台V3.0什么时候面向全员上线，上线了多少项服务和专区？"
-	answer, _ = replay(questionCounts, hit("notice", "info", "visible", release+counts))
-	require.Len(t, answer.Citations, 2)
-	answer, _ = replay(questionCounts, hit("notice", "info", "visible", release+"\r\n"+counts))
-	require.Len(t, answer.Citations, 2)
-	answer, _ = replay(questionCounts, hit("wrong", "info", "visible", release+"另一个平台已上线6项服务、4个专区。"))
-	require.Len(t, answer.Citations, 1)
-	answer, _ = replay("服务平台V3.0和报表平台分别如何安排复核与分工？", hit("notice", "info", "visible", release+counts))
-	require.Equal(t, "related", answer.Outcome)
-	answer, _ = replay("业务项目申报材料的牵头单位是谁，子任务分别是什么？",
-		hit("form", "info", "visible", "业务项目申报材料\n| 项目牵头单位 | 运营部 |"))
-	require.Len(t, answer.Citations, 1)
-	require.Empty(t, answer.Parts[1].Citations)
-	answer, _ = replay("甲项目申报材料的牵头单位是谁？",
-		hit("form", "info", "visible", "甲项目申报材料\n乙项目申报材料\n| 项目牵头单位 | 运营部 |"))
-	require.Empty(t, answer.Citations)
-	const heading = "| 产品 | 期限 | 年化利率 |\r\n|---|---|---|\r\n| 青禾经营贷 | 1年 | 3.1% |\r\n"
-	const selected = "| 青禾经营贷 | 3年 | 3.8% |"
-	table := hit("table", "prices", "visible", heading+selected)
-	answer, _ = replay("青禾经营贷三年期利率是多少？", table)
-	require.Len(t, answer.Citations, 1)
-	require.Equal(t, selected, answer.Citations[0].Sentence)
-	require.Equal(t, 17+utf8.RuneCountInString(heading), answer.Citations[0].Start)
-	answer, _ = replay("青禾经营贷年化利率是多少？", table)
-	require.Equal(t, "related", answer.Outcome)
-	answer, _ = replay("青禾经营贷各档年化利率是多少？", table)
-	require.Equal(t, "related", answer.Outcome)
-	table.Content = selected
-	answer, _ = replay("青禾经营贷三年期利率是多少？", table)
-	require.Equal(t, "related", answer.Outcome)
-	require.Empty(t, answer.Citations)
-	answer, _ = replay("青禾经营贷利率多少，最长期限多久，云桥周转贷利率多少，山海贷利率呢？",
-		first, second, third, hit("fourth", "fourth", "visible", "山海贷年化利率为5%。"))
-	require.Len(t, answer.Citations, 3)
-	require.Len(t, answer.Parts, 4)
-	require.Empty(t, answer.Parts[3].Citations)
-	libs["visible"] = searchLibrary{kbRow: kbRow{ID: "visible", TenantID: 1}, Access: Access{Level: LevelSearchOnly}}
-	answer, _ = replay(question, first, second)
-	require.Len(t, answer.Citations, 1)
-	require.False(t, answer.Documents[0].Readable)
-	require.Empty(t, answer.Parts[1].Citations)
-	answer, _ = replay("客户投诉如何处理？", hit("long", "long", "visible", "客户投诉"+strings.Repeat("登记", 50)+"。"))
-	require.Equal(t, "related", answer.Outcome)
-	answer, _ = replay("青禾经营贷利率是多少，13800000000的办理记录是什么？", first)
+	raw := b11Raw(t, []b11ModelClaim{
+		{Text: report, Evidence: []string{"e2"}},
+		{Text: channel, Evidence: []string{"e1"}},
+	}, nil)
+
+	snapshots, err := groundAgentAnswer(base, raw, []toolSpan{channelSpan, reportSpan})
+	require.NoError(t, err)
+	require.Len(t, snapshots, 2)
+	require.Len(t, snapshots[0].Documents, 1)
+	require.Equal(t, "doc-report", snapshots[0].Documents[0].ID)
+
+	last := b11LastAnswer(t, snapshots)
+	require.Equal(t, SpacePersonal, last.Scope)
+	require.Equal(t, "answer", last.Outcome)
+	require.False(t, last.Partial)
+	require.Equal(t, report+"[1]\n"+channel+"[2]", last.GeneratedAnswer)
+	require.Equal(t, []Citation{reportSpan.Citation, channelSpan.Citation}, last.Citations)
+	require.Equal(t, []AnswerDocument{reportSpan.Source, channelSpan.Source}, last.Documents)
+	require.Equal(t, []AnswerPart{
+		{Field: "", Citations: []int{0}},
+		{Field: "", Citations: []int{1}},
+	}, last.Parts)
+}
+
+func TestBankAnswerGroundingPartialAndMissing(t *testing.T) {
+	const (
+		rate     = "青禾经营贷年化利率为3.1%。"
+		term     = "青禾经营贷最长期限为三年。"
+		other    = "云桥周转贷年化利率为4.2%。"
+		question = "青禾经营贷利率多少，最长期限多久，云桥周转贷利率多少，山海贷利率呢？"
+	)
+	rateSpan := b11DefaultSpan("e1", "doc-first", rate)
+	termSpan := b11DefaultSpan("e2", "doc-first", term)
+	otherSpan := b11DefaultSpan("e3", "doc-second", other)
+	base := Answer{Question: question, Scope: "all"}
+
+	raw := b11Raw(t, []b11ModelClaim{
+		{Text: rate, Evidence: []string{"e1"}},
+		{Text: term, Evidence: []string{"e2"}},
+		{Text: other, Evidence: []string{"e3"}},
+	}, []string{"山海贷利率"})
+	snapshots, err := groundAgentAnswer(base, raw, []toolSpan{rateSpan, termSpan, otherSpan})
+	require.NoError(t, err)
+	require.Len(t, snapshots, 3)
+	last := b11LastAnswer(t, snapshots)
+	require.Equal(t, "answer", last.Outcome)
+	require.True(t, last.Partial)
+	require.Len(t, last.Parts, 4)
+	require.Equal(t, []int{0}, last.Parts[0].Citations)
+	require.Equal(t, []int{1}, last.Parts[1].Citations)
+	require.Equal(t, []int{2}, last.Parts[2].Citations)
+	require.Equal(t, "山海贷利率", last.Parts[3].Field)
+	require.Empty(t, last.Parts[3].Citations)
+	require.Len(t, last.Documents, 2)
+
+	twoPartQuestion := "青禾经营贷的年化利率和最长期限分别是多少？"
+	onlyRate := b11OneClaimRaw(t, rate, "e1")
+	snapshots, err = groundAgentAnswer(Answer{Question: twoPartQuestion, Scope: "all"}, onlyRate, []toolSpan{rateSpan})
+	require.NoError(t, err)
+	last = b11LastAnswer(t, snapshots)
+	require.False(t, last.Partial)
+	require.Equal(t, []AnswerPart{
+		{Field: "", Citations: []int{0}},
+	}, last.Parts)
+
+	onlyRateWithMissing := b11Raw(t, []b11ModelClaim{
+		{Text: rate, Evidence: []string{"e1"}},
+	}, []string{"最长期限"})
+	snapshots, err = groundAgentAnswer(
+		Answer{Question: twoPartQuestion, Scope: "all"},
+		onlyRateWithMissing,
+		[]toolSpan{rateSpan},
+	)
+	require.NoError(t, err)
+	last = b11LastAnswer(t, snapshots)
+	require.True(t, last.Partial)
+	require.Equal(t, []AnswerPart{
+		{Field: "", Citations: []int{0}},
+		{Field: "最长期限", Citations: []int{}},
+	}, last.Parts)
+
+	missingOnly := b11Raw(t, nil, []string{"最长期限"})
+	snapshots, err = groundAgentAnswer(Answer{Question: twoPartQuestion, Scope: "all"}, missingOnly, []toolSpan{rateSpan})
+	require.NoError(t, err)
+	require.Nil(t, snapshots)
+}
+
+func TestBankAnswerGroundingRejectsForgedClaims(t *testing.T) {
+	const (
+		rate = "青禾经营贷年化利率为3.1%。"
+		term = "青禾经营贷最长期限为三年。"
+	)
+	rateSpan := b11DefaultSpan("e1", "doc-first", rate)
+	termSpan := b11DefaultSpan("e2", "doc-first", term)
+	base := Answer{Question: "青禾经营贷年化利率是多少？", Scope: "all"}
+
+	t.Run("unknown evidence id", func(t *testing.T) {
+		_, err := groundAgentAnswer(base, b11OneClaimRaw(t, rate, "e-unauthorized"), []toolSpan{rateSpan})
+		require.ErrorContains(t, err, "unknown span")
+	})
+
+	t.Run("cited span must support claim numbers", func(t *testing.T) {
+		_, err := groundAgentAnswer(base, b11OneClaimRaw(t, rate, "e2"), []toolSpan{rateSpan, termSpan})
+		require.ErrorContains(t, err, "unsupported number or unit")
+	})
+
+	t.Run("invalid citation range", func(t *testing.T) {
+		invalid := rateSpan
+		invalid.Citation.End++
+		_, err := groundAgentAnswer(base, b11OneClaimRaw(t, rate, "e1"), []toolSpan{invalid})
+		require.ErrorContains(t, err, "invalid citation range")
+	})
+
+	t.Run("duplicate span id", func(t *testing.T) {
+		_, err := groundAgentAnswer(base, b11OneClaimRaw(t, rate, "e1"), []toolSpan{rateSpan, rateSpan})
+		require.ErrorContains(t, err, "duplicate tool span ID")
+	})
+
+	t.Run("strict response envelope", func(t *testing.T) {
+		_, err := groundAgentAnswer(base, `{"claims":[],"missing":[],"extra":true}`, []toolSpan{rateSpan})
+		require.ErrorContains(t, err, "exactly claims and missing")
+	})
+}
+
+func TestBankAnswerGroundingSensitiveContent(t *testing.T) {
+	const question = "预留电话13800000000对应的年化利率是多少？"
+	const maskedSentence = "办理前联系〔已脱敏〕，青禾经营贷年化利率为3.1%。"
+
+	maskedSpan := b11Span(b11SpanSpec{
+		ID: "e1", DocumentID: "doc-masked", KBID: "kb-visible", Title: "办理说明",
+		ChunkID: "chunk-masked", DocumentRevision: 2, ContentRevision: 3, ChunkIndex: 0,
+		StartAt: 17, Readable: true, Sentence: maskedSentence,
+	})
+	base := Answer{Question: question, Scope: "all"}
+	snapshots, err := groundAgentAnswer(base, b11OneClaimRaw(t, maskedSentence, "e1"), []toolSpan{maskedSpan})
+	require.NoError(t, err)
+	answer := b11LastAnswer(t, snapshots)
+	require.Equal(t, maskedSentence+"[1]", answer.GeneratedAnswer)
+
 	payload, err := json.Marshal(maskAnswer(answer))
 	require.NoError(t, err)
 	require.NotContains(t, string(payload), "13800000000")
+	require.Contains(t, string(payload), "〔已脱敏〕")
+	require.Equal(t, question, base.Question)
+
+	const rawSentence = "办理前联系13800000000，青禾经营贷年化利率为3.1%。"
+	rawSpan := b11Span(b11SpanSpec{
+		ID: "e1", DocumentID: "doc-raw", KBID: "kb-visible", Title: "办理说明",
+		ChunkID: "chunk-raw", DocumentRevision: 2, ContentRevision: 3, ChunkIndex: 0,
+		StartAt: 17, Readable: true, Sentence: rawSentence,
+	})
+	_, err = groundAgentAnswer(base, b11OneClaimRaw(t, rawSentence, "e1"), []toolSpan{rawSpan})
+	require.ErrorContains(t, err, "unsafe or empty")
+	_, err = groundAgentAnswer(
+		base,
+		b11OneClaimRaw(t, "青禾经营贷年化利率为3.1%。", "e1"),
+		[]toolSpan{rawSpan},
+	)
+	require.ErrorContains(t, err, "excerpt contains disallowed content")
+}
+
+func TestBankAnswerGroundingSourceLocations(t *testing.T) {
+	t.Run("unicode offsets inside chunk window", func(t *testing.T) {
+		const (
+			prefix   = "第一条 本制度适用于本行。\r\n  "
+			sentence = "第二条 经营贷年化利率为3.85%，最长期限为36个月。"
+			suffix   = "\r\n第三条 按月还款。"
+			startAt  = 37
+		)
+		content := prefix + sentence + suffix
+		span := b11Span(b11SpanSpec{
+			ID: "e1", DocumentID: "doc-rules", KBID: "rules", Title: "羊仔流程测试制度.txt",
+			ChunkID: "chunk-rules", DocumentRevision: 9, ContentRevision: 5, ChunkIndex: 2,
+			StartAt: startAt, Readable: true, Sentence: content,
+		})
+		base := Answer{Question: "经营贷年化利率是多少，最长期限多久？", Scope: "all"}
+		snapshots, err := groundAgentAnswer(base, b11OneClaimRaw(t, sentence, "e1"), []toolSpan{span})
+		require.NoError(t, err)
+		answer := b11LastAnswer(t, snapshots)
+		require.Len(t, answer.Citations, 1)
+
+		citation := answer.Citations[0]
+		wantStart := startAt + utf8.RuneCountInString(prefix)
+		require.Equal(t, Citation{
+			DocumentID: "doc-rules", ChunkID: "chunk-rules", ChunkIndex: 2, Revision: 5,
+			Start: wantStart, End: wantStart + utf8.RuneCountInString(sentence), Sentence: sentence,
+		}, citation)
+		contentRunes := []rune(content)
+		require.Equal(t, sentence, string(contentRunes[citation.Start-startAt:citation.End-startAt]))
+		require.Equal(t, AnswerDocument{
+			ID: "doc-rules", KBID: "rules", Title: "羊仔流程测试制度.txt", Library: "羊仔流程测试制度.txt",
+			Revision: 9, Readable: true,
+		}, answer.Documents[0])
+		require.Equal(t, []AnswerPart{
+			{Field: "", Citations: []int{0}},
+		}, answer.Parts)
+		require.False(t, answer.Partial)
+	})
+
+	t.Run("table row after header", func(t *testing.T) {
+		const (
+			heading = "| 产品 | 期限 | 年化利率 |\r\n|---|---|---|\r\n| 青禾经营贷 | 1年 | 3.1% |\r\n"
+			row     = "| 青禾经营贷 | 3年 | 3.8% |"
+			startAt = 12
+		)
+		span := b11Span(b11SpanSpec{
+			ID: "e1", DocumentID: "doc-table", KBID: "rules", Title: "产品价格表",
+			ChunkID: "chunk-table", DocumentRevision: 8, ContentRevision: 4, ChunkIndex: 1,
+			StartAt: startAt, Readable: true, Sentence: heading + row,
+		})
+		base := Answer{Question: "青禾经营贷三年期利率是多少？", Scope: "all"}
+		snapshots, err := groundAgentAnswer(base, b11OneClaimRaw(t, row, "e1"), []toolSpan{span})
+		require.NoError(t, err)
+		answer := b11LastAnswer(t, snapshots)
+		require.False(t, answer.Partial)
+		require.Equal(t, row+"[1]", answer.GeneratedAnswer)
+		require.Len(t, answer.Citations, 1)
+		citation := answer.Citations[0]
+		wantStart := startAt + utf8.RuneCountInString(heading)
+		require.Equal(t, wantStart, citation.Start)
+		require.Equal(t, wantStart+utf8.RuneCountInString(row), citation.End)
+		require.Equal(t, row, citation.Sentence)
+		require.Equal(t, []AnswerPart{
+			{Field: "", Citations: []int{0}},
+		}, answer.Parts)
+	})
 }

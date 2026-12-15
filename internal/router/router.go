@@ -141,9 +141,11 @@ func NewRouter(params RouterParams) *gin.Engine {
 	// endpoint, so it must precede the global Auth middleware.
 	RegisterMCPServerRoutes(r, params.MCPServer, params.MCPEndpointService, params.TenantService)
 	var space *bankspace.Service
+	var connector *bankconnector.Store
 	if params.BankDB != nil {
-		bankconnector.New(params.BankDB).RegisterPublic(r, params.RedisClient)
 		space = newBankSpace(params)
+		connector = bankconnector.NewWithTools(params.BankDB, space, params.ChunkService, params.TenantService)
+		connector.RegisterPublic(r, params.RedisClient)
 		r.Use(bankFilePolicy(space))
 	}
 
@@ -201,7 +203,7 @@ func NewRouter(params RouterParams) *gin.Engine {
 		if space != nil {
 			rbacGuards.installBankSpace(space)
 			registerBankSpace(v1, params, space)
-			bankconnector.New(params.BankDB).RegisterManagement(v1)
+			connector.RegisterManagement(v1)
 		}
 		RegisterAuthRoutes(v1, params.AuthHandler, rbacGuards)
 		{

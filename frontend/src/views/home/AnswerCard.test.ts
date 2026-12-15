@@ -358,7 +358,7 @@ test('断流保留已核准片段，同一 request_id 重试并按 seq 去重', 
   assert.equal(mounted.card.value.answer.watermarked, true)
 })
 
-test('停止立即中止当前连接，随后可复用同一轮请求恢复', async context => {
+test('停止后保留会话，重试用新的请求和治理事件', async context => {
   const api = createStreamApi(context)
   const mounted = mountCard(context, { query: '停止恢复', scope: 'all', submission: 1 }, api)
   await settle()
@@ -380,13 +380,15 @@ test('停止立即中止当前连接，随后可复用同一轮请求恢复', as
   await settle()
   assert.equal(api.calls.length, 2)
   const retry = api.calls[1]!
-  assert.equal(retry.input.request_id, requestId)
+  assert.notEqual(retry.input.request_id, requestId)
   assert.equal(retry.input.session_id, first.input.session_id)
   assert.equal(mounted.card.value.stopped, false)
+  const restarted = retry.input.request_id
+  retry.options.onEvent?.(streamEvent('governance', 1, restarted, { answer: governanceAnswer }))
 
   const finalAnswer: Answer = { ...partialAnswer, generated_answer: '恢复后的回答[1]。' }
-  retry.options.onEvent?.(streamEvent('segment', 2, requestId, { answer: finalAnswer }))
-  retry.options.onEvent?.(streamEvent('final', 3, requestId, { answer: finalAnswer }))
+  retry.options.onEvent?.(streamEvent('segment', 2, restarted, { answer: finalAnswer }))
+  retry.options.onEvent?.(streamEvent('final', 3, restarted, { answer: finalAnswer }))
   retry.resolve(finalAnswer)
   await settle()
   assert.equal(mounted.card.value.pending, false)
