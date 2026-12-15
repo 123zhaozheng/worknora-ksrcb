@@ -78,6 +78,7 @@ func (s *Service) Register(v1 *gin.RouterGroup) {
 	g := v1.Group("/bank/space", requireWeb)
 	s.registerModelPolicy(g)
 	s.registerModelDiscovery(g)
+	s.registerModelConnections(g)
 	s.registerRetrieval(g)
 	s.registerDocuments(g)
 	g.GET("/model-usage", func(c *gin.Context) {
