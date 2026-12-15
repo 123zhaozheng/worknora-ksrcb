@@ -13,6 +13,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/Tencent/WeKnora/internal/bankspace"
+	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
@@ -25,13 +27,34 @@ var publishedTools = []string{"list_published_documents", "search_published", "r
 var catalog = []string{"list_knowledge_bases", "list_documents", "grep_chunks", "read_document", "add_document", "update_document", "delete_document"}
 
 type Store struct {
-	db    *gorm.DB
-	space *bankspace.Service
+	db        *gorm.DB
+	space     *bankspace.Service
+	chunks    interfaces.ChunkService
+	v2Enabled bool
 }
 
 func New(db *gorm.DB) *Store {
 	db = db.Session(&gorm.Session{Logger: logger.Discard})
 	return &Store{db: db, space: bankspace.New(db, bankspace.Options{})}
+}
+
+// NewWithTools wires the v2 bank-space tool runtime. Until both the space
+// service and chunk reader are supplied, management and MCP endpoints retain
+// their legacy behavior and refuse to issue or serve v2 connections.
+func NewWithTools(db *gorm.DB, space *bankspace.Service, chunks interfaces.ChunkService) *Store {
+	if db != nil {
+		db = db.Session(&gorm.Session{Logger: logger.Discard})
+	}
+	store := &Store{db: db, space: space, chunks: chunks}
+	if store.space == nil && db != nil {
+		store.space = bankspace.New(db, bankspace.Options{})
+	}
+	store.v2Enabled = db != nil && space != nil && chunks != nil
+	return store
+}
+
+func (s *Store) v2Wired() bool {
+	return s != nil && s.v2Enabled && s.db != nil && s.space != nil && s.chunks != nil
 }
 
 type grant struct {
@@ -120,6 +143,23 @@ func activeMember(tx *gorm.DB, employee owner) *gorm.DB {
 		Joins("JOIN tenants t ON t.id=u.tenant_id AND t.status='active' AND t.deleted_at IS NULL").
 		Joins("JOIN tenant_members m ON m.tenant_id=u.tenant_id AND m.user_id=u.id AND m.status='active' AND m.deleted_at IS NULL").
 		Where("u.id=? AND u.tenant_id=? AND u.is_active=TRUE AND u.deleted_at IS NULL", employee.user, employee.tenant)
+}
+
+func employeeRole(tx *gorm.DB, employee owner) (types.TenantRole, error) {
+	var row struct {
+		Role types.TenantRole
+	}
+	err := activeMember(tx, employee).Select("m.role").Take(&row).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return "", denied
+	}
+	if err != nil {
+		return "", err
+	}
+	if !row.Role.IsValid() {
+		return "", denied
+	}
+	return row.Role, nil
 }
 
 // personalLibraries lists every library the owner may delegate as a personal library.

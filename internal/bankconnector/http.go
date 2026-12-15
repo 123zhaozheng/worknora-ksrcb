@@ -78,6 +78,15 @@ func (s *Store) RegisterManagement(v1 *gin.RouterGroup) {
 	})
 	g.GET("/libraries", func(c *gin.Context) {
 		o, _ := web(c)
+		if s.v2Wired() {
+			rows, e := s.librariesV2(c.Request.Context(), o)
+			if e != nil {
+				failure(c, e)
+				return
+			}
+			c.JSON(200, gin.H{"success": true, "data": rows})
+			return
+		}
 		rows, e := s.libraries(c.Request.Context(), o)
 		if e != nil {
 			failure(c, e)
@@ -87,6 +96,15 @@ func (s *Store) RegisterManagement(v1 *gin.RouterGroup) {
 	})
 	g.GET("/connections", func(c *gin.Context) {
 		o, _ := web(c)
+		if s.v2Wired() {
+			rows, e := s.allConnectionsV2(c.Request.Context(), o)
+			if e != nil {
+				failure(c, e)
+				return
+			}
+			c.JSON(200, gin.H{"success": true, "data": rows})
+			return
+		}
 		rows, e := s.connections(c.Request.Context(), o)
 		if e != nil {
 			failure(c, e)
@@ -95,19 +113,26 @@ func (s *Store) RegisterManagement(v1 *gin.RouterGroup) {
 		c.JSON(200, gin.H{"success": true, "data": rows})
 	})
 	g.POST("/connections", func(c *gin.Context) {
-		var req struct {
-			App   string   `json:"app_name"`
-			KBs   []string `json:"kb_ids"`
-			Tools []string `json:"tools"`
-		}
-		dec := json.NewDecoder(http.MaxBytesReader(c.Writer, c.Request.Body, 8192))
-		dec.DisallowUnknownFields()
-		if dec.Decode(&req) != nil || dec.Decode(new(any)) != io.EOF {
+		legacy, v2, e := decodeCreateConnection(c)
+		if e != nil {
 			failure(c, invalid)
 			return
 		}
 		o, _ := web(c)
-		r, token, e := s.connect(c.Request.Context(), o, req.App, req.KBs, req.Tools)
+		if v2 != nil {
+			if !s.v2Wired() {
+				failure(c, invalid)
+				return
+			}
+			r, token, e := s.connectV2(c.Request.Context(), o, v2.App, v2.Libraries)
+			if e != nil {
+				failure(c, e)
+				return
+			}
+			c.JSON(201, gin.H{"success": true, "data": gin.H{"connection": r, "token": token, "path": "/bank-mcp/" + r.ID}})
+			return
+		}
+		r, token, e := s.connect(c.Request.Context(), o, legacy.App, legacy.KBs, legacy.Tools)
 		if e != nil {
 			failure(c, e)
 			return
@@ -362,6 +387,7 @@ func (s *Store) mcpHandler(multi bool) http.Handler {
 func (s *Store) RegisterPublic(r *gin.Engine, redisClient *redis.Client) {
 	h := s.transport()
 	hc := s.mcpHandler(true)
+	vh := s.mcpV2Handler()
 	limit := ratelimit.New(redisClient, "bank:connector:", time.Minute, "")
 	go limit.StartCleanup(make(chan struct{}))
 	// Stateless POST returns JSON/SSE for requests; this endpoint offers no standalone SSE stream.
@@ -385,6 +411,22 @@ func (s *Store) RegisterPublic(r *gin.Engine, redisClient *redis.Client) {
 			if !limit.Allow(c.Request.Context(), id, 60) {
 				s.failedCall(ctx, cred, "rate_limit")
 				c.AbortWithStatus(429)
+				return
+			}
+			isV2, err := s.connectionIsV2(db, conn.ID)
+			if err != nil {
+				s.failedCall(ctx, cred, "auth")
+				c.AbortWithStatus(503)
+				return
+			}
+			if isV2 {
+				if !s.v2Wired() || vh == nil {
+					s.failedCall(ctx, cred, "auth")
+					c.AbortWithStatus(503)
+					return
+				}
+				c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 100<<10)
+				vh.ServeHTTP(c.Writer, c.Request.WithContext(context.WithValue(ctx, key{}, binding{credential: cred, secret: token})))
 				return
 			}
 			tools, err := s.connectionTools(db, conn, kids)

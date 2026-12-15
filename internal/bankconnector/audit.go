@@ -49,7 +49,8 @@ func event(tx *gorm.DB, id, action string) error {
 }
 
 func (s *Store) failedCall(ctx context.Context, cred credential, tool string) {
-	if toolKind(tool) == "" && tool != "tools/list" && tool != "auth" && tool != "rate_limit" {
+	if toolKind(tool) == "" && !isV2ConnectorTool(tool) &&
+		tool != "tools/list" && tool != "auth" && tool != "rate_limit" {
 		tool = "unknown"
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)

@@ -36,16 +36,45 @@
 
 管理接口前缀为 `/api/v1/bank/connector-grants`，仅接受员工 Web 身份。
 
-- `GET /libraries` 返回可选库。`GET /eligible-libraries` 保留旧版外部共享库列表。
-- `GET /connections` 包含多库连接和旧单库授权。`POST /connections` 接受 `app_name`、`kb_ids`（1 至 50 个不同的库）和 `tools`。`DELETE /connections/:id` 可撤销两种授权。
+- `GET /libraries` 返回可选库。`GET /eligible-libraries` 保留旧版外部共享库列表。装配 v2 工具运行时后，`/libraries` 返回逐库最大能力预览，供管理页展示；未装配时保持旧形状。
+- `GET /connections` 包含多库连接和旧单库授权。`POST /connections` 接受旧版的 `app_name`、`kb_ids`（1 至 50 个不同的库）和 `tools`，也接受显式 `schema_version: 2` 的逐库授权请求。`DELETE /connections/:id` 可撤销两种授权。
 - 旧单库接口仍在前缀根路径提供 `GET` 和 `POST`。创建参数为 `app_name`、`kb_id`、`tools` 和可选的 `scope_kind`，默认 `personal`。`DELETE /:id` 撤销单库授权。
 - 应用用 Streamable HTTP `POST /bank-mcp/:id`，凭据仅放在 `Authorization: Bearer` 请求头。拒绝带 `Origin` 或 URL 查询参数的请求。每个授权每分钟限 60 次，不提供独立 SSE 订阅或持久会话。
 
 多库连接只发放一个令牌，每库有独立子授权。工具可指定 `kb_id` 限定目标，未指定时列表和检索按同类库分组，阅读按文档定位，修改和删除按草稿归属定位。有多个个人库时，`add_document` 必须指定 `kb_id`，即使当前只有一个可写库也一样。新建的库不会自动加入已有连接。
 
+## v2 逐库授权与工具运行时
+
+只有通过 `NewWithTools(db, space, chunks)` 同时装配银行空间服务和正文块读取器时，才允许签发和运行 v2；`New(db)` 保留旧单库、旧多库路由及响应形状。旧连接没有 v2 标记，不会自动升级或获得新模式；v2 连接在 `bank_connector_connection_v2` 与 `bank_connector_grant_policies` 中保存显式协议版本和逐库意图，旧 `tools` 列只写不可识别的 `schema_version=2` 标记，使旧程序失败关闭。
+
+`POST /connections` 的 v2 请求必须显式提交：
+
+```json
+{
+  "schema_version": 2,
+  "app_name": "分析助手",
+  "libraries": [
+    {
+      "kb_id": "知识库 UUID",
+      "actions": ["list_documents", "search_knowledge", "read_document"],
+      "modes": ["keyword", "literal"],
+      "allow_rerank": false
+    }
+  ]
+}
+```
+
+旧建连请求体上限保持 8,192 字节；v2 请求体上限为 32,768 字节。拒绝重复 JSON 键、`schema_version: 1`、与 `kb_ids`/`tools` 混填、未知或大小写不符的字段、空动作、重复库或重复动作/模式、未知动作/模式、检索与模式不一致，以及不满足重排条件的请求。首版动作只有 `list_documents`、`search_knowledge`、`read_document`、`add_document`、`update_document`，`delete_document` 和原件动作不开放；`list_knowledge_bases` 为隐含目录动作。`scope_kind` 由服务端按真实来源判定，已发布库禁止写动作，已共享个人库也拒绝写入签发；共享发生后下一次执行立即去除写权。整单在事务中创建，任一库不合格则全部回滚。
+
+`GET /libraries` 在 v2 装配后逐库返回 `schema_version: 2`、`allowed_actions`、`available_modes` 和 `rerank_available`，表示按当前身份与索引/模型条件、模拟最大授权意图计算出的可展示能力。`GET /connections` 对旧连接保留旧形状，对 v2 连接返回顶层 `schema_version: 2`，每库的 `actions`、`modes`、`allow_rerank` 是持久化意图，`allowed_actions`、`available_modes`、`rerank_available` 是本次读取时的实时能力；已撤销或到期的连接仍显示意图，实时能力为空。管理页展示不授权，执行时始终由服务端重核父连接、员工状态、子授权、实时库范围和输出条件。
+
+v2 MCP 仍使用 `POST /bank-mcp/:id` 与 Bearer 凭据。认证后按落库协议版本分派：旧单库、旧多库和 v2 各自绑定旧 schema 或 `bankspace.ToolSession` 的四读 schema，同名 `read_document` 不会跨协议复用参数。`tools/list` 每次按当前实时有效子授权取并集，至少保留 `list_knowledge_bases`；`list_documents`、`search_knowledge`、`read_document` 直接交给 `bankspace.ToolSession`，参数、模式、句柄、检索和后续重核使用同一实现。读取请求不持有行锁，成功结果在交付前再次调用 `Verify` 并写入审计；期间撤销、降权、共享或文档变化都会使结果失败关闭。
+
+v2 的 `add_document(kb_id, title, content)` 和 `update_document(document_id, expected_revision, title, content)` 默认关闭，只有明确授权且当前本人未共享个人库可用时才出现在发现清单中。`kb_id` 必须是 `list_knowledge_bases` 返回的短期库句柄。新建和更新复用旧草稿业务写入与 `bank_connector_drafts` 归属校验；返回的 `document_id` 是 10 分钟有效的 HMAC 句柄（`bkd1_`），绑定连接及其所属员工、子授权、库、原始文档和版本，不返回原始 UUID。更新严格核对句柄内版本、调用方 `expected_revision` 及落库修改时间，成功后返回绑定新版本的句柄；旧句柄、跨连接句柄、原始 UUID、共享后的库和已撤销连接均拒绝。写入与成功审计在同一事务提交，审计无法落库时草稿写入回滚。
+
 ## 服务端审计
 
-`bank_connector_events` 沿用原表结构。管理发放、撤销、MCP 工具发现和调用使用服务端生成的 `X-Connector-Request-ID`。为容纳同一请求逐库产生的事件，事件 ID 的前 32 个字符与请求 ID 相同，末 4 位为十六进制序号。请按前缀核对，回滚后写入的失败事件序号可能不为零。
+`bank_connector_events` 沿用原表结构；v2 详细尝试同时写入 `bank_connector_tool_events`，记录连接、子授权、库、动作、模式、结果和脱敏 JSON 元数据，不记录查询词、正文、令牌或可兑换句柄。管理发放、撤销、MCP 工具发现和调用使用服务端生成的 `X-Connector-Request-ID`。为容纳同一请求逐库产生的事件，事件 ID 的前 32 个字符与请求 ID 相同，末 4 位为十六进制序号。请按前缀核对，回滚后写入的失败事件序号可能不为零。
 
 成功的发放、撤销和工具操作与审计同事务提交。多库请求按实际访问的子授权记录成功事件，包含结果为空的检索。任一成功事件写入异常或影响行数不为 1，整次操作回滚，不返回已读内容。工具发现无法记录时返回空清单。
 
