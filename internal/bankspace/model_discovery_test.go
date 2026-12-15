@@ -25,6 +25,7 @@ func configureDiscovery(test *testing.T, gateways, hosts string) {
 	test.Setenv("SSRF_WHITELIST", "")
 	test.Setenv("SSRF_WHITELIST_EXTRA", hosts)
 	test.Setenv("SSRF_DNS_WHITELIST_ONLY", "false")
+	test.Setenv("KXZ_MODEL_DISCOVERY_APPROVED_ONLY", "")
 	utils.ResetSSRFWhitelistForTest()
 	test.Cleanup(utils.ResetSSRFWhitelistForTest)
 }
@@ -52,7 +53,7 @@ func discoveryBody(base, modelsURL, key string) string {
 func TestBankModelDiscoveryGateways(test *testing.T) {
 	fixture, admin, _ := newModelCheckFixture(test)
 	ctx := context.Background()
-	configureDiscovery(test, "", "kxz-fixture,127.0.0.1,10.0.0.8,::1,203.0.113.5,169.254.169.254")
+	configureDiscovery(test, "", "kxz-fixture,127.0.0.1,10.0.0.8,::1,203.0.113.5,169.254.169.254,demo.invalid")
 	response := discoveryRequest(ctx, fixture.svc, admin, "")
 	require.Equal(test, http.StatusOK, response.Code)
 	require.Contains(test, response.Header().Get("Cache-Control"), "no-store")
@@ -77,12 +78,12 @@ func TestBankModelDiscoveryGateways(test *testing.T) {
 	}
 	test.Setenv("KXZ_MODEL_DISCOVERY_GATEWAYS", " , https://user:private@demo.invalid, ,https://demo.invalid?token=private,")
 	response = discoveryRequest(ctx, fixture.svc, admin, "")
-	require.JSONEq(test, `{"success":true,"approved_only":false,"data":[],"invalid_count":2}`, response.Body.String())
+	require.JSONEq(test, `{"success":true,"approved_only":true,"data":[],"invalid_count":2}`, response.Body.String())
 	test.Setenv("KXZ_MODEL_DISCOVERY_GATEWAYS", " https://demo.invalid/, https://demo.invalid, "+
 		"https://demo.invalid/proxy/v1/, https://demo.invalid/proxy/v1, "+
 		"http://kxz-fixture:8081/v1, http://10.0.0.8/prefix, http://[::1]:8000/v1, http://other.invalid/v1")
 	response = discoveryRequest(ctx, fixture.svc, admin, "")
-	require.JSONEq(test, `{"success":true,"approved_only":false,"invalid_count":1,"data":[
+	require.JSONEq(test, `{"success":true,"approved_only":true,"invalid_count":1,"data":[
 		{"base_url":"https://demo.invalid","models_url":"https://demo.invalid/models"},
 		{"base_url":"https://demo.invalid/proxy/v1","models_url":"https://demo.invalid/proxy/v1/models"},
 		{"base_url":"http://kxz-fixture:8081/v1","models_url":"http://kxz-fixture:8081/v1/models"},
@@ -91,11 +92,11 @@ func TestBankModelDiscoveryGateways(test *testing.T) {
 	]}`, response.Body.String())
 	utils.SetSSRFWhitelistFromRaw("")
 	gateways, invalidCount := discoveryGateways()
-	require.Len(test, gateways, 2)
-	require.Equal(test, 4, invalidCount)
+	require.Empty(test, gateways)
+	require.Equal(test, 8, invalidCount)
 	test.Setenv("SSRF_DNS_WHITELIST_ONLY", "true")
 	response = discoveryRequest(ctx, fixture.svc, admin, "")
-	require.JSONEq(test, `{"success":true,"approved_only":false,"data":[],"invalid_count":8}`, response.Body.String())
+	require.JSONEq(test, `{"success":true,"approved_only":true,"data":[],"invalid_count":8}`, response.Body.String())
 }
 
 func TestBankModelDiscoveryAuthorizationAndExactPair(test *testing.T) {
@@ -196,6 +197,7 @@ func TestBankModelDiscoveryHTTPSRoot(test *testing.T) {
 	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { calls.Add(1) }))
 	defer server.Close()
 	configureDiscovery(test, server.URL+"/", "127.0.0.1")
+	test.Setenv("KXZ_MODEL_DISCOVERY_APPROVED_ONLY", "false")
 	ctx := context.Background()
 	base, endpoint := server.URL, server.URL+"/models"
 	response := discoveryRequest(ctx, fixture.svc, admin, "")

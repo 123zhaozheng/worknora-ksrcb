@@ -18,6 +18,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/Tencent/WeKnora/internal/logger"
 	"github.com/Tencent/WeKnora/internal/utils"
 	"github.com/gin-gonic/gin"
 )
@@ -52,6 +53,35 @@ var (
 	discoveryModelID   = regexp.MustCompile(`^[\pL\pN_][\pL\pN_.:/@+-]*$`)
 )
 
+// discoveryRestrictedPorts mirrors utils.restrictedPorts. The upstream map is
+// unexported, and the discovery path must enforce the same non-HTTP service
+// port blacklist at both the input boundary and the dial boundary without
+// modifying internal/utils/security.go.
+var discoveryRestrictedPorts = map[string]bool{
+	"22":    true, // SSH
+	"23":    true, // Telnet
+	"25":    true, // SMTP
+	"445":   true, // SMB
+	"3389":  true, // RDP
+	"5432":  true, // PostgreSQL
+	"3306":  true, // MySQL
+	"6379":  true, // Redis
+	"27017": true, // MongoDB
+	"9200":  true, // Elasticsearch
+	"2379":  true, // etcd
+	"2380":  true, // etcd
+	"8500":  true, // Consul
+	"4001":  true, // etcd (old)
+}
+
+func discoveryRestrictedPort(port string) bool {
+	number, err := strconv.ParseUint(port, 10, 16)
+	if err != nil {
+		return false
+	}
+	return discoveryRestrictedPorts[strconv.FormatUint(number, 10)]
+}
+
 func validDiscoveryBase(raw string) bool {
 	if len(raw)+len("/models") > 2048 || strings.ContainsAny(raw, `?#%\`) {
 		return false
@@ -70,7 +100,7 @@ func validDiscoveryBase(raw string) bool {
 	}
 	if port := base.Port(); port != "" {
 		number, err := strconv.ParseUint(port, 10, 16)
-		if err != nil || number == 0 || port[0] == '0' {
+		if err != nil || number == 0 || port[0] == '0' || discoveryRestrictedPort(port) {
 			return false
 		}
 	}
@@ -93,7 +123,17 @@ func validDiscoveryBase(raw string) bool {
 	if base.Scheme == "http" {
 		return utils.IsSSRFWhitelisted(host)
 	}
-	return base.Scheme == "https" && utils.CheckSSRFWhitelistOnly(host) == nil
+	if base.Scheme != "https" {
+		return false
+	}
+	if utils.IsSSRFWhitelisted(host) {
+		return true
+	}
+	// Non-whitelisted HTTPS hosts follow the same outbound policy as the
+	// runtime dialer: restricted hostnames/suffixes, DNS resolution and
+	// restricted resolved IPs are rejected at input time (HTTP 400) instead
+	// of surfacing as an opaque dial-time 502.
+	return utils.ValidateURLForSSRF(raw) == nil
 }
 
 func discoveryGateways() ([]discoveryGateway, int) {
@@ -119,16 +159,51 @@ func discoveryGateways() ([]discoveryGateway, int) {
 	return gateways, invalidCount
 }
 
+func discoveryGatewaysConfigured() bool {
+	return strings.TrimSpace(os.Getenv("KXZ_MODEL_DISCOVERY_GATEWAYS")) != ""
+}
+
 // discoveryApprovedOnly restores the deployment-approved-list-only mode.
 // By default a system admin may fetch the model list from any service
 // prefix that passes the outbound (SSRF) policy; set
 // KXZ_MODEL_DISCOVERY_APPROVED_ONLY=true to require KXZ_MODEL_DISCOVERY_GATEWAYS.
+// For upgraded deployments that still configure KXZ_MODEL_DISCOVERY_GATEWAYS
+// without explicitly setting KXZ_MODEL_DISCOVERY_APPROVED_ONLY, legacy
+// fail-closed list-only behavior is preserved. Any non-empty value that does
+// not parse as a boolean is treated as true and logged as a warning.
 func discoveryApprovedOnly() bool {
-	value, _ := strconv.ParseBool(strings.TrimSpace(os.Getenv("KXZ_MODEL_DISCOVERY_APPROVED_ONLY")))
+	raw := strings.TrimSpace(os.Getenv("KXZ_MODEL_DISCOVERY_APPROVED_ONLY"))
+	if raw == "" {
+		return discoveryGatewaysConfigured()
+	}
+	value, err := strconv.ParseBool(raw)
+	if err != nil {
+		logger.Warnf(context.Background(),
+			"[bankspace] invalid KXZ_MODEL_DISCOVERY_APPROVED_ONLY=%q; treating as true (approved-list-only)", raw)
+		return true
+	}
 	return value
 }
 
+func warnDiscoveryConfig() {
+	rawApproved := strings.TrimSpace(os.Getenv("KXZ_MODEL_DISCOVERY_APPROVED_ONLY"))
+	if rawApproved == "" && discoveryGatewaysConfigured() {
+		logger.Warnf(context.Background(),
+			"[bankspace] KXZ_MODEL_DISCOVERY_GATEWAYS is set without KXZ_MODEL_DISCOVERY_APPROVED_ONLY; "+
+				"keeping legacy approved-list-only mode (fail-closed). Set KXZ_MODEL_DISCOVERY_APPROVED_ONLY=true "+
+				"to keep it explicit, or false to allow admin-entered addresses")
+		return
+	}
+	if rawApproved != "" {
+		if _, err := strconv.ParseBool(rawApproved); err != nil {
+			logger.Warnf(context.Background(),
+				"[bankspace] invalid KXZ_MODEL_DISCOVERY_APPROVED_ONLY=%q; treating as true (approved-list-only)", rawApproved)
+		}
+	}
+}
+
 func (s *Service) registerModelDiscovery(g *gin.RouterGroup) {
+	warnDiscoveryConfig()
 	admin := func(c *gin.Context) {
 		if _, err := s.systemAdmin(s.db.WithContext(c.Request.Context()), actorOf(c)); err != nil {
 			fail(c, err)
@@ -208,7 +283,7 @@ func discoverModels(c *gin.Context) (discoveryResult, int, string) {
 
 func dialPrivateGateway(ctx context.Context, network, addr string) (net.Conn, error) {
 	host, port, err := net.SplitHostPort(addr)
-	if err != nil || !utils.IsSSRFWhitelisted(host) {
+	if err != nil || discoveryRestrictedPort(port) || !utils.IsSSRFWhitelisted(host) {
 		return nil, ErrForbidden
 	}
 	addresses, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
@@ -238,6 +313,14 @@ func discoveryHTTPClient(endpoint string) *http.Client {
 	transport := utils.NewSSRFSafeTransport(config)
 	if strings.HasPrefix(endpoint, "http://") {
 		transport.DialContext = dialPrivateGateway
+	}
+	dial := transport.DialContext
+	transport.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		_, port, err := net.SplitHostPort(addr)
+		if err != nil || discoveryRestrictedPort(port) {
+			return nil, ErrForbidden
+		}
+		return dial(ctx, network, addr)
 	}
 	transport.MaxResponseHeaderBytes = 32 << 10
 	client := utils.NewSSRFSafeHTTPClientWithTransport(config, transport)
