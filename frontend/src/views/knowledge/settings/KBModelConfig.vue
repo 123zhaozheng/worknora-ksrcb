@@ -55,6 +55,26 @@
             <t-icon name="lock-on" class="locked-hint-icon" />
             <span>{{ $t('knowledgeEditor.models.embeddingLocked') }}</span>
           </p>
+          <div class="embedding-summary" role="status" aria-live="polite">
+            <div class="embedding-summary-main">
+              <span class="embedding-summary-label">{{ copy.embeddingLabel }}</span>
+              <BankModelIcon
+                v-if="embeddingModel"
+                :provider="embeddingModel.parameters?.provider"
+                :model="embeddingModel.name"
+                :size="15"
+              />
+              <strong :title="embeddingName">{{ embeddingName }}</strong>
+              <span v-if="embeddingDimension" class="embedding-summary-dimension">· {{ embeddingDimension }}</span>
+            </div>
+            <p v-if="differsFromDefault" class="embedding-difference">
+              {{ copy.differs }}<template v-if="defaultSummary">（{{ copy.defaultLabel }}{{ defaultSummary }}）</template>
+            </p>
+            <p v-else-if="defaults.failed" class="embedding-difference">
+              {{ copy.defaultLoadFailed }}
+              <button type="button" @click="defaults.refresh()">{{ copy.retry }}</button>
+            </p>
+          </div>
         </div>
       </div>
 
@@ -82,10 +102,13 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useUIStore } from '@/stores/ui'
 import ModelSelector from '@/components/ModelSelector.vue'
+import BankModelIcon from '@/components/BankModelIcon.vue'
 import { useI18n } from 'vue-i18n'
+import { get } from '@/utils/request'
+import { useLibraryModels } from '../bankLibraryModels'
 
 interface ModelConfig {
   llmModelId?: string
@@ -110,9 +133,53 @@ const emit = defineEmits<{
 
 const uiStore = useUIStore()
 const { t } = useI18n()
+const defaults = useLibraryModels(get)
+const copy = {
+  embeddingLabel: '本库向量模型：',
+  defaultLabel: '全行默认：',
+  unselected: '未选择',
+  unknownDimension: '维度未知',
+  differs: '与全行默认不同',
+  defaultLoadFailed: '无法读取全行默认模型。',
+  retry: '重试',
+  dimensionUnit: (value: number) => `${value} 维`,
+}
 
 const llmSelectorRef = ref<InstanceType<typeof ModelSelector>>()
 const embeddingSelectorRef = ref<InstanceType<typeof ModelSelector>>()
+
+const embeddingModel = computed(() => (props.allModels || []).find(model =>
+  model?.id === props.config.embeddingModelId))
+const embeddingName = computed(() => {
+  const id = props.config.embeddingModelId?.trim()
+  if (!id) return copy.unselected
+  const model = embeddingModel.value
+  return model?.display_name?.trim() || model?.name?.trim() || id
+})
+const embeddingDimension = computed(() => {
+  const model = embeddingModel.value
+  const raw = model?.parameters?.embedding_parameters?.dimension ?? model?.dimension
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return copy.dimensionUnit(raw)
+  return props.config.embeddingModelId?.trim() ? copy.unknownDimension : ''
+})
+const defaultEmbedding = computed(() => defaults.usage?.embedding)
+const differsFromDefault = computed(() => {
+  const id = props.config.embeddingModelId?.trim()
+  const defaultId = defaultEmbedding.value?.id?.trim()
+  return !!id && !!defaultId && id !== defaultId
+})
+const defaultSummary = computed(() => {
+  const slot = defaultEmbedding.value
+  if (!slot?.id) return ''
+  return [
+    slot.name || slot.id,
+    slot.dimension ? copy.dimensionUnit(slot.dimension) : '',
+  ].filter(Boolean).join(' · ')
+})
+
+onMounted(() => {
+  void defaults.load('personal')
+})
 
 const handleLLMChange = (modelId: string) => {
   emit('update:config', {
@@ -242,6 +309,88 @@ const handleAddModel = (subSection: string) => {
     margin-top: 2px;
     font-size: var(--app-text-base);
     color: var(--td-text-color-placeholder);
+  }
+}
+
+.embedding-summary {
+  display: grid;
+  gap: var(--app-space-1);
+  width: 100%;
+  padding: var(--app-space-2) var(--app-space-3);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-bg);
+  color: var(--app-ink-2);
+  font-size: var(--app-text-sm);
+  line-height: 1.5;
+  text-align: left;
+}
+
+.embedding-summary-main {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-space-1) var(--app-space-2);
+  min-width: 0;
+
+  strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--app-ink);
+    font-weight: 500;
+  }
+}
+
+.embedding-summary-label {
+  color: var(--app-ink);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.embedding-summary-dimension {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.embedding-difference {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--app-status-pending);
+
+  button {
+    margin-left: var(--app-space-1);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--app-ink);
+    font: inherit;
+    font-weight: 500;
+    text-decoration: underline;
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--app-ink);
+      outline-offset: 2px;
+    }
+  }
+}
+
+@media (max-width: 720px) {
+  .setting-row {
+    flex-direction: column;
+    gap: var(--app-space-2);
+  }
+
+  .setting-info {
+    flex: 1 1 auto;
+    max-width: 100%;
+    padding-right: 0;
+  }
+
+  .setting-control {
+    flex: 1 1 auto;
+    width: 100%;
+    max-width: 100%;
+    justify-content: flex-start;
   }
 }
 </style>

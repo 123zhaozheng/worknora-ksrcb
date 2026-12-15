@@ -1,14 +1,67 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import BankModelIcon from '@/components/BankModelIcon.vue'
-import { modelRows, type useLibraryModels } from './bankLibraryModels'
+import { modelRows, useLibraryModels } from './bankLibraryModels'
+
+type SlotKey = 'text' | 'embedding' | 'rerank'
 
 const props = defineProps<{ models: ReturnType<typeof useLibraryModels>; title: string; disabled: boolean }>()
+const defaults = useLibraryModels(async (url, config) => (await import('@/utils/request')).get(url, config))
 const notice = ref<HTMLElement>()
-const message = computed(() => props.models.failed ? '无法读取模型配置，请重试。' : props.models.blocked || props.models.change)
+const slotKeys: readonly SlotKey[] = ['text', 'embedding', 'rerank']
+const copy = {
+  loadFailed: '无法读取模型配置，请重试。',
+  embeddingLabel: '本库向量模型',
+  defaultLabel: '全行默认：',
+  differs: '与全行默认不同',
+  defaultFailed: '无法核对全行默认模型，请重试。',
+  retry: '重试',
+  loading: '读取中…',
+  refresh: '刷新',
+  sortOrder: '按召回顺序',
+  dimensionUnit: (value: number) => `${value} 维`,
+}
+
+const message = computed(() => props.models.failed ? copy.loadFailed : props.models.blocked || props.models.change)
+const rows = computed(() => props.models.usage
+  ? modelRows(props.models.usage).map((row, index) => ({
+    ...row,
+    key: slotKeys[index],
+    label: slotKeys[index] === 'embedding' ? copy.embeddingLabel : row.label,
+  }))
+  : [])
+const embedding = computed(() => props.models.usage?.embedding)
+const globalDefault = computed(() => {
+  const slot = defaults.usage?.embedding
+  if (!slot?.id?.trim()) return undefined
+  const dimension = typeof slot.dimension === 'number' && Number.isFinite(slot.dimension) && slot.dimension > 0
+    ? slot.dimension
+    : undefined
+  return { id: slot.id.trim(), name: slot.name || slot.id, dimension }
+})
+const differsFromDefault = computed(() => embedding.value?.source === 'bound' &&
+  !!embedding.value.id &&
+  !!globalDefault.value?.id &&
+  embedding.value.id !== globalDefault.value.id)
+const defaultSummary = computed(() => globalDefault.value
+  ? [
+    globalDefault.value.name,
+    globalDefault.value.dimension ? copy.dimensionUnit(globalDefault.value.dimension) : '',
+  ].filter(Boolean).join(' · ')
+  : '')
+const defaultError = computed(() => defaults.failed ? copy.defaultFailed : '')
+
 watch(message, value => {
   if (value && props.disabled) notice.value?.scrollIntoView({ block: 'nearest' })
 }, { flush: 'post' })
+
+watch(() => props.models.usage, usage => {
+  if (usage?.embedding.source === 'bound' && usage.embedding.id?.trim()) {
+    void defaults.load('personal')
+  } else {
+    defaults.reset()
+  }
+}, { immediate: true })
 </script>
 
 <template>
@@ -16,42 +69,137 @@ watch(message, value => {
     <header>
       <strong>{{ title }}</strong>
       <button type="button" :disabled="disabled || models.loading" @click="models.refresh()">
-        {{ models.loading ? '读取中…' : models.failed ? '重试' : '刷新' }}
+        {{ models.loading ? copy.loading : models.failed ? copy.retry : copy.refresh }}
       </button>
     </header>
     <dl v-if="models.usage">
-      <div v-for="row in modelRows(models.usage)" :key="row.label">
+      <div v-for="row in rows" :key="row.key">
         <dt>{{ row.label }}</dt>
         <dd>
-          <BankModelIcon v-if="!row.unavailable && row.name !== '按召回顺序'" :provider="row.provider" :model="row.name" :size="15" />
+          <BankModelIcon v-if="!row.unavailable && row.name !== copy.sortOrder" :provider="row.provider" :model="row.name" :size="15" />
           <span :title="row.name">{{ row.name }}</span>
-          <small v-if="row.dimension">{{ row.dimension }}</small>
+          <small v-if="row.dimension && row.key !== 'embedding'">{{ row.dimension }}</small>
+          <span v-else-if="row.dimension" class="embedding-dimension">· {{ row.dimension }}</span>
         </dd>
         <dd :class="{ 'is-unavailable': row.unavailable }">{{ row.source }}</dd>
       </div>
     </dl>
+    <p v-if="differsFromDefault" class="embedding-compare" role="status">
+      {{ copy.differs }}<template v-if="defaultSummary">（{{ copy.defaultLabel }}{{ defaultSummary }}）</template>
+    </p>
+    <p v-else-if="defaultError" class="embedding-compare" role="alert">
+      {{ defaultError }}
+      <button type="button" @click="defaults.refresh()">{{ copy.retry }}</button>
+    </p>
     <p v-if="message" ref="notice" :role="models.failed || models.blocked ? 'alert' : 'status'">{{ message }}</p>
   </section>
 </template>
 
 <style scoped>
-.model-summary{min-width:0;padding:var(--app-space-2) var(--app-space-3);border-radius:var(--app-radius-lg);background:var(--app-bg);font-size:var(--app-text-sm);line-height:1.6;color:var(--app-ink-2)}
-header,dd{display:flex;align-items:center;gap:var(--app-space-2)}
-header{justify-content:space-between}
-strong{font-weight:500;color:var(--app-ink);font-size:var(--app-text-md)}
-header button{background:none;border:0;padding:var(--app-space-1) 0;color:inherit;font:inherit;cursor:pointer}
-header button:hover:not(:disabled){color:var(--app-ink);text-decoration:underline}
-header button:disabled{cursor:default}
-dl,dd{margin:0}
-dl>div{display:grid;grid-template-columns:5em minmax(0,1fr) auto;gap:var(--app-space-2);align-items:center;padding-block:2px}
-dd{min-width:0}
-dd span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--app-ink)}
-small{white-space:nowrap;font:inherit;font-variant-numeric:tabular-nums}
-p{margin:var(--app-space-1) 0 0;overflow-wrap:anywhere}
-.is-unavailable,[role=status]{color:var(--app-status-pending)}
-[role=alert]{color:var(--app-status-danger)}
-@media(max-width:400px){
-  .model-summary{padding-inline:var(--app-space-2)}
-  dl>div,dd{gap:var(--app-space-1)}
+.model-summary {
+  min-width: 0;
+  padding: var(--app-space-2) var(--app-space-3);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-bg);
+  font-size: var(--app-text-sm);
+  line-height: 1.6;
+  color: var(--app-ink-2);
+}
+header,
+dd {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+header {
+  justify-content: space-between;
+}
+strong {
+  font-weight: 500;
+  color: var(--app-ink);
+  font-size: var(--app-text-md);
+}
+header button,
+.embedding-compare button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--app-ink);
+  font: inherit;
+  font-weight: 500;
+  text-decoration: underline;
+  cursor: pointer;
+}
+header button {
+  padding: var(--app-space-1) 0;
+  color: inherit;
+  font-weight: inherit;
+  text-decoration: none;
+}
+header button:hover:not(:disabled) {
+  color: var(--app-ink);
+  text-decoration: underline;
+}
+header button:disabled {
+  cursor: default;
+}
+dl,
+dd {
+  margin: 0;
+}
+dl > div {
+  display: grid;
+  grid-template-columns: 5em minmax(0, 1fr) auto;
+  gap: var(--app-space-2);
+  align-items: center;
+  padding-block: 2px;
+}
+dd {
+  min-width: 0;
+}
+dd span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--app-ink);
+}
+.embedding-dimension {
+  overflow: visible;
+  color: var(--app-ink-2);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+small {
+  white-space: nowrap;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+p {
+  margin: var(--app-space-1) 0 0;
+  overflow-wrap: anywhere;
+}
+.embedding-compare {
+  color: var(--app-status-pending);
+}
+.embedding-compare button:focus-visible,
+header button:focus-visible {
+  outline: 2px solid var(--app-ink);
+  outline-offset: 2px;
+}
+.is-unavailable,
+[role="status"] {
+  color: var(--app-status-pending);
+}
+[role="alert"] {
+  color: var(--app-status-danger);
+}
+@media (max-width: 400px) {
+  .model-summary {
+    padding-inline: var(--app-space-2);
+  }
+  dl > div,
+  dd {
+    gap: var(--app-space-1);
+  }
 }
 </style>
