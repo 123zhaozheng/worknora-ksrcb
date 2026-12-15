@@ -89,6 +89,7 @@ function onBackdropClick(event:MouseEvent) {
 }
 .reading-stage .document-preview:not(.is-fullscreen) .preview-text {overflow:auto}
 .reading-stage .document-preview:not(.is-fullscreen) .preview-text .code-preview {overflow:visible;height:auto;white-space:pre-wrap;word-break:break-word}
+.reading-stage .preview-text .code-preview > code.hljs {white-space:pre-wrap;overflow-wrap:anywhere;word-break:break-word}
 .reading-stage .document-preview:not(.is-fullscreen) .preview-pdf {border:0;border-radius:0}
 .reading-stage .document-preview:not(.is-fullscreen) .pdf-source-viewer__scroller {overscroll-behavior:contain}
 .reading-paper audio {max-width:100%}
