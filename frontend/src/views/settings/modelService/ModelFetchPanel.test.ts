@@ -1,0 +1,286 @@
+import assert from 'node:assert/strict'
+import test, { type TestContext } from 'node:test'
+import type {
+  CandidateCheckInput,
+  CandidateCheckResult,
+  Connection,
+  CreateConnectionModelsInput,
+  CreateModelsResult,
+  DiscoverResult,
+  ModelCheck,
+} from '@/api/bankModelService'
+import { flush, makeConnection, makeModel, plain, testFixture } from './modelServiceTestUtils.ts'
+
+const file = new URL('./ModelFetchPanel.vue', import.meta.url)
+
+type DiscoverInput = { api_key?: string }
+type BatchCreateInput = CreateConnectionModelsInput & { api_key?: string }
+type CandidateRow = {
+  name: string
+  selected: boolean
+  declaredDimension: string
+  measuredDimension?: number
+  checkState: 'idle' | 'checking' | 'passed' | 'failed'
+  checkError: string
+  saveState: 'idle' | 'saving' | 'saved' | 'failed' | 'unknown'
+  saveError: string
+  canRetry: boolean
+}
+
+function candidate(rows: readonly CandidateRow[], name: string) {
+  const row = rows.find(item => item.name === name)
+  assert.ok(row)
+  return row
+}
+
+function names(rows: readonly CandidateRow[]) {
+  return Array.from(rows, row => row.name)
+}
+
+async function panel(context: TestContext, options: {
+  connection?: Connection
+  catalog?: string[]
+  discover?: (id: string, input: DiscoverInput, signal?: AbortSignal) => Promise<DiscoverResult>
+  checkCandidate?: (id: string, input: CandidateCheckInput, signal?: AbortSignal) => Promise<CandidateCheckResult>
+  createModels?: (id: string, body: BatchCreateInput, signal?: AbortSignal) => Promise<CreateModelsResult>
+  checkModel?: (id: string, signal?: AbortSignal) => Promise<ModelCheck>
+} = {}) {
+  const { i18n, mount } = testFixture(context)
+  const connection = options.connection ?? makeConnection()
+  const discoverImpl: NonNullable<typeof options.discover> = options.discover ?? (async () => ({
+    models: options.catalog ?? ['gpt-4o', 'bge-m3', 'rerank-v1'],
+    purposes: {},
+    truncated: false,
+  }))
+  const checkCandidateImpl: NonNullable<typeof options.checkCandidate> =
+    options.checkCandidate ?? (async (_id: string, input: CandidateCheckInput) => (
+      input.type === 'Embedding' ? { ok: true, dimension: 1024 } : { ok: true }
+    ))
+  const createModelsImpl: NonNullable<typeof options.createModels> =
+    options.createModels ?? (async (_id: string, body: BatchCreateInput) => ({
+      results: body.models.map(entry => ({
+        name: entry.name,
+        ok: true,
+        id: `new-${entry.name}`,
+      })),
+    }))
+  const checkModelImpl: NonNullable<typeof options.checkModel> = options.checkModel ?? (async () => ({
+    ok: true, at: '2026-12-15T10:00:00Z', latency_ms: 12,
+  }))
+  const discover = context.mock.fn(discoverImpl)
+  const checkCandidate = context.mock.fn(checkCandidateImpl)
+  const createModels = context.mock.fn(createModelsImpl)
+  const checkModel = context.mock.fn(checkModelImpl)
+  const api = { discover, checkCandidate, createModels, checkModel }
+  const { vm } = mount(file, {
+    '@/api/bankModelService': { bankModelService: api },
+  }, {
+    connection,
+    initialMode: 'fetch',
+    onClose: context.mock.fn(),
+    onRefresh: context.mock.fn(),
+  })
+  await flush()
+  return { vm, i18n, connection, discover, checkCandidate, createModels, checkModel }
+}
+
+test('勾选向量候选会实测维度，声明值不一致时禁止保存，一致时按实测维度保存', async context => {
+  const result = await panel(context)
+  const { vm, checkCandidate, createModels, checkModel } = result
+  const vector = candidate(vm.candidates, 'bge-m3')
+
+  vm.selectRow(vector, true)
+  await flush()
+  assert.deepEqual(plain(checkCandidate.mock.calls[0].arguments[1]), {
+    provider: 'generic',
+    name: 'bge-m3',
+    type: 'Embedding',
+  })
+  assert.equal(vector.measuredDimension, 1024)
+  assert.equal(vm.isVerified(vector), true)
+
+  vector.declaredDimension = '768'
+  vm.onDeclaredChanged(vector)
+  assert.match(vm.dimensionIssue(vector), /768.*1024/)
+  assert.equal(vm.isVerified(vector), false)
+  assert.equal(vm.preState(vector).kind, 'bad')
+  assert.equal(vm.canSaveSelection, false)
+  vm.saveSelected()
+  await flush()
+  assert.equal(createModels.mock.callCount(), 0)
+
+  vector.declaredDimension = '1024'
+  vm.onDeclaredChanged(vector)
+  assert.equal(vm.dimensionIssue(vector), '')
+  assert.equal(vm.preState(vector).kind, 'ok')
+  vm.saveSelected()
+  await flush()
+  assert.deepEqual(plain(createModels.mock.calls[0].arguments[1]), {
+    models: [{ name: 'bge-m3', type: 'Embedding', dimension: 1024 }],
+  })
+  assert.equal(checkModel.mock.calls[0].arguments[0], 'new-bge-m3')
+  assert.equal(vector.saveState, 'saved')
+  assert.equal(vector.selected, false)
+})
+
+test('批量保存部分失败后仅重试失败项，已成功项不会重复创建', async context => {
+  const result = await panel(context)
+  const { vm, createModels, checkModel } = result
+  vm.selectVisible('all')
+  await flush()
+  assert.equal(candidate(vm.candidates, 'bge-m3').measuredDimension, 1024)
+
+  let attempt = 0
+  createModels.mock.mockImplementation(async (_id: string, body: BatchCreateInput): Promise<CreateModelsResult> => {
+    attempt++
+    if (attempt === 1) {
+      return {
+        results: [
+          { name: 'gpt-4o', ok: true, id: 'saved-chat' },
+          { name: 'bge-m3', ok: false, error: '维度写入失败' },
+          { name: 'rerank-v1', ok: true, id: 'saved-rerank' },
+        ],
+      }
+    }
+    return { results: [{ name: body.models[0].name, ok: true, id: 'saved-embedding' }] }
+  })
+  checkModel.mock.mockImplementation(async (id: string): Promise<ModelCheck> => ({
+    ok: id !== 'saved-rerank',
+    at: '2026-12-15T10:05:00Z',
+    latency_ms: 18,
+  }))
+
+  vm.saveSelected()
+  await flush()
+  assert.deepEqual(plain(createModels.mock.calls[0].arguments[1]), {
+    models: [
+      { name: 'gpt-4o', type: 'KnowledgeQA' },
+      { name: 'bge-m3', type: 'Embedding', dimension: 1024 },
+      { name: 'rerank-v1', type: 'Rerank' },
+    ],
+  })
+  assert.equal(candidate(vm.candidates, 'gpt-4o').saveState, 'saved')
+  assert.equal(candidate(vm.candidates, 'bge-m3').saveState, 'failed')
+  assert.equal(candidate(vm.candidates, 'bge-m3').canRetry, true)
+  assert.equal(candidate(vm.candidates, 'rerank-v1').saveState, 'saved')
+  assert.ok(candidate(vm.candidates, 'rerank-v1').saveError)
+  assert.deepEqual(names(vm.retryRows), ['bge-m3'])
+
+  vm.retryFailed()
+  await flush()
+  assert.equal(createModels.mock.callCount(), 2)
+  assert.deepEqual(plain(createModels.mock.calls[1].arguments[1]), {
+    models: [{ name: 'bge-m3', type: 'Embedding', dimension: 1024 }],
+  })
+  assert.deepEqual(checkModel.mock.calls.map(call => call.arguments[0]), [
+    'saved-chat', 'saved-rerank', 'saved-embedding',
+  ])
+  assert.equal(vm.retryRows.length, 0)
+  assert.equal(candidate(vm.candidates, 'bge-m3').saveState, 'saved')
+  assert.equal(candidate(vm.candidates, 'bge-m3').selected, false)
+})
+
+test('已存在模型和手动重名模型不会重复创建，合法手动模型只提交一次', async context => {
+  const existing = makeModel('gpt-4o', 'KnowledgeQA')
+  const result = await panel(context, {
+    connection: makeConnection([existing]),
+    catalog: ['gpt-4o', 'bge-m3'],
+  })
+  const { vm, createModels, checkModel } = result
+  const existingRow = candidate(vm.candidates, 'gpt-4o')
+  const vector = candidate(vm.candidates, 'bge-m3')
+
+  assert.equal(vm.existingSame(existingRow), true)
+  assert.equal(vm.canAttemptSave(existingRow), false)
+  vm.selectRow(existingRow, true)
+  assert.equal(existingRow.selected, false)
+  vm.selectRow(vector, true)
+  await flush()
+  vm.saveSelected()
+  await flush()
+  assert.deepEqual(plain(createModels.mock.calls[0].arguments[1]), {
+    models: [{ name: 'bge-m3', type: 'Embedding', dimension: 1024 }],
+  })
+
+  vm.setMode('manual')
+  vm.manual.name = 'gpt-4o'
+  vm.manual.type = 'KnowledgeQA'
+  vm.onManualIdentityChange()
+  assert.equal(vm.manualDuplicate, true)
+  assert.equal(vm.canSaveManual, false)
+  await vm.persistTargets([vm.manual])
+  assert.equal(createModels.mock.callCount(), 1)
+  assert.ok(vm.manual.saveError)
+
+  vm.manual.name = 'manual-chat'
+  vm.onManualIdentityChange()
+  vm.saveManual()
+  await flush()
+  assert.equal(createModels.mock.callCount(), 2)
+  assert.deepEqual(plain(createModels.mock.calls[1].arguments[1]), {
+    models: [{ name: 'manual-chat', type: 'KnowledgeQA' }],
+  })
+  assert.equal(checkModel.mock.callCount(), 2)
+  assert.equal(vm.manual.saveState, 'saved')
+})
+
+test('无已存密钥时要求临时输入，密钥提交后清空且错误与状态均不回显', async context => {
+  const secret = 'sk-one-time-private-42'
+  const result = await panel(context, {
+    connection: makeConnection([], { key_configured: false }),
+    discover: async () => ({
+      models: [secret, 'gpt-4o', 'bge-m3'],
+      purposes: {},
+      truncated: false,
+    }),
+  })
+  const { vm, i18n, discover, checkCandidate, createModels } = result
+
+  await vm.fetchModels()
+  assert.equal(discover.mock.callCount(), 0)
+  assert.equal(vm.sessionError, i18n.global.t('modelSettings.service.fetch.keyNeededToFetch'))
+
+  vm.keyInput = { value: secret }
+  await vm.fetchModels()
+  assert.deepEqual(plain(discover.mock.calls[0].arguments[1]), { api_key: secret })
+  assert.equal(vm.keyInput.value, '')
+  assert.deepEqual(names(vm.candidates), ['gpt-4o', 'bge-m3'])
+
+  const vector = candidate(vm.candidates, 'bge-m3')
+  vm.selectRow(vector, true)
+  await flush()
+  assert.equal(checkCandidate.mock.callCount(), 0)
+  checkCandidate.mock.mockImplementationOnce(async (): Promise<CandidateCheckResult> => {
+    throw new Error(`认证失败：${secret}`)
+  })
+  vm.keyInput = { value: secret }
+  await vm.probeTarget(vector)
+  assert.equal(vm.keyInput.value, '')
+  assert.equal(vector.checkState, 'failed')
+  assert.equal(vector.checkError.includes(secret), false)
+  assert.match(vector.checkError, /\*\*\*/)
+
+  vm.keyInput = { value: secret }
+  await vm.probeTarget(vector)
+  assert.equal(vector.measuredDimension, 1024)
+  vm.saveSelected()
+  await flush()
+  assert.equal(createModels.mock.callCount(), 0)
+  assert.equal(vm.sessionError, i18n.global.t('modelSettings.service.fetch.keyNeededToSave'))
+
+  vm.keyInput = { value: secret }
+  vm.saveSelected()
+  await flush()
+  assert.deepEqual(plain(createModels.mock.calls[0].arguments[1]), {
+    models: [{ name: 'bge-m3', type: 'Embedding', dimension: 1024 }],
+    api_key: secret,
+  })
+  assert.equal(vm.keyInput.value, '')
+  const exposed = JSON.stringify({
+    sessionError: vm.sessionError,
+    candidates: vm.candidates,
+    manual: vm.manual,
+    keyValue: vm.keyInput.value,
+  })
+  assert.equal(exposed.includes(secret), false)
+})

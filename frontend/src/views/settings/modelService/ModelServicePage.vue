@@ -35,57 +35,7 @@ type ServiceModel = ConnectionModel & { top_p?: number }
 type ServiceConnection = Omit<Connection, 'models'> & { models: ServiceModel[]; legacyModels: LegacyModel[] }
 type AddPreset = { provider?: string; display_name?: string; base_url?: string }
 
-const copy = {
-  title: '模型服务',
-  subtitle: '管理服务商连接、密钥与全行默认用途。',
-  addProvider: '添加服务商',
-  adminOnly: '仅系统管理员可以管理模型服务。',
-  loadingLabel: '正在加载模型服务',
-  loadFailed: '未能加载模型服务，请稍后重试。',
-  reload: '重新加载',
-  selectHint: '请选择左侧服务商查看连接详情。',
-  noConnectionsHint: '从左侧厂商目录选择服务商，或添加自定义连接。',
-  addTitle: '添加服务商',
-  addProviderLabel: '服务商',
-  addProviderHint: '可选目录厂商或自定义兼容接口',
-  addName: '连接名称',
-  addNamePlaceholder: '例如：智云网关',
-  addBaseUrl: 'API 地址',
-  addBaseUrlPlaceholder: 'https://gateway.example/v1',
-  willRequest: (url: string) => `将请求 ${url}`,
-  addKey: 'API Key（可选）',
-  addKeyPlaceholder: '输入本次 API Key',
-  addKeyHint: 'API Key 仅用于本次保存，不会回显；也可稍后在详情中配置。',
-  cancel: '取消',
-  create: '创建服务商',
-  customProvider: '自定义（OpenAI 兼容）',
-  added: '已添加服务商',
-  addFailed: '未能添加服务商，请稍后重试。',
-  nameRequired: '请填写 1–100 个字符的连接名称。',
-  baseRequired: '请填写 API 地址。',
-  savedDetails: '连接信息已保存',
-  enabledToast: '已启用服务商',
-  disabledToast: '已停用服务商',
-  toggleFailed: '未能更新启用设置，请稍后重试。',
-  deleted: '已删除服务商连接',
-  deleteFailed: '未能删除服务商连接，请稍后重试。',
-  keyRequired: '请输入 API Key。',
-  saveDraftFirst: '请先保存或撤销连接信息修改，再更换密钥。',
-  keyFailed: '密钥同步失败，请稍后重试。',
-  checkPassed: (ms: number) => `检测通过 · ${ms} ms`,
-  checkFailed: '检测未通过，请核对密钥、地址或模型配置。',
-  checkRequestFailed: '检测请求失败，请重试。',
-  discoverPassed: (count: number) => `列表接口可用，发现 ${count} 个模型。`,
-  checkNeedTarget: '请先配置密钥或添加模型。',
-  modelMissing: '链接指向的模型不存在或已删除。',
-  connectionMissing: '链接指向的服务商连接不存在或已删除。',
-  legacyModel: '该模型为历史只读模型，无法在此编辑。',
-  conflictTitle: (name: string) => `无法完成操作：${name}`,
-  conflictMessage: '连接仍被知识库使用的向量模型占用。',
-  conflictMore: (shown: number, total: number) => `共 ${total} 个知识库${total > shown ? `，仅列出前 ${shown} 个` : ''}。`,
-  documents: (count: number) => `${count} 篇文档`,
-  close: '关闭',
-} as const
+const { locale, t } = useI18n()
 
 const normalizeBase = (value: string) => value.trim().replace(/\/+$/, '')
 const isRecord = (value: unknown): value is RawRecord =>
@@ -150,7 +100,10 @@ function parseServiceConnection(raw: unknown): ServiceConnection {
 async function listConnections(signal?: AbortSignal): Promise<ServiceConnection[]> {
   const reply = await get<Envelope<unknown>>(modelServicePaths.connections, { signal })
   if (reply?.success !== true || !Array.isArray(reply.data)) {
-    throw new ModelServiceError(reply?.message?.trim() || '请求未完成，请稍后重试', { status: reply?.$httpStatus })
+    throw new ModelServiceError(
+      reply?.message?.trim() || t('bankAdmin.modelService.common.requestFailed'),
+      { status: reply?.$httpStatus },
+    )
   }
   return reply.data.map(parseServiceConnection)
 }
@@ -169,7 +122,10 @@ async function updateConnection(
 ): Promise<ConnectionUpdateResult> {
   const reply = await put<Envelope<unknown>>(modelServicePaths.connection(id), input, { signal })
   if (reply?.success !== true) {
-    throw new ModelServiceError(reply?.message?.trim() || '请求未完成，请稍后重试', { status: reply?.$httpStatus })
+    throw new ModelServiceError(
+      reply?.message?.trim() || t('bankAdmin.modelService.common.requestFailed'),
+      { status: reply?.$httpStatus },
+    )
   }
   return parseConnectionUpdateResult(normalizeUpdatePayload(reply.data))
 }
@@ -183,7 +139,6 @@ const adapter: ModelServiceApi = {
 const route = useRoute()
 const authStore = useAuthStore()
 const providersStore = useModelProvidersStore()
-const { locale } = useI18n()
 const queryValue = (value: unknown) => typeof value === 'string' ? value.trim() : ''
 const initialConnectionQuery = queryValue(route.query.connection)
 const initialModelQuery = queryValue(route.query.model_id)
@@ -222,8 +177,8 @@ let refreshGeneration = 0
 
 const genericProvider: ModelProviderOption = {
   value: 'generic',
-  label: copy.customProvider,
-  labels: { 'zh-CN': copy.customProvider },
+  label: t('bankAdmin.modelService.common.customProvider'),
+  labels: { 'zh-CN': t('bankAdmin.modelService.common.customProvider') },
   description: '',
   defaultUrls: {},
   modelTypes: [],
@@ -237,13 +192,13 @@ const initialLoading = computed(() => !loadedOnce.value ||
   (loading.value && !connections.value.length && !loadFailed.value))
 
 function displayProviderLabel(id: string) {
-  if (id === 'generic') return copy.customProvider
+  if (id === 'generic') return t('bankAdmin.modelService.common.customProvider')
   return providersStore.labelFor(id, String(locale.value || '')) || id
 }
 
 function optionLabel(option: ModelProviderOption) {
   return option.value === 'generic'
-    ? copy.customProvider
+    ? t('bankAdmin.modelService.common.customProvider')
     : pickLocalized(option.labels, String(locale.value || ''), option.label || option.value)
 }
 
@@ -273,14 +228,14 @@ function applyInitialLocation() {
     if (matched) {
       targetConnectionId = matched.id
       if (matched.models.some(model => model.id === initialModelQuery)) targetModelId = initialModelQuery
-      else MessagePlugin.warning(copy.legacyModel)
+      else MessagePlugin.warning(t('bankAdmin.modelService.page.legacyModel'))
     } else {
-      MessagePlugin.warning(copy.modelMissing)
+      MessagePlugin.warning(t('bankAdmin.modelService.page.modelMissing'))
     }
   }
   if (!targetConnectionId && initialConnectionQuery) {
     if (list.some(connection => connection.id === initialConnectionQuery)) targetConnectionId = initialConnectionQuery
-    else MessagePlugin.warning(copy.connectionMissing)
+    else MessagePlugin.warning(t('bankAdmin.modelService.page.connectionMissing'))
   }
   if (!targetConnectionId) return
   service.selectConnection(targetConnectionId)
@@ -371,11 +326,11 @@ async function createConnection() {
   const display_name = addForm.display_name.trim()
   const base_url = normalizeBase(addForm.base_url)
   if (!display_name || Array.from(display_name).length > 100) {
-    addError.value = copy.nameRequired
+    addError.value = t('bankAdmin.modelService.page.nameRequired')
     return
   }
   if (!base_url) {
-    addError.value = copy.baseRequired
+    addError.value = t('bankAdmin.modelService.common.baseRequired')
     return
   }
   addSaving.value = true
@@ -396,9 +351,9 @@ async function createConnection() {
       service.selectConnection(created.id)
       activeModelId.value = ''
     }
-    MessagePlugin.success(copy.added)
+    MessagePlugin.success(t('bankAdmin.modelService.page.added'))
   } catch (reason) {
-    if (!unmounted) addError.value = errorMessage(reason, copy.addFailed, apiKey)
+    if (!unmounted) addError.value = errorMessage(reason, t('bankAdmin.modelService.page.addFailed'), apiKey)
   } finally {
     if (input) input.value = ''
     if (!unmounted) addSaving.value = false
@@ -425,7 +380,7 @@ async function saveSelectedDetails() {
   const result = await service.saveConnection(patch)
   if (!result || result.requires_confirmation || unmounted) return
   await reloadConnections({ preserveDraft: false })
-  MessagePlugin.success(copy.savedDetails)
+  MessagePlugin.success(t('bankAdmin.modelService.page.savedDetails'))
 }
 
 function resetDraft() {
@@ -448,12 +403,16 @@ async function changeEnabled(connection: Connection, enabled: boolean) {
     const result = await updateConnection(id, { enabled })
     if (result.requires_confirmation || unmounted) return false
     await reloadConnections({ preserveDraft: true })
-    if (!unmounted) MessagePlugin.success(enabled ? copy.enabledToast : copy.disabledToast)
+    if (!unmounted) {
+      MessagePlugin.success(enabled
+        ? t('bankAdmin.modelService.page.enabledToast')
+        : t('bankAdmin.modelService.page.disabledToast'))
+    }
     return true
   } catch (reason) {
     if (!unmounted) {
       const reasonConflict = parseInUseConflict(reason)
-      const message = errorMessage(reason, copy.toggleFailed)
+      const message = errorMessage(reason, t('bankAdmin.modelService.page.toggleFailed'))
       if (reasonConflict) showConflict(connection.display_name, message, reasonConflict)
       else MessagePlugin.error(message)
     }
@@ -483,7 +442,9 @@ async function runModelChecks(ids: string[], signal: AbortSignal) {
       const check = await bankModelService.checkModel(id, signal)
       outcomes[id] = { state: check.ok ? 'passed' : 'failed', latency_ms: check.latency_ms }
     } catch {
-      outcomes[id] = signal.aborted ? { state: 'skipped' } : { state: 'error', error: copy.checkRequestFailed }
+      outcomes[id] = signal.aborted
+        ? { state: 'skipped' }
+        : { state: 'error', error: t('bankAdmin.modelService.common.checkRequestFailed') }
     }
   }))
   return outcomes
@@ -496,9 +457,11 @@ async function submitConnectionKey(
 ): Promise<KeySubmitOutcome> {
   const current = service.selected.value
   if (!current || !authStore.isSystemAdmin || !current.editable) return { status: 'stale', results: [], checks: {} }
-  if (service.dirty.value) return { status: 'failed', results: [], checks: {}, message: copy.saveDraftFirst }
+  if (service.dirty.value) {
+    return { status: 'failed', results: [], checks: {}, message: t('bankAdmin.modelService.common.saveDraftFirst') }
+  }
   const key = apiKey.trim()
-  if (!key) return { status: 'failed', results: [], checks: {}, message: copy.keyRequired }
+  if (!key) return { status: 'failed', results: [], checks: {}, message: t('bankAdmin.modelService.page.keyRequired') }
   const connectionId = current.id
   const patch: UpdateConnectionInput = { api_key: key }
   const targets = Array.from(new Set(confirmModels.filter(Boolean)))
@@ -508,7 +471,7 @@ async function submitConnectionKey(
     if (signal.aborted || service.selectedId.value !== connectionId || unmounted) {
       return { status: 'stale', results: [], checks: {} }
     }
-    const message = service.error.value || copy.keyFailed
+    const message = service.error.value || t('bankAdmin.modelService.page.keyFailed')
     await reloadConnections({ preserveDraft: true })
     return { status: 'failed', results: [], checks: {}, message }
   }
@@ -547,12 +510,12 @@ async function retryConnectionChecks(ids: string[], signal: AbortSignal) {
 
 async function checkSelectedConnection(signal: AbortSignal): Promise<CheckOutcome> {
   const current = service.selected.value
-  if (!current) return { ok: false, message: copy.checkNeedTarget }
+  if (!current) return { ok: false, message: t('bankAdmin.modelService.page.checkNeedTarget') }
   const connectionId = current.id
   const probeModel = current.models.find(model => model.status === 'active' && isCheckableModel(model))
   const canDiscover = current.editable && current.key_configured && !!current.base_url.trim()
   if (!probeModel && !canDiscover) {
-    return { ok: false, message: copy.checkNeedTarget }
+    return { ok: false, message: t('bankAdmin.modelService.page.checkNeedTarget') }
   }
   try {
     let ok = true
@@ -560,10 +523,12 @@ async function checkSelectedConnection(signal: AbortSignal): Promise<CheckOutcom
     if (probeModel) {
       const check = await bankModelService.checkModel(probeModel.id, signal)
       ok = check.ok
-      message = ok ? copy.checkPassed(check.latency_ms) : copy.checkFailed
+      message = ok
+        ? t('bankAdmin.modelService.page.checkPassed', { ms: check.latency_ms })
+        : t('bankAdmin.modelService.page.checkFailed')
     } else {
       const discovered = await bankModelService.discover(connectionId, {}, signal)
-      message = copy.discoverPassed(discovered.models.length)
+      message = t('bankAdmin.modelService.page.discoverPassed', { count: discovered.models.length })
     }
     if (signal.aborted || service.selectedId.value !== connectionId || unmounted) {
       return { ok: false, message: '' }
@@ -574,7 +539,7 @@ async function checkSelectedConnection(signal: AbortSignal): Promise<CheckOutcom
     if (signal.aborted || service.selectedId.value !== connectionId || unmounted) {
       return { ok: false, message: '' }
     }
-    return { ok: false, message: errorMessage(reason, copy.checkRequestFailed) }
+    return { ok: false, message: errorMessage(reason, t('bankAdmin.modelService.common.checkRequestFailed')) }
   }
 }
 
@@ -591,7 +556,7 @@ async function deleteSelectedConnection() {
   try {
     await bankModelService.deleteConnection(current.id)
     if (unmounted) return
-    MessagePlugin.success(copy.deleted)
+    MessagePlugin.success(t('bankAdmin.modelService.page.deleted'))
     activeModelId.value = ''
     const remaining = service.connections.value.filter(item => item.id !== current.id)
     service.connections.value = remaining
@@ -600,7 +565,7 @@ async function deleteSelectedConnection() {
   } catch (reason) {
     if (unmounted) return
     const reasonConflict = parseInUseConflict(reason)
-    const message = errorMessage(reason, copy.deleteFailed)
+    const message = errorMessage(reason, t('bankAdmin.modelService.page.deleteFailed'))
     if (reasonConflict) showConflict(current.display_name, message, reasonConflict)
     else MessagePlugin.error(message)
   } finally {
@@ -663,22 +628,25 @@ useAssistantDataChange(() => {
   <section class="model-service" aria-labelledby="model-service-title">
     <header class="model-service__header">
       <div>
-        <h2 id="model-service-title">{{ copy.title }}</h2>
-        <p>{{ copy.subtitle }}</p>
+        <h2 id="model-service-title">{{ $t('bankAdmin.modelService.page.title') }}</h2>
+        <p>{{ $t('bankAdmin.modelService.page.subtitle') }}</p>
       </div>
       <t-button v-if="isAdmin" id="model-discovery-open" data-guide="settings-add-model" theme="primary"
         :disabled="initialLoading || loading || saving || addSaving" @click="openAddDialog()">
-        <template #icon><t-icon name="add" /></template>{{ copy.addProvider }}
+        <template #icon><t-icon name="add" /></template>{{ $t('bankAdmin.modelService.page.addProvider') }}
       </t-button>
     </header>
 
-    <div v-if="!isAdmin" class="model-service__empty" role="alert">{{ copy.adminOnly }}</div>
+    <div v-if="!isAdmin" class="model-service__empty" role="alert">
+      {{ $t('bankAdmin.modelService.page.adminOnly') }}
+    </div>
     <template v-else>
       <div class="model-service__usage">
         <UsageSlotBar :connections="connections" @refresh="handleUsageRefresh" />
       </div>
 
-      <div v-if="initialLoading" class="model-service__loading" role="status" :aria-label="copy.loadingLabel">
+      <div v-if="initialLoading" class="model-service__loading" role="status"
+        :aria-label="$t('bankAdmin.modelService.page.loadingLabel')">
         <span class="app-skeleton" />
         <div class="model-service__loading-grid">
           <span class="app-skeleton" />
@@ -687,14 +655,18 @@ useAssistantDataChange(() => {
       </div>
 
       <div v-else-if="loadFailed && !connections.length" class="model-service__empty" role="alert">
-        <span>{{ error || copy.loadFailed }}</span>
-        <t-button theme="default" variant="outline" size="small" @click="retryLoad">{{ copy.reload }}</t-button>
+        <span>{{ error || $t('bankAdmin.modelService.page.loadFailed') }}</span>
+        <t-button theme="default" variant="outline" size="small" @click="retryLoad">
+          {{ $t('bankAdmin.modelService.common.reload') }}
+        </t-button>
       </div>
 
       <template v-else>
         <div v-if="loadFailed && connections.length" class="model-service__alert" role="alert">
-          <span>{{ error || copy.loadFailed }}</span>
-          <t-button size="small" variant="outline" theme="default" @click="retryLoad">{{ copy.reload }}</t-button>
+          <span>{{ error || $t('bankAdmin.modelService.page.loadFailed') }}</span>
+          <t-button size="small" variant="outline" theme="default" @click="retryLoad">
+            {{ $t('bankAdmin.modelService.common.reload') }}
+          </t-button>
         </div>
         <div class="model-service__grid" data-guide="settings-models">
           <ProviderList :connections="connections" :providers="providerOptions" :selected-id="selectedId"
@@ -712,65 +684,79 @@ useAssistantDataChange(() => {
               @delete="deleteSelectedConnection" @refresh="refreshFromDetail"
               @new-connection="openAddDialog" />
             <div v-else class="model-service__empty">
-              {{ connections.length ? copy.selectHint : copy.noConnectionsHint }}
+              {{ connections.length
+                ? $t('bankAdmin.modelService.page.selectHint')
+                : $t('bankAdmin.modelService.page.noConnectionsHint') }}
             </div>
           </div>
         </div>
       </template>
     </template>
 
-    <t-dialog attach="body" placement="center" :z-index="2300" :visible="addOpen" :header="copy.addTitle"
+    <t-dialog attach="body" placement="center" :z-index="2300" :visible="addOpen"
+      :header="$t('bankAdmin.modelService.page.addProvider')"
       :footer="false" width="min(520px, calc(100vw - 32px))" :close-on-overlay-click="!addSaving"
       :close-on-esc-keydown="!addSaving" @update:visible="setAddOpen" @closed="resetAddForm">
       <form class="add-form" @submit.prevent="createConnection">
         <label class="field">
-          <span>{{ copy.addProviderLabel }}</span>
+          <span>{{ $t('bankAdmin.modelService.page.addProviderLabel') }}</span>
           <select :value="addForm.provider" :disabled="addSaving" @change="changeAddProvider">
             <option v-for="option in providerOptions" :key="option.value" :value="option.value">{{ optionLabel(option) }}</option>
           </select>
-          <small>{{ copy.addProviderHint }}</small>
+          <small>{{ $t('bankAdmin.modelService.page.addProviderHint') }}</small>
         </label>
         <label class="field">
-          <span>{{ copy.addName }}</span>
+          <span>{{ $t('bankAdmin.modelService.page.addName') }}</span>
           <input ref="addNameInput" v-model="addForm.display_name" type="text" maxlength="100" autocomplete="off"
-            :placeholder="copy.addNamePlaceholder" :disabled="addSaving" />
+            :placeholder="$t('bankAdmin.modelService.common.namePlaceholder')" :disabled="addSaving" />
         </label>
         <label class="field">
-          <span>{{ copy.addBaseUrl }}</span>
+          <span>{{ $t('bankAdmin.modelService.common.apiBaseUrl') }}</span>
           <input v-model="addForm.base_url" type="url" inputmode="url" spellcheck="false" autocomplete="off"
-            :placeholder="copy.addBaseUrlPlaceholder" :disabled="addSaving" />
-          <small>{{ copy.willRequest(addBasePreview) }}</small>
+            :placeholder="$t('bankAdmin.modelService.common.baseUrlPlaceholder')" :disabled="addSaving" />
+          <small>{{ $t('bankAdmin.modelService.common.willRequest', { url: addBasePreview }) }}</small>
         </label>
         <label class="field">
-          <span>{{ copy.addKey }}</span>
+          <span>{{ $t('bankAdmin.modelService.page.addKey') }}</span>
           <input ref="addKeyInput" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off"
-            :placeholder="copy.addKeyPlaceholder" :disabled="addSaving" />
-          <small>{{ copy.addKeyHint }}</small>
+            :placeholder="$t('bankAdmin.modelService.page.addKeyPlaceholder')" :disabled="addSaving" />
+          <small>{{ $t('bankAdmin.modelService.page.addKeyHint') }}</small>
         </label>
         <p v-if="addError" class="notice notice--error" role="alert">{{ addError }}</p>
         <div class="dialog-actions">
-          <t-button theme="default" variant="text" :disabled="addSaving" @click="setAddOpen(false)">{{ copy.cancel }}</t-button>
-          <t-button theme="primary" type="submit" :loading="addSaving">{{ copy.create }}</t-button>
+          <t-button theme="default" variant="text" :disabled="addSaving" @click="setAddOpen(false)">
+            {{ $t('bankAdmin.modelService.common.cancel') }}
+          </t-button>
+          <t-button theme="primary" type="submit" :loading="addSaving">
+            {{ $t('bankAdmin.modelService.page.create') }}
+          </t-button>
         </div>
       </form>
     </t-dialog>
 
     <t-dialog attach="body" placement="center" :z-index="2300" :visible="!!conflictDialog"
-      :header="conflictDialog ? copy.conflictTitle(conflictDialog.name) : ''" :footer="false"
+      :header="conflictDialog
+        ? $t('bankAdmin.modelService.page.conflictTitle', { name: conflictDialog.name })
+        : ''" :footer="false"
       width="min(520px, calc(100vw - 32px))" @update:visible="(visible: boolean) => { if (!visible) conflictDialog = null }">
       <div v-if="conflictDialog" class="conflict-dialog">
-        <p>{{ conflictDialog.message || copy.conflictMessage }}</p>
+        <p>{{ conflictDialog.message || $t('bankAdmin.modelService.page.conflictMessage') }}</p>
         <ul v-if="conflictDialog.conflict.libraries.length" class="conflict-list">
           <li v-for="library in conflictDialog.conflict.libraries.slice(0, 12)" :key="library.id">
             <strong>{{ library.name || library.id }}</strong>
-            <span>{{ copy.documents(library.documents) }}</span>
+            <span>{{ $t('bankAdmin.modelService.common.documentsCount', { count: library.documents }) }}</span>
           </li>
         </ul>
         <p v-if="conflictDialog.conflict.total > Math.min(12, conflictDialog.conflict.libraries.length)" class="muted">
-          {{ copy.conflictMore(Math.min(12, conflictDialog.conflict.libraries.length), conflictDialog.conflict.total) }}
+          {{ $t('bankAdmin.modelService.page.conflictMore', {
+            total: conflictDialog.conflict.total,
+            shown: Math.min(12, conflictDialog.conflict.libraries.length),
+          }) }}
         </p>
         <div class="dialog-actions">
-          <t-button theme="default" variant="outline" @click="conflictDialog = null">{{ copy.close }}</t-button>
+          <t-button theme="default" variant="outline" @click="conflictDialog = null">
+            {{ $t('bankAdmin.modelService.common.close') }}
+          </t-button>
         </div>
       </div>
     </t-dialog>

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import { getModel, putModelCredentials, type ModelConfig } from '@/api/model'
 import {
@@ -37,112 +38,7 @@ const props = defineProps<{
   disabled?: boolean
 }>()
 const emit = defineEmits<{ close: []; saved: [result: SavedPayload] }>()
-
-const copy = {
-  title: '模型参数',
-  description: (connection: string, model: string) => `${connection} · ${model}`,
-  loading: '正在读取模型详情…',
-  loadFailed: '无法读取模型详情，请稍后重试。',
-  retry: '重试',
-  general: '基本信息',
-  displayName: '显示名称',
-  displayNameHint: '仅用于界面展示，留空时显示远端模型 ID。',
-  remoteId: '远端模型 ID',
-  remoteIdHint: '实际发送给服务商的模型 ID。',
-  purpose: '用途',
-  purposeFixed: '已保存的模型不可修改用途，如需更换请新建模型。',
-  typeLabels: { KnowledgeQA: '对话与摘要', Embedding: '向量', Rerank: '重排', VLLM: '视觉' },
-  generation: '模型参数',
-  contextWindow: '上下文窗口',
-  contextWindowHint: '留空为 0，沿用后端默认 200K。',
-  contextWindowPlaceholder: '留空使用默认 200K',
-  maxOutputTokens: '最大输出 tokens',
-  maxOutputTokensHint: '留空为 0，沿用模型目录默认值。',
-  maxOutputTokensPlaceholder: '留空使用默认',
-  maxConcurrency: '后台并发上限',
-  maxConcurrencyHint: '0 或留空沿用全局默认，不影响交互式对话。',
-  maxConcurrencyPlaceholder: '0 表示沿用全局默认',
-  supportsVision: '支持图像输入',
-  supportsVisionHint: '允许该模型接收图片等多模态输入。',
-  visionFixed: '视觉模型固定支持图像输入。',
-  dimension: '向量维度',
-  dimensionHint: '修改维度必须来自实测，保存后会自动复测。',
-  dimensionValue: (value: number) => (value > 0 ? `${value} 维` : '尚未实测'),
-  dimensionStale: '需重新实测',
-  remeasureRequired: '远端模型 ID 已变更，请先重新实测维度；旧测量结果不会用于新名称。',
-  measure: '实测维度',
-  measuring: '实测中…',
-  dimensionMeasured: (value: number) => `实测完成：${value} 维，保存后生效。`,
-  measureKey: '本次 API Key',
-  measureKeyPlaceholder: '输入本次密钥',
-  measureNeedsKey: '该连接尚未保存密钥，实测维度前请输入本次 API Key。',
-  measureInvalid: '实测向量维度不在 128–4096 范围内，无法保存。',
-  measureRejected: '请核对连接密钥、地址和模型状态。',
-  temperature: '温度',
-  temperatureHint: '范围 0–2，留空表示未设置。',
-  topP: 'Top-P',
-  topPHint: '范围大于 0 且不超过 1，留空表示未设置。',
-  unsetPlaceholder: '未设置',
-  employeeOnly: '仅用于昆小知员工问答的对话模型。当前原文摘答不调用对话模型。',
-  advanced: '高级参数',
-  advancedHint: '协议覆盖、请求头与厂商字段。',
-  spec: '协议与能力覆盖（spec）',
-  specHint: 'JSON 对象，可包含 api、reasoning、input、context_window、max_output_tokens、thinking_levels、compat；留空遵循模型目录默认。',
-  specPlaceholder: '留空使用模型目录默认',
-  specInvalid: 'spec JSON 无效：',
-  specMustBeObject: 'spec 必须是 JSON 对象，或留空。',
-  customHeaders: '自定义请求头',
-  customHeadersHint: '调用远程模型时附加；Authorization、Content-Type 等保留头会被运行期忽略。',
-  headersEmpty: '暂无自定义请求头。',
-  addHeader: '添加请求头',
-  extraConfig: '厂商字段（extra_config）',
-  extraConfigHint: '密钥类字段不会显示，修改其他厂商字段时会保留已有密钥。',
-  extraConfigEmpty: '暂无厂商字段。',
-  addExtra: '添加厂商字段',
-  keyPlaceholder: '名称',
-  valuePlaceholder: '值',
-  remove: '移除',
-  singleKey: '单独密钥（覆盖连接密钥）',
-  singleKeyHint: '仅覆盖当前模型，不影响连接密钥；留空不会清空已有密钥。',
-  apiKeyConfigured: (configured: boolean) => (configured ? 'API Key：已配置' : 'API Key：未配置（沿用连接密钥）'),
-  appSecretConfigured: (configured: boolean) => (configured ? 'App Secret：已配置' : 'App Secret：未配置'),
-  extraCredentials: (count: number) => `另有 ${count} 项厂商密钥已配置。`,
-  newApiKey: '新的单独 API Key',
-  newAppSecret: '新的 App Secret（可选）',
-  credentialPlaceholder: '输入新值',
-  saveCredential: '保存单独密钥并复测',
-  credentialSaving: '正在更新密钥并复测…',
-  credentialNeedsValue: '请输入新的 API Key 或 App Secret。',
-  credentialDirty: '当前有未保存的参数修改，请先保存或取消后再更新单独密钥。',
-  credentialFailed: '更新单独密钥失败：',
-  lockLibraries: (count: number) => `被 ${count} 个库使用，修改会使存量向量失效，请新建模型。`,
-  lockDefault: '该模型为全行默认向量模型，身份字段已锁定；如需更换请新建模型。',
-  lockGeneric: '该模型已被使用，身份字段已锁定，请新建模型。',
-  remoteIdLocked: '远端模型 ID 已锁定。',
-  dimensionLocked: '向量维度已锁定。',
-  specLocked: '协议与能力覆盖（spec）已锁定。',
-  extraLocked: '被使用的向量模型已锁定厂商字段。',
-  vectorUnavailable: (count: number) => `该向量模型当前不可用，影响 ${count} 个库的上传与检索。绑定保持不变，请检查连接密钥或服务状态后重新检测。`,
-  localReadOnly: '本地连接为只读，不能编辑模型参数。',
-  disabledNotice: '连接有未保存修改或正在处理其他操作，暂时不能编辑模型参数。',
-  cancel: '取消',
-  save: '保存并复测',
-  noChanges: '没有需要保存的修改。',
-  detailNotReady: '模型详情尚未加载，请稍后重试。',
-  displayNameTooLong: '显示名称不能超过 255 个字符。',
-  invalidModelId: '请填写有效的模型 ID（不超过 100 个字符，不含网址或无效路径）。',
-  integerError: (field: string) => `${field}必须是非负整数。`,
-  temperatureRange: '温度取值范围为 0 至 2。',
-  topPRange: 'Top-P 取值范围为大于 0 且不超过 1。',
-  dimensionRange: '向量维度必须为 128–4096 之间的整数。',
-  headerKeyRequired: '存在未填写名称的请求头。',
-  headerDuplicate: (key: string) => `请求头名称重复：${key}。`,
-  extraKeyRequired: '存在未填写名称的厂商字段。',
-  extraDuplicate: (key: string) => `厂商字段名称重复：${key}。`,
-  saveFailed: '保存模型参数失败：',
-  measureFailed: '维度实测失败：',
-  autoCheckFailed: '自动复测请求失败，请稍后手动检测。',
-} as const
+const { t } = useI18n()
 
 function emptyForm() {
   return {
@@ -198,26 +94,45 @@ const specLocked = computed(() => props.model.locked_fields.includes('spec') || 
 const extraLocked = computed(() => isLockedVector.value)
 const lockMessage = computed(() => {
   if (!isLockedVector.value) return ''
-  if (usedLibraries.value > 0) return copy.lockLibraries(usedLibraries.value)
-  if (props.model.usage.default_for.includes('embedding')) return copy.lockDefault
-  return copy.lockGeneric
+  if (usedLibraries.value > 0) return t('modelSettings.service.params.lockLibraries', { count: usedLibraries.value })
+  if (props.model.usage.default_for.includes('embedding')) return t('modelSettings.service.params.lockDefault')
+  return t('modelSettings.service.params.lockGeneric')
 })
 const vectorUnavailable = computed(() => isEmbedding.value && usedLibraries.value > 0 && props.model.check?.ok === false)
 const controlsDisabled = computed(() => !!props.disabled || !props.connection.editable)
 const busy = computed(() => saving.value || measuring.value || credentialSaving.value)
 const modelLabel = computed(() => props.model.display_name.trim() || props.model.name)
-const description = computed(() => copy.description(props.connection.display_name, modelLabel.value))
+const description = computed(() => t('modelSettings.service.params.description', {
+  connection: props.connection.display_name,
+  model: modelLabel.value,
+}))
+const typeLabel = computed(() => {
+  if (type.value === 'KnowledgeQA') return t('modelSettings.service.common.types.qa')
+  if (type.value === 'Embedding') return t('modelSettings.service.common.types.embedding')
+  if (type.value === 'Rerank') return t('modelSettings.service.common.types.rerank')
+  return t('modelSettings.service.common.types.vision')
+})
 const apiKeyConfigured = computed(() => !!detail.value?.credentials?.api_key?.configured)
 const appSecretConfigured = computed(() => !!detail.value?.credentials?.app_secret?.configured)
+const apiKeyStatus = computed(() => apiKeyConfigured.value
+  ? t('modelSettings.service.params.apiKeyConfigured')
+  : t('modelSettings.service.params.apiKeyUnconfigured'))
+const appSecretStatus = computed(() => appSecretConfigured.value
+  ? t('modelSettings.service.params.appSecretConfigured')
+  : t('modelSettings.service.params.appSecretUnconfigured'))
 const extraCredentialCount = computed(() => Object.entries(detail.value?.credentials ?? {})
   .filter(([key, value]) => key !== 'api_key' && key !== 'app_secret' && value?.configured).length)
 const currentName = computed(() => form.name.trim())
 const dimensionStale = computed(() => isEmbedding.value && !nameLocked.value && !!original.value &&
   !Object.prototype.hasOwnProperty.call(measuredDimensions, currentName.value))
-const dimensionSummary = computed(() => dimensionStale.value ? copy.dimensionStale : copy.dimensionValue(form.dimension))
+const dimensionSummary = computed(() => {
+  if (dimensionStale.value) return t('modelSettings.service.params.dimensionStale')
+  if (form.dimension > 0) return t('modelSettings.service.common.dimensionValue', { value: form.dimension })
+  return t('modelSettings.service.params.notMeasured')
+})
 const dimensionHint = computed(() => {
-  if (dimensionStale.value) return copy.remeasureRequired
-  return copy.dimensionHint
+  if (dimensionStale.value) return t('modelSettings.service.params.remeasureRequired')
+  return t('modelSettings.service.params.dimensionHint')
 })
 
 function errorText(reason: unknown, fallback: string, secrets: string[] = []) {
@@ -275,9 +190,19 @@ function rowsToMap(rows: HeaderRow[], kind: 'headers' | 'extra'): { value?: Reco
     const key = row.key.trim()
     const value = row.value.trim()
     if (!key && !value) continue
-    if (!key) return { error: kind === 'headers' ? copy.headerKeyRequired : copy.extraKeyRequired }
+    if (!key) {
+      return {
+        error: kind === 'headers'
+          ? t('modelSettings.service.params.headerKeyRequired')
+          : t('modelSettings.service.params.extraKeyRequired'),
+      }
+    }
     if (Object.prototype.hasOwnProperty.call(map, key)) {
-      return { error: kind === 'headers' ? copy.headerDuplicate(key) : copy.extraDuplicate(key) }
+      return {
+        error: kind === 'headers'
+          ? t('modelSettings.service.params.headerDuplicate', { key })
+          : t('modelSettings.service.params.extraDuplicate', { key }),
+      }
     }
     map[key] = value
   }
@@ -289,56 +214,66 @@ function validDimension(value: number) {
 function parseNonNegativeInt(raw: string, field: string): { value?: number; error?: string } {
   const text = raw.trim()
   if (!text) return { value: 0 }
-  if (!/^\d+$/.test(text)) return { error: copy.integerError(field) }
+  if (!/^\d+$/.test(text)) return { error: t('modelSettings.service.params.integerError', { field }) }
   const value = Number(text)
-  return Number.isSafeInteger(value) && value >= 0 ? { value } : { error: copy.integerError(field) }
+  return Number.isSafeInteger(value) && value >= 0
+    ? { value }
+    : { error: t('modelSettings.service.params.integerError', { field }) }
 }
 function parseTemperature(): { value?: number | null; error?: string } {
   const text = form.temperature.trim()
   if (!text) return { value: null }
   const value = Number(text)
-  return Number.isFinite(value) && value >= 0 && value <= 2 ? { value } : { error: copy.temperatureRange }
+  return Number.isFinite(value) && value >= 0 && value <= 2
+    ? { value }
+    : { error: t('modelSettings.service.params.temperatureRange') }
 }
 function parseTopP(): { value?: number | null; error?: string } {
   const text = form.top_p.trim()
   if (!text) return { value: null }
   const value = Number(text)
-  return Number.isFinite(value) && value > 0 && value <= 1 ? { value } : { error: copy.topPRange }
+  return Number.isFinite(value) && value > 0 && value <= 1
+    ? { value }
+    : { error: t('modelSettings.service.params.topPRange') }
 }
 function parseSpec(): { value?: Record<string, unknown> | null; error?: string } {
   const text = form.spec.trim()
   if (!text) return { value: null }
   try {
     const value: unknown = JSON.parse(text)
-    if (!value || typeof value !== 'object' || Array.isArray(value)) return { error: copy.specMustBeObject }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      return { error: t('modelSettings.service.params.specMustBeObject') }
+    }
     return { value: value as Record<string, unknown> }
   } catch (reason) {
-    return { error: copy.specInvalid + errorText(reason, '') }
+    return {
+      error: t('modelSettings.service.params.specInvalid', { reason: errorText(reason, '') }),
+    }
   }
 }
 function buildPatch(): { patch?: Patch; error?: string } {
   const base = original.value
-  if (!base || !detail.value) return { error: copy.detailNotReady }
+  if (!base || !detail.value) return { error: t('modelSettings.service.params.detailNotReady') }
   const patch: Patch = {}
   const displayName = form.display_name.trim()
-  if (displayName.length > 255) return { error: copy.displayNameTooLong }
+  if (displayName.length > 255) return { error: t('modelSettings.service.common.displayNameTooLong') }
   if (displayName !== base.display_name) patch.display_name = displayName
   if (currentName.value !== base.name) {
-    if (nameLocked.value) return { error: copy.remoteIdLocked }
-    if (!validCandidateID(currentName.value)) return { error: copy.invalidModelId }
-    if (isEmbedding.value && dimensionStale.value) return { error: copy.remeasureRequired }
+    if (nameLocked.value) return { error: t('modelSettings.service.params.remoteIdLocked') }
+    if (!validCandidateID(currentName.value)) return { error: t('modelSettings.service.common.invalidModelId') }
+    if (isEmbedding.value && dimensionStale.value) return { error: t('modelSettings.service.params.remeasureRequired') }
     patch.name = currentName.value
   }
   if (hasContext.value) {
-    const context = parseNonNegativeInt(form.context_window, copy.contextWindow)
+    const context = parseNonNegativeInt(form.context_window, t('modelSettings.service.params.contextWindow'))
     if (context.error) return { error: context.error }
     if (context.value !== base.context_window) patch.context_window = context.value
-    const output = parseNonNegativeInt(form.max_output_tokens, copy.maxOutputTokens)
+    const output = parseNonNegativeInt(form.max_output_tokens, t('modelSettings.service.params.maxOutputTokens'))
     if (output.error) return { error: output.error }
     if (output.value !== base.max_output_tokens) patch.max_output_tokens = output.value
   }
   if (hasConcurrency.value) {
-    const concurrency = parseNonNegativeInt(form.max_concurrency, copy.maxConcurrency)
+    const concurrency = parseNonNegativeInt(form.max_concurrency, t('modelSettings.service.params.maxConcurrency'))
     if (concurrency.error) return { error: concurrency.error }
     if (concurrency.value !== base.max_concurrency) patch.max_concurrency = concurrency.value
   }
@@ -354,14 +289,14 @@ function buildPatch(): { patch?: Patch; error?: string } {
     if (topP.value !== base.top_p) patch.top_p = topP.value
   }
   if (isEmbedding.value && form.dimension !== base.dimension) {
-    if (dimensionLocked.value) return { error: copy.dimensionLocked }
-    if (!validDimension(form.dimension)) return { error: copy.dimensionRange }
+    if (dimensionLocked.value) return { error: t('modelSettings.service.params.dimensionLocked') }
+    if (!validDimension(form.dimension)) return { error: t('modelSettings.service.params.dimensionRange') }
     patch.dimension = form.dimension
   }
   const spec = parseSpec()
   if (spec.error) return { error: spec.error }
   if (stable(spec.value) !== stable(base.spec)) {
-    if (specLocked.value) return { error: copy.specLocked }
+    if (specLocked.value) return { error: t('modelSettings.service.params.specLocked') }
     patch.spec = spec.value ?? null
   }
   const headers = rowsToMap(form.custom_headers, 'headers')
@@ -370,7 +305,7 @@ function buildPatch(): { patch?: Patch; error?: string } {
   const extras = rowsToMap(form.extra_config, 'extra')
   if (extras.error) return { error: extras.error }
   if (stable(extras.value) !== stable(base.extra_config)) {
-    if (extraLocked.value) return { error: copy.extraLocked }
+    if (extraLocked.value) return { error: t('modelSettings.service.params.extraLocked') }
     patch.extra_config = extras.value
   }
   return { patch }
@@ -438,7 +373,7 @@ async function loadDetail() {
   } catch (reason) {
     if (requestSeq !== loadSeq || turn !== generation) return
     detail.value = null
-    loadError.value = errorText(reason, copy.loadFailed)
+    loadError.value = errorText(reason, t('modelSettings.service.params.loadFailed'))
   } finally {
     if (requestSeq === loadSeq && turn === generation) loading.value = false
   }
@@ -478,7 +413,7 @@ async function recheckAfterWrite(connectionId: string, modelId: string, turn: nu
   try {
     check = await bankModelService.checkModel(modelId, lifecycle.signal)
   } catch (reason) {
-    checkError = errorText(reason, copy.autoCheckFailed)
+    checkError = errorText(reason, t('modelSettings.service.params.autoCheckFailed'))
   }
   if (!isAlive(connectionId, modelId, turn)) return null
   return { check, checkError }
@@ -487,9 +422,12 @@ async function recheckAfterWrite(connectionId: string, modelId: string, turn: nu
 async function measureDimension() {
   if (busy.value || controlsDisabled.value || !isEmbedding.value || dimensionLocked.value) return
   const modelName = currentName.value
-  if (!validCandidateID(modelName)) { formError.value = copy.invalidModelId; return }
+  if (!validCandidateID(modelName)) { formError.value = t('modelSettings.service.common.invalidModelId'); return }
   let key = takeInput(measureKeyInput.value)
-  if (!key && !props.connection.key_configured) { formError.value = copy.measureNeedsKey; return }
+  if (!key && !props.connection.key_configured) {
+    formError.value = t('modelSettings.service.params.measureNeedsKey')
+    return
+  }
   const connectionId = props.connection.id
   const modelId = props.model.id
   const turn = generation
@@ -502,19 +440,21 @@ async function measureDimension() {
     const result = await bankModelService.checkCandidate(connectionId, input, lifecycle.signal)
     if (!isAlive(connectionId, modelId, turn) || currentName.value !== modelName) return
     if (!result.ok) {
-      formError.value = copy.measureFailed + errorText(result.reason || '', copy.measureRejected, [key])
+      const detail = errorText(result.reason || '', t('modelSettings.service.params.measureRejected'), [key])
+      formError.value = t('modelSettings.service.params.measureFailed', { reason: detail })
       return
     }
     if (!result.dimension || !validDimension(result.dimension)) {
-      formError.value = copy.measureInvalid
+      formError.value = t('modelSettings.service.params.measureInvalid')
       return
     }
     measuredDimensions[modelName] = result.dimension
     form.dimension = result.dimension
-    measurementNote.value = copy.dimensionMeasured(result.dimension)
+    measurementNote.value = t('modelSettings.service.params.dimensionMeasured', { value: result.dimension })
   } catch (reason) {
     if (!isAlive(connectionId, modelId, turn) || currentName.value !== modelName) return
-    formError.value = errorText(reason, copy.measureFailed, [key])
+    const detail = errorText(reason, t('modelSettings.service.params.measureRejected'), [key])
+    formError.value = t('modelSettings.service.params.measureFailed', { reason: detail })
   } finally {
     key = ''
     if (generation === turn) measuring.value = false
@@ -525,7 +465,10 @@ async function save() {
   if (saving.value || controlsDisabled.value) return
   const state = buildPatch()
   if (state.error) { formError.value = state.error; return }
-  if (!state.patch || !Object.keys(state.patch).length) { formError.value = copy.noChanges; return }
+  if (!state.patch || !Object.keys(state.patch).length) {
+    formError.value = t('modelSettings.service.params.noChanges')
+    return
+  }
   const connectionId = props.connection.id
   const modelId = props.model.id
   const turn = generation
@@ -538,7 +481,8 @@ async function save() {
     if (result) emit('saved', { id: modelId, ...result })
   } catch (reason) {
     if (!isAlive(connectionId, modelId, turn)) return
-    formError.value = errorText(reason, copy.saveFailed)
+    const detail = errorText(reason, t('modelSettings.service.common.retryLater'))
+    formError.value = t('modelSettings.service.params.saveFailed', { reason: detail })
   } finally {
     if (generation === turn) saving.value = false
   }
@@ -546,11 +490,11 @@ async function save() {
 
 async function saveCredentials() {
   if (busy.value || controlsDisabled.value) return
-  if (!detail.value) { formError.value = copy.detailNotReady; return }
-  if (dirty.value) { formError.value = copy.credentialDirty; return }
+  if (!detail.value) { formError.value = t('modelSettings.service.params.detailNotReady'); return }
+  if (dirty.value) { formError.value = t('modelSettings.service.params.credentialDirty'); return }
   let apiKey = takeInput(apiKeyInput.value)
   let appSecret = takeInput(appSecretInput.value)
-  if (!apiKey && !appSecret) { formError.value = copy.credentialNeedsValue; return }
+  if (!apiKey && !appSecret) { formError.value = t('modelSettings.service.params.credentialNeedsValue'); return }
   const connectionId = props.connection.id
   const modelId = props.model.id
   const turn = generation
@@ -567,7 +511,8 @@ async function saveCredentials() {
     if (result) emit('saved', { id: modelId, ...result })
   } catch (reason) {
     if (!isAlive(connectionId, modelId, turn)) return
-    formError.value = errorText(reason, copy.credentialFailed, [apiKey, appSecret])
+    const detail = errorText(reason, t('modelSettings.service.common.retryLater'), [apiKey, appSecret])
+    formError.value = t('modelSettings.service.params.credentialFailed', { reason: detail })
   } finally {
     apiKey = ''
     appSecret = ''
@@ -599,180 +544,223 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SettingDrawer :visible="true" :title="copy.title" :description="description" width="620px" :resizable="false"
-    :z-index="2300" :confirm-text="copy.save" :cancel-text="copy.cancel" :confirm-loading="saving"
+  <SettingDrawer :visible="true" :title="$t('modelSettings.service.params.title')" :description="description"
+    width="620px" :resizable="false"
+    :z-index="2300" :confirm-text="$t('modelSettings.service.params.save')"
+    :cancel-text="$t('modelSettings.service.common.cancel')" :confirm-loading="saving"
     :confirm-disabled="!canSave" :cancel-disabled="busy" :close-on-overlay-click="!busy"
     :close-on-esc-keydown="!busy" @confirm="save" @update:visible="onVisible">
     <div class="params">
       <div v-if="loading" class="state" role="status">
-        <p>{{ copy.loading }}</p>
+        <p>{{ $t('modelSettings.service.params.loading') }}</p>
       </div>
       <div v-else-if="loadError" class="error-box" role="alert">
         <span>{{ loadError }}</span>
-        <button type="button" class="link-btn" @click="loadDetail">{{ copy.retry }}</button>
+        <button type="button" class="link-btn" @click="loadDetail">{{ $t('modelSettings.service.common.retry') }}</button>
       </div>
       <template v-else-if="detail">
         <p v-if="controlsDisabled" class="notice" role="status">
-          {{ !connection.editable ? copy.localReadOnly : copy.disabledNotice }}
+          {{ !connection.editable
+            ? $t('modelSettings.service.params.localReadOnly')
+            : $t('modelSettings.service.params.disabledNotice') }}
         </p>
-        <p v-if="vectorUnavailable" class="warning" role="alert">{{ copy.vectorUnavailable(usedLibraries) }}</p>
+        <p v-if="vectorUnavailable" class="warning" role="alert">
+          {{ $t('modelSettings.service.common.vectorUnavailable', { count: usedLibraries }) }}
+        </p>
         <p v-if="isLockedVector" class="warning lock-line" role="status">
           <t-icon name="lock-on" size="16px" aria-hidden="true" />{{ lockMessage }}
         </p>
 
         <section class="panel">
-          <h4>{{ copy.general }}</h4>
+          <h4>{{ $t('modelSettings.service.params.general') }}</h4>
           <div class="field-grid">
             <label class="field field--wide">
-              <span>{{ copy.displayName }}</span>
+              <span>{{ $t('modelSettings.service.common.displayName') }}</span>
               <input v-model="form.display_name" type="text" maxlength="255" :disabled="controlsDisabled || busy" />
-              <small>{{ copy.displayNameHint }}</small>
+              <small>{{ $t('modelSettings.service.common.displayNameHint') }}</small>
             </label>
             <label class="field field--wide">
-              <span>{{ copy.remoteId }}</span>
+              <span>{{ $t('modelSettings.service.common.remoteId') }}</span>
               <input v-model="form.name" type="text" maxlength="100" spellcheck="false" autocomplete="off"
                 :disabled="controlsDisabled || busy || nameLocked" />
-              <small v-if="!nameLocked">{{ copy.remoteIdHint }}</small>
+              <small v-if="!nameLocked">{{ $t('modelSettings.service.common.remoteIdHint') }}</small>
             </label>
             <div class="field field--wide">
-              <span>{{ copy.purpose }}</span>
-              <div class="readonly">{{ copy.typeLabels[type] }}</div>
-              <small>{{ copy.purposeFixed }}</small>
+              <span>{{ $t('modelSettings.service.common.purpose') }}</span>
+              <div class="readonly">{{ typeLabel }}</div>
+              <small>{{ $t('modelSettings.service.common.purposeFixed') }}</small>
             </div>
           </div>
         </section>
 
         <section class="panel">
-          <h4>{{ copy.generation }}</h4>
+          <h4>{{ $t('modelSettings.service.params.generation') }}</h4>
           <div class="field-grid">
             <template v-if="hasContext">
               <label class="field">
-                <span>{{ copy.contextWindow }}</span>
-                <input :value="form.context_window" type="text" inputmode="numeric" :placeholder="copy.contextWindowPlaceholder"
+                <span>{{ $t('modelSettings.service.params.contextWindow') }}</span>
+                <input :value="form.context_window" type="text" inputmode="numeric"
+                  :placeholder="$t('modelSettings.service.params.contextWindowPlaceholder')"
                   :disabled="controlsDisabled || busy" @input="form.context_window = ($event.target as HTMLInputElement).value" />
-                <small>{{ copy.contextWindowHint }}</small>
+                <small>{{ $t('modelSettings.service.params.contextWindowHint') }}</small>
               </label>
               <label class="field">
-                <span>{{ copy.maxOutputTokens }}</span>
-                <input :value="form.max_output_tokens" type="text" inputmode="numeric" :placeholder="copy.maxOutputTokensPlaceholder"
+                <span>{{ $t('modelSettings.service.params.maxOutputTokens') }}</span>
+                <input :value="form.max_output_tokens" type="text" inputmode="numeric"
+                  :placeholder="$t('modelSettings.service.params.maxOutputTokensPlaceholder')"
                   :disabled="controlsDisabled || busy" @input="form.max_output_tokens = ($event.target as HTMLInputElement).value" />
-                <small>{{ copy.maxOutputTokensHint }}</small>
+                <small>{{ $t('modelSettings.service.params.maxOutputTokensHint') }}</small>
               </label>
             </template>
             <label v-if="hasConcurrency" class="field">
-              <span>{{ copy.maxConcurrency }}</span>
-              <input :value="form.max_concurrency" type="text" inputmode="numeric" :placeholder="copy.maxConcurrencyPlaceholder"
+              <span>{{ $t('modelSettings.service.params.maxConcurrency') }}</span>
+              <input :value="form.max_concurrency" type="text" inputmode="numeric"
+                :placeholder="$t('modelSettings.service.params.maxConcurrencyPlaceholder')"
                 :disabled="controlsDisabled || busy" @input="form.max_concurrency = ($event.target as HTMLInputElement).value" />
-              <small>{{ copy.maxConcurrencyHint }}</small>
+              <small>{{ $t('modelSettings.service.params.maxConcurrencyHint') }}</small>
             </label>
             <label v-if="hasVisionToggle" class="field">
               <span class="check-line">
                 <input v-model="form.supports_vision" type="checkbox" :disabled="controlsDisabled || busy" />
-                <span>{{ copy.supportsVision }}</span>
+                <span>{{ $t('modelSettings.service.params.supportsVision') }}</span>
               </span>
-              <small>{{ copy.supportsVisionHint }}</small>
+              <small>{{ $t('modelSettings.service.params.supportsVisionHint') }}</small>
             </label>
-            <p v-else-if="type === 'VLLM'" class="field field--wide muted">{{ copy.visionFixed }}</p>
+            <p v-else-if="type === 'VLLM'" class="field field--wide muted">
+              {{ $t('modelSettings.service.params.visionFixed') }}
+            </p>
 
             <div v-if="isEmbedding" class="field field--wide dimension-row">
-              <span>{{ copy.dimension }}</span>
+              <span>{{ $t('modelSettings.service.params.dimension') }}</span>
               <div class="dimension-line">
                 <strong class="readonly dimension-value">{{ dimensionSummary }}</strong>
                 <button type="button" class="link-btn" :disabled="controlsDisabled || busy || dimensionLocked"
-                  @click="measureDimension">{{ measuring ? copy.measuring : copy.measure }}</button>
+                  @click="measureDimension">
+                  {{ measuring
+                    ? $t('modelSettings.service.params.measuring')
+                    : $t('modelSettings.service.params.measure') }}
+                </button>
               </div>
               <small v-if="!dimensionLocked">{{ dimensionHint }}</small>
               <template v-if="!dimensionLocked && !connection.key_configured">
                 <label class="sub-field">
-                  <span>{{ copy.measureKey }}</span>
+                  <span>{{ $t('modelSettings.service.common.currentApiKey') }}</span>
                   <input ref="measureKeyInput" type="password" autocomplete="new-password" spellcheck="false"
-                    autocapitalize="off" :placeholder="copy.measureKeyPlaceholder" :disabled="controlsDisabled || busy" />
+                    autocapitalize="off" :placeholder="$t('modelSettings.service.params.measureKeyPlaceholder')"
+                    :disabled="controlsDisabled || busy" />
                 </label>
-                <small>{{ copy.measureNeedsKey }}</small>
+                <small>{{ $t('modelSettings.service.params.measureNeedsKey') }}</small>
               </template>
             </div>
 
             <template v-if="isQA">
               <label class="field">
-                <span>{{ copy.temperature }}</span>
-                <input :value="form.temperature" type="text" inputmode="decimal" :placeholder="copy.unsetPlaceholder"
+                <span>{{ $t('modelSettings.service.params.temperature') }}</span>
+                <input :value="form.temperature" type="text" inputmode="decimal"
+                  :placeholder="$t('modelSettings.service.params.unsetPlaceholder')"
                   :disabled="controlsDisabled || busy" @input="form.temperature = ($event.target as HTMLInputElement).value" />
-                <small>{{ copy.temperatureHint }}</small>
+                <small>{{ $t('modelSettings.service.params.temperatureHint') }}</small>
               </label>
               <label class="field">
-                <span>{{ copy.topP }}</span>
-                <input :value="form.top_p" type="text" inputmode="decimal" :placeholder="copy.unsetPlaceholder"
+                <span>{{ $t('modelSettings.service.params.topP') }}</span>
+                <input :value="form.top_p" type="text" inputmode="decimal"
+                  :placeholder="$t('modelSettings.service.params.unsetPlaceholder')"
                   :disabled="controlsDisabled || busy" @input="form.top_p = ($event.target as HTMLInputElement).value" />
-                <small>{{ copy.topPHint }}</small>
+                <small>{{ $t('modelSettings.service.params.topPHint') }}</small>
               </label>
-              <p class="notice field--wide employee-note">{{ copy.employeeOnly }}</p>
+              <p class="notice field--wide employee-note">{{ $t('modelSettings.service.params.employeeOnly') }}</p>
             </template>
           </div>
         </section>
 
         <button type="button" class="advanced-toggle" :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">
           <t-icon name="chevron-right" size="16px" :class="{ open: advancedOpen }" aria-hidden="true" />
-          <span>{{ copy.advanced }}</span>
+          <span>{{ $t('modelSettings.service.params.advanced') }}</span>
         </button>
         <section v-if="advancedOpen" class="panel advanced-body">
-          <p class="muted">{{ copy.advancedHint }}</p>
+          <p class="muted">{{ $t('modelSettings.service.params.advancedHint') }}</p>
           <label class="field">
-            <span>{{ copy.spec }}</span>
-            <textarea v-model="form.spec" rows="5" spellcheck="false" :placeholder="copy.specPlaceholder"
+            <span>{{ $t('modelSettings.service.params.spec') }}</span>
+            <textarea v-model="form.spec" rows="5" spellcheck="false"
+              :placeholder="$t('modelSettings.service.params.specPlaceholder')"
               :disabled="controlsDisabled || busy || specLocked" />
-            <small v-if="!specLocked">{{ copy.specHint }}</small>
+            <small v-if="!specLocked">{{ $t('modelSettings.service.params.specHint') }}</small>
           </label>
           <div class="field">
-            <span>{{ copy.customHeaders }}</span>
-            <small>{{ copy.customHeadersHint }}</small>
-            <p v-if="!form.custom_headers.length" class="muted">{{ copy.headersEmpty }}</p>
+            <span>{{ $t('modelSettings.service.params.customHeaders') }}</span>
+            <small>{{ $t('modelSettings.service.params.customHeadersHint') }}</small>
+            <p v-if="!form.custom_headers.length" class="muted">
+              {{ $t('modelSettings.service.params.headersEmpty') }}
+            </p>
             <div v-for="(row, index) in form.custom_headers" :key="row.id" class="kv-row">
-              <input v-model="row.key" type="text" :placeholder="copy.keyPlaceholder" spellcheck="false"
-                :aria-label="`${copy.customHeaders} ${index + 1} ${copy.keyPlaceholder}`" :disabled="controlsDisabled || busy" />
-              <input v-model="row.value" type="text" :placeholder="copy.valuePlaceholder" spellcheck="false"
-                :aria-label="`${copy.customHeaders} ${index + 1} ${copy.valuePlaceholder}`" :disabled="controlsDisabled || busy" />
+              <input v-model="row.key" type="text" :placeholder="$t('modelSettings.service.params.keyPlaceholder')"
+                spellcheck="false"
+                :aria-label="$t('modelSettings.service.params.headerKeyAria', { index: index + 1 })"
+                :disabled="controlsDisabled || busy" />
+              <input v-model="row.value" type="text" :placeholder="$t('modelSettings.service.params.valuePlaceholder')"
+                spellcheck="false"
+                :aria-label="$t('modelSettings.service.params.headerValueAria', { index: index + 1 })"
+                :disabled="controlsDisabled || busy" />
               <button type="button" class="link-btn" :disabled="controlsDisabled || busy"
-                @click="removeRow(form.custom_headers, index)">{{ copy.remove }}</button>
+                @click="removeRow(form.custom_headers, index)">
+                {{ $t('modelSettings.service.common.remove') }}
+              </button>
             </div>
             <button type="button" class="link-btn add-btn" :disabled="controlsDisabled || busy"
-              @click="addRow(form.custom_headers)">+ {{ copy.addHeader }}</button>
+              @click="addRow(form.custom_headers)">+ {{ $t('modelSettings.service.params.addHeader') }}</button>
           </div>
           <div class="field">
-            <span>{{ copy.extraConfig }}</span>
-            <small v-if="!extraLocked">{{ copy.extraConfigHint }}</small>
-            <p v-if="!form.extra_config.length" class="muted">{{ copy.extraConfigEmpty }}</p>
+            <span>{{ $t('modelSettings.service.params.extraConfig') }}</span>
+            <small v-if="!extraLocked">{{ $t('modelSettings.service.params.extraConfigHint') }}</small>
+            <p v-if="!form.extra_config.length" class="muted">
+              {{ $t('modelSettings.service.params.extraConfigEmpty') }}
+            </p>
             <div v-for="(row, index) in form.extra_config" :key="row.id" class="kv-row">
-              <input v-model="row.key" type="text" :placeholder="copy.keyPlaceholder" spellcheck="false"
-                :aria-label="`${copy.extraConfig} ${index + 1} ${copy.keyPlaceholder}`" :disabled="controlsDisabled || busy || extraLocked" />
-              <input v-model="row.value" type="text" :placeholder="copy.valuePlaceholder" spellcheck="false"
-                :aria-label="`${copy.extraConfig} ${index + 1} ${copy.valuePlaceholder}`" :disabled="controlsDisabled || busy || extraLocked" />
+              <input v-model="row.key" type="text" :placeholder="$t('modelSettings.service.params.keyPlaceholder')"
+                spellcheck="false"
+                :aria-label="$t('modelSettings.service.params.extraKeyAria', { index: index + 1 })"
+                :disabled="controlsDisabled || busy || extraLocked" />
+              <input v-model="row.value" type="text" :placeholder="$t('modelSettings.service.params.valuePlaceholder')"
+                spellcheck="false"
+                :aria-label="$t('modelSettings.service.params.extraValueAria', { index: index + 1 })"
+                :disabled="controlsDisabled || busy || extraLocked" />
               <button type="button" class="link-btn" :disabled="controlsDisabled || busy || extraLocked"
-                @click="removeRow(form.extra_config, index)">{{ copy.remove }}</button>
+                @click="removeRow(form.extra_config, index)">
+                {{ $t('modelSettings.service.common.remove') }}
+              </button>
             </div>
             <button type="button" class="link-btn add-btn" :disabled="controlsDisabled || busy || extraLocked"
-              @click="addRow(form.extra_config)">+ {{ copy.addExtra }}</button>
+              @click="addRow(form.extra_config)">+ {{ $t('modelSettings.service.params.addExtra') }}</button>
           </div>
           <div class="credential-block">
-            <span>{{ copy.singleKey }}</span>
-            <small>{{ copy.singleKeyHint }}</small>
-            <p class="muted">{{ copy.apiKeyConfigured(apiKeyConfigured) }}</p>
-            <p class="muted">{{ copy.appSecretConfigured(appSecretConfigured) }}</p>
-            <p v-if="extraCredentialCount" class="muted">{{ copy.extraCredentials(extraCredentialCount) }}</p>
+            <span>{{ $t('modelSettings.service.params.singleKey') }}</span>
+            <small>{{ $t('modelSettings.service.params.singleKeyHint') }}</small>
+            <p class="muted">{{ apiKeyStatus }}</p>
+            <p class="muted">{{ appSecretStatus }}</p>
+            <p v-if="extraCredentialCount" class="muted">
+              {{ $t('modelSettings.service.params.extraCredentials', { count: extraCredentialCount }) }}
+            </p>
             <div class="field-grid">
               <label class="field">
-                <span>{{ copy.newApiKey }}</span>
+                <span>{{ $t('modelSettings.service.params.newApiKey') }}</span>
                 <input ref="apiKeyInput" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off"
-                  :placeholder="copy.credentialPlaceholder" :disabled="controlsDisabled || busy || dirty" />
+                  :placeholder="$t('modelSettings.service.params.credentialPlaceholder')"
+                  :disabled="controlsDisabled || busy || dirty" />
               </label>
               <label class="field">
-                <span>{{ copy.newAppSecret }}</span>
+                <span>{{ $t('modelSettings.service.params.newAppSecret') }}</span>
                 <input ref="appSecretInput" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off"
-                  :placeholder="copy.credentialPlaceholder" :disabled="controlsDisabled || busy || dirty" />
+                  :placeholder="$t('modelSettings.service.params.credentialPlaceholder')"
+                  :disabled="controlsDisabled || busy || dirty" />
               </label>
             </div>
-            <p v-if="dirty" class="muted">{{ copy.credentialDirty }}</p>
+            <p v-if="dirty" class="muted">{{ $t('modelSettings.service.params.credentialDirty') }}</p>
             <button type="button" class="secondary-btn" :disabled="controlsDisabled || busy || dirty"
-              @click="saveCredentials">{{ credentialSaving ? copy.credentialSaving : copy.saveCredential }}</button>
+              @click="saveCredentials">
+              {{ credentialSaving
+                ? $t('modelSettings.service.params.credentialSaving')
+                : $t('modelSettings.service.params.saveCredential') }}
+            </button>
           </div>
         </section>
       </template>

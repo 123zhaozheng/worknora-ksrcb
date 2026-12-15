@@ -24,38 +24,17 @@ const emit = defineEmits<{
   'add-provider': [provider: string]
 }>()
 
-const { locale } = useI18n()
-
-const copy = {
-  title: '服务商',
-  search: '搜索服务商、地址或模型',
-  searchLabel: '搜索服务商',
-  enabled: '已启用',
-  disabled: '未启用',
-  catalog: '厂商目录',
-  catalogHint: '选择厂商新建连接',
-  empty: '暂无服务商连接',
-  emptyHint: '可从厂商目录选择，或添加自定义服务商。',
-  noMatch: '没有匹配的服务商',
-  clear: '清除搜索',
-  add: '添加自定义服务商',
-  addCatalogProvider: (name: string) => `使用 ${name} 新建连接`,
-  unnamed: '未命名服务商',
-  local: '本地',
-  readonly: '本地连接为只读',
-  toggleLabel: (name: string, enabled: boolean) => `${enabled ? '停用' : '启用'} ${name}`,
-  modelCount: (count: number) => `${count} 个模型`,
-} as const
+const { locale, t } = useI18n()
 
 const query = ref('')
 
 function nameOf(connection: Connection) {
-  return connection.display_name.trim() || copy.unnamed
+  return connection.display_name.trim() || t('bankAdmin.modelService.common.unnamedProvider')
 }
 
 function hostOf(baseUrl: string) {
   const raw = baseUrl.trim().replace(/\/+$/, '')
-  if (!raw) return copy.local
+  if (!raw) return t('bankAdmin.modelService.providerList.local')
   try {
     return new URL(raw).host || raw
   } catch {
@@ -70,8 +49,9 @@ function modelCount(connection: ListConnection) {
 function hintOf(connection: ListConnection) {
   const host = hostOf(connection.base_url)
   const name = nameOf(connection)
-  if (host === copy.local || name.toLowerCase().includes(host.toLowerCase())) {
-    return copy.modelCount(modelCount(connection))
+  if (host === t('bankAdmin.modelService.providerList.local') ||
+    name.toLowerCase().includes(host.toLowerCase())) {
+    return t('bankAdmin.modelService.common.modelCount', { count: modelCount(connection) })
   }
   return host
 }
@@ -104,46 +84,66 @@ const filteredProviders = computed(() => {
 })
 
 const groups = computed(() => [
-  { key: 'enabled', label: copy.enabled, items: filtered.value.filter(connection => connection.enabled) },
-  { key: 'disabled', label: copy.disabled, items: filtered.value.filter(connection => !connection.enabled) },
+  {
+    key: 'enabled',
+    label: t('bankAdmin.modelService.providerList.enabled'),
+    items: filtered.value.filter(connection => connection.enabled),
+  },
+  {
+    key: 'disabled',
+    label: t('bankAdmin.modelService.providerList.disabled'),
+    items: filtered.value.filter(connection => !connection.enabled),
+  },
 ].filter(group => group.items.length))
 
 function onToggle(connection: Connection, value: unknown) {
   emit('toggle', connection, value === true)
 }
+
+function toggleLabel(name: string, enabled: boolean) {
+  return enabled
+    ? t('bankAdmin.modelService.common.disableNamed', { name })
+    : t('bankAdmin.modelService.common.enableNamed', { name })
+}
 </script>
 
 <template>
-  <aside class="provider-list" aria-label="服务商列表">
+  <aside class="provider-list" :aria-label="$t('bankAdmin.modelService.providerList.label')">
     <div class="provider-list__head">
       <div class="provider-list__title">
-        <h3>{{ copy.title }}</h3>
+        <h3>{{ $t('bankAdmin.modelService.providerList.title') }}</h3>
         <span>{{ connections.length }}</span>
       </div>
       <label class="provider-search">
         <t-icon name="search" size="16px" aria-hidden="true" />
-        <input v-model="query" type="search" autocomplete="off" :placeholder="copy.search"
-          :aria-label="copy.searchLabel" :disabled="!connections.length && !providers.length" />
+        <input v-model="query" type="search" autocomplete="off"
+          :placeholder="$t('bankAdmin.modelService.providerList.search')"
+          :aria-label="$t('bankAdmin.modelService.providerList.searchLabel')"
+          :disabled="!connections.length && !providers.length" />
       </label>
     </div>
 
     <div v-if="!connections.length && !providers.length" class="provider-list__empty">
       <t-icon name="server" size="20px" aria-hidden="true" />
-      <strong>{{ copy.empty }}</strong>
-      <span>{{ copy.emptyHint }}</span>
+      <strong>{{ $t('bankAdmin.modelService.providerList.empty') }}</strong>
+      <span>{{ $t('bankAdmin.modelService.providerList.emptyHint') }}</span>
       <t-button size="small" variant="outline" theme="default" :disabled="disabled" @click="emit('add')">
-        <template #icon><t-icon name="add" /></template>{{ copy.add }}
+        <template #icon><t-icon name="add" /></template>{{ $t('bankAdmin.modelService.providerList.add') }}
       </t-button>
     </div>
 
     <div v-else-if="!filtered.length && !filteredProviders.length" class="provider-list__empty">
       <t-icon name="search" size="20px" aria-hidden="true" />
-      <strong>{{ copy.noMatch }}</strong>
-      <t-button variant="text" size="small" @click="query = ''">{{ copy.clear }}</t-button>
+      <strong>{{ $t('bankAdmin.modelService.providerList.noMatch') }}</strong>
+      <t-button variant="text" size="small" @click="query = ''">
+        {{ $t('bankAdmin.modelService.providerList.clear') }}
+      </t-button>
     </div>
 
     <div v-else class="provider-list__scroll">
-      <p v-if="!connections.length" class="provider-list__hint">{{ copy.emptyHint }}</p>
+      <p v-if="!connections.length" class="provider-list__hint">
+        {{ $t('bankAdmin.modelService.providerList.emptyHint') }}
+      </p>
       <section v-for="group in groups" :key="group.key" class="provider-group">
         <h4>{{ group.label }}<span>{{ group.items.length }}</span></h4>
         <ul>
@@ -158,20 +158,25 @@ function onToggle(connection: Connection, value: unknown) {
             </button>
             <t-switch size="small" :value="item.enabled" :loading="togglingIds.includes(item.id)"
               :disabled="disabled || !item.editable || togglingIds.includes(item.id)"
-              :aria-label="copy.toggleLabel(nameOf(item), item.enabled)"
-              :title="!item.editable ? copy.readonly : copy.toggleLabel(nameOf(item), item.enabled)"
+              :aria-label="toggleLabel(nameOf(item), item.enabled)"
+              :title="!item.editable
+                ? $t('bankAdmin.modelService.providerList.readonly')
+                : toggleLabel(nameOf(item), item.enabled)"
               @change="(value: unknown) => onToggle(item, value)" />
           </li>
         </ul>
       </section>
 
       <section v-if="filteredProviders.length" class="provider-group provider-catalog"
-        :aria-label="copy.catalog" :title="copy.catalogHint">
-        <h4>{{ copy.catalog }}<span>{{ filteredProviders.length }}</span></h4>
+        :aria-label="$t('bankAdmin.modelService.providerList.catalog')"
+        :title="$t('bankAdmin.modelService.providerList.catalogHint')">
+        <h4>{{ $t('bankAdmin.modelService.providerList.catalog') }}<span>{{ filteredProviders.length }}</span></h4>
         <ul>
           <li v-for="provider in filteredProviders" :key="provider.value">
-            <button type="button" class="catalog-row" :disabled="disabled" :title="copy.addCatalogProvider(providerLabel(provider))"
-              :aria-label="copy.addCatalogProvider(providerLabel(provider))" @click="emit('add-provider', provider.value)">
+            <button type="button" class="catalog-row" :disabled="disabled"
+              :title="$t('bankAdmin.modelService.providerList.addCatalogProvider', { name: providerLabel(provider) })"
+              :aria-label="$t('bankAdmin.modelService.providerList.addCatalogProvider', { name: providerLabel(provider) })"
+              @click="emit('add-provider', provider.value)">
               <BankModelIcon :provider="provider.value" :size="18" />
               <span>{{ providerLabel(provider) }}</span>
               <t-icon name="add" size="14px" aria-hidden="true" />
@@ -182,7 +187,7 @@ function onToggle(connection: Connection, value: unknown) {
     </div>
 
     <t-button class="provider-list__add" block variant="outline" theme="default" :disabled="disabled" @click="emit('add')">
-      <template #icon><t-icon name="add" /></template>{{ copy.add }}
+      <template #icon><t-icon name="add" /></template>{{ $t('bankAdmin.modelService.providerList.add') }}
     </t-button>
   </aside>
 </template>

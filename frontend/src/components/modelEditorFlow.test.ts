@@ -3,10 +3,11 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
-import test from 'node:test'
+import test, { type TestContext } from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import ts from 'typescript'
 import { createRenderer, h, nextTick, reactive } from 'vue'
+import { fixture as vueFixture } from '../test-utils/vueFixture.ts'
 
 const require = createRequire(import.meta.url)
 const filename = fileURLToPath(new URL('./ModelEditorDialog.vue', import.meta.url))
@@ -571,37 +572,81 @@ test('failed connection test does not prevent saving', async () => {
   } finally { f.close() }
 })
 
-// Exercise the real parent persistence handler too: swallowed API or validation
-// errors would otherwise look like a successful save to the editor.
-const settingsSource = readFileSync(new URL('../views/settings/ModelSettings.vue', import.meta.url), 'utf8')
-const saveStart = settingsSource.indexOf('const handleModelSave =')
-// The bank model page manages providers through BankModelDiscovery and no longer
-// hosts this editor, so the parent-save contract only applies where it still does.
-const parentSave = { skip: saveStart < 0 ? 'ModelSettings.vue does not host ModelEditorDialog' : false }
-const saveEnd = settingsSource.indexOf('// 删除模型', saveStart)
-const saveScript = ts.transpileModule(saveStart < 0 ? '' : settingsSource.slice(saveStart, saveEnd), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022 },
-}).outputText
+const modelSettingsFile = new URL('../views/settings/ModelSettings.vue', import.meta.url)
+const providerModelListFile = new URL('../views/settings/modelService/ProviderModelList.vue', import.meta.url)
+const pageFiles = [
+  modelSettingsFile,
+  new URL('../views/settings/modelService/ModelServicePage.vue', import.meta.url),
+  new URL('../views/settings/modelService/ProviderDetail.vue', import.meta.url),
+  providerModelListFile,
+]
 
-for (const edit of [false, true]) {
-  test(`${edit ? 'update' : 'create'}: parent propagates API and validation failures to the editor`, parentSave, async () => {
-    let calls = 0
-    const api = async () => { calls++; throw new Error('API rejected') }
-    const save = runInNewContext(saveScript + '\nhandleModelSave', {
-      URL, console: { error() {} },
-      currentModelType: { value: 'chat' }, editingModel: { value: edit ? { id: 'saved-model' } : null },
-      getModelType: () => 'KnowledgeQA', t: (key: string) => key,
-      createModel: api, updateModelAPI: api,
-      MessagePlugin: { success() {}, error() {}, warning() {} }, loadModels: async () => {},
-    })
-    const valid = { modelName: 'model', source: 'remote', baseUrl: 'https://example.com/v1' }
-    await assert.rejects(save(valid), /API rejected/)
-    assert.equal(calls, 1)
-    await assert.rejects(save({ ...valid, displayName: 'x'.repeat(101) }), /displayNameTooLong/)
-    await assert.rejects(save({ ...valid, modelType: 'embedding', dimension: 0 }), /dimensionInvalid/)
-    assert.equal(calls, 1, 'invalid drafts must not reach persistence')
-  })
+function providerModelListFixture(context: TestContext) {
+  const host = vueFixture(context)
+  const modelUsage = host.evaluate(readFileSync(new URL('../api/model/modelUsage.ts', import.meta.url), 'utf8'), {})
+  const model = {
+    id: 'model-1', name: 'gpt-5', display_name: 'GPT 5', type: 'KnowledgeQA',
+    status: 'active', usage: { libraries: 0, default_for: [] }, locked_fields: [],
+  }
+  const connection = {
+    id: 'conn-1', scope: 'workspace', provider: 'openai', display_name: 'Gateway A',
+    base_url: 'https://api.example/v1', models_url: 'https://api.example/v1/models',
+    enabled: true, key_configured: true, editable: true, models: [model],
+  }
+  const onRefresh = context.mock.fn()
+  const mounted = host.component(providerModelListFile, {
+    'vue-router': {
+      useRouter: () => ({ currentRoute: reactive({ name: 'home' }), push: async () => {} }),
+    },
+    '@/api/model': { ...modelUsage, deleteModel: context.mock.fn(async () => {}) },
+    '@/api/bankModelService': { bankModelService: {} },
+    '@/config/contextualGuides': { focusKbEditorSection() {} },
+    '@/stores/ui': {
+      useUIStore: () => ({
+        showKBEditorModal: false, currentKBId: null,
+        closeSettings() {}, closeKBEditor() {}, openKBSettings() {},
+      }),
+    },
+    '@/utils/contextWindow': { formatContextWindow: (value: unknown) => String(value ?? '') },
+    'vue-i18n': {
+      useI18n: () => ({
+        t: (key: string) => key,
+        te: () => false,
+        locale: reactive({ value: 'zh-CN' }),
+      }),
+    },
+    'tdesign-vue-next': {
+      MessagePlugin: { success() {}, error() {}, warning() {}, info() {} },
+    },
+    '@/i18n': { default: { global: { t: (key: string) => key, te: () => false } } },
+  }, { connection, onRefresh })
+  return { vm: mounted.vm.$.setupState, model, onRefresh }
 }
+
+test('Kunxiaozhi model page delegates to ModelServicePage without upstream editor or debug drawers', () => {
+  const settingsSource = readFileSync(modelSettingsFile, 'utf8')
+  assert.match(settingsSource, /<ModelServicePage\b/)
+  for (const file of pageFiles) {
+    assert.doesNotMatch(
+      readFileSync(file, 'utf8'),
+      /<(?:ModelEditorDialog|ModelDebugDrawer)\b|Model(?:EditorDialog|DebugDrawer)\.vue/,
+      file.pathname,
+    )
+  }
+})
+
+test('ProviderModelList hands model parameter edits and saved results to ModelParamsDrawer', (context) => {
+  const listSource = readFileSync(providerModelListFile, 'utf8')
+  assert.match(listSource, /from\s+['"]\.\/ModelParamsDrawer\.vue['"]/)
+  assert.match(listSource, /<ModelParamsDrawer\b[^>]*@saved="onParamsSaved"/)
+  const f = providerModelListFixture(context)
+  assert.equal(f.vm.editingModel, undefined)
+  f.vm.openParams(f.model)
+  assert.equal(f.vm.editingModel.id, f.model.id)
+  f.vm.onParamsSaved({ id: f.model.id })
+  assert.equal(f.vm.editingModel, undefined)
+  assert.equal(f.onRefresh.mock.callCount(), 1)
+})
 
 // --- Catalog-driven editor behaviour -------------------------------------
 
@@ -906,56 +951,6 @@ test('editing a legacy row keeps thinking_control until the user clears it', asy
     assert.equal(f.vm.showLegacyThinkingControl, true, 'select stays visible after clearing')
     assert.deepEqual(plain(f.vm.buildExtraConfig()), { api_version: 'v1' })
   } finally { f.close() }
-})
-
-test('parent save serializes extra_config, spec.compat and max_output_tokens from the editor payload', parentSave, async () => {
-  const payloads: any[] = []
-  const save = runInNewContext(saveScript + '\nhandleModelSave', {
-    URL, console: { error() {} },
-    currentModelType: { value: 'chat' }, editingModel: { value: null },
-    getModelType: () => 'KnowledgeQA', t: (key: string) => key,
-    createModel: async (data: any) => { payloads.push(data) }, updateModelAPI: async () => {},
-    MessagePlugin: { success() {}, error() {}, warning() {} }, loadModels: async () => {},
-  })
-  await save({
-    modelName: 'gpt-5', source: 'remote', baseUrl: 'https://api.openai.com/v1', provider: 'openai',
-    extraConfig: { api: 'openai-responses', remote_model_name: ' gpt-5-2025 ', empty: '   ' },
-    thinkingControl: '', specCompat: '{"max_tokens_field":"max_completion_tokens"}',
-    spec: { compat: { old: true }, reasoning: true }, contextWindow: 400000, maxOutputTokens: 16384,
-  })
-  assert.equal(payloads.length, 1)
-  const params = payloads[0].parameters
-  assert.deepEqual(plain(params.extra_config), { api: 'openai-responses', remote_model_name: 'gpt-5-2025' })
-  assert.deepEqual(plain(params.spec), { reasoning: true, compat: { max_tokens_field: 'max_completion_tokens' } })
-  assert.equal(params.max_output_tokens, 16384)
-  assert.equal(params.context_window, 400000)
-  await assert.rejects(save({
-    modelName: 'gpt-5', source: 'remote', baseUrl: 'https://api.openai.com/v1', specCompat: '[1]',
-  }), /compat\.invalid/)
-})
-
-// PUT /models/:id restores the stored extra_config when the field is absent
-// (internal/handler/model.go), so clearing the last key has to be sent as {}.
-test('parent save sends an empty extra_config so cleared vendor fields really clear', parentSave, async () => {
-  const updates: any[] = []
-  const creates: any[] = []
-  const save = runInNewContext(saveScript + '\nhandleModelSave', {
-    URL, console: { error() {} },
-    currentModelType: { value: 'chat' }, editingModel: { value: { id: 'saved-model' } },
-    getModelType: () => 'KnowledgeQA', t: (key: string) => key,
-    createModel: async (data: any) => { creates.push(data) },
-    updateModelAPI: async (_id: string, data: any) => { updates.push(data) },
-    MessagePlugin: { success() {}, error() {}, warning() {} }, loadModels: async () => {},
-  })
-  await save({
-    modelName: 'gpt-5', source: 'remote', baseUrl: 'https://api.openai.com/v1', provider: 'openai',
-    extraConfig: {}, thinkingControl: '',
-  })
-  assert.deepEqual(plain(updates[0].parameters.extra_config), {})
-  // Local rows never edit extra_config here, so they keep the omit-and-preserve path.
-  await save({ modelName: 'llama3', source: 'local', extraConfig: {}, thinkingControl: '' })
-  assert.equal('extra_config' in updates[1].parameters, false)
-  assert.equal(creates.length, 0)
 })
 
 // Two vendors that share one model id (deepseek-v4-pro is sold by DeepSeek,

@@ -1,5 +1,7 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
+import type { SelectOption } from 'tdesign-vue-next'
 import BankModelIcon from '@/components/BankModelIcon.vue'
 import {
   bankModelService,
@@ -42,47 +44,13 @@ type SwitchModel = {
 const props = defineProps<{ connections: Connection[] }>()
 const emit = defineEmits<{ refresh: [] }>()
 
-const copy = {
-  title: '全行默认', subtitle: '仅对新建知识库生效',
-  origin: { bank: '全行策略', builtin: '部署模板' },
-  slots: { text: '对话与摘要', embedding: '向量', rerank: '重排' },
-  checks: {
-    checking: '检测中…', unchecked: '未检测',
-    passed: '检测通过', failed: '检测失败', error: '检测请求失败，请重试',
-  },
-  draft: '草稿未保存', pending: '待保存',
-  unconfigured: '未配置', unknownModel: '原模型不可用',
-  unavailable: '不可用模型',
-  unnamed: '未命名服务商', unknownDimension: '维度未知',
-  change: '更换', choose: '选择',
-  switchEmbedding: '更换全行默认向量模型', setEmbedding: '设置全行默认向量模型',
-  chooseHint: '请选择已启用且检测通过的内置模型', noEligible: '暂无可选模型，请先启用并检测内置模型',
-  previous: '原为',
-  workspaceGroup: '工作区私有', workspaceReason: '工作区私有 · 需先配置为全行内置',
-  disabledConnection: '服务商已停用', inactiveModel: '模型未启用',
-  check: '检测', recheck: '重新检测',
-  undo: '撤销', save: '保存默认', reload: '重新加载', loading: '正在读取全行默认配置…',
-  checkedAt: '检测时间：',
-  dimensionUnit: (value: number) => `${value} 维`, listSeparator: '、',
-  notice: {
-    saved: '已保存全行默认模型。',
-    embeddingChanged: (name: string) => `全行默认向量模型已更换为 ${name}。`,
-    embeddingChangedKept: (name: string) => `全行默认向量模型已更换为 ${name}，其他未保存草稿已保留。`,
-  },
-  errors: {
-    load: '无法读取全行默认配置，请重试。', sync: '无法刷新全行配置，请重试。',
-    save: '未能保存全行默认配置，请重试。',
-    conflict: '全行默认配置已被其他管理员更新（revision 已变化），请重新加载后核对并保存。',
-    checking: '正在检测所选模型，请稍候。',
-    firstSave: '首次保存前，以下模型需启用并通过检测：', invalid: '以下模型当前不可作为全行默认，请更换或重新检测：',
-  },
-} as const
+const { t } = useI18n()
 
-const definitions: readonly SlotDefinition[] = [
-  { key: 'text', type: 'KnowledgeQA', label: copy.slots.text, icon: 'chat' },
-  { key: 'embedding', type: 'Embedding', label: copy.slots.embedding, icon: 'layers' },
-  { key: 'rerank', type: 'Rerank', label: copy.slots.rerank, icon: 'filter' },
-]
+const definitions = computed<readonly SlotDefinition[]>(() => [
+  { key: 'text', type: 'KnowledgeQA', label: t('bankAdmin.modelService.usageSlots.slotText'), icon: 'chat' },
+  { key: 'embedding', type: 'Embedding', label: t('bankAdmin.modelService.usageSlots.slotEmbedding'), icon: 'layers' },
+  { key: 'rerank', type: 'Rerank', label: t('bankAdmin.modelService.usageSlots.slotRerank'), icon: 'filter' },
+])
 
 const policy = ref<ModelPolicy>()
 const draft = reactive<Record<UsageSlot, string>>({ text: '', embedding: '', rerank: '' })
@@ -114,7 +82,8 @@ function labelOf(entry: Entry) {
 }
 
 function connectionName(connection: Connection) {
-  return connection.display_name.trim() || connection.provider.trim() || copy.unnamed
+  return connection.display_name.trim() || connection.provider.trim() ||
+    t('bankAdmin.modelService.common.unnamedProvider')
 }
 
 function metaOf(entry: Entry, key: UsageSlot) {
@@ -122,22 +91,32 @@ function metaOf(entry: Entry, key: UsageSlot) {
   if (key === 'embedding') {
     const dimension = entry.model.dimension
     meta.push(typeof dimension === 'number' && dimension > 0
-      ? copy.dimensionUnit(dimension)
-      : copy.unknownDimension)
+      ? t('bankAdmin.modelService.common.dimensionValue', { value: dimension })
+      : t('bankAdmin.modelService.common.unknownDimension'))
   }
   meta.push(connectionName(entry.connection))
   return meta.join(' · ')
 }
 
+function checkText(status: CheckStatus): string {
+  switch (status) {
+    case 'checking': return t('bankAdmin.modelService.usageSlots.checkChecking')
+    case 'unchecked': return t('bankAdmin.modelService.usageSlots.checkUnchecked')
+    case 'passed': return t('bankAdmin.modelService.usageSlots.checkPassed')
+    case 'failed': return t('bankAdmin.modelService.usageSlots.checkFailed')
+    case 'error': return t('bankAdmin.modelService.common.checkRequestFailed')
+  }
+}
+
 function makeCheck(status: CheckStatus, check?: ModelCheck): CheckView {
-  const text = copy.checks[status]
+  const text = checkText(status)
   if ((status !== 'passed' && status !== 'failed') || !check) return { status, text }
   const date = new Date(check.at)
   const time = Number.isFinite(date.getTime()) ? date.toLocaleString('zh-CN') : check.at
   return {
     status,
     text: `${text} · ${check.latency_ms} ms`,
-    title: `${copy.checkedAt}${time} · ${check.latency_ms} ms`,
+    title: t('bankAdmin.modelService.usageSlots.checkedAt', { time, latency: check.latency_ms }),
     check,
   }
 }
@@ -158,19 +137,19 @@ function isEligible(entry: Entry, type: SlotType) {
 }
 
 function unavailableReason(entry: Entry) {
-  if (entry.connection.scope === 'workspace') return copy.workspaceReason
-  if (!entry.connection.enabled) return copy.disabledConnection
-  if (entry.model.status !== 'active') return copy.inactiveModel
+  if (entry.connection.scope === 'workspace') return t('bankAdmin.modelService.usageSlots.workspaceReason')
+  if (!entry.connection.enabled) return t('bankAdmin.modelService.usageSlots.disabledConnection')
+  if (entry.model.status !== 'active') return t('bankAdmin.modelService.usageSlots.inactiveModel')
   return checkInfo(entry).text
 }
 
 function groupsFor(definition: SlotDefinition, missingId = ''): ChoiceGroup[] {
   const groups: ChoiceGroup[] = missingId ? [{
     key: '__missing__',
-    label: copy.unavailable,
+    label: t('bankAdmin.modelService.usageSlots.unavailable'),
     choices: [{
       id: missingId,
-      label: copy.unknownModel,
+      label: t('bankAdmin.modelService.usageSlots.unknownModel'),
       model: missingId,
       eligible: false,
       detail: '',
@@ -193,9 +172,32 @@ function groupsFor(definition: SlotDefinition, missingId = ''): ChoiceGroup[] {
       }
     }).sort((left, right) => Number(right.eligible) - Number(left.eligible))
     const label = connection.scope === 'workspace'
-      ? `${connectionName(connection)} · ${copy.workspaceGroup}`
+      ? t('bankAdmin.modelService.usageSlots.workspaceGroupLabel', { name: connectionName(connection) })
       : connectionName(connection)
     return [{ key: connection.id, label, choices }]
+  }))
+}
+
+function selectOptionsFor(groups: readonly ChoiceGroup[]): SelectOption[] {
+  return groups.map(group => ({
+    group: group.label,
+    children: group.choices.map(choice => ({
+      value: choice.id,
+      label: choice.label,
+      title: choice.label,
+      disabled: !choice.eligible,
+      content: () => h('span', {
+        class: ['slot-option', { 'is-disabled': !choice.eligible }],
+      }, [
+        choice.provider
+          ? h(BankModelIcon, { provider: choice.provider, model: choice.model, size: 16 })
+          : null,
+        h('span', { class: 'slot-option-copy' }, [
+          h('strong', choice.label),
+          choice.detail ? h('small', choice.detail) : null,
+        ]),
+      ]),
+    })),
   }))
 }
 
@@ -205,7 +207,7 @@ function valueOf(definition: SlotDefinition) {
     : draft[definition.key]
 }
 
-const slotViews = computed(() => definitions.map(definition => {
+const slotViews = computed(() => definitions.value.map(definition => {
   const savedId = policy.value?.defaults[definition.key] ?? ''
   const selectedId = valueOf(definition)
   const selected = selectedId ? entryMap.value.get(selectedId) : undefined
@@ -225,9 +227,13 @@ const slotViews = computed(() => definitions.map(definition => {
     previousLabel: previous ? labelOf(previous) : '',
     meta: selected ? metaOf(selected, definition.key) : '',
     check,
-    checkAction: check?.status === 'checking' ? copy.checks.checking
-      : check?.status === 'passed' ? copy.recheck : copy.check,
+    checkAction: check?.status === 'checking'
+      ? t('bankAdmin.modelService.common.checking')
+      : check?.status === 'passed'
+        ? t('bankAdmin.modelService.usageSlots.recheck')
+        : t('bankAdmin.modelService.common.check'),
     groups,
+    selectOptions: selectOptionsFor(groups),
     hasOptions: choices.length > 0,
     hasEligible: choices.some(choice => choice.eligible),
   }
@@ -237,14 +243,14 @@ const embeddingView = computed(() => slotViews.value.find(item => item.key === '
 const embeddingSavedId = computed(() => policy.value?.defaults.embedding ?? '')
 const dirty = computed(() => !!policy.value &&
   (draft.text !== policy.value.defaults.text || draft.rerank !== policy.value.defaults.rerank))
-const selectedChecking = computed(() => definitions.some(definition =>
+const selectedChecking = computed(() => definitions.value.some(definition =>
   overrides.value.get(valueOf(definition))?.status === 'checking'))
 const invalidLabels = computed(() => {
   if (!policy.value) return []
   const required = policy.value.revision === 0
-    ? definitions.map(definition => ({ definition, id: valueOf(definition) }))
+    ? definitions.value.map(definition => ({ definition, id: valueOf(definition) }))
       .filter(item => !!item.id)
-    : definitions.filter(definition =>
+    : definitions.value.filter(definition =>
       definition.key !== 'embedding' && draft[definition.key] !== policy.value!.defaults[definition.key])
       .map(definition => ({ definition, id: draft[definition.key] }))
   return required.filter(({ definition, id }) => {
@@ -254,10 +260,12 @@ const invalidLabels = computed(() => {
 })
 const validationMessage = computed(() => {
   if (!policy.value || conflict.value || !dirty.value) return ''
-  if (selectedChecking.value) return copy.errors.checking
+  if (selectedChecking.value) return t('bankAdmin.modelService.usageSlots.checking')
   if (!invalidLabels.value.length) return ''
-  const prefix = policy.value.revision === 0 ? copy.errors.firstSave : copy.errors.invalid
-  return `${prefix}${invalidLabels.value.join(copy.listSeparator)}`
+  const prefix = policy.value.revision === 0
+    ? t('bankAdmin.modelService.usageSlots.firstSave')
+    : t('bankAdmin.modelService.usageSlots.invalid')
+  return `${prefix}${invalidLabels.value.join(t('bankAdmin.modelService.usageSlots.listSeparator'))}`
 })
 const canSave = computed(() => dirty.value && !locked.value && !selectedChecking.value &&
   !conflict.value && invalidLabels.value.length === 0)
@@ -268,8 +276,8 @@ const switchFrom = computed<SwitchModel | undefined>(() => {
   return entry ? switchModel(entry) : {
     id: policy.value.defaults.embedding,
     name: policy.value.defaults.embedding,
-    displayName: copy.unknownModel,
-    connectionName: copy.unnamed,
+    displayName: t('bankAdmin.modelService.usageSlots.unknownModel'),
+    connectionName: t('bankAdmin.modelService.common.unnamedProvider'),
   }
 })
 
@@ -350,7 +358,9 @@ async function loadPolicy() {
     }
   } catch {
     if (turn === loadGeneration && !controller.signal.aborted) {
-      error.value = previous ? copy.errors.sync : copy.errors.load
+      error.value = previous
+        ? t('bankAdmin.modelService.usageSlots.syncFailed')
+        : t('bankAdmin.modelService.usageSlots.loadFailed')
     }
   } finally {
     if (turn === loadGeneration) {
@@ -385,13 +395,13 @@ async function persistPolicy(
     if (!mounted) return
     if (isConflictError(reason)) {
       conflict.value = true
-      error.value = copy.errors.conflict
+      error.value = t('bankAdmin.modelService.usageSlots.conflict')
       if (target === 'dialog') {
         switchOpen.value = false
         switchError.value = ''
       }
     } else {
-      setTargetError(target, messageOf(reason, copy.errors.save))
+      setTargetError(target, messageOf(reason, t('bankAdmin.modelService.usageSlots.saveFailed')))
     }
   } finally {
     if (mounted) {
@@ -412,7 +422,7 @@ function saveDefaults() {
     base,
     {},
     'main',
-    copy.notice.saved,
+    t('bankAdmin.modelService.usageSlots.noticeSaved'),
   )
 }
 
@@ -426,7 +436,9 @@ function confirmEmbeddingSwitch(targetId: string) {
   void persistPolicy({
     defaults: { text: base.defaults.text, embedding: choice.id, rerank: base.defaults.rerank },
     embedding_change: { from: base.defaults.embedding, to: choice.id, acknowledged: true },
-  }, base, pending, 'dialog', kept ? copy.notice.embeddingChangedKept(name) : copy.notice.embeddingChanged(name))
+  }, base, pending, 'dialog', kept
+    ? t('bankAdmin.modelService.usageSlots.embeddingChangedKept', { name })
+    : t('bankAdmin.modelService.usageSlots.embeddingChanged', { name }))
 }
 
 function setOverride(id: string, value: CheckView | undefined) {
@@ -449,7 +461,10 @@ async function runCheck(entry: Entry) {
     emit('refresh')
   } catch (reason) {
     if (mounted && epoch === viewEpoch) {
-      setOverride(id, { ...makeCheck('error'), title: messageOf(reason, copy.checks.error) })
+      setOverride(id, {
+        ...makeCheck('error'),
+        title: messageOf(reason, t('bankAdmin.modelService.common.checkRequestFailed')),
+      })
     }
   }
 }
@@ -508,28 +523,32 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="usage-slots" :aria-label="copy.title">
+  <section class="usage-slots" :aria-label="$t('bankAdmin.modelService.usageSlots.title')">
     <header class="slots-head">
       <div class="slots-title">
-        <h3>{{ copy.title }}</h3>
-        <span>{{ copy.subtitle }}</span>
+        <h3>{{ $t('bankAdmin.modelService.usageSlots.title') }}</h3>
+        <span>{{ $t('bankAdmin.modelService.usageSlots.subtitle') }}</span>
       </div>
       <div v-if="policy" class="slots-meta">
-        <span v-if="dirty" class="tag is-pending">{{ copy.draft }}</span>
-        <span class="tag" :title="`revision ${policy.revision}`">
-          {{ policy.origin === 'bank' ? copy.origin.bank : copy.origin.builtin }}
+        <span v-if="dirty" class="tag is-pending">{{ $t('bankAdmin.modelService.usageSlots.draft') }}</span>
+        <span class="tag">
+          {{ policy.origin === 'bank'
+            ? $t('bankAdmin.modelService.usageSlots.originBank')
+            : $t('bankAdmin.modelService.usageSlots.originBuiltin') }}
         </span>
       </div>
     </header>
 
     <div v-if="error || conflict" class="alert-note" role="alert">
-      <span>{{ conflict ? copy.errors.conflict : error }}</span>
+      <span>{{ conflict ? $t('bankAdmin.modelService.usageSlots.conflict') : error }}</span>
       <t-button variant="text" size="small" class="link-action" :disabled="locked" @click="loadPolicy">
-        {{ copy.reload }}
+        {{ $t('bankAdmin.modelService.common.reload') }}
       </t-button>
     </div>
 
-    <p v-if="loading && !policy" class="muted" role="status">{{ copy.loading }}</p>
+    <p v-if="loading && !policy" class="muted" role="status">
+      {{ $t('bankAdmin.modelService.usageSlots.loading') }}
+    </p>
 
     <template v-else-if="policy">
       <div class="slot-grid">
@@ -547,9 +566,12 @@ onBeforeUnmount(() => {
               v-if="item.key !== 'embedding'"
               class="slot-select-control"
               :value="item.selectedId || undefined"
-              :placeholder="copy.choose"
+              :options="item.selectOptions"
+              :placeholder="$t('bankAdmin.modelService.common.choose')"
               :disabled="locked || conflict || !item.hasOptions"
-              :aria-label="`${item.selectedId ? copy.change : copy.choose}${item.label}`"
+              :aria-label="item.selectedId
+                ? $t('bankAdmin.modelService.usageSlots.changeLabel', { label: item.label })
+                : $t('bankAdmin.modelService.usageSlots.chooseLabel', { label: item.label })"
               :popup-props="{
                 attach: 'body',
                 zIndex: 2300,
@@ -560,31 +582,10 @@ onBeforeUnmount(() => {
               @change="onSelectChange(item.key, $event)"
             >
               <template #valueDisplay>
-                <span class="slot-select-label">{{ item.selectedId ? copy.change : copy.choose }}</span>
+                <span class="slot-select-label">{{ item.selectedId
+                  ? $t('bankAdmin.modelService.common.change')
+                  : $t('bankAdmin.modelService.common.choose') }}</span>
               </template>
-              <t-option-group v-for="group in item.groups" :key="group.key" :label="group.label">
-                <t-option
-                  v-for="choice in group.choices"
-                  :key="choice.id"
-                  :value="choice.id"
-                  :label="choice.label"
-                  :title="choice.label"
-                  :disabled="!choice.eligible"
-                >
-                  <span class="slot-option" :class="{ 'is-disabled': !choice.eligible }">
-                    <BankModelIcon
-                      v-if="choice.provider"
-                      :provider="choice.provider"
-                      :model="choice.model"
-                      :size="16"
-                    />
-                    <span class="slot-option-copy">
-                      <strong>{{ choice.label }}</strong>
-                      <small v-if="choice.detail">{{ choice.detail }}</small>
-                    </span>
-                  </span>
-                </t-option>
-              </t-option-group>
             </t-select>
 
             <t-button
@@ -595,11 +596,15 @@ onBeforeUnmount(() => {
               :disabled="locked || conflict"
               aria-haspopup="dialog"
               :aria-expanded="switchOpen"
-              :aria-label="embeddingSavedId ? copy.switchEmbedding : copy.setEmbedding"
+              :aria-label="embeddingSavedId
+                ? $t('bankAdmin.modelService.usageSlots.switchEmbedding')
+                : $t('bankAdmin.modelService.usageSlots.setEmbedding')"
               @click="openEmbeddingSwitch"
             >
               <template #icon><t-icon name="lock-on" aria-hidden="true" /></template>
-              {{ embeddingSavedId ? copy.change : copy.choose }}
+              {{ embeddingSavedId
+                ? $t('bankAdmin.modelService.common.change')
+                : $t('bankAdmin.modelService.common.choose') }}
             </t-button>
           </header>
 
@@ -616,8 +621,12 @@ onBeforeUnmount(() => {
               <p :title="item.meta">{{ item.meta }}</p>
             </template>
             <template v-else>
-              <strong class="empty-name">{{ item.selectedId ? copy.unknownModel : copy.unconfigured }}</strong>
-              <p>{{ item.hasEligible ? copy.chooseHint : copy.noEligible }}</p>
+              <strong class="empty-name">{{ item.selectedId
+                ? $t('bankAdmin.modelService.usageSlots.unknownModel')
+                : $t('bankAdmin.modelService.usageSlots.unconfigured') }}</strong>
+              <p>{{ item.hasEligible
+                ? $t('bankAdmin.modelService.usageSlots.chooseHint')
+                : $t('bankAdmin.modelService.usageSlots.noEligible') }}</p>
             </template>
           </div>
 
@@ -637,18 +646,28 @@ onBeforeUnmount(() => {
                 {{ item.checkAction }}
               </t-button>
             </div>
-            <span v-if="item.changed" class="tag is-pending">{{ copy.pending }}</span>
+            <span v-if="item.changed" class="tag is-pending">
+              {{ $t('bankAdmin.modelService.usageSlots.pending') }}
+            </span>
           </div>
 
-          <p v-if="item.changed" class="muted">{{ copy.previous }}：{{ item.previousLabel || copy.unknownModel }}</p>
+          <p v-if="item.changed" class="muted">
+            {{ $t('bankAdmin.modelService.usageSlots.previousValue', {
+              name: item.previousLabel || $t('bankAdmin.modelService.usageSlots.unknownModel'),
+            }) }}
+          </p>
         </article>
       </div>
 
       <div v-if="dirty" class="draft-bar">
         <p v-if="validationMessage" class="is-warning">{{ validationMessage }}</p>
         <div class="draft-actions">
-          <t-button variant="outline" :disabled="locked" @click="undoChanges">{{ copy.undo }}</t-button>
-          <t-button theme="primary" :loading="saving" :disabled="!canSave" @click="saveDefaults">{{ copy.save }}</t-button>
+          <t-button variant="outline" :disabled="locked" @click="undoChanges">
+            {{ $t('bankAdmin.modelService.common.undo') }}
+          </t-button>
+          <t-button theme="primary" :loading="saving" :disabled="!canSave" @click="saveDefaults">
+            {{ $t('bankAdmin.modelService.usageSlots.save') }}
+          </t-button>
         </div>
       </div>
       <p v-if="notice" class="notice" role="status">{{ notice }}</p>
@@ -676,6 +695,31 @@ onBeforeUnmount(() => {
   width: 100%;
   overflow: visible;
   white-space: normal;
+}
+.usage-slot-select-popup .slot-option {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--app-space-2);
+  min-width: 0;
+  width: 100%;
+  padding-block: 2px;
+}
+.usage-slot-select-popup .slot-option.is-disabled {
+  opacity: .55;
+}
+.usage-slot-select-popup .slot-option-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.usage-slot-select-popup .slot-option-copy strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.usage-slot-select-popup .slot-option-copy small {
+  color: var(--app-ink-2);
+  font-size: var(--app-text-xs);
+  overflow-wrap: anywhere;
 }
 </style>
 
@@ -836,36 +880,6 @@ onBeforeUnmount(() => {
   flex: none;
   min-width: 74px;
   margin-left: auto;
-}
-
-.slot-option {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--app-space-2);
-  min-width: 0;
-  width: 100%;
-  padding-block: 2px;
-}
-
-.slot-option.is-disabled {
-  opacity: .55;
-}
-
-.slot-option-copy {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.slot-option-copy strong {
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.slot-option-copy small {
-  color: var(--app-ink-2);
-  font-size: var(--app-text-xs);
-  overflow-wrap: anywhere;
 }
 
 .slot-model {

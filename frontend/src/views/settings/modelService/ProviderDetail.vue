@@ -26,6 +26,7 @@ export type CheckOutcome = { ok: boolean; message: string }
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import BankModelIcon from '@/components/BankModelIcon.vue'
 import type {
   Connection,
@@ -74,93 +75,18 @@ const emit = defineEmits<{
   'new-connection': [preset: { provider: string; display_name: string; base_url: string }]
 }>()
 
-const copy = {
-  scopeBank: '全行内置',
-  scopeWorkspace: '工作区私有',
-  enabled: '已启用',
-  disabled: '已停用',
-  readonly: '本地连接只读，不能修改地址、密钥或删除连接。',
-  bankNotice: '全行内置连接不可删除。',
-  lastName: '连接名称',
-  namePlaceholder: '例如：智云网关',
-  nameInvalid: '请填写 1–100 个字符。',
-  baseUrl: 'API 地址',
-  baseUrlPlaceholder: 'https://gateway.example/v1',
-  willRequest: (url: string) => `将请求 ${url}`,
-  baseInvalid: '请填写 API 地址。',
-  addressVectorLock: '含被使用的向量模型，地址已锁定；请新建连接。',
-  addressKeyLock: '已配置密钥，修改地址会沿用旧密钥；请新建连接。',
-  newConnection: '新建连接',
-  save: '保存连接',
-  undo: '撤销',
-  keyTitle: 'API 密钥',
-  keyConfigured: '已配置',
-  keyMissing: '未配置',
-  keyUpdatedAt: (time: string) => ` · 更新于 ${time}`,
-  saveDraftFirst: '请先保存或撤销连接信息修改，再更换密钥。',
-  toggleLabel: (name: string, enabled: boolean) => `${enabled ? '停用' : '启用'} ${name}`,
-  keyChange: '更换密钥',
-  keyConfigure: '配置密钥',
-  keyPlaceholder: '输入新的 API Key',
-  keySubmit: '确认更换密钥',
-  keySave: '保存密钥',
-  keyRetry: '重试失败项',
-  keySyncTitle: (count: number) => `将为以下 ${count} 个模型同步新密钥：`,
-  keyNoModels: '当前连接暂无模型，将仅保存连接密钥。',
-  keyConfirmAgain: '请核对清单并再次输入新 API Key。',
-  keyRetryNotice: (count: number) => `请再次输入刚才的新 API Key，仅重试 ${count} 个失败项；已成功项保持不变。`,
-  keyFailed: '密钥保存失败，请重试。',
-  keySaved: '连接密钥已保存。',
-  keyResultTitle: '密钥同步与复测',
-  syncSummary: (ok: number, failed: number) => failed ? `已同步 ${ok} 项，失败 ${failed} 项` : `已同步 ${ok} 项`,
-  synced: '已同步',
-  syncFailed: '同步失败',
-  checkPassed: (ms: number) => `复测通过 · ${ms} ms`,
-  checkFailed: '复测未通过',
-  checkError: '复测请求失败，请重试',
-  checkSkipped: '未完成复测',
-  checkLegacy: '历史模型仅只读保留',
-  checkVllm: '视觉模型暂不支持复测',
-  checkButton: '检测',
-  checking: '检测中…',
-  checkRequestFailed: '检测请求失败，请重试。',
-  checkNeedTarget: '暂无可检测模型或可用密钥。',
-  retrySync: (count: number) => `重新输入密钥并重试失败项（${count}）`,
-  retryCheck: (count: number) => `重新检测未通过项（${count}）`,
-  vectorUnavailable: (name: string, count: number) => `${name}：该向量模型当前不可用，影响 ${count} 个库的上传与检索。`,
-  vectorUnavailableNoLibraries: (name: string) => `${name}：该向量模型当前不可用，请重新检测。`,
-  legacyTitle: '历史只读模型',
-  legacyHint: '历史 ASR 等模型仅只读保留，不参与编辑或复测。',
-  legacyType: (type: string) => type === 'ASR' ? '语音识别 ASR' : type || '未知用途',
-  readonlyTag: '只读',
-  deleteHint: '删除连接会同时删除其下未被使用的模型。',
-  occupiedDeleteHint: '连接内有模型仍在使用或为只读，不能删除连接。',
-  deleteButton: '删除连接',
-  deleteConfirmAction: '删除连接',
-  cancel: '取消',
-  deleteConfirm: (name: string, count: number) => count > 0
-    ? `确认删除连接「${name}」及其下 ${count} 个模型？此操作不可恢复。`
-    : `确认删除连接「${name}」？此操作不可恢复。`,
-  lastFetch: (time: string) => `上次获取 ${time}`,
-  modelCount: (count: number) => `${count} 个模型`,
-  documents: (count: number) => `${count} 篇文档`,
-  conflictIntro: (total: number) => `仍被 ${total} 个知识库使用的向量模型占用：`,
-  conflictMore: (shown: number, total: number) => total > shown ? `另有 ${total - shown} 个未列出` : '',
-  labels: {
-    KnowledgeQA: '对话',
-    Embedding: '向量',
-    Rerank: '重排',
-    VLLM: '视觉',
-  } as Record<string, string>,
-} as const
+const { t } = useI18n()
 
 const normalizeBase = (value: string) => value.trim().replace(/\/+$/, '')
 
 const models = computed(() => props.connection.models || [])
 const legacyModels = computed(() => props.connection.legacyModels || [])
 const totalModelCount = computed(() => models.value.length + legacyModels.value.length)
+const keyPendingOnly = computed(() => props.connection.key_configured && totalModelCount.value === 0)
 const isEditable = computed(() => props.connection.editable)
-const scopeLabel = computed(() => props.connection.scope === 'bank' ? copy.scopeBank : copy.scopeWorkspace)
+const scopeLabel = computed(() => props.connection.scope === 'bank'
+  ? t('bankAdmin.modelService.providerDetail.scopeBank')
+  : t('bankAdmin.modelService.providerDetail.scopeWorkspace'))
 const addressLockedByUsage = computed(() => models.value.some(model =>
   model.type === 'Embedding' && (model.locked_fields.includes('base_url') || model.usage.libraries > 0)))
 const addressLockedByKey = computed(() => props.connection.key_configured)
@@ -200,12 +126,19 @@ function formatTime(value?: string) {
 
 const keyStatus = computed(() => {
   const updated = formatTime(props.connection.key_set_at)
-  return `${props.connection.key_configured ? copy.keyConfigured : copy.keyMissing}${updated ? copy.keyUpdatedAt(updated) : ''}`
+  if (!props.connection.key_configured) return t('bankAdmin.modelService.providerDetail.keyMissing')
+  return updated
+    ? t('bankAdmin.modelService.providerDetail.keyConfiguredAt', { time: updated })
+    : t('bankAdmin.modelService.providerDetail.keyConfigured')
 })
 const headerMeta = computed(() => [
   scopeLabel.value,
-  copy.modelCount(totalModelCount.value),
-  props.connection.last_fetch_at ? copy.lastFetch(formatTime(props.connection.last_fetch_at) || props.connection.last_fetch_at) : '',
+  t('bankAdmin.modelService.common.modelCount', { count: totalModelCount.value }),
+  props.connection.last_fetch_at
+    ? t('bankAdmin.modelService.providerDetail.lastFetch', {
+      time: formatTime(props.connection.last_fetch_at) || props.connection.last_fetch_at,
+    })
+    : '',
 ].filter(Boolean).join(' · '))
 
 function modelFor(id: string): ConnectionModel | LegacyModel | undefined {
@@ -213,7 +146,18 @@ function modelFor(id: string): ConnectionModel | LegacyModel | undefined {
 }
 
 function typeLabel(type: string) {
-  return copy.labels[type] || copy.legacyType(type)
+  switch (type) {
+    case 'KnowledgeQA': return t('bankAdmin.modelService.common.modelTypes.chat')
+    case 'Embedding': return t('bankAdmin.modelService.common.modelTypes.embedding')
+    case 'Rerank': return t('bankAdmin.modelService.common.modelTypes.rerank')
+    case 'VLLM': return t('bankAdmin.modelService.common.modelTypes.vllm')
+    default: return legacyTypeLabel(type)
+  }
+}
+
+function legacyTypeLabel(type: string) {
+  if (type === 'ASR') return t('bankAdmin.modelService.providerDetail.legacyTypeAsr')
+  return type || t('bankAdmin.modelService.providerDetail.legacyTypeUnknown')
 }
 
 function resultLabel(item: CredentialSyncResultItem) {
@@ -244,12 +188,17 @@ const localTargets = computed<CredentialSyncModel[]>(() => [
 ])
 const targetModels = computed(() => confirmTargets.value ?? localTargets.value)
 const keySubmitLabel = computed(() => {
-  if (keyMode.value === 'retry') return copy.keyRetry
-  return targetModels.value.length ? copy.keySubmit : copy.keySave
+  if (keyMode.value === 'retry') return t('bankAdmin.modelService.providerDetail.keyRetry')
+  return targetModels.value.length
+    ? t('bankAdmin.modelService.providerDetail.keySubmit')
+    : t('bankAdmin.modelService.providerDetail.keySave')
 })
 
 const results = computed<CredentialSyncResultItem[]>(() =>
   keyOutcome.value ? keyOutcome.value.results : props.syncResults)
+const showKeyPendingHint = computed(() => keyPendingOnly.value &&
+  !keyEditing.value &&
+  !(keyOutcome.value?.status === 'done' && !results.value.length))
 const checks = computed(() => keyOutcome.value?.checks ?? {})
 const failedSyncItems = computed(() => results.value.filter(item => !item.ok))
 const failedCheckIds = computed(() => results.value
@@ -260,7 +209,14 @@ const failedCheckIds = computed(() => results.value
   })
   .map(item => item.model_id))
 const syncSummary = computed(() => results.value.length
-  ? copy.syncSummary(results.value.filter(item => item.ok).length, failedSyncItems.value.length)
+  ? failedSyncItems.value.length
+    ? t('bankAdmin.modelService.providerDetail.syncSummaryFailed', {
+      ok: results.value.filter(item => item.ok).length,
+      failed: failedSyncItems.value.length,
+    })
+    : t('bankAdmin.modelService.providerDetail.syncSummary', {
+      ok: results.value.filter(item => item.ok).length,
+    })
   : '')
 const vectorWarnings = computed(() => {
   const warnings: string[] = []
@@ -272,7 +228,9 @@ const vectorWarnings = computed(() => {
     if (model?.type !== 'Embedding') continue
     const name = (model.display_name || model.name).trim()
     const libraries = model.usage?.libraries ?? 0
-    warnings.push(libraries > 0 ? copy.vectorUnavailable(name, libraries) : copy.vectorUnavailableNoLibraries(name))
+    warnings.push(libraries > 0
+      ? t('bankAdmin.modelService.providerDetail.vectorUnavailable', { name, count: libraries })
+      : t('bankAdmin.modelService.providerDetail.vectorUnavailableNoLibraries', { name }))
   }
   return warnings
 })
@@ -282,14 +240,20 @@ const modelsDisabled = computed(() => !isEditable.value || !!props.dirty || !!pr
 function checkLabel(item: CredentialSyncResultItem) {
   if (!item.ok) return ''
   const model = models.value.find(entry => entry.id === item.model_id)
-  if (!model) return legacyModels.value.some(entry => entry.id === item.model_id) ? copy.checkLegacy : ''
-  if (model.type === 'VLLM') return copy.checkVllm
+  if (!model) {
+    return legacyModels.value.some(entry => entry.id === item.model_id)
+      ? t('bankAdmin.modelService.providerDetail.checkLegacy')
+      : ''
+  }
+  if (model.type === 'VLLM') return t('bankAdmin.modelService.providerDetail.checkVllm')
   const state = checks.value[item.model_id]
   if (!state) return ''
-  if (state.state === 'passed') return copy.checkPassed(state.latency_ms ?? 0)
-  if (state.state === 'failed') return copy.checkFailed
-  if (state.state === 'error') return copy.checkError
-  return copy.checkSkipped
+  if (state.state === 'passed') {
+    return t('bankAdmin.modelService.providerDetail.checkPassed', { ms: state.latency_ms ?? 0 })
+  }
+  if (state.state === 'failed') return t('bankAdmin.modelService.providerDetail.checkFailed')
+  if (state.state === 'error') return t('bankAdmin.modelService.providerDetail.checkError')
+  return t('bankAdmin.modelService.providerDetail.checkSkipped')
 }
 
 function checkTone(item: CredentialSyncResultItem) {
@@ -349,7 +313,7 @@ function cancelKeyEditor() {
 async function submitKey() {
   if (props.dirty) {
     clearKeyInput()
-    keyNotice.value = copy.saveDraftFirst
+    keyNotice.value = t('bankAdmin.modelService.common.saveDraftFirst')
     return
   }
   const apiKey = keyInput.value?.value.trim() ?? ''
@@ -374,12 +338,12 @@ async function submitKey() {
         display_name: item.display_name || item.name,
       }))
       keyMode.value = 'all'
-      keyNotice.value = copy.keyConfirmAgain
+      keyNotice.value = t('bankAdmin.modelService.providerDetail.keyConfirmAgain')
       focusKeyInput()
       return
     }
     if (outcome.status === 'failed') {
-      keyNotice.value = outcome.message || copy.keyFailed
+      keyNotice.value = outcome.message || t('bankAdmin.modelService.providerDetail.keyFailed')
       if (mode === 'retry') {
         keyMode.value = 'all'
         confirmTargets.value = null
@@ -392,7 +356,7 @@ async function submitKey() {
     keyMode.value = 'all'
     confirmTargets.value = null
   } catch {
-    if (!controller.signal.aborted) keyNotice.value = copy.keyFailed
+    if (!controller.signal.aborted) keyNotice.value = t('bankAdmin.modelService.providerDetail.keyFailed')
   } finally {
     if (keyInput.value) keyInput.value.value = ''
     if (keyController === controller) {
@@ -416,7 +380,9 @@ async function retryFailedChecks() {
       keyOutcome.value = { ...keyOutcome.value, checks: { ...keyOutcome.value.checks, ...next } }
     }
   } catch {
-    if (!controller.signal.aborted) keyNotice.value = copy.checkRequestFailed
+    if (!controller.signal.aborted) {
+      keyNotice.value = t('bankAdmin.modelService.common.checkRequestFailed')
+    }
   } finally {
     if (keyController === controller) {
       keyController = undefined
@@ -447,7 +413,9 @@ async function runConnectionCheck() {
     const outcome = await props.checkConnection(controller.signal)
     if (!controller.signal.aborted && outcome.message) checkResult.value = outcome
   } catch {
-    if (!controller.signal.aborted) checkResult.value = { ok: false, message: copy.checkRequestFailed }
+    if (!controller.signal.aborted) {
+      checkResult.value = { ok: false, message: t('bankAdmin.modelService.common.checkRequestFailed') }
+    }
   } finally {
     if (checkController === controller) {
       checkController = undefined
@@ -475,6 +443,24 @@ function createNewConnection() {
 
 function handleModelsRefresh() {
   emit('refresh', props.connection.id)
+}
+
+function toggleLabel(name: string, enabled: boolean) {
+  return enabled
+    ? t('bankAdmin.modelService.common.disableNamed', { name })
+    : t('bankAdmin.modelService.common.enableNamed', { name })
+}
+
+function conflictMoreText(shown: number, total: number) {
+  return total > shown
+    ? t('bankAdmin.modelService.providerDetail.conflictMore', { count: total - shown })
+    : ''
+}
+
+function deleteConfirmText(name: string, count: number) {
+  return count > 0
+    ? t('bankAdmin.modelService.providerDetail.deleteConfirmModels', { name, count })
+    : t('bankAdmin.modelService.providerDetail.deleteConfirm', { name })
 }
 
 watch(() => props.connection.editable, editable => {
@@ -510,79 +496,116 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <div class="detail-toggle">
-        <span>{{ connection.enabled ? copy.enabled : copy.disabled }}</span>
+        <span>{{ connection.enabled
+          ? $t('bankAdmin.modelService.providerDetail.enabled')
+          : $t('bankAdmin.modelService.providerDetail.disabled') }}</span>
         <t-switch :value="connection.enabled" :loading="saving" :disabled="!isEditable || saving || loading"
-          :aria-label="copy.toggleLabel(connection.display_name || connection.provider, connection.enabled)"
+          :aria-label="toggleLabel(connection.display_name || connection.provider, connection.enabled)"
           @change="toggleEnabled" />
       </div>
     </header>
 
-    <p v-if="!isEditable" class="notice">{{ copy.readonly }}</p>
-    <p v-else-if="connection.scope === 'bank'" class="muted detail-bank-note">{{ copy.bankNotice }}</p>
+    <p v-if="!isEditable" class="notice">{{ $t('bankAdmin.modelService.providerDetail.readonly') }}</p>
+    <p v-else-if="connection.scope === 'bank'" class="muted detail-bank-note">
+      {{ $t('bankAdmin.modelService.providerDetail.bankNotice') }}
+    </p>
 
     <form class="detail-form" @submit.prevent="submitDetails">
       <label class="field">
-        <span>{{ copy.lastName }}</span>
+        <span>{{ $t('bankAdmin.modelService.providerDetail.connectionName') }}</span>
         <input v-model="draft.display_name" type="text" maxlength="100" autocomplete="off"
-          :placeholder="copy.namePlaceholder" :disabled="fieldsDisabled" />
-        <small v-if="!nameValid" class="field-error">{{ copy.nameInvalid }}</small>
+          :placeholder="$t('bankAdmin.modelService.common.namePlaceholder')" :disabled="fieldsDisabled" />
+        <small v-if="!nameValid" class="field-error">
+          {{ $t('bankAdmin.modelService.providerDetail.nameInvalid') }}
+        </small>
       </label>
       <label class="field">
-        <span>{{ copy.baseUrl }}</span>
+        <span>{{ $t('bankAdmin.modelService.common.apiBaseUrl') }}</span>
         <input v-model="draft.base_url" type="url" inputmode="url" spellcheck="false" autocomplete="off"
-          :placeholder="copy.baseUrlPlaceholder" :disabled="fieldsDisabled || addressInputDisabled" />
-        <small class="field-hint">{{ copy.willRequest(previewUrl) }}</small>
-        <small v-if="!baseValid" class="field-error">{{ copy.baseInvalid }}</small>
+          :placeholder="$t('bankAdmin.modelService.common.baseUrlPlaceholder')"
+          :disabled="fieldsDisabled || addressInputDisabled" />
+        <small class="field-hint">
+          {{ $t('bankAdmin.modelService.common.willRequest', { url: previewUrl }) }}
+        </small>
+        <small v-if="!baseValid" class="field-error">
+          {{ $t('bankAdmin.modelService.common.baseRequired') }}
+        </small>
       </label>
-      <p v-if="addressLockedByUsage" class="notice notice--lock">{{ copy.addressVectorLock }}</p>
+      <p v-if="addressLockedByUsage" class="notice notice--lock">
+        {{ $t('bankAdmin.modelService.providerDetail.addressVectorLock') }}
+      </p>
       <p v-else-if="addressLockedByKey && isEditable" class="notice notice--lock">
-        {{ copy.addressKeyLock }}
-        <button type="button" class="inline-action" @click="createNewConnection">{{ copy.newConnection }}</button>
+        {{ $t('bankAdmin.modelService.providerDetail.addressKeyLock') }}
+        <button type="button" class="inline-action" @click="createNewConnection">
+          {{ $t('bankAdmin.modelService.providerDetail.newConnection') }}
+        </button>
       </p>
       <div v-if="dirty" class="form-actions">
-        <t-button theme="default" variant="text" :disabled="saving" @click="emit('reset')">{{ copy.undo }}</t-button>
-        <t-button theme="primary" type="submit" :loading="saving" :disabled="!canSave">{{ copy.save }}</t-button>
+        <t-button theme="default" variant="text" :disabled="saving" @click="emit('reset')">
+          {{ $t('bankAdmin.modelService.common.undo') }}
+        </t-button>
+        <t-button theme="primary" type="submit" :loading="saving" :disabled="!canSave">
+          {{ $t('bankAdmin.modelService.providerDetail.save') }}
+        </t-button>
       </div>
     </form>
 
     <section class="key-section" aria-labelledby="detail-key-title">
       <div class="key-head">
         <div class="key-status">
-          <h4 id="detail-key-title">{{ copy.keyTitle }}</h4>
+          <h4 id="detail-key-title">{{ $t('bankAdmin.modelService.providerDetail.keyTitle') }}</h4>
           <span>{{ keyStatus }}</span>
         </div>
         <div class="key-actions">
           <t-button size="small" variant="outline" theme="default" :loading="checking" :disabled="!canCheck || checking"
-            :title="canCheck ? copy.checkButton : copy.checkNeedTarget" @click="runConnectionCheck">
-            {{ checking ? copy.checking : copy.checkButton }}
+            :title="canCheck
+              ? $t('bankAdmin.modelService.common.check')
+              : $t('bankAdmin.modelService.providerDetail.checkNeedTarget')" @click="runConnectionCheck">
+            {{ checking
+              ? $t('bankAdmin.modelService.common.checking')
+              : $t('bankAdmin.modelService.common.check') }}
           </t-button>
           <t-button v-if="isEditable" size="small" variant="outline" theme="default"
             :disabled="saving || loading || keyBusy || keyEditing || dirty"
-            :title="dirty ? copy.saveDraftFirst : undefined" @click="startKeyChange">
-            {{ connection.key_configured ? copy.keyChange : copy.keyConfigure }}
+            :title="dirty ? $t('bankAdmin.modelService.common.saveDraftFirst') : undefined" @click="startKeyChange">
+            {{ connection.key_configured
+              ? $t('bankAdmin.modelService.providerDetail.keyChange')
+              : $t('bankAdmin.modelService.providerDetail.keyConfigure') }}
           </t-button>
         </div>
       </div>
-      <p v-if="dirty && isEditable" class="muted">{{ copy.saveDraftFirst }}</p>
+      <p v-if="showKeyPendingHint" class="muted">
+        {{ $t('bankAdmin.modelService.providerDetail.keyPendingOnly') }}
+      </p>
+      <p v-if="dirty && isEditable" class="muted">
+        {{ $t('bankAdmin.modelService.common.saveDraftFirst') }}
+      </p>
 
       <p v-if="checkResult" class="notice" :class="checkResult.ok ? 'is-ok' : 'is-bad'" role="status">
         {{ checkResult.message }}
       </p>
       <p v-if="conflict" class="notice notice--error" role="alert">
-        {{ copy.conflictIntro(conflict.total) }}
+        {{ $t('bankAdmin.modelService.providerDetail.conflictIntro', { total: conflict.total }) }}
         <span v-for="library in conflict.libraries.slice(0, 6)" :key="library.id" class="conflict-item">
-          {{ library.name || library.id }}（{{ copy.documents(library.documents) }}）
+          {{ library.name || library.id }}（{{ $t('bankAdmin.modelService.common.documentsCount', { count: library.documents }) }}）
         </span>
-        <span v-if="copy.conflictMore(Math.min(6, conflict.libraries.length), conflict.total)">
-          {{ copy.conflictMore(Math.min(6, conflict.libraries.length), conflict.total) }}
+        <span v-if="conflictMoreText(Math.min(6, conflict.libraries.length), conflict.total)">
+          {{ conflictMoreText(Math.min(6, conflict.libraries.length), conflict.total) }}
         </span>
       </p>
       <p v-if="error && error !== keyNotice" class="notice notice--error" role="alert">{{ error }}</p>
 
       <div v-if="keyEditing" class="key-editor">
         <p class="notice">
-          {{ keyMode === 'retry' ? copy.keyRetryNotice(targetModels.length)
-            : targetModels.length ? copy.keySyncTitle(targetModels.length) : copy.keyNoModels }}
+          <template v-if="keyMode === 'retry'">
+            {{ $t('bankAdmin.modelService.providerDetail.keyRetryNotice', { count: targetModels.length }) }}
+          </template>
+          <template v-else-if="targetModels.length">
+            {{ $t('bankAdmin.modelService.providerDetail.keySyncTitle', { count: targetModels.length }) }}
+          </template>
+          <template v-else>
+            {{ $t('bankAdmin.modelService.providerDetail.keyNoModels') }}
+          </template>
         </p>
         <ul v-if="targetModels.length" class="target-list">
           <li v-for="item in targetModels" :key="item.id">
@@ -592,21 +615,29 @@ onBeforeUnmount(() => {
         </ul>
         <form class="key-form" @submit.prevent="submitKey">
           <input ref="keyInput" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off"
-            :placeholder="copy.keyPlaceholder" :aria-label="copy.keyPlaceholder" :disabled="keyBusy" @input="onKeyInput" />
+            :placeholder="$t('bankAdmin.modelService.providerDetail.keyPlaceholder')"
+            :aria-label="$t('bankAdmin.modelService.providerDetail.keyPlaceholder')"
+            :disabled="keyBusy" @input="onKeyInput" />
           <t-button type="submit" theme="primary" :loading="keyBusy" :disabled="!keyEntered || keyBusy || saving || loading">
             {{ keySubmitLabel }}
           </t-button>
-          <t-button theme="default" variant="text" :disabled="keyBusy" @click="cancelKeyEditor">{{ copy.cancel }}</t-button>
+          <t-button theme="default" variant="text" :disabled="keyBusy" @click="cancelKeyEditor">
+            {{ $t('bankAdmin.modelService.common.cancel') }}
+          </t-button>
         </form>
         <p v-if="keyNotice" class="notice notice--error" role="alert">{{ keyNotice }}</p>
       </div>
 
-      <div v-if="results.length || keyOutcome?.status === 'done'" class="sync-results" role="status">
+      <div v-if="results.length || (keyOutcome?.status === 'done' && !keyEditing)" class="sync-results" role="status">
         <div class="sync-head">
-          <h4>{{ copy.keyResultTitle }}</h4>
+          <h4>{{ $t('bankAdmin.modelService.providerDetail.keyResultTitle') }}</h4>
           <span v-if="syncSummary">{{ syncSummary }}</span>
         </div>
-        <p v-if="!results.length" class="muted">{{ copy.keySaved }}</p>
+        <p v-if="!results.length" class="muted">
+          {{ totalModelCount
+            ? $t('bankAdmin.modelService.providerDetail.keySaved')
+            : $t('bankAdmin.modelService.providerDetail.keySavedPending') }}
+        </p>
         <ul v-else class="result-list">
           <li v-for="item in results" :key="item.model_id">
             <div class="result-name">
@@ -614,8 +645,12 @@ onBeforeUnmount(() => {
               <small v-if="resultMeta(item)">{{ resultMeta(item) }}</small>
             </div>
             <div class="result-state">
-              <span :class="item.ok ? 'is-ok' : 'is-bad'">{{ item.ok ? copy.synced : copy.syncFailed }}</span>
-              <small v-if="!item.ok" class="is-bad">{{ item.error || copy.syncFailed }}</small>
+              <span :class="item.ok ? 'is-ok' : 'is-bad'">{{ item.ok
+                ? $t('bankAdmin.modelService.providerDetail.synced')
+                : $t('bankAdmin.modelService.providerDetail.syncFailed') }}</span>
+              <small v-if="!item.ok" class="is-bad">
+                {{ item.error || $t('bankAdmin.modelService.providerDetail.syncFailed') }}
+              </small>
               <small v-else-if="checkLabel(item)" :class="checkTone(item)">{{ checkLabel(item) }}</small>
             </div>
           </li>
@@ -625,13 +660,14 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="failedSyncItems.length || failedCheckIds.length" class="result-actions">
           <t-button v-if="failedSyncItems.length" size="small" variant="outline" theme="default"
-            :disabled="keyBusy || saving || loading || dirty" :title="dirty ? copy.saveDraftFirst : undefined"
+            :disabled="keyBusy || saving || loading || dirty"
+            :title="dirty ? $t('bankAdmin.modelService.common.saveDraftFirst') : undefined"
             @click="retryFailedSync">
-            {{ copy.retrySync(failedSyncItems.length) }}
+            {{ $t('bankAdmin.modelService.providerDetail.retrySync', { count: failedSyncItems.length }) }}
           </t-button>
           <t-button v-if="failedCheckIds.length" size="small" variant="outline" theme="default"
             :loading="keyBusy" :disabled="keyBusy || saving || loading" @click="retryFailedChecks">
-            {{ copy.retryCheck(failedCheckIds.length) }}
+            {{ $t('bankAdmin.modelService.providerDetail.retryCheck', { count: failedCheckIds.length }) }}
           </t-button>
         </div>
         <p v-if="keyNotice" class="notice notice--error" role="alert">{{ keyNotice }}</p>
@@ -639,34 +675,39 @@ onBeforeUnmount(() => {
     </section>
 
     <section v-if="legacyModels.length" class="legacy-section">
-      <h4>{{ copy.legacyTitle }}</h4>
-      <p class="muted">{{ copy.legacyHint }}</p>
+      <h4>{{ $t('bankAdmin.modelService.providerDetail.legacyTitle') }}</h4>
+      <p class="muted">{{ $t('bankAdmin.modelService.providerDetail.legacyHint') }}</p>
       <ul class="legacy-list">
         <li v-for="model in legacyModels" :key="model.id">
           <span>
             <strong>{{ model.display_name || model.name }}</strong>
-            <small>{{ copy.legacyType(model.type) }} · {{ model.name }}</small>
+            <small>{{ legacyTypeLabel(model.type) }} · {{ model.name }}</small>
           </span>
-          <em>{{ copy.readonlyTag }}</em>
+          <em>{{ $t('bankAdmin.modelService.providerDetail.readonlyTag') }}</em>
         </li>
       </ul>
     </section>
 
-    <section class="connection-models" aria-label="连接模型">
+    <section class="connection-models" :aria-label="$t('bankAdmin.modelService.providerDetail.modelsLabel')">
       <ProviderModelList :key="connection.id" :connection="connection" :model-id="modelId"
         :disabled="modelsDisabled" @refresh="handleModelsRefresh" />
     </section>
 
     <footer v-if="isEditable && connection.scope === 'workspace'" class="danger-zone">
-      <p v-if="!canDelete" class="muted">{{ copy.occupiedDeleteHint }}</p>
+      <p v-if="!canDelete" class="muted">
+        {{ $t('bankAdmin.modelService.providerDetail.occupiedDeleteHint') }}
+      </p>
       <template v-else>
-        <p class="muted">{{ copy.deleteHint }}</p>
+        <p class="muted">{{ $t('bankAdmin.modelService.providerDetail.deleteHint') }}</p>
         <t-popconfirm :popup-props="{ attach: 'body', zIndex: 2300 }"
-          :content="copy.deleteConfirm(connection.display_name, totalModelCount)"
-          :confirm-btn="{ content: copy.deleteConfirmAction, theme: 'danger' }"
-          :cancel-btn="{ content: copy.cancel }" placement="bottom-right" @confirm="emit('delete')">
+          :content="deleteConfirmText(connection.display_name, totalModelCount)"
+          :confirm-btn="{ content: $t('bankAdmin.modelService.providerDetail.deleteButton'), theme: 'danger' }"
+          :cancel-btn="{ content: $t('bankAdmin.modelService.common.cancel') }"
+          placement="bottom-right" @confirm="emit('delete')">
           <t-button class="delete-connection" variant="text" theme="danger" :loading="deleting"
-            :disabled="saving || loading || deleting">{{ copy.deleteButton }}</t-button>
+            :disabled="saving || loading || deleting">
+            {{ $t('bankAdmin.modelService.providerDetail.deleteButton') }}
+          </t-button>
         </t-popconfirm>
       </template>
     </footer>

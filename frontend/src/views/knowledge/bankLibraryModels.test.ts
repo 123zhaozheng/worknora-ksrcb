@@ -3,11 +3,21 @@ import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
+import * as vueI18n from 'vue-i18n'
+import { createI18n } from 'vue-i18n'
 import { renderToString } from 'vue/server-renderer'
+import zhCN from '../../i18n/locales/zh-CN.ts'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
 import * as libraryModels from './bankLibraryModels.ts'
 
 const { libraryModelId } = libraryModels
+const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN } })
+const i18nDependency = {
+  useI18n: () => ({
+    t: (key: string, params: Record<string, unknown> = {}) => i18n.global.t(key, params),
+    locale: i18n.global.locale,
+  }),
+}
 
 test('新库尊重工作区明确设置，不把个人模型自动选为全行默认项', () => {
   const shared = { id: 'shared', type: 'Embedding', status: 'active', is_builtin: true }
@@ -56,18 +66,138 @@ test('摘要仅显示脱敏名称、维度和来源，明确重排在提问时�
   const { descriptor } = parse(readFileSync(new URL('./LibraryModelSummary.vue', import.meta.url), 'utf8'))
   const script = compileScript(descriptor, { id: 'summary', inlineTemplate: true })
   const summary = fixture(context).evaluate(script.content, {
-    vue, './bankLibraryModels': libraryModels, '@/components/BankModelIcon.vue': { __esModule: true, default: () => vue.h('svg') },
+    vue,
+    'vue-i18n': vueI18n,
+    './bankLibraryModels': libraryModels,
+    '@/components/BankModelIcon.vue': { __esModule: true, default: () => vue.h('svg') },
+    '@/utils/request': { get: async () => ({ success: true, data: usage }) },
   }).default
-  const render = (data: libraryModels.ModelUsage) => renderToString(vue.createSSRApp(summary, {
-    title: '模型使用情况', disabled: false, models: { usage: data },
-  }))
+  const render = (data: libraryModels.ModelUsage) => {
+    const app = vue.createSSRApp(summary, {
+      title: '模型使用情况', disabled: false, models: { usage: data },
+    })
+    app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN } }))
+    return renderToString(app)
+  }
   const html = await render({ ...usage, text: { source: 'bound', name: '历史文本模型' } })
-  assert.match(html, /历史文本模型.*本库绑定.*向量乙.*1024 维.*全行默认.*提问时重排.*未配置/s)
+  assert.match(html, /<dt>文本<\/dt>.*历史文本模型.*本库绑定.*<dt>本库向量模型<\/dt>.*向量乙.*1024 维.*全行默认.*<dt>提问时重排<\/dt>.*未配置/s)
+  assert.doesNotMatch(html, /<dt>向量<\/dt>/)
   assert.equal(html.match(/<svg/g)?.length, 2)
   assert.doesNotMatch(html, /vector-id|<select|<input/)
   const failed = await render({ ...usage, rerank: { source: 'unavailable', error: 'private-error' } })
   assert.match(failed, /工作区默认.*提问时重排.*不可用/s)
   assert.doesNotMatch(failed, /private-error|text-id/)
+})
+
+test('库摘要仅在绑定时核对全行默认，刷新与失败重试不沿用旧默认', async context => {
+  const host = fixture(context)
+  const defaultUsage: libraryModels.ModelUsage = {
+    text: { id: 'default-text', name: '全行文本', source: 'bank' },
+    embedding: { id: 'global-vec', name: '全行向量', dimension: 1536, source: 'bank' },
+    rerank: { source: 'missing' },
+  }
+  const get = context.mock.fn(async (_url: string, _config?: { signal: AbortSignal }) => ({
+    success: true, data: structuredClone(defaultUsage),
+  }))
+  const models = vue.shallowReactive({
+    usage: {
+      ...usage,
+      embedding: { id: 'bound-vec', name: '本库向量', dimension: 1024, source: 'bound' as const },
+    } as libraryModels.ModelUsage,
+    loading: false,
+    failed: false,
+    change: '',
+    blocked: '',
+    refresh: context.mock.fn(),
+    reset() {},
+  })
+  const mounted = host.component(new URL('./LibraryModelSummary.vue', import.meta.url), {
+    'vue-i18n': i18nDependency,
+    '@/utils/request': { get },
+  }, { title: '模型使用情况', disabled: false, models })
+  const vm = mounted.vm
+  await flush()
+  assert.equal(get.mock.callCount(), 1)
+  assert.equal(get.mock.calls[0].arguments[0], endpoint)
+  assert.equal(vm.defaults.usage.embedding.id, 'global-vec')
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.globalDefault)), {
+    id: 'global-vec', name: '全行向量', dimension: 1536,
+  })
+  assert.equal(vm.differsFromDefault, true)
+  assert.equal(vm.defaultSummary, '全行向量 · 1536 维')
+  const labels = vm.rows.map((row: { label: string }) => row.label)
+  assert.deepEqual(structuredClone(labels), ['文本', '本库向量模型', '提问时重排'])
+  assert.equal(labels.includes('向量'), false)
+
+  models.usage = {
+    ...models.usage,
+    embedding: { id: 'global-vec', name: '全行向量', dimension: 1536, source: 'bound' },
+  }
+  await flush()
+  assert.equal(get.mock.callCount(), 2)
+  assert.equal(vm.differsFromDefault, false)
+
+  models.usage = {
+    ...models.usage,
+    embedding: { id: 'global-vec', name: '全行向量', dimension: 1536, source: 'bank' },
+  }
+  await flush()
+  assert.equal(get.mock.callCount(), 2)
+  assert.equal(vm.defaults.usage, undefined)
+  assert.equal(vm.differsFromDefault, false)
+
+  get.mock.mockImplementationOnce(async () => { throw new Error('network') })
+  models.usage = {
+    ...models.usage,
+    embedding: { id: 'bound-2', name: '本库向量二', dimension: 768, source: 'bound' },
+  }
+  await flush()
+  assert.equal(get.mock.callCount(), 3)
+  assert.equal(vm.defaults.failed, true)
+  assert.match(vm.defaultError, /无法核对全行默认模型/)
+  assert.equal(vm.globalDefault, undefined)
+  await vm.defaults.refresh()
+  assert.equal(get.mock.callCount(), 4)
+  assert.equal(vm.defaults.failed, false)
+  assert.equal(vm.globalDefault.id, 'global-vec')
+
+  models.usage = {
+    ...models.usage,
+    embedding: { id: '   ', name: '空白', source: 'bound' },
+  }
+  await flush()
+  assert.equal(get.mock.callCount(), 4)
+  assert.equal(vm.defaults.usage, undefined)
+})
+
+test('知识库模型只读摘要展示本库向量维度与全行默认差异', async context => {
+  const host = fixture(context)
+  const get = context.mock.fn(async (_url: string, _config?: { signal: AbortSignal }) => ({
+    success: true,
+    data: {
+      text: { source: 'missing' },
+      embedding: { id: 'global-vec', name: '全行向量', dimension: 1536, source: 'bank' },
+      rerank: { source: 'missing' },
+    },
+  }))
+  const config = { llmModelId: 'chat-1', embeddingModelId: 'bound-vec', wikiSynthesisModelId: '' }
+  const allModels = [{
+    id: 'bound-vec', name: 'bge-bound', display_name: '本库向量',
+    parameters: { embedding_parameters: { dimension: 1024 } },
+  }]
+  const mounted = host.component(new URL('./settings/KBModelConfig.vue', import.meta.url), {
+    'vue-i18n': i18nDependency,
+    '@/utils/request': { get },
+    '@/stores/ui': { useUIStore: () => ({ openSettings: context.mock.fn() }) },
+  }, { config, hasFiles: true, ragEnabled: true, wikiEnabled: false, allModels })
+  const vm = mounted.vm
+  await flush()
+  assert.equal(get.mock.callCount(), 1)
+  assert.equal(get.mock.calls[0].arguments[0], endpoint)
+  assert.equal(vm.embeddingName, '本库向量')
+  assert.equal(vm.embeddingDimension, '1024 维')
+  assert.equal(vm.differsFromDefault, true)
+  assert.equal(vm.defaultSummary, '全行向量 · 1536 维')
 })
 
 test('个人建库提交前重新解析，变化时保留草稿，确认后只提交最新文本和向量', async context => {

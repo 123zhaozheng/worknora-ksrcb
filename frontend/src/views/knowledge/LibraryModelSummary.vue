@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import BankModelIcon from '@/components/BankModelIcon.vue'
 import { modelRows, useLibraryModels } from './bankLibraryModels'
 
@@ -9,25 +10,18 @@ const props = defineProps<{ models: ReturnType<typeof useLibraryModels>; title: 
 const defaults = useLibraryModels(async (url, config) => (await import('@/utils/request')).get(url, config))
 const notice = ref<HTMLElement>()
 const slotKeys: readonly SlotKey[] = ['text', 'embedding', 'rerank']
-const copy = {
-  loadFailed: '无法读取模型配置，请重试。',
-  embeddingLabel: '本库向量模型',
-  defaultLabel: '全行默认：',
-  differs: '与全行默认不同',
-  defaultFailed: '无法核对全行默认模型，请重试。',
-  retry: '重试',
-  loading: '读取中…',
-  refresh: '刷新',
-  sortOrder: '按召回顺序',
-  dimensionUnit: (value: number) => `${value} 维`,
-}
+const { t } = useI18n()
 
-const message = computed(() => props.models.failed ? copy.loadFailed : props.models.blocked || props.models.change)
+const message = computed(() => props.models.failed
+  ? t('bankAdmin.modelService.librarySummary.loadFailed')
+  : props.models.blocked || props.models.change)
 const rows = computed(() => props.models.usage
   ? modelRows(props.models.usage).map((row, index) => ({
     ...row,
     key: slotKeys[index],
-    label: slotKeys[index] === 'embedding' ? copy.embeddingLabel : row.label,
+    label: slotKeys[index] === 'embedding'
+      ? t('bankAdmin.modelService.knowledgeModel.embeddingLabel')
+      : row.label,
   }))
   : [])
 const embedding = computed(() => props.models.usage?.embedding)
@@ -46,10 +40,14 @@ const differsFromDefault = computed(() => embedding.value?.source === 'bound' &&
 const defaultSummary = computed(() => globalDefault.value
   ? [
     globalDefault.value.name,
-    globalDefault.value.dimension ? copy.dimensionUnit(globalDefault.value.dimension) : '',
+    globalDefault.value.dimension
+      ? t('bankAdmin.modelService.common.dimensionValue', { value: globalDefault.value.dimension })
+      : '',
   ].filter(Boolean).join(' · ')
   : '')
-const defaultError = computed(() => defaults.failed ? copy.defaultFailed : '')
+const defaultError = computed(() => defaults.failed
+  ? t('bankAdmin.modelService.librarySummary.defaultFailed')
+  : '')
 
 watch(message, value => {
   if (value && props.disabled) notice.value?.scrollIntoView({ block: 'nearest' })
@@ -69,14 +67,20 @@ watch(() => props.models.usage, usage => {
     <header>
       <strong>{{ title }}</strong>
       <button type="button" :disabled="disabled || models.loading" @click="models.refresh()">
-        {{ models.loading ? copy.loading : models.failed ? copy.retry : copy.refresh }}
+        {{ models.loading
+          ? $t('bankAdmin.modelService.librarySummary.loading')
+          : models.failed
+            ? $t('bankAdmin.modelService.common.retry')
+            : $t('bankAdmin.modelService.librarySummary.refresh') }}
       </button>
     </header>
     <dl v-if="models.usage">
       <div v-for="row in rows" :key="row.key">
         <dt>{{ row.label }}</dt>
         <dd>
-          <BankModelIcon v-if="!row.unavailable && row.name !== copy.sortOrder" :provider="row.provider" :model="row.name" :size="15" />
+          <BankModelIcon
+            v-if="!row.unavailable && row.name !== $t('bankAdmin.modelService.librarySummary.sortOrder')"
+            :provider="row.provider" :model="row.name" :size="15" />
           <span :title="row.name">{{ row.name }}</span>
           <small v-if="row.dimension && row.key !== 'embedding'">{{ row.dimension }}</small>
           <span v-else-if="row.dimension" class="embedding-dimension">· {{ row.dimension }}</span>
@@ -85,11 +89,11 @@ watch(() => props.models.usage, usage => {
       </div>
     </dl>
     <p v-if="differsFromDefault" class="embedding-compare" role="status">
-      {{ copy.differs }}<template v-if="defaultSummary">（{{ copy.defaultLabel }}{{ defaultSummary }}）</template>
+      {{ $t('bankAdmin.modelService.knowledgeModel.differs') }}<template v-if="defaultSummary">（{{ $t('bankAdmin.modelService.knowledgeModel.defaultLabel') }}{{ defaultSummary }}）</template>
     </p>
     <p v-else-if="defaultError" class="embedding-compare" role="alert">
       {{ defaultError }}
-      <button type="button" @click="defaults.refresh()">{{ copy.retry }}</button>
+      <button type="button" @click="defaults.refresh()">{{ $t('bankAdmin.modelService.common.retry') }}</button>
     </p>
     <p v-if="message" ref="notice" :role="models.failed || models.blocked ? 'alert' : 'status'">{{ message }}</p>
   </section>

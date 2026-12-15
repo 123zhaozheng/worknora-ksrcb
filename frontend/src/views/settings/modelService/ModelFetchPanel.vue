@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import BankModelIcon from '@/components/BankModelIcon.vue'
 import { validCandidateID } from '../bankModelCandidates'
@@ -40,100 +41,7 @@ const props = withDefaults(defineProps<{
   initialMode?: 'fetch' | 'manual'
 }>(), { initialMode: 'fetch' })
 const emit = defineEmits<{ close: []; refresh: [] }>()
-
-const copy = {
-  title: '获取模型列表',
-  description: (name: string, url: string) => `${name} · ${url}`,
-  tabFetch: '获取模型列表',
-  tabManual: '手动添加',
-  storedKey: '已保存 API Key',
-  noStoredKey: '尚未保存 API Key',
-  tempKey: '本次 API Key',
-  tempKeySavedPlaceholder: '留空使用已保存密钥',
-  tempKeyRequiredPlaceholder: '输入 API Key',
-  keyHint: '临时密钥仅用于本次操作，不会保存。',
-  localReadOnly: '本地连接为只读，不能获取或添加模型。',
-  fetch: '获取模型列表',
-  fetching: '获取中…',
-  fetched: (count: number) => `已获取 ${count} 个候选模型。`,
-  noFetched: '未返回可导入的模型，请核对密钥权限或手动添加。',
-  truncated: '列表已截断，可手动补充未列出的模型。',
-  fetchKeyNeeded: '请输入 API Key 后获取。',
-  fetchPending: '正在准备获取模型列表…',
-  fetchNeedsKey: '输入 API Key 后，点击“获取模型列表”。',
-  fetchingHint: '正在获取模型列表…',
-  fetchFailed: '获取模型列表失败：',
-  searchPlaceholder: '搜索候选模型',
-  selectAll: '全选',
-  invert: '反选',
-  checkSelected: '检测所选',
-  batchKeyNeeded: '批量检测需使用已保存密钥；可逐项输入本次密钥检测。',
-  retryFailed: (count: number) => `重试失败项（${count}）`,
-  added: '已添加',
-  sameNameOther: '同名模型已用于其他用途',
-  purposes: [
-    { value: 'KnowledgeQA', label: '对话与摘要' },
-    { value: 'Embedding', label: '向量' },
-    { value: 'Rerank', label: '重排' },
-    { value: 'VLLM', label: '视觉' },
-    { value: 'ignore', label: '忽略' },
-  ] as const,
-  purposeAria: (name: string) => `${name} 的用途`,
-  declaredDimension: '声明维度',
-  declaredPlaceholder: '可选',
-  declaredAria: (name: string) => `${name} 的声明维度`,
-  dimensionLabel: (value: number) => `实测 ${value} 维`,
-  needMeasure: '需实测维度',
-  measure: '检测并实测',
-  check: '检测',
-  checking: '检测中…',
-  checked: '检测通过',
-  checkedDimension: (value: number) => `检测通过 · 实测 ${value} 维`,
-  unchecked: '未检测',
-  vllmUnsupported: '视觉模型暂不支持检测',
-  ignored: '已忽略',
-  checkFailed: '检测未通过',
-  checkRejected: '请核对连接密钥、地址和模型用途。',
-  keyNeeded: '请输入 API Key 后检测。',
-  invalidId: '请填写有效的模型 ID。',
-  dimensionInvalid: '实测向量维度不在 128–4096 范围内。',
-  dimensionNeeded: '请先实测向量维度。',
-  dimensionMismatch: (declared: number, measured?: number) => `声明 ${declared} 维，实测 ${measured ?? 0} 维，不一致，禁止保存。`,
-  dimensionRange: '声明维度必须是 128–4096 之间的整数。',
-  vectorMustMeasure: '请先完成向量实测，未保存。',
-  refreshCheck: '刷新核对',
-  partialHint: '未满足条件的项会保留并显示原因，不影响其他项保存。',
-  saving: '保存中…',
-  saveSelected: (count: number) => `保存所选（${count}）`,
-  saveOne: '保存模型',
-  retryOne: '重试保存',
-  addedPassed: '已添加 · 检测通过',
-  addedVisual: '已添加 · 视觉模型未检测',
-  saveFailed: '保存失败：',
-  saveUnknown: '保存结果未确认，请刷新并核对已添加项。',
-  saveRejected: '未保存，请核对模型参数后重试。',
-  saveKeyNeeded: '请输入 API Key 后保存。',
-  alreadyExists: '该模型已存在于当前连接。',
-  autoCheckNotPassed: '自动复测未通过',
-  autoCheckFailed: (reason: string) => `自动复测未完成：${reason}`,
-  autoCheckFallback: '请稍后手动检测。',
-  existsNeedsCheck: '请手动检测',
-  saveSummary: (ok: number, failed: number) => `本次成功 ${ok} 项，失败 ${failed} 项。`,
-  selectionIncomplete: '所选模型暂无可保存项；请处理下方标注后重试。',
-  manualTitle: '手动添加模型',
-  manualHint: '填写远端模型 ID 并选择用途。对话与重排保存后自动复测；向量必须实测维度。',
-  modelId: '远端模型 ID',
-  modelIdPlaceholder: '例如：gpt-4o-mini',
-  displayName: '显示名称（可选）',
-  displayNamePlaceholder: '留空显示远端模型 ID',
-  purpose: '用途',
-  manualDuplicate: '该模型已在当前连接中，无需重复添加。',
-  manualDisplayTooLong: '显示名称不能超过 255 个字符。',
-  selectedCount: (selected: number, total: number) => `已选 ${selected} / ${total}`,
-  noMatch: '没有匹配的候选模型。',
-  close: '关闭',
-  cancel: '取消',
-} as const
+const { t } = useI18n()
 
 const mode = ref<'fetch' | 'manual'>(props.initialMode)
 const query = ref('')
@@ -169,8 +77,12 @@ let lifecycle = new AbortController()
 
 const editable = computed(() => props.connection.editable)
 const busy = computed(() => fetching.value || saving.value || batchChecking.value || probing.size > 0)
-const connectionName = computed(() => props.connection.display_name.trim() || props.connection.provider || '服务商')
-const description = computed(() => copy.description(connectionName.value, props.connection.models_url || props.connection.base_url))
+const connectionName = computed(() => props.connection.display_name.trim() || props.connection.provider ||
+  t('modelSettings.service.fetch.fallbackConnectionName'))
+const description = computed(() => t('modelSettings.service.fetch.description', {
+  name: connectionName.value,
+  url: props.connection.models_url || props.connection.base_url,
+}))
 const visibleCandidates = computed(() => {
   const keyword = query.value.trim().toLowerCase()
   return keyword ? candidates.value.filter(row => row.name.toLowerCase().includes(keyword)) : candidates.value
@@ -180,11 +92,20 @@ const selectedRows = computed(() => candidates.value.filter(row =>
 const retryRows = computed(() => candidates.value.filter(row => row.saveState === 'failed' && row.canRetry))
 const saveableSelectedRows = computed(() => selectedRows.value.filter(canAttemptSave))
 const canSaveSelection = computed(() => saveableSelectedRows.value.length > 0)
+const probeTargets = computed(() => selectedRows.value.filter(row => isCheckable(row.type) && !isVerified(row) &&
+  !(row.type === 'Embedding' && row.checkState === 'passed' && dimensionIssue(row))))
 const canSaveManual = computed(() => canAttemptSave(manual) && !manualDuplicate.value && manualDisplayValid.value)
 const manualDuplicate = computed(() => !!manual.name.trim() && props.connection.models.some(model =>
   model.name === manual.name.trim() && model.type === manual.type))
 const manualDisplayValid = computed(() => manual.displayName.trim().length <= 255)
-const manualPurposes = copy.purposes.filter(option => option.value !== 'ignore')
+const purposeOptions = computed(() => [
+  { value: 'KnowledgeQA' as const, label: t('modelSettings.service.common.types.qa') },
+  { value: 'Embedding' as const, label: t('modelSettings.service.common.types.embedding') },
+  { value: 'Rerank' as const, label: t('modelSettings.service.common.types.rerank') },
+  { value: 'VLLM' as const, label: t('modelSettings.service.common.types.vision') },
+  { value: 'ignore' as const, label: t('modelSettings.service.fetch.ignore') },
+])
+const manualPurposes = computed(() => purposeOptions.value.filter(option => option.value !== 'ignore'))
 const selectableVisibleCount = computed(() => visibleCandidates.value.filter(row =>
   row.type !== 'ignore' && !existingSame(row) && row.saveState !== 'saved').length)
 
@@ -229,17 +150,20 @@ function validDimension(value?: number): value is number {
 function parseDeclared(raw: string): { value?: number; error?: string } {
   const text = raw.trim()
   if (!text) return {}
-  if (!/^\d+$/.test(text)) return { error: copy.dimensionRange }
+  if (!/^\d+$/.test(text)) return { error: t('modelSettings.service.fetch.dimensionRange') }
   const value = Number(text)
-  return validDimension(value) ? { value } : { error: copy.dimensionRange }
+  return validDimension(value) ? { value } : { error: t('modelSettings.service.fetch.dimensionRange') }
 }
 function dimensionIssue(target: Target) {
   if (target.type !== 'Embedding') return ''
   const declared = parseDeclared(target.declaredDimension)
   if (declared.error) return declared.error
-  if (!validDimension(target.measuredDimension)) return copy.dimensionNeeded
+  if (!validDimension(target.measuredDimension)) return t('modelSettings.service.fetch.dimensionNeeded')
   if (declared.value && declared.value !== target.measuredDimension) {
-    return copy.dimensionMismatch(declared.value, target.measuredDimension)
+    return t('modelSettings.service.fetch.dimensionMismatch', {
+      declared: declared.value,
+      measured: target.measuredDimension,
+    })
   }
   return ''
 }
@@ -325,38 +249,48 @@ function clearKeyInput() {
   if (keyInput.value) keyInput.value.value = ''
 }
 function preState(target: Target) {
-  if (target.type === 'ignore') return { kind: 'muted', text: copy.ignored }
-  if (target.type === 'VLLM') return { kind: 'muted', text: copy.vllmUnsupported }
-  if (target.checkState === 'checking') return { kind: 'pending', text: copy.checking }
-  if (target.checkState === 'failed') return { kind: 'bad', text: target.checkError || copy.checkFailed }
+  if (target.type === 'ignore') return { kind: 'muted', text: t('modelSettings.service.fetch.ignored') }
+  if (target.type === 'VLLM') return { kind: 'muted', text: t('modelSettings.service.fetch.vllmUnsupported') }
+  if (target.checkState === 'checking') return { kind: 'pending', text: t('modelSettings.service.common.checks.checking') }
+  if (target.checkState === 'failed') {
+    return { kind: 'bad', text: target.checkError || t('modelSettings.service.common.checks.failed') }
+  }
   if (target.checkState === 'passed' && target.checkedSignature === signature(target)) {
     if (target.type === 'Embedding') {
       const issue = dimensionIssue(target)
       if (issue) return { kind: 'bad', text: issue }
-      return { kind: 'ok', text: copy.checkedDimension(target.measuredDimension!) }
+      return { kind: 'ok', text: t('modelSettings.service.fetch.checkedDimension', { value: target.measuredDimension! }) }
     }
-    return { kind: 'ok', text: copy.checked }
+    return { kind: 'ok', text: t('modelSettings.service.common.checks.passed') }
   }
   if (target.checkError) return { kind: 'bad', text: target.checkError }
   if (target.type === 'Embedding') {
     const declared = parseDeclared(target.declaredDimension)
     if (declared.error) return { kind: 'bad', text: declared.error }
     if (validDimension(target.measuredDimension) && declared.value && declared.value !== target.measuredDimension) {
-      return { kind: 'bad', text: copy.dimensionMismatch(declared.value, target.measuredDimension) }
+      return {
+        kind: 'bad',
+        text: t('modelSettings.service.fetch.dimensionMismatch', {
+          declared: declared.value,
+          measured: target.measuredDimension,
+        }),
+      }
     }
-    return { kind: 'muted', text: copy.needMeasure }
+    return { kind: 'muted', text: t('modelSettings.service.fetch.needMeasure') }
   }
-  return { kind: 'muted', text: copy.unchecked }
+  return { kind: 'muted', text: t('modelSettings.service.common.checks.unchecked') }
 }
 function saveStateText(target: Target) {
-  if (target.saveState === 'saving') return copy.saving
+  if (target.saveState === 'saving') return t('modelSettings.service.fetch.saving')
   if (target.saveState === 'saved') {
-    if (target.type === 'VLLM') return copy.addedVisual
-    if (target.saveError) return `${copy.added} · ${target.saveError}`
-    return copy.addedPassed
+    if (target.type === 'VLLM') return t('modelSettings.service.fetch.addedVisual')
+    if (target.saveError) return t('modelSettings.service.fetch.addedWithDetail', { detail: target.saveError })
+    return t('modelSettings.service.fetch.addedPassed')
   }
-  if (target.saveState === 'failed') return `${copy.saveFailed}${target.saveError}`
-  if (target.saveState === 'unknown') return target.saveError || copy.saveUnknown
+  if (target.saveState === 'failed') {
+    return t('modelSettings.service.fetch.saveFailed', { reason: target.saveError })
+  }
+  if (target.saveState === 'unknown') return target.saveError || t('modelSettings.service.fetch.saveUnknown')
   return ''
 }
 function targetExists(target: Target) {
@@ -371,7 +305,7 @@ async function probeTarget(target: Target, options: { savedOnly?: boolean } = {}
   const modelName = target.name.trim()
   if (!validCandidateID(modelName)) {
     target.checkState = 'failed'
-    target.checkError = copy.invalidId
+    target.checkError = t('modelSettings.service.common.invalidModelId')
     return
   }
   let key = ''
@@ -380,7 +314,7 @@ async function probeTarget(target: Target, options: { savedOnly?: boolean } = {}
   } else {
     key = takeKey()
     if (!key && !props.connection.key_configured) {
-      target.checkError = copy.keyNeeded
+      target.checkError = t('modelSettings.service.fetch.keyNeededToCheck')
       target.checkState = 'idle'
       return
     }
@@ -403,13 +337,13 @@ async function probeTarget(target: Target, options: { savedOnly?: boolean } = {}
     if (!alive(connectionId, turn) || !targetExists(target) || signature(target) !== sig) return
     if (!result.ok) {
       target.checkState = 'failed'
-      target.checkError = errorText(result.reason || '', copy.checkRejected, key)
+      target.checkError = errorText(result.reason || '', t('modelSettings.service.fetch.checkRejected'), key)
       return
     }
     if (purpose === 'Embedding') {
       if (!validDimension(result.dimension)) {
         target.checkState = 'failed'
-        target.checkError = copy.dimensionInvalid
+        target.checkError = t('modelSettings.service.fetch.dimensionInvalid')
         return
       }
       target.measuredDimension = result.dimension
@@ -420,7 +354,7 @@ async function probeTarget(target: Target, options: { savedOnly?: boolean } = {}
   } catch (reason) {
     if (!alive(connectionId, turn) || !targetExists(target) || signature(target) !== sig) return
     target.checkState = 'failed'
-    target.checkError = errorText(reason, copy.checkFailed, key)
+    target.checkError = errorText(reason, t('modelSettings.service.common.checks.failed'), key)
   } finally {
     key = ''
     probing.delete(rowKey)
@@ -480,11 +414,10 @@ function onDeclaredChanged(row: Target) {
 async function probeSelected() {
   if (busy.value) return
   if (!props.connection.key_configured) {
-    sessionError.value = copy.batchKeyNeeded
+    sessionError.value = t('modelSettings.service.fetch.batchKeyNeeded')
     return
   }
-  const rows = selectedRows.value.filter(row => isCheckable(row.type) && !isVerified(row) &&
-    !(row.type === 'Embedding' && row.checkState === 'passed' && dimensionIssue(row)))
+  const rows = probeTargets.value
   if (!rows.length) return
   for (const row of rows) row.autoTried = signature(row)
   await runProbeQueue(rows, true)
@@ -494,7 +427,7 @@ async function fetchModels() {
   if (busy.value || !editable.value) return
   let key = takeKey()
   if (!key && !props.connection.key_configured) {
-    sessionError.value = copy.fetchKeyNeeded
+    sessionError.value = t('modelSettings.service.fetch.keyNeededToFetch')
     return
   }
   const connectionId = props.connection.id
@@ -519,11 +452,12 @@ async function fetchModels() {
       rows.push(createRow(name, declaredPurpose(declared) || inferPurpose(name)))
     }
     candidates.value = rows
-    sessionNotice.value = rows.length ? copy.fetched(rows.length) : ''
+    sessionNotice.value = rows.length ? t('modelSettings.service.fetch.fetched', { count: rows.length }) : ''
     emit('refresh')
   } catch (reason) {
     if (!alive(connectionId, turn)) return
-    sessionError.value = errorText(reason, copy.fetchFailed, key)
+    const detail = errorText(reason, t('modelSettings.service.common.retryLater'), key)
+    sessionError.value = t('modelSettings.service.fetch.fetchFailed', { reason: detail })
   } finally {
     key = ''
     if (alive(connectionId, turn)) fetching.value = false
@@ -542,24 +476,24 @@ async function persistTargets(targets: Target[]) {
   for (const target of targets) {
     if (target.type === 'ignore' || target.saveState === 'saved' || target.saveState === 'saving') continue
     if (target.saveState === 'unknown') {
-      target.saveError = copy.saveUnknown
+      target.saveError = t('modelSettings.service.fetch.saveUnknown')
       continue
     }
     if (existingSame(target)) {
       target.saveState = 'failed'
-      target.saveError = copy.alreadyExists
+      target.saveError = t('modelSettings.service.fetch.alreadyExists')
       target.canRetry = false
       continue
     }
     if (!validCandidateID(target.name.trim())) {
       target.saveState = 'failed'
-      target.saveError = copy.invalidId
+      target.saveError = t('modelSettings.service.common.invalidModelId')
       target.canRetry = false
       continue
     }
     if (target.type === 'Embedding' && !isVerified(target)) {
       target.saveState = 'failed'
-      target.saveError = dimensionIssue(target) || copy.vectorMustMeasure
+      target.saveError = dimensionIssue(target) || t('modelSettings.service.fetch.vectorMustMeasure')
       target.canRetry = false
       continue
     }
@@ -568,7 +502,7 @@ async function persistTargets(targets: Target[]) {
     if (target === manual) {
       if (!manualDisplayValid.value) {
         manual.saveState = 'failed'
-        manual.saveError = copy.manualDisplayTooLong
+        manual.saveError = t('modelSettings.service.common.displayNameTooLong')
         manual.canRetry = false
         continue
       }
@@ -580,13 +514,13 @@ async function persistTargets(targets: Target[]) {
   }
   if (!prepared.length) {
     if (manual.name.trim() && manualDuplicate.value && manual.saveState === 'idle') {
-      manual.saveError = copy.manualDuplicate
+      manual.saveError = t('modelSettings.service.fetch.manualDuplicate')
     }
     return
   }
   let key = takeKey()
   if (!key && !props.connection.key_configured) {
-    sessionError.value = copy.saveKeyNeeded
+    sessionError.value = t('modelSettings.service.fetch.keyNeededToSave')
     return
   }
   const connectionId = props.connection.id
@@ -618,13 +552,15 @@ async function persistTargets(targets: Target[]) {
       const item = queues.get(payload.name)?.shift()
       if (!item) {
         target.saveState = 'unknown'
-        target.saveError = copy.saveUnknown
+        target.saveError = t('modelSettings.service.fetch.saveUnknown')
         failedCount++
         continue
       }
       if (!item.ok || !item.id) {
         target.saveState = item.ok ? 'unknown' : 'failed'
-        target.saveError = item.ok ? copy.saveUnknown : errorText(item.error || '', copy.saveRejected, key)
+        target.saveError = item.ok
+          ? t('modelSettings.service.fetch.saveUnknown')
+          : errorText(item.error || '', t('modelSettings.service.fetch.saveRejected'), key)
         target.canRetry = !item.ok
         failedCount++
         continue
@@ -643,28 +579,32 @@ async function persistTargets(targets: Target[]) {
         const check = await bankModelService.checkModel(saved.id, lifecycle.signal)
         if (!alive(connectionId, turn)) return
         saved.target.saveState = 'saved'
-        saved.target.saveError = check.ok ? '' : copy.autoCheckNotPassed
+        saved.target.saveError = check.ok ? '' : t('modelSettings.service.fetch.autoCheckNotPassed')
       } catch (reason) {
         if (!alive(connectionId, turn)) return
         saved.target.saveState = 'saved'
-        saved.target.saveError = copy.autoCheckFailed(errorText(reason, copy.autoCheckFallback, key))
+        const detail = errorText(reason, t('modelSettings.service.fetch.autoCheckFallback'), key)
+        saved.target.saveError = t('modelSettings.service.fetch.autoCheckFailed', { reason: detail })
       }
     }
     if (!alive(connectionId, turn)) return
-    sessionNotice.value = copy.saveSummary(savedNow.length, failedCount)
+    sessionNotice.value = t('modelSettings.service.fetch.saveSummary', { ok: savedNow.length, failed: failedCount })
   } catch (reason) {
     if (!alive(connectionId, turn)) return
     const status = statusOf(reason)
     const rejected = typeof status === 'number' && status >= 400 && status < 500
     refreshAfter = !rejected
+    const detail = errorText(reason, rejected ? t('modelSettings.service.fetch.saveRejected') : '', key)
     for (const { target } of prepared) {
       target.saveState = rejected ? 'failed' : 'unknown'
       target.saveError = rejected
-        ? errorText(reason, copy.saveRejected, key)
-        : `${copy.saveUnknown} ${errorText(reason, '', key)}`.trim()
+        ? detail
+        : detail
+          ? t('modelSettings.service.fetch.saveUnknownWithReason', { reason: detail })
+          : t('modelSettings.service.fetch.saveUnknown')
       target.canRetry = rejected
     }
-    sessionError.value = rejected ? '' : copy.saveUnknown
+    sessionError.value = rejected ? '' : t('modelSettings.service.fetch.saveUnknown')
   } finally {
     key = ''
     if (alive(connectionId, turn)) {
@@ -732,7 +672,7 @@ function reconcileUnknown() {
     changed = true
     if (existingSame(row)) {
       row.saveState = 'saved'
-      row.saveError = copy.existsNeedsCheck
+      row.saveError = t('modelSettings.service.fetch.existsNeedsCheck')
       row.canRetry = false
       row.selected = false
     } else {
@@ -745,7 +685,7 @@ function reconcileUnknown() {
     changed = true
     const exists = !!manual.name.trim() && existingSame(manual)
     manual.saveState = exists ? 'saved' : 'idle'
-    manual.saveError = exists ? copy.existsNeedsCheck : ''
+    manual.saveError = exists ? t('modelSettings.service.fetch.existsNeedsCheck') : ''
     manual.canRetry = false
   }
   if (changed) sessionError.value = ''
@@ -762,30 +702,37 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SettingDrawer :visible="true" :title="copy.title" :description="description" width="680px" :resizable="false"
+  <SettingDrawer :visible="true" :title="$t('modelSettings.service.fetch.title')" :description="description"
+    width="680px" :resizable="false"
     :z-index="2300" :cancel-disabled="saving" :close-on-overlay-click="!saving" :close-on-esc-keydown="!saving"
     @update:visible="(value: boolean) => { if (!value) requestClose() }">
     <div class="fetch-panel">
       <section class="key-box">
         <p class="key-status">
           <t-icon :name="connection.key_configured ? 'lock-on' : 'info-circle'" size="15px" aria-hidden="true" />
-          <span>{{ connection.key_configured ? copy.storedKey : copy.noStoredKey }}</span>
+          <span>
+            {{ connection.key_configured
+              ? $t('modelSettings.service.fetch.storedKey')
+              : $t('modelSettings.service.fetch.noStoredKey') }}
+          </span>
         </p>
         <label class="field">
-          <span>{{ copy.tempKey }}</span>
+          <span>{{ $t('modelSettings.service.common.currentApiKey') }}</span>
           <input ref="keyInput" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off"
-            :placeholder="connection.key_configured ? copy.tempKeySavedPlaceholder : copy.tempKeyRequiredPlaceholder"
+            :placeholder="connection.key_configured
+              ? $t('modelSettings.service.fetch.keySavedPlaceholder')
+              : $t('modelSettings.service.fetch.keyPlaceholder')"
             :disabled="!editable || saving" />
         </label>
-        <p class="hint">{{ copy.keyHint }}</p>
-        <p v-if="!editable" class="warning" role="status">{{ copy.localReadOnly }}</p>
+        <p class="hint">{{ $t('modelSettings.service.fetch.keyHint') }}</p>
+        <p v-if="!editable" class="warning" role="status">{{ $t('modelSettings.service.fetch.localReadOnly') }}</p>
       </section>
 
-      <div class="tabs" role="tablist" :aria-label="copy.title">
+      <div class="tabs" role="tablist" :aria-label="$t('modelSettings.service.fetch.title')">
         <button type="button" role="tab" :aria-selected="mode === 'fetch'" :class="{ active: mode === 'fetch' }"
-          :disabled="busy" @click="setMode('fetch')">{{ copy.tabFetch }}</button>
+          :disabled="busy" @click="setMode('fetch')">{{ $t('modelSettings.service.fetch.title') }}</button>
         <button type="button" role="tab" :aria-selected="mode === 'manual'" :class="{ active: mode === 'manual' }"
-          :disabled="busy" @click="setMode('manual')">{{ copy.tabManual }}</button>
+          :disabled="busy" @click="setMode('manual')">{{ $t('modelSettings.service.fetch.tabManual') }}</button>
       </div>
 
       <p v-if="sessionError" class="error-box" role="alert">{{ sessionError }}</p>
@@ -795,28 +742,40 @@ onBeforeUnmount(() => {
         <div class="fetch-tools">
           <label class="search">
             <t-icon name="search" size="15px" aria-hidden="true" />
-            <input v-model="query" type="search" :placeholder="copy.searchPlaceholder" :aria-label="copy.searchPlaceholder"
+            <input v-model="query" type="search"
+              :placeholder="$t('modelSettings.service.fetch.searchPlaceholder')"
+              :aria-label="$t('modelSettings.service.fetch.searchPlaceholder')"
               :disabled="busy || !candidates.length" />
           </label>
           <button type="button" class="primary-btn" :disabled="!editable || busy" @click="fetchModels">
-            {{ fetching ? copy.fetching : copy.fetch }}
+            {{ fetching ? $t('modelSettings.service.fetch.fetching') : $t('modelSettings.service.fetch.title') }}
           </button>
         </div>
         <template v-if="candidates.length">
           <div class="list-tools">
-            <span>{{ copy.selectedCount(selectedRows.length, candidates.length) }}</span>
-            <button type="button" :disabled="busy || !selectableVisibleCount" @click="selectVisible('all')">{{ copy.selectAll }}</button>
-            <button type="button" :disabled="busy || !selectableVisibleCount" @click="selectVisible('invert')">{{ copy.invert }}</button>
+            <span>{{ $t('modelSettings.service.fetch.selectedCount', {
+              selected: selectedRows.length, total: candidates.length
+            }) }}</span>
+            <button type="button" :disabled="busy || !selectableVisibleCount" @click="selectVisible('all')">
+              {{ $t('modelSettings.service.fetch.selectAll') }}
+            </button>
+            <button type="button" :disabled="busy || !selectableVisibleCount" @click="selectVisible('invert')">
+              {{ $t('modelSettings.service.fetch.invert') }}
+            </button>
             <button v-if="retryRows.length" type="button" class="retry-btn" :disabled="busy"
-              @click="retryFailed">{{ copy.retryFailed(retryRows.length) }}</button>
-            <button type="button" :disabled="busy || !connection.key_configured"
-              :title="connection.key_configured ? undefined : copy.batchKeyNeeded"
-              @click="probeSelected">{{ batchChecking ? copy.checking : copy.checkSelected }}</button>
+              @click="retryFailed">{{ $t('modelSettings.service.fetch.retryFailed', { count: retryRows.length }) }}</button>
+            <button type="button" :disabled="busy || !connection.key_configured || !probeTargets.length"
+              :title="connection.key_configured ? undefined : $t('modelSettings.service.fetch.batchKeyNeeded')"
+              @click="probeSelected">
+              {{ batchChecking
+                ? $t('modelSettings.service.common.checks.checking')
+                : $t('modelSettings.service.fetch.checkSelected') }}
+            </button>
           </div>
-          <p v-if="!connection.key_configured" class="hint">{{ copy.batchKeyNeeded }}</p>
-          <p v-if="truncated" class="hint">{{ copy.truncated }}</p>
+          <p v-if="!connection.key_configured" class="hint">{{ $t('modelSettings.service.fetch.batchKeyNeeded') }}</p>
+          <p v-if="truncated" class="hint">{{ $t('modelSettings.service.fetch.truncated') }}</p>
           <ul class="candidate-list">
-            <li v-if="!visibleCandidates.length" class="empty-row">{{ copy.noMatch }}</li>
+            <li v-if="!visibleCandidates.length" class="empty-row">{{ $t('modelSettings.service.fetch.noMatch') }}</li>
             <li v-for="row in visibleCandidates" :key="row.key" class="candidate"
               :class="{ selected: row.selected, existing: existingSame(row), saving: row.saveState === 'saving' }">
               <div class="candidate-head">
@@ -825,36 +784,43 @@ onBeforeUnmount(() => {
                     existingSame(row) || row.saveState === 'saved'" @change="selectRow(row, ($event.target as HTMLInputElement).checked)" />
                   <BankModelIcon :provider="connection.provider" :model="row.name" :size="18" />
                   <span class="candidate-name">{{ row.name }}
-                    <small v-if="isExistingOtherOnly(row)">{{ copy.sameNameOther }}</small>
+                    <small v-if="isExistingOtherOnly(row)">{{ $t('modelSettings.service.fetch.sameNameOther') }}</small>
                   </span>
                 </label>
-                <span v-if="isAddedRow(row)" class="badge">{{ copy.added }}</span>
-                <select v-else :value="row.type" :disabled="busy || !editable" :aria-label="copy.purposeAria(row.name)"
+                <span v-if="isAddedRow(row)" class="badge">{{ $t('modelSettings.service.fetch.added') }}</span>
+                <select v-else :value="row.type" :disabled="busy || !editable"
+                  :aria-label="$t('modelSettings.service.fetch.purposeAria', { name: row.name })"
                   @change="onRowTypeChange(row, $event)">
-                  <option v-for="option in copy.purposes" :key="option.value" :value="option.value">{{ option.label }}</option>
+                  <option v-for="option in purposeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
                 </select>
               </div>
               <div class="candidate-controls">
                 <template v-if="row.type === 'Embedding' && !isAddedRow(row)">
                   <label class="declared">
-                    <span>{{ copy.declaredDimension }}</span>
-                    <input :value="row.declaredDimension" type="text" inputmode="numeric" :placeholder="copy.declaredPlaceholder"
-                      :aria-label="copy.declaredAria(row.name)" :disabled="busy || !editable"
+                    <span>{{ $t('modelSettings.service.fetch.declaredDimension') }}</span>
+                    <input :value="row.declaredDimension" type="text" inputmode="numeric"
+                      :placeholder="$t('modelSettings.service.fetch.declaredPlaceholder')"
+                      :aria-label="$t('modelSettings.service.fetch.declaredAria', { name: row.name })"
+                      :disabled="busy || !editable"
                       @input="row.declaredDimension = ($event.target as HTMLInputElement).value; onDeclaredChanged(row)" />
                   </label>
-                  <span v-if="row.measuredDimension" class="dimension-tag">{{ copy.dimensionLabel(row.measuredDimension) }}</span>
+                  <span v-if="row.measuredDimension" class="dimension-tag">
+                    {{ $t('modelSettings.service.fetch.dimensionLabel', { value: row.measuredDimension }) }}
+                  </span>
                 </template>
                 <button v-if="!isAddedRow(row) && isCheckable(row.type)" type="button"
                   class="small-btn" :disabled="!editable || busy"
                   @click="probeTarget(row)">
-                  {{ row.type === 'Embedding' ? copy.measure : copy.check }}
+                  {{ row.type === 'Embedding'
+                    ? $t('modelSettings.service.fetch.measure')
+                    : $t('modelSettings.service.common.checks.check') }}
                 </button>
               </div>
               <p v-if="row.saveState === 'saved'" class="done-state" role="status">{{ saveStateText(row) }}</p>
               <p v-else-if="row.saveState !== 'idle'" :class="['state-line', row.saveState]" role="status">
                 {{ saveStateText(row) }}
                 <button v-if="row.saveState === 'unknown'" type="button" class="inline-btn" :disabled="busy"
-                  @click="emit('refresh')">{{ copy.refreshCheck }}</button>
+                  @click="emit('refresh')">{{ $t('modelSettings.service.fetch.refreshCheck') }}</button>
               </p>
               <p v-if="!isAddedRow(row) && row.saveState !== 'saved'" :class="['state-line', preState(row).kind]"
                 role="status">{{ preState(row).text }}</p>
@@ -862,52 +828,62 @@ onBeforeUnmount(() => {
           </ul>
         </template>
         <p v-else-if="!sessionError" class="empty-state">
-          {{ fetching ? copy.fetchingHint : !fetchAttempted
-            ? (connection.key_configured ? copy.fetchPending : copy.fetchNeedsKey)
-            : copy.noFetched }}
+          {{ fetching
+            ? $t('modelSettings.service.fetch.fetchingHint')
+            : !fetchAttempted
+              ? (connection.key_configured
+                ? $t('modelSettings.service.fetch.pending')
+                : $t('modelSettings.service.fetch.needsKey'))
+              : $t('modelSettings.service.fetch.noFetched') }}
         </p>
       </section>
 
       <section v-else class="tab-body manual" role="tabpanel">
-        <h4>{{ copy.manualTitle }}</h4>
-        <p class="hint">{{ copy.manualHint }}</p>
+        <h4>{{ $t('modelSettings.service.fetch.manualTitle') }}</h4>
+        <p class="hint">{{ $t('modelSettings.service.fetch.manualHint') }}</p>
         <label class="field">
-          <span>{{ copy.modelId }}</span>
+          <span>{{ $t('modelSettings.service.common.remoteId') }}</span>
           <input v-model="manual.name" type="text" maxlength="100" spellcheck="false" autocomplete="off"
-            :placeholder="copy.modelIdPlaceholder" :disabled="!editable || busy"
+            :placeholder="$t('modelSettings.service.fetch.modelIdPlaceholder')" :disabled="!editable || busy"
             @input="resetTarget(manual)" @change="onManualIdentityChange" />
         </label>
         <label class="field">
-          <span>{{ copy.displayName }}</span>
-          <input v-model="manual.displayName" type="text" maxlength="255" :placeholder="copy.displayNamePlaceholder"
+          <span>{{ $t('modelSettings.service.common.displayNameOptional') }}</span>
+          <input v-model="manual.displayName" type="text" maxlength="255"
+            :placeholder="$t('modelSettings.service.common.displayNameManualPlaceholder')"
             :disabled="!editable || busy" />
         </label>
         <div class="field-grid">
           <label class="field">
-            <span>{{ copy.purpose }}</span>
+            <span>{{ $t('modelSettings.service.common.purpose') }}</span>
             <select v-model="manual.type" :disabled="!editable || busy" @change="onManualIdentityChange">
               <option v-for="option in manualPurposes" :key="option.value"
                 :value="option.value">{{ option.label }}</option>
             </select>
           </label>
           <label v-if="manual.type === 'Embedding'" class="field">
-            <span>{{ copy.declaredDimension }}</span>
-            <input v-model="manual.declaredDimension" type="text" inputmode="numeric" :placeholder="copy.declaredPlaceholder"
+            <span>{{ $t('modelSettings.service.fetch.declaredDimension') }}</span>
+            <input v-model="manual.declaredDimension" type="text" inputmode="numeric"
+              :placeholder="$t('modelSettings.service.fetch.declaredPlaceholder')"
               :disabled="!editable || busy" @input="onManualDeclaredInput" />
           </label>
         </div>
-        <p v-if="manualDuplicate" class="warning" role="status">{{ copy.manualDuplicate }}</p>
+        <p v-if="manualDuplicate" class="warning" role="status">{{ $t('modelSettings.service.fetch.manualDuplicate') }}</p>
         <div class="manual-actions">
           <button v-if="isCheckable(manual.type)" type="button" class="secondary-btn" :disabled="!editable || busy"
             @click="probeTarget(manual)">
-            {{ manual.type === 'Embedding' ? copy.measure : copy.check }}
+            {{ manual.type === 'Embedding'
+              ? $t('modelSettings.service.fetch.measure')
+              : $t('modelSettings.service.common.checks.check') }}
           </button>
-          <span v-if="manual.measuredDimension" class="dimension-tag">{{ copy.dimensionLabel(manual.measuredDimension) }}</span>
+          <span v-if="manual.measuredDimension" class="dimension-tag">
+            {{ $t('modelSettings.service.fetch.dimensionLabel', { value: manual.measuredDimension }) }}
+          </span>
         </div>
         <p v-if="manual.saveState !== 'idle'" :class="['state-line', manual.saveState]" role="status">
           {{ saveStateText(manual) }}
           <button v-if="manual.saveState === 'unknown'" type="button" class="inline-btn" :disabled="busy"
-            @click="emit('refresh')">{{ copy.refreshCheck }}</button>
+            @click="emit('refresh')">{{ $t('modelSettings.service.fetch.refreshCheck') }}</button>
         </p>
         <p :class="['state-line', preState(manual).kind]" role="status">{{ preState(manual).text }}</p>
       </section>
@@ -915,20 +891,28 @@ onBeforeUnmount(() => {
 
     <template #footer-extra>
       <p v-if="mode === 'fetch' && selectedRows.length && !busy" class="hint">
-        {{ canSaveSelection ? copy.partialHint : copy.selectionIncomplete }}
+        {{ canSaveSelection
+          ? $t('modelSettings.service.fetch.partialHint')
+          : $t('modelSettings.service.fetch.selectionIncomplete') }}
       </p>
     </template>
     <template #footer-right>
       <button type="button" class="secondary-btn" :disabled="saving" @click="requestClose">
-        {{ saving ? copy.cancel : copy.close }}
+        {{ saving ? $t('modelSettings.service.common.cancel') : $t('modelSettings.service.common.close') }}
       </button>
       <button v-if="mode === 'fetch'" type="button" class="primary-btn" :disabled="!editable || busy || !canSaveSelection"
         @click="saveSelected">
-        {{ saving ? copy.saving : copy.saveSelected(saveableSelectedRows.length) }}
+        {{ saving
+          ? $t('modelSettings.service.fetch.saving')
+          : $t('modelSettings.service.fetch.saveSelected', { count: saveableSelectedRows.length }) }}
       </button>
       <button v-else type="button" class="primary-btn" :disabled="!editable || busy || !canSaveManual"
         @click="saveManual">
-        {{ saving ? copy.saving : manual.saveState === 'failed' && manual.canRetry ? copy.retryOne : copy.saveOne }}
+        {{ saving
+          ? $t('modelSettings.service.fetch.saving')
+          : manual.saveState === 'failed' && manual.canRetry
+            ? $t('modelSettings.service.fetch.retryOne')
+            : $t('modelSettings.service.fetch.saveOne') }}
       </button>
     </template>
   </SettingDrawer>

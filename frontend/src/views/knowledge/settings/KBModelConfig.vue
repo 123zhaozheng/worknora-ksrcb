@@ -57,7 +57,7 @@
           </p>
           <div class="embedding-summary" role="status" aria-live="polite">
             <div class="embedding-summary-main">
-              <span class="embedding-summary-label">{{ copy.embeddingLabel }}</span>
+              <span class="embedding-summary-label">{{ $t('bankAdmin.modelService.knowledgeModel.embeddingLabelWithColon') }}</span>
               <BankModelIcon
                 v-if="embeddingModel"
                 :provider="embeddingModel.parameters?.provider"
@@ -68,11 +68,11 @@
               <span v-if="embeddingDimension" class="embedding-summary-dimension">· {{ embeddingDimension }}</span>
             </div>
             <p v-if="differsFromDefault" class="embedding-difference">
-              {{ copy.differs }}<template v-if="defaultSummary">（{{ copy.defaultLabel }}{{ defaultSummary }}）</template>
+              {{ $t('bankAdmin.modelService.knowledgeModel.differs') }}<template v-if="defaultSummary">（{{ $t('bankAdmin.modelService.knowledgeModel.defaultLabel') }}{{ defaultSummary }}）</template>
             </p>
             <p v-else-if="defaults.failed" class="embedding-difference">
-              {{ copy.defaultLoadFailed }}
-              <button type="button" @click="defaults.refresh()">{{ copy.retry }}</button>
+              {{ $t('bankAdmin.modelService.kbModelConfig.defaultLoadFailed') }}
+              <button type="button" @click="defaults.refresh()">{{ $t('bankAdmin.modelService.common.retry') }}</button>
             </p>
           </div>
         </div>
@@ -134,16 +134,6 @@ const emit = defineEmits<{
 const uiStore = useUIStore()
 const { t } = useI18n()
 const defaults = useLibraryModels(get)
-const copy = {
-  embeddingLabel: '本库向量模型：',
-  defaultLabel: '全行默认：',
-  unselected: '未选择',
-  unknownDimension: '维度未知',
-  differs: '与全行默认不同',
-  defaultLoadFailed: '无法读取全行默认模型。',
-  retry: '重试',
-  dimensionUnit: (value: number) => `${value} 维`,
-}
 
 const llmSelectorRef = ref<InstanceType<typeof ModelSelector>>()
 const embeddingSelectorRef = ref<InstanceType<typeof ModelSelector>>()
@@ -152,15 +142,19 @@ const embeddingModel = computed(() => (props.allModels || []).find(model =>
   model?.id === props.config.embeddingModelId))
 const embeddingName = computed(() => {
   const id = props.config.embeddingModelId?.trim()
-  if (!id) return copy.unselected
+  if (!id) return t('bankAdmin.modelService.kbModelConfig.unselected')
   const model = embeddingModel.value
   return model?.display_name?.trim() || model?.name?.trim() || id
 })
 const embeddingDimension = computed(() => {
   const model = embeddingModel.value
   const raw = model?.parameters?.embedding_parameters?.dimension ?? model?.dimension
-  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return copy.dimensionUnit(raw)
-  return props.config.embeddingModelId?.trim() ? copy.unknownDimension : ''
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
+    return t('bankAdmin.modelService.common.dimensionValue', { value: raw })
+  }
+  return props.config.embeddingModelId?.trim()
+    ? t('bankAdmin.modelService.common.unknownDimension')
+    : ''
 })
 const defaultEmbedding = computed(() => defaults.usage?.embedding)
 const differsFromDefault = computed(() => {
@@ -173,7 +167,7 @@ const defaultSummary = computed(() => {
   if (!slot?.id) return ''
   return [
     slot.name || slot.id,
-    slot.dimension ? copy.dimensionUnit(slot.dimension) : '',
+    slot.dimension ? t('bankAdmin.modelService.common.dimensionValue', { value: slot.dimension }) : '',
   ].filter(Boolean).join(' · ')
 })
 

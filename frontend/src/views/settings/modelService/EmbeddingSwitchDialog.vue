@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import BankModelIcon from '@/components/BankModelIcon.vue'
 import {
   bankModelService,
@@ -33,40 +34,7 @@ const emit = defineEmits<{
   confirm: [id: string]
 }>()
 
-const copy = {
-  titleSwitch: '更换全行默认向量模型',
-  titleSet: '设置全行默认向量模型',
-  compareLabel: '向量模型更换前后对照',
-  before: '原模型',
-  after: '新模型',
-  unsetModel: '未配置',
-  chooseModel: '选择新的向量模型',
-  choosePlaceholder: '请选择已启用且检测通过的内置模型',
-  noOptions: '暂无可选模型，请先启用内置向量模型并完成检测。',
-  dimensionUnknown: '维度未知',
-  dimensionUnit: (value: number) => `${value} 维`,
-  modelId: '模型 ID',
-  checkPassed: '检测通过',
-  usageTitle: '存量库使用详情',
-  usageCount: (count: number) => `共 ${count} 个存量库`,
-  usageLoading: '正在读取存量库使用详情…',
-  usageFailed: '读取使用详情失败。',
-  usageIncomplete: '存量库使用详情名单不完整，请重试后再确认。',
-  retry: '重试',
-  usageEmpty: '暂无存量库绑定此模型。',
-  documents: (count: number) => `${count} 个文档`,
-  spaces: {
-    personal: '个人知识库',
-    department: '部门知识库',
-    plaza: '共享知识广场',
-  } as Record<string, string>,
-  acknowledge: '更换只影响此后新建的知识库，已有知识库的模型绑定和存量向量保持不变。',
-  namePrompt: '请先选择新模型',
-  nameRequired: (name: string) => `输入「${name}」以确认`,
-  cancel: '取消',
-  confirmSwitch: '确认更换',
-  confirmSet: '确认设置',
-}
+const { t } = useI18n()
 
 const usage = ref<ModelUsageDetail>()
 const usageLoading = ref(false)
@@ -81,8 +49,12 @@ let usageController: AbortController | undefined
 
 const fromId = computed(() => props.fromModel?.id.trim() ?? '')
 const isSetting = computed(() => !fromId.value)
-const title = computed(() => isSetting.value ? copy.titleSet : copy.titleSwitch)
-const submitLabel = computed(() => isSetting.value ? copy.confirmSet : copy.confirmSwitch)
+const title = computed(() => isSetting.value
+  ? t('bankAdmin.modelService.embeddingSwitch.titleSet')
+  : t('bankAdmin.modelService.embeddingSwitch.titleSwitch'))
+const submitLabel = computed(() => isSetting.value
+  ? t('bankAdmin.modelService.embeddingSwitch.confirmSet')
+  : t('bankAdmin.modelService.embeddingSwitch.confirmSwitch'))
 const target = computed(() => props.options.find(option => option.id === targetId.value))
 const targetName = computed(() => target.value ? modelLabel(target.value) : '')
 const libraries = computed(() => usage.value?.libraries ?? [])
@@ -102,7 +74,9 @@ function modelLabel(model: SwitchModel) {
 function dimensionText(dimension?: number, fallback?: number) {
   const value = [dimension, fallback].find(item =>
     typeof item === 'number' && Number.isFinite(item) && item > 0)
-  return value ? copy.dimensionUnit(value) : copy.dimensionUnknown
+  return value
+    ? t('bankAdmin.modelService.common.dimensionValue', { value })
+    : t('bankAdmin.modelService.common.unknownDimension')
 }
 
 function modelMeta(model: SwitchModel, fallbackDimension?: number) {
@@ -115,7 +89,7 @@ function optionText(option: SwitchModel) {
   return [
     modelLabel(option),
     modelMeta(option),
-    option.check?.ok ? copy.checkPassed : '',
+    option.check?.ok ? t('bankAdmin.modelService.embeddingSwitch.checkPassed') : '',
   ].filter(Boolean).join(' · ')
 }
 
@@ -125,7 +99,12 @@ function fallbackLibraryDimension() {
 }
 
 function spaceLabel(space?: string) {
-  return space ? copy.spaces[space] || space : ''
+  switch (space) {
+    case 'personal': return t('bankAdmin.modelService.embeddingSwitch.spacesPersonal')
+    case 'department': return t('bankAdmin.modelService.embeddingSwitch.spacesDepartment')
+    case 'plaza': return t('bankAdmin.modelService.embeddingSwitch.spacesPlaza')
+    default: return space || ''
+  }
 }
 
 function resetConfirmation() {
@@ -235,73 +214,83 @@ onBeforeUnmount(() => {
     <div ref="contentEl" class="switch-content" tabindex="-1">
       <form class="switch-form" @submit.prevent="submit">
         <div class="switch-scroll">
-          <section class="compare-grid" :aria-label="copy.compareLabel">
+          <section class="compare-grid" :aria-label="$t('bankAdmin.modelService.embeddingSwitch.compareLabel')">
             <article class="compare-card">
-              <span class="compare-label">{{ copy.before }}</span>
+              <span class="compare-label">{{ $t('bankAdmin.modelService.embeddingSwitch.before') }}</span>
               <template v-if="fromModel">
                 <div class="compare-name">
                   <BankModelIcon :provider="fromModel.provider" :model="fromModel.name" :size="20" />
                   <strong :title="modelLabel(fromModel)">{{ modelLabel(fromModel) }}</strong>
                 </div>
                 <p>{{ modelMeta(fromModel, fallbackLibraryDimension()) }}</p>
-                <small v-if="fromModel.name !== modelLabel(fromModel)">{{ copy.modelId }} {{ fromModel.name }}</small>
+                <small v-if="fromModel.name !== modelLabel(fromModel)">
+                  {{ $t('bankAdmin.modelService.embeddingSwitch.modelId') }} {{ fromModel.name }}
+                </small>
               </template>
               <template v-else>
-                <strong class="compare-empty">{{ copy.unsetModel }}</strong>
-                <p>{{ copy.dimensionUnknown }}</p>
+                <strong class="compare-empty">{{ $t('bankAdmin.modelService.embeddingSwitch.unsetModel') }}</strong>
+                <p>{{ $t('bankAdmin.modelService.common.unknownDimension') }}</p>
               </template>
             </article>
 
             <span class="compare-arrow" aria-hidden="true">→</span>
 
             <article class="compare-card" :class="{ 'is-empty': !target }">
-              <span class="compare-label">{{ copy.after }}</span>
+              <span class="compare-label">{{ $t('bankAdmin.modelService.embeddingSwitch.after') }}</span>
               <template v-if="target">
                 <div class="compare-name">
                   <BankModelIcon :provider="target.provider" :model="target.name" :size="20" />
                   <strong :title="targetName">{{ targetName }}</strong>
                 </div>
                 <p>{{ modelMeta(target) }}</p>
-                <small v-if="target.check?.ok" class="check-note">{{ copy.checkPassed }}</small>
-                <small v-else-if="target.name !== targetName">{{ copy.modelId }} {{ target.name }}</small>
+                <small v-if="target.check?.ok" class="check-note">
+                  {{ $t('bankAdmin.modelService.embeddingSwitch.checkPassed') }}
+                </small>
+                <small v-else-if="target.name !== targetName">
+                  {{ $t('bankAdmin.modelService.embeddingSwitch.modelId') }} {{ target.name }}
+                </small>
               </template>
               <template v-else>
-                <strong class="compare-empty">{{ copy.chooseModel }}</strong>
-                <p>{{ copy.dimensionUnknown }}</p>
+                <strong class="compare-empty">{{ $t('bankAdmin.modelService.embeddingSwitch.chooseModel') }}</strong>
+                <p>{{ $t('bankAdmin.modelService.common.unknownDimension') }}</p>
               </template>
             </article>
           </section>
 
-          <label class="field-label" for="embedding-target-select">{{ copy.chooseModel }}</label>
+          <label class="field-label" for="embedding-target-select">
+            {{ $t('bankAdmin.modelService.embeddingSwitch.chooseModel') }}
+          </label>
           <select
             id="embedding-target-select"
             v-model="targetId"
             class="field-control"
             :disabled="busy || !options.length"
           >
-            <option value="" disabled>{{ copy.choosePlaceholder }}</option>
+            <option value="" disabled>{{ $t('bankAdmin.modelService.embeddingSwitch.choosePlaceholder') }}</option>
             <option v-for="option in options" :key="option.id" :value="option.id">
               {{ optionText(option) }}
             </option>
           </select>
-          <p v-if="!options.length" class="hint-note">{{ copy.noOptions }}</p>
+          <p v-if="!options.length" class="hint-note">{{ $t('bankAdmin.modelService.embeddingSwitch.noOptions') }}</p>
 
           <section class="usage-panel" aria-live="polite">
             <header>
-              <strong>{{ copy.usageTitle }}</strong>
-              <span v-if="usage && !usageLoading && !usageFailed">{{ copy.usageCount(usageTotal) }}</span>
+              <strong>{{ $t('bankAdmin.modelService.embeddingSwitch.usageTitle') }}</strong>
+              <span v-if="usage && !usageLoading && !usageFailed">
+                {{ $t('bankAdmin.modelService.embeddingSwitch.usageCount', { count: usageTotal }) }}
+              </span>
             </header>
             <p v-if="usageLoading" class="hint-note" role="status">
-              {{ copy.usageLoading }}
-              <button type="button" @click="loadUsage">{{ copy.retry }}</button>
+              {{ $t('bankAdmin.modelService.embeddingSwitch.usageLoading') }}
+              <button type="button" @click="loadUsage">{{ $t('bankAdmin.modelService.common.retry') }}</button>
             </p>
             <p v-else-if="usageFailed" class="error-note" role="alert">
-              {{ copy.usageFailed }}
-              <button type="button" @click="loadUsage">{{ copy.retry }}</button>
+              {{ $t('bankAdmin.modelService.embeddingSwitch.usageFailed') }}
+              <button type="button" @click="loadUsage">{{ $t('bankAdmin.modelService.common.retry') }}</button>
             </p>
             <p v-else-if="usageIncomplete" class="error-note" role="alert">
-              {{ copy.usageIncomplete }}
-              <button type="button" @click="loadUsage">{{ copy.retry }}</button>
+              {{ $t('bankAdmin.modelService.embeddingSwitch.usageIncomplete') }}
+              <button type="button" @click="loadUsage">{{ $t('bankAdmin.modelService.common.retry') }}</button>
             </p>
             <template v-else-if="usage">
               <ul v-if="libraries.length" class="usage-list">
@@ -311,12 +300,14 @@ onBeforeUnmount(() => {
                     <small v-if="library.space">{{ spaceLabel(library.space) }}</small>
                   </span>
                   <span class="library-meta">
-                    {{ copy.documents(library.documents) }}
-                    <template v-if="library.dimension"> · {{ copy.dimensionUnit(library.dimension) }}</template>
+                    {{ $t('bankAdmin.modelService.embeddingSwitch.documentsCount', { count: library.documents }) }}
+                    <template v-if="library.dimension">
+                      · {{ $t('bankAdmin.modelService.common.dimensionValue', { value: library.dimension }) }}
+                    </template>
                   </span>
                 </li>
               </ul>
-              <p v-else class="hint-note">{{ copy.usageEmpty }}</p>
+              <p v-else class="hint-note">{{ $t('bankAdmin.modelService.embeddingSwitch.usageEmpty') }}</p>
             </template>
           </section>
         </div>
@@ -325,10 +316,12 @@ onBeforeUnmount(() => {
           <p v-if="saveError" class="error-note" role="alert">{{ saveError }}</p>
           <label class="check-row">
             <input v-model="acknowledged" type="checkbox" :disabled="busy || !target" />
-            <span>{{ copy.acknowledge }}</span>
+            <span>{{ $t('bankAdmin.modelService.embeddingSwitch.acknowledge') }}</span>
           </label>
           <label class="field-label" for="embedding-confirm-name">
-            {{ target ? copy.nameRequired(targetName) : copy.namePrompt }}
+            {{ target
+              ? $t('bankAdmin.modelService.embeddingSwitch.nameRequired', { name: targetName })
+              : $t('bankAdmin.modelService.embeddingSwitch.namePrompt') }}
           </label>
           <input
             id="embedding-confirm-name"
@@ -342,7 +335,9 @@ onBeforeUnmount(() => {
             :placeholder="targetName"
           />
           <div class="dialog-actions">
-            <t-button type="button" variant="outline" :disabled="busy" @click="requestClose">{{ copy.cancel }}</t-button>
+            <t-button type="button" variant="outline" :disabled="busy" @click="requestClose">
+              {{ $t('bankAdmin.modelService.common.cancel') }}
+            </t-button>
             <t-button type="submit" theme="primary" :loading="busy" :disabled="!canConfirm">{{ submitLabel }}</t-button>
           </div>
         </div>

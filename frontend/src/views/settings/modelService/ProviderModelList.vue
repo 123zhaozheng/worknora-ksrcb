@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import BankModelIcon from '@/components/BankModelIcon.vue'
 import ModelFetchPanel from './ModelFetchPanel.vue'
@@ -10,11 +11,11 @@ import {
   type ConnectionModel,
   type ConnectionModelType,
   type ModelCheck,
-  type UsageSlot,
 } from '@/api/bankModelService'
 import {
   ModelInUseError,
   deleteModel,
+  modelUsageBindingI18nKey,
   modelInUseErrorFromRequest,
   modelUsageKnowledgeBaseSection,
   modelUsageListTruncated,
@@ -26,7 +27,7 @@ import {
 import { focusKbEditorSection } from '@/config/contextualGuides'
 import { useUIStore } from '@/stores/ui'
 import { formatContextWindow } from '@/utils/contextWindow'
-import type { BankCandidate } from '../bankModelCandidates'
+import { validCandidateID, type BankCandidate } from '../bankModelCandidates'
 import { additions, mergeCandidates, type ReleaseItem } from '../bankModelRelease'
 
 const props = defineProps<{
@@ -35,85 +36,7 @@ const props = defineProps<{
   disabled?: boolean
 }>()
 const emit = defineEmits<{ refresh: [] }>()
-
-const copy = {
-  title: '模型',
-  modelCount: (count: number) => `${count} 个模型`,
-  fetch: '获取模型列表',
-  manual: '+ 手动添加',
-  localReadOnly: '本地连接为只读，不能新增、修改或删除模型。',
-  modelMissing: '链接指向的模型不存在或已删除。',
-  empty: '暂无模型。可获取模型列表或手动添加。',
-  groupLabels: { KnowledgeQA: '对话与摘要', Embedding: '向量', Rerank: '重排', VLLM: '视觉' },
-  slotLabels: { text: '对话', embedding: '向量', rerank: '重排' },
-  defaultSlots: (labels: string) => `全行默认：${labels}`,
-  check: '检测',
-  checking: '检测中…',
-  checkPassed: '检测通过',
-  checkFailed: '检测未通过',
-  checkUnchecked: '未检测',
-  checkUnsupported: '暂不支持检测',
-  params: '参数',
-  delete: '删除',
-  confirm: '确认删除',
-  cancel: '取消',
-  close: '关闭',
-  confirmDelete: (name: string) => `删除「${name}」后不可恢复，是否继续？`,
-  deleted: (name: string) => `已删除「${name}」。`,
-  deleteFailed: '删除模型失败：',
-  checkRequestFailed: '检测请求失败：',
-  checkPassedNotice: (name: string) => `「${name}」检测通过。`,
-  checkFailedNotice: (name: string) => `「${name}」检测未通过，请核对密钥、地址或模型状态。`,
-  savePassed: (name: string) => `「${name}」参数已保存，自动复测通过。`,
-  saveCheckFailed: (name: string) => `「${name}」参数已保存，但自动复测未通过。`,
-  saveCheckError: (name: string, reason: string) => `「${name}」参数已保存，但自动复测请求失败：${reason}`,
-  saveVllm: (name: string) => `「${name}」参数已保存；视觉模型暂不支持自动复测。`,
-  dimensionUnknown: '维度未知',
-  dimension: (value: number) => `${value} 维`,
-  lockLibraries: (count: number) => `被 ${count} 个库使用`,
-  lockIdentity: '身份字段已锁定',
-  vectorUnavailable: (count: number) =>
-    `该向量模型当前不可用，影响 ${count} 个库的上传与检索。绑定保持不变，请检查密钥或服务状态后重新检测。`,
-  usageTitle: '模型无法删除',
-  usageDescription: (name: string) => `模型「${name}」仍被以下配置引用，请先解除引用后再删除。`,
-  usageLibraries: (count: number) => `知识库（${count}）`,
-  usageAgents: (count: number) => `智能体（${count}）`,
-  usageMemory: '长期记忆',
-  openConfig: '前往配置',
-  usageTruncated: (shown: number, total: number) => `仅显示前 ${shown} 个，共 ${total} 个`,
-  deleteBlockedVector: (count: number) => `该向量模型被 ${count} 个库使用，身份字段已锁定，不能删除；如需更换请新建模型。`,
-  deleteBlockedDefaultVector: '该模型为全行默认向量模型，身份字段已锁定，不能删除；如需更换请新建模型。',
-  deleteBlockedDefault: '该模型仍在全行默认槽位中使用，请先更换全行默认后再删除。',
-  bindingLabels: {
-    embedding_model: '向量模型',
-    summary_model: '摘要模型',
-    question_model: '问题生成模型',
-    image_processing_model: '图片处理模型',
-    vlm_model: '视觉理解模型',
-    asr_model: '语音识别模型',
-    wiki_synthesis_model: 'Wiki 综合模型',
-    auto_tag_model: '自动标签模型',
-    chat_model: '对话模型',
-    rerank_model: '重排序模型',
-    query_understand_model: '问题理解模型',
-    follow_up_model: '追问模型',
-    extract_model: '记忆提取模型',
-  } as Record<string, string>,
-  privateTitle: '全行内置配置',
-  privateHint: '工作区私有模型需先配置为全行内置。检测通过的对话、向量和重排模型可导出无凭据增量清单，沿用现有发布流程部署。',
-  exportAll: (count: number) => `导出已检测模型（${count}）`,
-  addRelease: '加入内置清单',
-  releaseNeedPass: '检测通过后可导出内置清单',
-  releaseTitle: '无凭据内置增量清单',
-  releaseCount: (count: number) => `已选 ${count} 项`,
-  releaseNote: '清单不含密钥，仅追加到完整模板的 builtin_models 下，勿覆盖原文件。',
-  releaseCopy: '复制增量片段',
-  releaseCopied: '已复制增量片段',
-  releaseCopyFailed: '复制失败，请展开片段手动复制。',
-  releaseRemove: '移除',
-  releaseClear: '清空清单',
-  releaseDetail: '查看 YAML 片段',
-} as const
+const { t } = useI18n()
 
 const router = useRouter()
 const uiStore = useUIStore()
@@ -152,15 +75,53 @@ const canDelete = computed(() => canEdit.value && props.connection.scope === 'wo
 const editingModel = computed(() => props.connection.models.find(model => model.id === editingId.value))
 const groups = computed(() => types.map(type => ({
   type,
-  label: copy.groupLabels[type],
+  label: typeLabel(type),
   models: props.connection.models.filter(model => model.type === type),
 })).filter(group => group.models.length))
 const routeMissing = computed(() => !!props.modelId &&
   !props.connection.models.some(model => model.id === props.modelId))
-const releaseFragment = computed(() => additions(releaseItems.value))
-const releaseableModels = computed(() => props.connection.scope === 'workspace'
-  ? props.connection.models.filter(model => !!releaseCandidate(model))
-  : [])
+const releaseBase = computed<string | null>(() => {
+  const raw = props.connection.base_url.trim().replace(/\/+$/, '')
+  if (!raw || !/^https?:\/\//i.test(raw) || /[?#\\\s]/.test(raw)) return null
+  try {
+    const url = new URL(raw)
+    const authority = raw.replace(/^https?:\/\//i, '').split('/')[0]
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || !url.hostname ||
+        authority.includes('@') || url.username || url.password || url.search || url.hash) return null
+    return raw
+  } catch {
+    return null
+  }
+})
+const releaseIndex = computed(() => {
+  const byModel = new Map<string, BankCandidate>()
+  const releaseKeys = new Set<string>()
+  const base = releaseBase.value
+  if (!base || props.connection.scope !== 'workspace' || !props.connection.editable) {
+    return { byModel, releaseKeys }
+  }
+  const provider = props.connection.provider
+  for (const model of props.connection.models) {
+    if (!isCheckable(model) || model.status !== 'active' || model.check?.ok !== true ||
+        !validCandidateID(model.name)) continue
+    let candidate: BankCandidate
+    if (model.type === 'Embedding') {
+      const dimension = model.dimension
+      if (!dimension || !Number.isInteger(dimension) || dimension < 128 || dimension > 4096) continue
+      candidate = { name: model.name, type: model.type, provider, base, dimension }
+    } else {
+      candidate = { name: model.name, type: model.type, provider, base }
+    }
+    byModel.set(model.id, candidate)
+    releaseKeys.add(releaseKey(candidate))
+  }
+  return { byModel, releaseKeys }
+})
+const releaseableModels = computed(() =>
+  props.connection.models.filter(model => releaseIndex.value.byModel.has(model.id)))
+const validReleaseItems = computed(() =>
+  releaseItems.value.filter(item => releaseIndex.value.releaseKeys.has(releaseKey(item))))
+const releaseFragment = computed(() => additions(validReleaseItems.value))
 
 function errorText(reason: unknown, fallback: string) {
   if (typeof reason === 'string' && reason.trim()) return reason.trim()
@@ -181,11 +142,23 @@ function alive(connectionId: string, turn: number) {
 function modelLabel(model: ConnectionModel) {
   return model.display_name.trim() || model.name
 }
+function typeLabel(value: ConnectionModelType) {
+  if (value === 'KnowledgeQA') return t('modelSettings.service.common.types.qa')
+  if (value === 'Embedding') return t('modelSettings.service.common.types.embedding')
+  if (value === 'Rerank') return t('modelSettings.service.common.types.rerank')
+  return t('modelSettings.service.common.types.vision')
+}
 function displayDiffers(model: ConnectionModel) {
   return !!model.display_name.trim() && model.display_name.trim() !== model.name
 }
-function isCheckable(model: ConnectionModel) {
+function isCheckable(model: ConnectionModel): model is ConnectionModel & { type: 'KnowledgeQA' | 'Embedding' | 'Rerank' } {
   return model.type === 'KnowledgeQA' || model.type === 'Embedding' || model.type === 'Rerank'
+}
+function releaseKey(item: BankCandidate) {
+  return JSON.stringify([item.name, item.type, item.provider, item.base, item.dimension ?? null])
+}
+function releaseCandidate(model: ConnectionModel): BankCandidate | null {
+  return releaseIndex.value.byModel.get(model.id) ?? null
 }
 function isLockedVector(model: ConnectionModel) {
   return model.type === 'Embedding' && (model.usage.libraries > 0 || model.locked_fields.length > 0 ||
@@ -195,10 +168,17 @@ function vectorUnavailable(model: ConnectionModel) {
   return model.type === 'Embedding' && model.usage.libraries > 0 && model.check?.ok === false
 }
 function lockText(model: ConnectionModel) {
-  return model.usage.libraries > 0 ? copy.lockLibraries(model.usage.libraries) : copy.lockIdentity
+  return model.usage.libraries > 0
+    ? t('modelSettings.service.list.lockLibraries', { count: model.usage.libraries })
+    : t('modelSettings.service.list.lockIdentity')
 }
 function slotLabels(model: ConnectionModel) {
-  return model.usage.default_for.map(slot => copy.slotLabels[slot as UsageSlot]).filter(Boolean).join('、')
+  return model.usage.default_for.map(slot => {
+    if (slot === 'text') return t('modelSettings.service.list.slotText')
+    if (slot === 'embedding') return t('modelSettings.service.common.types.embedding')
+    if (slot === 'rerank') return t('modelSettings.service.common.types.rerank')
+    return slot
+  }).filter(Boolean).join(t('modelSettings.service.list.separator'))
 }
 function formatDateTime(value: string) {
   const date = new Date(value)
@@ -207,9 +187,14 @@ function formatDateTime(value: string) {
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 function checkInfo(model: ConnectionModel) {
-  if (model.type === 'VLLM') return { kind: 'muted', text: copy.checkUnsupported, title: copy.checkUnsupported }
-  if (!model.check) return { kind: 'muted', text: copy.checkUnchecked }
-  const text = model.check.ok ? copy.checkPassed : copy.checkFailed
+  if (model.type === 'VLLM') {
+    const text = t('modelSettings.service.common.checks.unsupported')
+    return { kind: 'muted', text, title: text }
+  }
+  if (!model.check) return { kind: 'muted', text: t('modelSettings.service.common.checks.unchecked') }
+  const text = model.check.ok
+    ? t('modelSettings.service.common.checks.passed')
+    : t('modelSettings.service.common.checks.failed')
   const time = formatDateTime(model.check.at)
   return {
     kind: model.check.ok ? 'ok' : 'bad',
@@ -217,25 +202,6 @@ function checkInfo(model: ConnectionModel) {
     title: `${text} · ${model.check.latency_ms} ms${time ? ` · ${time}` : ''}`,
   }
 }
-function bindingLabel(binding: string) {
-  return copy.bindingLabels[binding] || binding
-}
-function isReleaseType(model: ConnectionModel): model is ConnectionModel & { type: 'KnowledgeQA' | 'Embedding' | 'Rerank' } {
-  return model.type === 'KnowledgeQA' || model.type === 'Embedding' || model.type === 'Rerank'
-}
-function releaseCandidate(model: ConnectionModel): BankCandidate | null {
-  if (props.connection.scope !== 'workspace' || !props.connection.editable || !isReleaseType(model)) return null
-  if (model.check?.ok !== true) return null
-  const base = props.connection.base_url.trim().replace(/\/+$/, '')
-  if (!/^https?:\/\//.test(base)) return null
-  if (model.type === 'Embedding') {
-    const dimension = model.dimension
-    if (!dimension || !Number.isInteger(dimension) || dimension < 128 || dimension > 4096) return null
-    return { name: model.name, type: model.type, provider: props.connection.provider, base, dimension }
-  }
-  return { name: model.name, type: model.type, provider: props.connection.provider, base }
-}
-
 async function checkOne(model: ConnectionModel) {
   if (props.disabled || !isCheckable(model) || checkingIds.has(model.id)) return
   const connectionId = props.connection.id
@@ -246,11 +212,14 @@ async function checkOne(model: ConnectionModel) {
   try {
     const check: ModelCheck = await bankModelService.checkModel(model.id, lifecycle.signal)
     if (!alive(connectionId, turn)) return
-    notice.value = check.ok ? copy.checkPassedNotice(modelLabel(model)) : copy.checkFailedNotice(modelLabel(model))
+    notice.value = check.ok
+      ? t('modelSettings.service.list.checkPassedNotice', { name: modelLabel(model) })
+      : t('modelSettings.service.list.checkFailedNotice', { name: modelLabel(model) })
     emit('refresh')
   } catch (reason) {
     if (!alive(connectionId, turn)) return
-    rowNotices[model.id] = copy.checkRequestFailed + errorText(reason, copy.checkFailed)
+    const detail = errorText(reason, t('modelSettings.service.common.checks.failed'))
+    rowNotices[model.id] = t('modelSettings.service.list.checkRequestFailed', { reason: detail })
   } finally {
     if (generation === turn) checkingIds.delete(model.id)
   }
@@ -268,10 +237,15 @@ function onParamsSaved(result: { id: string; check?: ModelCheck; checkError?: st
   const model = props.connection.models.find(item => item.id === result.id)
   const name = model ? modelLabel(model) : result.id
   editingId.value = ''
-  if (result.checkError) notice.value = copy.saveCheckError(name, result.checkError)
-  else if (model?.type === 'VLLM') notice.value = copy.saveVllm(name)
-  else if (result.check?.ok === false) notice.value = copy.saveCheckFailed(name)
-  else notice.value = copy.savePassed(name)
+  if (result.checkError) {
+    notice.value = t('modelSettings.service.list.saveCheckError', { name, reason: result.checkError })
+  } else if (model?.type === 'VLLM') {
+    notice.value = t('modelSettings.service.list.saveVllm', { name })
+  } else if (result.check?.ok === false) {
+    notice.value = t('modelSettings.service.list.saveCheckFailed', { name })
+  } else {
+    notice.value = t('modelSettings.service.list.savePassed', { name })
+  }
   emit('refresh')
 }
 
@@ -287,12 +261,12 @@ function requestDelete(model: ConnectionModel) {
   if (model.type === 'Embedding' && (model.usage.libraries > 0 || model.locked_fields.length > 0 ||
       model.usage.default_for.includes('embedding'))) {
     openUsageNotice(model, model.usage.libraries > 0
-      ? copy.deleteBlockedVector(model.usage.libraries)
-      : copy.deleteBlockedDefaultVector)
+      ? t('modelSettings.service.list.deleteBlockedVector', { count: model.usage.libraries })
+      : t('modelSettings.service.list.deleteBlockedDefaultVector'))
     return
   }
   if (model.usage.default_for.length) {
-    openUsageNotice(model, copy.deleteBlockedDefault)
+    openUsageNotice(model, t('modelSettings.service.list.deleteBlockedDefault'))
     return
   }
   confirmingId.value = model.id
@@ -307,7 +281,7 @@ async function confirmDelete(model: ConnectionModel) {
   try {
     await deleteModel(model.id)
     if (!alive(connectionId, turn)) return
-    notice.value = copy.deleted(modelLabel(model))
+    notice.value = t('modelSettings.service.list.deleted', { name: modelLabel(model) })
     emit('refresh')
   } catch (reason) {
     if (!alive(connectionId, turn)) return
@@ -318,7 +292,8 @@ async function confirmDelete(model: ConnectionModel) {
       usageConflict.value = conflict.details
       usageDialog.value = true
     } else {
-      rowNotices[model.id] = copy.deleteFailed + errorText(reason, copy.deleteFailed)
+      const detail = errorText(reason, t('modelSettings.service.common.retryLater'))
+      rowNotices[model.id] = t('modelSettings.service.list.deleteFailed', { reason: detail })
     }
   } finally {
     if (generation === turn) deletingId.value = ''
@@ -359,17 +334,18 @@ function onPanelRefresh() {
 function addToRelease(model: ConnectionModel) {
   const candidate = releaseCandidate(model)
   if (!candidate) {
-    rowNotices[model.id] = copy.releaseNeedPass
+    rowNotices[model.id] = t('modelSettings.service.list.releaseNeedPass')
     return
   }
+  reconcileRelease()
   releaseItems.value = mergeCandidates(releaseItems.value, [candidate])
   releaseOpen.value = true
   releaseStatus.value = ''
 }
 function addAllToRelease() {
-  const candidates = releaseableModels.value.map(model => releaseCandidate(model))
-    .filter((item): item is BankCandidate => !!item)
+  const candidates = Array.from(releaseIndex.value.byModel.values())
   if (!candidates.length) return
+  reconcileRelease()
   releaseItems.value = mergeCandidates(releaseItems.value, candidates)
   releaseOpen.value = true
   releaseStatus.value = ''
@@ -384,14 +360,23 @@ function clearRelease() {
   releaseStatus.value = ''
 }
 async function copyRelease() {
+  reconcileRelease()
   const text = releaseFragment.value
   if (!text) return
   try {
     await navigator.clipboard.writeText(text)
-    if (releaseFragment.value === text) releaseStatus.value = copy.releaseCopied
+    if (releaseFragment.value === text) releaseStatus.value = t('modelSettings.service.list.releaseCopied')
   } catch {
-    releaseStatus.value = copy.releaseCopyFailed
+    releaseStatus.value = t('modelSettings.service.list.releaseCopyFailed')
   }
+}
+function reconcileRelease() {
+  if (!releaseItems.value.length) return
+  const current = validReleaseItems.value
+  if (current.length === releaseItems.value.length) return
+  releaseItems.value = current
+  releaseStatus.value = ''
+  if (!current.length) releaseOpen.value = false
 }
 
 function openRouteModel() {
@@ -424,6 +409,7 @@ watch(() => props.modelId, id => {
   editingId.value = id && props.connection.models.some(model => model.id === id) ? id : ''
 }, { immediate: true })
 watch(() => props.connection.id, resetConnectionState)
+watch(releaseIndex, reconcileRelease, { immediate: true })
 onBeforeUnmount(() => {
   generation++
   lifecycle.abort()
@@ -431,21 +417,25 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="provider-models" aria-label="服务商模型">
+  <section class="provider-models" :aria-label="$t('modelSettings.service.list.regionAria')">
     <header class="models-head">
       <div class="models-title">
-        <h3>{{ copy.title }}</h3>
-        <span>{{ copy.modelCount(connection.models.length) }}</span>
+        <h3>{{ $t('modelSettings.service.list.title') }}</h3>
+        <span>{{ $t('modelSettings.service.list.modelCount', { count: connection.models.length }) }}</span>
       </div>
       <div class="head-actions">
-        <button type="button" class="secondary-btn" :disabled="!canEdit" @click="openPanel('fetch')">{{ copy.fetch }}</button>
-        <button type="button" class="secondary-btn" :disabled="!canEdit" @click="openPanel('manual')">{{ copy.manual }}</button>
+        <button type="button" class="secondary-btn" :disabled="!canEdit" @click="openPanel('fetch')">
+          {{ $t('modelSettings.service.fetch.title') }}
+        </button>
+        <button type="button" class="secondary-btn" :disabled="!canEdit" @click="openPanel('manual')">
+          {{ $t('modelSettings.service.list.manual') }}
+        </button>
       </div>
     </header>
-    <p v-if="!connection.editable" class="notice" role="status">{{ copy.localReadOnly }}</p>
-    <p v-if="routeMissing" class="warning" role="status">{{ copy.modelMissing }}</p>
+    <p v-if="!connection.editable" class="notice" role="status">{{ $t('modelSettings.service.list.localReadOnly') }}</p>
+    <p v-if="routeMissing" class="warning" role="status">{{ $t('modelSettings.service.list.modelMissing') }}</p>
     <p v-if="notice" class="notice" role="status">{{ notice }}</p>
-    <p v-if="!connection.models.length" class="empty-state">{{ copy.empty }}</p>
+    <p v-if="!connection.models.length" class="empty-state">{{ $t('modelSettings.service.list.empty') }}</p>
 
     <section v-for="group in groups" :key="group.type" class="model-group">
       <h4>{{ group.label }}<span>{{ group.models.length }}</span></h4>
@@ -460,16 +450,20 @@ onBeforeUnmount(() => {
               </div>
               <div class="meta-line">
                 <span v-if="model.type === 'Embedding'">
-                  {{ model.dimension ? copy.dimension(model.dimension) : copy.dimensionUnknown }}
+                  {{ model.dimension
+                    ? $t('modelSettings.service.common.dimensionValue', { value: model.dimension })
+                    : $t('modelSettings.service.list.dimensionUnknown') }}
                 </span>
                 <span v-else-if="model.type === 'KnowledgeQA' || model.type === 'VLLM'">
-                  {{ formatContextWindow(model.context_window) }} 上下文
+                  {{ $t('modelSettings.service.list.contextSummary', {
+                    value: formatContextWindow(model.context_window)
+                  }) }}
                 </span>
                 <span :class="['check-status', checkInfo(model).kind]" :title="checkInfo(model).title">
                   {{ checkInfo(model).text }}
                 </span>
                 <span v-if="model.usage.default_for.length" class="badge">
-                  {{ copy.defaultSlots(slotLabels(model)) }}
+                  {{ $t('modelSettings.service.list.defaultSlots', { labels: slotLabels(model) }) }}
                 </span>
                 <span v-if="isLockedVector(model)" class="lock-badge">
                   <t-icon name="lock-on" size="12px" aria-hidden="true" />{{ lockText(model) }}
@@ -479,29 +473,36 @@ onBeforeUnmount(() => {
           </div>
           <div class="row-actions">
             <button v-if="connection.scope === 'workspace' && releaseCandidate(model)" type="button" class="link-btn"
-              @click="addToRelease(model)">{{ copy.addRelease }}</button>
+              @click="addToRelease(model)">{{ $t('modelSettings.service.list.addRelease') }}</button>
             <button v-if="isCheckable(model)" type="button" class="link-btn"
               :disabled="!!disabled || checkingIds.has(model.id)" @click="checkOne(model)">
-              {{ checkingIds.has(model.id) ? copy.checking : copy.check }}
+              {{ checkingIds.has(model.id)
+                ? $t('modelSettings.service.common.checks.checking')
+                : $t('modelSettings.service.common.checks.check') }}
             </button>
-            <button v-else type="button" class="link-btn" disabled :title="copy.checkUnsupported">
-              {{ copy.checkUnsupported }}
+            <button v-else type="button" class="link-btn" disabled
+              :title="$t('modelSettings.service.common.checks.unsupported')">
+              {{ $t('modelSettings.service.common.checks.unsupported') }}
             </button>
-            <button type="button" class="link-btn" :disabled="!!disabled" @click="openParams(model)">{{ copy.params }}</button>
+            <button type="button" class="link-btn" :disabled="!!disabled" @click="openParams(model)">
+              {{ $t('modelSettings.service.list.params') }}
+            </button>
             <button v-if="connection.scope === 'workspace'" type="button" class="link-btn danger"
               :disabled="!canDelete || !!deletingId" @click="requestDelete(model)">
-              {{ copy.delete }}
+              {{ $t('modelSettings.service.list.delete') }}
             </button>
           </div>
           <p v-if="rowNotices[model.id]" class="row-error" role="alert">{{ rowNotices[model.id] }}</p>
-          <p v-if="vectorUnavailable(model)" class="warning" role="alert">{{ copy.vectorUnavailable(model.usage.libraries) }}</p>
+          <p v-if="vectorUnavailable(model)" class="warning" role="alert">
+            {{ $t('modelSettings.service.common.vectorUnavailable', { count: model.usage.libraries }) }}
+          </p>
           <div v-if="confirmingId === model.id" class="confirm-bar" role="alert">
-            <span>{{ copy.confirmDelete(modelLabel(model)) }}</span>
+            <span>{{ $t('modelSettings.service.list.confirmDelete', { name: modelLabel(model) }) }}</span>
             <button type="button" class="danger-btn" :disabled="deletingId === model.id" @click="confirmDelete(model)">
-              {{ copy.confirm }}
+              {{ $t('modelSettings.service.list.confirmDeleteButton') }}
             </button>
             <button type="button" class="link-btn" :disabled="deletingId === model.id" @click="confirmingId = ''">
-              {{ copy.cancel }}
+              {{ $t('modelSettings.service.common.cancel') }}
             </button>
           </div>
         </li>
@@ -510,97 +511,126 @@ onBeforeUnmount(() => {
 
     <section v-if="connection.scope === 'workspace'" class="release-entry">
       <div>
-        <strong>{{ copy.privateTitle }}</strong>
-        <p>{{ copy.privateHint }}</p>
+        <strong>{{ $t('modelSettings.service.list.privateTitle') }}</strong>
+        <p>{{ $t('modelSettings.service.list.privateHint') }}</p>
       </div>
       <button type="button" class="secondary-btn" :disabled="!releaseableModels.length" @click="addAllToRelease">
-        {{ copy.exportAll(releaseableModels.length) }}
+        {{ $t('modelSettings.service.list.exportAll', { count: releaseableModels.length }) }}
       </button>
     </section>
 
-    <section v-if="releaseItems.length" class="release-panel" :aria-label="copy.releaseTitle">
+    <section v-if="releaseItems.length" class="release-panel"
+      :aria-label="$t('modelSettings.service.list.releaseTitle')">
       <header class="release-head">
-        <strong>{{ copy.releaseTitle }}</strong>
-        <span>{{ copy.releaseCount(releaseItems.length) }}</span>
-        <button type="button" class="link-btn" @click="copyRelease">{{ copy.releaseCopy }}</button>
-        <button type="button" class="link-btn" @click="clearRelease">{{ copy.releaseClear }}</button>
+        <strong>{{ $t('modelSettings.service.list.releaseTitle') }}</strong>
+        <span>{{ $t('modelSettings.service.list.releaseCount', { count: releaseItems.length }) }}</span>
+        <button type="button" class="link-btn" @click="copyRelease">{{ $t('modelSettings.service.list.releaseCopy') }}</button>
+        <button type="button" class="link-btn" @click="clearRelease">
+          {{ $t('modelSettings.service.list.releaseClear') }}
+        </button>
       </header>
-      <p class="hint">{{ copy.releaseNote }}</p>
+      <p class="hint">{{ $t('modelSettings.service.list.releaseNote') }}</p>
       <p v-if="releaseStatus" class="notice" role="status">{{ releaseStatus }}</p>
       <ul class="release-list">
         <li v-for="item in releaseItems" :key="item.id">
           <div>
             <strong>{{ item.name }}</strong>
-            <small>{{ copy.groupLabels[item.type] }} · {{ item.provider }} · {{ item.base }}{{ item.dimension ? ` · ${copy.dimension(item.dimension)}` : '' }}</small>
+            <small>
+              {{ typeLabel(item.type) }} · {{ item.provider }} · {{ item.base }}
+              <template v-if="item.dimension">
+                · {{ $t('modelSettings.service.common.dimensionValue', { value: item.dimension }) }}
+              </template>
+            </small>
           </div>
-          <button type="button" class="link-btn" @click="removeRelease(item.id)">{{ copy.releaseRemove }}</button>
+          <button type="button" class="link-btn" @click="removeRelease(item.id)">
+            {{ $t('modelSettings.service.common.remove') }}
+          </button>
         </li>
       </ul>
       <details v-if="releaseOpen" open>
-        <summary>{{ copy.releaseDetail }}</summary>
+        <summary>{{ $t('modelSettings.service.list.releaseDetail') }}</summary>
         <pre>{{ releaseFragment }}</pre>
       </details>
     </section>
 
-    <t-dialog attach="body" placement="center" v-model:visible="usageDialog" :header="copy.usageTitle"
+    <t-dialog attach="body" placement="center" v-model:visible="usageDialog"
+      :header="$t('modelSettings.service.list.usageTitle')"
       :footer="false" width="min(640px, calc(100vw - 32px))" destroy-on-close>
       <div class="usage-dialog">
-        <p class="hint">{{ copy.usageDescription(usageModelName) }}</p>
+        <p class="hint">{{ $t('modelSettings.service.list.usageDescription', { name: usageModelName }) }}</p>
         <p v-if="usageGateMessage" class="warning" role="alert">{{ usageGateMessage }}</p>
         <div v-if="usageConflict" class="usage-groups">
           <section v-if="usageConflict.knowledge_bases.length">
-            <h4>{{ copy.usageLibraries(modelUsageResourceCount(usageConflict.knowledge_bases, usageConflict.knowledge_base_total)) }}</h4>
+            <h4>
+              {{ $t('modelSettings.service.list.usageLibraries', {
+                count: modelUsageResourceCount(usageConflict.knowledge_bases, usageConflict.knowledge_base_total)
+              }) }}
+            </h4>
             <ul>
               <li v-for="resource in usageConflict.knowledge_bases" :key="resource.id">
                 <div class="usage-resource">
                   <strong>{{ resource.name || resource.id }}</strong>
                   <div class="bindings">
                     <span v-for="(binding, index) in resource.bindings" :key="`${binding}-${index}`">
-                      {{ bindingLabel(binding) }}
+                      {{ $t(modelUsageBindingI18nKey(binding)) }}
                     </span>
                   </div>
                 </div>
                 <button type="button" class="link-btn"
-                  @click="openUsageResource('knowledge_base', resource.id, resource.bindings)">{{ copy.openConfig }}</button>
+                  @click="openUsageResource('knowledge_base', resource.id, resource.bindings)">
+                  {{ $t('modelSettings.service.list.openConfig') }}
+                </button>
               </li>
             </ul>
             <p v-if="modelUsageListTruncated(usageConflict.knowledge_bases, usageConflict.knowledge_base_total)" class="hint">
-              {{ copy.usageTruncated(usageConflict.knowledge_bases.length,
-                modelUsageResourceCount(usageConflict.knowledge_bases, usageConflict.knowledge_base_total)) }}
+              {{ $t('modelSettings.service.list.usageTruncated', {
+                shown: usageConflict.knowledge_bases.length,
+                total: modelUsageResourceCount(usageConflict.knowledge_bases, usageConflict.knowledge_base_total)
+              }) }}
             </p>
           </section>
           <section v-if="usageConflict.agents.length">
-            <h4>{{ copy.usageAgents(modelUsageResourceCount(usageConflict.agents, usageConflict.agent_total)) }}</h4>
+            <h4>
+              {{ $t('modelSettings.service.list.usageAgents', {
+                count: modelUsageResourceCount(usageConflict.agents, usageConflict.agent_total)
+              }) }}
+            </h4>
             <ul>
               <li v-for="resource in usageConflict.agents" :key="resource.id">
                 <div class="usage-resource">
                   <strong>{{ resource.name || resource.id }}</strong>
                   <div class="bindings">
                     <span v-for="(binding, index) in resource.bindings" :key="`${binding}-${index}`">
-                      {{ bindingLabel(binding) }}
+                      {{ $t(modelUsageBindingI18nKey(binding)) }}
                     </span>
                   </div>
                 </div>
                 <button type="button" class="link-btn"
-                  @click="openUsageResource('agent', resource.id, resource.bindings)">{{ copy.openConfig }}</button>
+                  @click="openUsageResource('agent', resource.id, resource.bindings)">
+                  {{ $t('modelSettings.service.list.openConfig') }}
+                </button>
               </li>
             </ul>
             <p v-if="modelUsageListTruncated(usageConflict.agents, usageConflict.agent_total)" class="hint">
-              {{ copy.usageTruncated(usageConflict.agents.length,
-                modelUsageResourceCount(usageConflict.agents, usageConflict.agent_total)) }}
+              {{ $t('modelSettings.service.list.usageTruncated', {
+                shown: usageConflict.agents.length,
+                total: modelUsageResourceCount(usageConflict.agents, usageConflict.agent_total)
+              }) }}
             </p>
           </section>
           <section v-if="usageConflict.long_term_memory.bindings.length">
-            <h4>{{ copy.usageMemory }}</h4>
+            <h4>{{ $t('modelSettings.service.list.usageMemory') }}</h4>
             <div class="bindings">
               <span v-for="(binding, index) in usageConflict.long_term_memory.bindings" :key="`${binding}-${index}`">
-                {{ bindingLabel(binding) }}
+                {{ $t(modelUsageBindingI18nKey(binding)) }}
               </span>
             </div>
           </section>
         </div>
         <div class="dialog-actions">
-          <button type="button" class="secondary-btn" @click="usageDialog = false">{{ copy.close }}</button>
+          <button type="button" class="secondary-btn" @click="usageDialog = false">
+            {{ $t('modelSettings.service.common.close') }}
+          </button>
         </div>
       </div>
     </t-dialog>
