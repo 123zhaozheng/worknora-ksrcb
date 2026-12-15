@@ -39,6 +39,7 @@ type groundAgentQualifierRule struct {
 
 var (
 	groundAgentSharedRE       = regexp.MustCompile(`共同|两者|二者|双方|各方|均|都|同样`)
+	groundAgentPluralDocsRE   = regexp.MustCompile(`[两二三四五六七八九十多各2-9][篇份种](?:材料|资料|文档|文件|报告)`)
 	groundAgentExternalRE     = regexp.MustCompile(`对外|向外|面向社会|面向公众|对公众|公开发布|公开展示|公开分享|公开提供`)
 	groundAgentVersionRE      = regexp.MustCompile(`^([\p{Han}a-zA-Z][\p{Han}a-zA-Z -]{1,24})[0-9]+(?:\.[0-9]+)+`)
 	groundAgentScopeRE        = regexp.MustCompile(`，(?:但)?(?:仅限|只限|仅适用|只适用|只对|仅对|仅供|只供|仅在|只在|仅可|只可|不适用|不含|不包括|除外)`)
@@ -827,7 +828,7 @@ func groundAgentValidateBoundary(subject, question, source string) error {
 // A cross-document summary cannot borrow one party's external audience
 // for everyone. Independently attributed steps and limits are separate.
 func groundAgentValidateSharedScope(text string, refs []groundAgentResolvedSpan) error {
-	if len(refs) < 2 || strings.HasPrefix(text, groundAgentLimitPrefix) ||
+	if strings.HasPrefix(text, groundAgentLimitPrefix) ||
 		!groundAgentExternalRE.MatchString(text) || !groundAgentSharedRE.MatchString(text) {
 		return nil
 	}
@@ -836,11 +837,12 @@ func groundAgentValidateSharedScope(text string, refs []groundAgentResolvedSpan)
 		key := groundAgentDocumentKey(ref.span)
 		supported[key] = supported[key] || groundAgentExternalRE.MatchString(ref.region)
 	}
-	if len(supported) > 1 {
-		for _, ok := range supported {
-			if !ok {
-				return groundAgentErr("unsupported shared scope")
-			}
+	if len(supported) < 2 && groundAgentPluralDocsRE.MatchString(text) {
+		return groundAgentErr("unsupported shared scope")
+	}
+	for _, ok := range supported {
+		if !ok {
+			return groundAgentErr("unsupported shared scope")
 		}
 	}
 	return nil

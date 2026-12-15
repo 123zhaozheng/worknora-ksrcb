@@ -450,6 +450,16 @@ func TestGroundAgentAnswerCrossDocumentScope(t *testing.T) {
 	snapshots, err := groundAgentAnswer(base, rejected, spans)
 	require.Error(t, err)
 	require.Nil(t, snapshots)
+	single := strings.Replace(rejected, `"e1","e2"`, `"e1"`, 1)
+	_, err = groundAgentAnswer(base, single, spans)
+	require.ErrorContains(t, err, "unsupported shared scope")
+	require.Contains(t, answerCorrectionPrompt(single, err), "共同步骤")
+	sameDoc := groundAgentTestSpan("e3", "doc-exhibit", "该展品由分馆接收。", 20, true)
+	_, err = groundAgentAnswer(base, strings.Replace(rejected, "e2", "e3", 1), []toolSpan{exhibit, sameDoc})
+	require.ErrorContains(t, err, "unsupported shared scope")
+	oneAudience := `{"claims":[{"text":"多份报告都写明经核验后对外展示。","evidence":["e2"]}],"missing":[]}`
+	_, err = groundAgentAnswer(base, oneAudience, spans)
+	require.ErrorContains(t, err, "unsupported shared scope")
 	accepted := `{"claims":[` +
 		`{"text":"两个项目都需先核验。","evidence":["e1","e2"]},` +
 		`{"text":"成果经核验后对外展示。","evidence":["e2"]},` +
