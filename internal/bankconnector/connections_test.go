@@ -3,9 +3,12 @@ package bankconnector
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 
 	"github.com/Tencent/WeKnora/internal/types"
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 )
@@ -94,6 +97,26 @@ func TestConnectionCoversSeveralPersonalLibraries(t *testing.T) {
 			require.Error(t, s.disconnect(web, o, r.ID))
 		})
 	}
+}
+
+func TestLibrariesEmptyReturnsJSONArray(t *testing.T) {
+	s, _, _, _ := fixture(t, false)
+	newcomer := owner{tenant: 1, user: uuid.NewString()}
+	require.NoError(t, s.db.Exec("INSERT INTO users(id,tenant_id,is_active,deleted_at) VALUES(?,1,TRUE,NULL)", newcomer.user).Error)
+	require.NoError(t, s.db.Exec("INSERT INTO tenant_members VALUES(?,1,'active','contributor',NULL)", newcomer.user).Error)
+
+	router := gin.New()
+	api := router.Group("/api/v1")
+	api.Use(func(c *gin.Context) {
+		c.Request = c.Request.WithContext(actor(newcomer))
+		c.Next()
+	})
+	s.RegisterManagement(api)
+	request := httptest.NewRequest(http.MethodGet, "/api/v1/bank/connector-grants/libraries", nil)
+	response := httptest.NewRecorder()
+	router.ServeHTTP(response, request)
+	require.Equal(t, http.StatusOK, response.Code)
+	require.JSONEq(t, `{"success":true,"data":[]}`, response.Body.String())
 }
 
 func bare() context.Context { return context.Background() }

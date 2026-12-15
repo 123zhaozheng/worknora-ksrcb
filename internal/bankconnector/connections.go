@@ -82,7 +82,7 @@ func split(tools []string, kind string) []string {
 }
 
 func (s *Store) libraries(ctx context.Context, o owner) ([]Library, error) {
-	var own []Library
+	own := []Library{}
 	if err := personalLibraries(s.db.WithContext(ctx), o).
 		Select("b.id AS kb_id, b.name AS title, 'personal' AS kind, (" + sharedPersonalSQL + ") AS read_only").
 		Order("b.name").Scan(&own).Error; err != nil {
