@@ -349,6 +349,23 @@ func TestGolden(t *testing.T) {
 			want: map[string]any{"temperature": 0.9},
 		},
 		{
+			name: "explicit zero temperature overrides extra_body default",
+			mutate: func(c *Config) {
+				c.Settings.ExtraBody = map[string]any{"temperature": 0.9}
+			},
+			opts: &api.Options{TemperatureSet: true},
+			want: map[string]any{"temperature": 0.0},
+		},
+		{
+			name: "explicit zero temperature follows fixed vendor temperature",
+			mutate: func(c *Config) {
+				one := 1.0
+				c.Settings.FixedTemperature = &one
+			},
+			opts: &api.Options{TemperatureSet: true},
+			want: map[string]any{"temperature": 1.0},
+		},
+		{
 			name: "both caller budget aliases produce only the configured wire field",
 			opts: &api.Options{MaxTokens: 100, MaxCompletionTokens: 200},
 			want: map[string]any{"max_completion_tokens": float64(200), "max_tokens": nil},

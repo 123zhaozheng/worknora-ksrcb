@@ -51,7 +51,15 @@ async function feedback(choice: Feedback) {
 </script>
 
 <template>
-  <section class="answer" :class="{ restricted: answer?.print_restricted }" aria-label="原文摘答" aria-live="polite">
+  <section class="answer" :class="{ restricted: answer?.print_restricted }"
+    :aria-label="answer?.generated_answer ? 'AI 归纳与原文摘答' : '原文摘答'" aria-live="polite">
+    <div v-if="answer?.generated_answer" class="generated-answer" aria-label="AI 归纳">
+      <header>
+        <strong>AI 归纳</strong>
+        <span>由全行默认模型根据下方原文引用生成，请核对原文。</span>
+      </header>
+      <p class="generated-text">{{ answer.generated_answer }}</p>
+    </div>
     <header>
       <strong>原文摘答</strong>
       <span v-if="pending">正在检索当前范围内有权限的文档，核对原文和版本…</span>
@@ -101,6 +109,8 @@ async function feedback(choice: Feedback) {
 .answer{position:relative;margin:var(--app-space-1);padding:var(--app-space-3) var(--app-space-4);background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-lg);font-size:var(--app-text-base);line-height:1.7;overflow-wrap:anywhere}
 header,.feedback{display:flex;align-items:center;gap:var(--app-space-2);flex-wrap:wrap;color:var(--app-ink-2);font-size:var(--app-text-sm)}
 strong{font-size:var(--app-text-base);color:var(--app-ink);font-weight:600}
+.generated-answer{margin-bottom:var(--app-space-3);padding-bottom:var(--app-space-3);border-bottom:1px solid var(--app-line)}
+.generated-text{margin:var(--app-space-2) 0 0;color:var(--app-ink);white-space:pre-wrap}
 .claim,.warning,.feedback{margin:var(--app-space-2) 0 0}
 .warning{color:var(--app-status-pending);font-size:var(--app-text-sm)}
 .notice{color:var(--app-ink-2);font-size:var(--app-text-sm);margin:var(--app-space-2) 0 0}

@@ -144,6 +144,22 @@ func TestBuildRequestBody_NoThinkingKeepsSampling(t *testing.T) {
 	assert.False(t, hasThinking)
 }
 
+func TestBuildRequestBody_ExplicitZeroTemperature(t *testing.T) {
+	c := newClient(t, "https://api.anthropic.com/v1", nil)
+	c.cfg.Settings.ExtraBody = map[string]any{"temperature": 0.9}
+	out := bodyJSON(t, c, []api.Message{{Role: "user", Content: "Hi"}},
+		&api.Options{TemperatureSet: true, TopP: 0.9}, false)
+	assert.Equal(t, 0.0, out["temperature"])
+	_, hasTopP := out["top_p"]
+	assert.False(t, hasTopP, "explicit temperature wins over top_p")
+
+	thinking := newClient(t, "https://api.anthropic.com/v1", nil)
+	out = bodyJSON(t, thinking, []api.Message{{Role: "user", Content: "Hi"}},
+		&api.Options{ReasoningEffort: api.ReasoningLow, TemperatureSet: true}, false)
+	_, hasTemperature := out["temperature"]
+	assert.False(t, hasTemperature, "thinking rejects temperature")
+}
+
 func TestURLResolution(t *testing.T) {
 	cases := map[string]string{
 		"https://api.anthropic.com":              "https://api.anthropic.com/v1/messages",

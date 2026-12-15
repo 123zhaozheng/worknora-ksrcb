@@ -29,9 +29,14 @@ func (answerAudit) TableName() string { return "bank_answer_audits" }
 
 var sensitiveText = regexp.MustCompile(`(?i)(?:[0-9０-９][ 　－-]?){10,}[0-9０-９][xＸ]?|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}`)
 
+func maskSensitiveText(value string) string {
+	return sensitiveText.ReplaceAllString(value, "〔已脱敏〕")
+}
+
 func maskAnswer(answer Answer) Answer {
-	mask := func(value string) string { return sensitiveText.ReplaceAllString(value, "〔已脱敏〕") }
+	mask := maskSensitiveText
 	answer.Question = mask(answer.Question)
+	answer.GeneratedAnswer = mask(answer.GeneratedAnswer)
 	answer.Documents = append([]AnswerDocument{}, answer.Documents...)
 	answer.Retrieved = append([]AnswerDocument{}, answer.Retrieved...)
 	answer.Citations = append([]Citation{}, answer.Citations...)
@@ -103,7 +108,8 @@ func (s *Service) answerHistory(ctx context.Context, actor Actor, id string) ([]
 	var docIDs, chunkIDs []string
 	for _, row := range rows {
 		var answer Answer
-		if err := json.Unmarshal([]byte(row.Payload), &answer); err != nil || answer.ID != row.RequestID {
+		if err := json.Unmarshal([]byte(row.Payload), &answer); err != nil || answer.ID != row.RequestID ||
+			(answer.GeneratedAnswer != "" && len(answer.Citations) == 0) {
 			return nil, ErrUnavailable
 		}
 		answer.Feedback = row.Feedback
@@ -136,7 +142,7 @@ nextRecord:
 		for _, citation := range answer.Citations {
 			chunk := chunks[citation.ChunkID]
 			if !matchesSource(chunk, docs[citation.DocumentID]) || chunk.ContentRevision != citation.Revision ||
-				!strings.Contains(sensitiveText.ReplaceAllString(chunk.Content, "〔已脱敏〕"), citation.Sentence) {
+				!strings.Contains(maskSensitiveText(chunk.Content), citation.Sentence) {
 				continue nextRecord
 			}
 		}

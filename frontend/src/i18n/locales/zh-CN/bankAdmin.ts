@@ -452,7 +452,7 @@ export default {
       },
       usageSlots: {
         title: '全行默认',
-        subtitle: '对话与向量用于新建知识库，重排用于全行检索',
+        subtitle: '对话用于员工问答和新建库，向量用于新建库，重排用于全行检索',
         originBank: '全行策略',
         originBuiltin: '部署模板',
         slotText: '对话与摘要',

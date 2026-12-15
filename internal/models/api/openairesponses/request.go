@@ -266,7 +266,7 @@ func (c *Client) applySampling(body map[string]any, opts *api.Options) {
 	}
 	if opts.Isolated {
 		body["temperature"] = 0.0
-	} else if opts.Temperature > 0 {
+	} else if opts.TemperatureSet || opts.Temperature > 0 {
 		body["temperature"] = opts.Temperature
 	}
 	if opts.TopP > 0 {

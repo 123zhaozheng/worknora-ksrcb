@@ -18,6 +18,7 @@ export type Answer = {
   id: string; question: string; scope: Space | 'all'; time: string
   outcome: 'answer' | 'related' | 'none' | 'unavailable'
   documents: AnswerDocument[]; retrieved?: AnswerDocument[]; citations: AnswerCitation[]; feedback?: Feedback
+  generated_answer?: string
   partial: boolean; degraded: boolean; watermarked: boolean
   rerank_outcome?: string
   retrieval?: { mode: string; top_k: number; revision: number }

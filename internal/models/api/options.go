@@ -46,7 +46,10 @@ type Options struct {
 
 	Temperature float64 `json:"temperature"` // 温度参数
 	TopP        float64 `json:"top_p"`       // Top P 参数
-	Seed        int     `json:"seed"`        // 随机种子
+	// TemperatureSet marks an explicit temperature, including zero. Without it,
+	// zero keeps its historical "unset" meaning on ordinary calls.
+	TemperatureSet bool `json:"-"`
+	Seed           int  `json:"seed"` // 随机种子
 	// MaxTokens and MaxCompletionTokens are aliases for one completion budget.
 	// Callers may set either; CompletionBudget() prefers MaxCompletionTokens.
 	// The outbound JSON carries exactly one field, named per vendor.
@@ -81,7 +84,7 @@ type Options struct {
 	// Isolated marks a side call (host approval review) that must not inherit
 	// tools, provider-side conversation state, or a configured temperature.
 	// When the model accepts temperature, the request sends 0. Zero on an
-	// ordinary call still means unset.
+	// ordinary call still means unset unless TemperatureSet is true.
 	Isolated bool `json:"-"`
 }
 

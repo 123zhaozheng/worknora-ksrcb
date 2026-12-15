@@ -240,7 +240,7 @@ export default {
         topP: 'Top-P',
         topPHint: '范围大于 0 且不超过 1，留空表示未设置。',
         unsetPlaceholder: '未设置',
-        employeeOnly: '仅用于昆小知员工问答的对话模型。当前原文摘答不调用对话模型。',
+        employeeOnly: '温度和 Top-P 仅用于昆小知员工问答，使用全行默认对话模型时生效。',
         advanced: '高级参数',
         advancedHint: '协议覆盖、请求头与厂商字段。',
         spec: '协议与能力覆盖（spec）',

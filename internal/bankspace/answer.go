@@ -67,6 +67,7 @@ type Answer struct {
 	Retrieved       []AnswerDocument `json:"retrieved,omitempty"`
 	Documents       []AnswerDocument `json:"documents"`
 	Citations       []Citation       `json:"citations"`
+	GeneratedAnswer string           `json:"generated_answer,omitempty"`
 	Watermarked     bool             `json:"watermarked"`
 	Feedback        string           `json:"feedback,omitempty"`
 	Classification  string           `json:"classification,omitempty"`
@@ -135,6 +136,9 @@ func (s *Service) ask(ctx context.Context, actor Actor, input Question) (Answer,
 		}
 	}
 	answer.resolveOutcome()
+	if answer.Outcome == "answer" {
+		s.generateAnswer(ctx, actor, &answer)
+	}
 	if err := s.saveAnswer(ctx, actor, answer); err != nil {
 		return Answer{}, ErrUnavailable
 	}

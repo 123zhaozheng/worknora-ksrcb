@@ -195,6 +195,27 @@ func TestBuildRequestBodyNonReasoningStream(t *testing.T) {
 	}
 }
 
+func TestBuildRequestBodyExplicitZeroTemperature(t *testing.T) {
+	c := newTestClient(t, nil, false)
+	c.cfg.Settings.ExtraBody = map[string]any{"temperature": 0.9}
+	body, err := c.BuildRequestBody([]api.Message{{Role: "user", Content: "hi"}}, &api.Options{TemperatureSet: true}, false)
+	if err != nil {
+		t.Fatalf("BuildRequestBody: %v", err)
+	}
+	if got := roundTrip(t, body); got["temperature"] != 0.0 {
+		t.Fatalf("temperature = %v, want explicit zero", got["temperature"])
+	}
+
+	reasoning := newTestClient(t, nil, true)
+	body, err = reasoning.BuildRequestBody([]api.Message{{Role: "user", Content: "hi"}}, &api.Options{TemperatureSet: true}, false)
+	if err != nil {
+		t.Fatalf("BuildRequestBody reasoning: %v", err)
+	}
+	if got := roundTrip(t, body); got["temperature"] != nil {
+		t.Fatalf("temperature must be omitted on reasoning models, got %v", got["temperature"])
+	}
+}
+
 func TestBuildRequestBodyOffWithoutMapping(t *testing.T) {
 	c := newTestClient(t, nil, false)
 	off := false
