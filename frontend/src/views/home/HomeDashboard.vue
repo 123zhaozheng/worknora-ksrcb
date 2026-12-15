@@ -7,8 +7,8 @@ import ShareStateDot from '@/components/bank/ShareStateDot.vue'
 import { useAuthStore } from '@/stores/auth'
 import { useLibraryActions } from '@/views/platform/libraryActions'
 import { formatUpdated, shareStateOf, visibleLibrary } from '@/views/spaces/libraryDisplay'
-import { homeScope, requestSearch, shortcutKey } from './searchFocus'
-import { scopes } from './useKnowledgeSearch'
+import { homeMode, homeScope, requestSearch, shortcutKey } from './searchFocus'
+import { scopes, searchModes } from './useKnowledgeSearch'
 
 const { t } = useI18n()
 const auth = useAuthStore()
@@ -37,6 +37,7 @@ function department(item: LibrarySummary) {
   return item.owner.department_name || (item.owner.user_id === me.value?.user_id && me.value?.department?.name)
     || (item.space === 'department' && overview.value?.department.department?.name) || ''
 }
+const homePlaceholder = computed(() => t(`bankHome.search.placeholder.${homeMode.value}`))
 
 let request: AbortController | undefined
 function load() {
@@ -60,6 +61,7 @@ watch([() => auth.currentUserId, libraryRevision], load, { immediate: true })
 onBeforeUnmount(() => {
   request?.abort()
   homeScope.value = 'all'
+  homeMode.value = 'ask'
 })
 </script>
 
@@ -68,9 +70,15 @@ onBeforeUnmount(() => {
     <div class="home-inner">
       <div class="launcher">
         <div class="search-box">
-          <button id="home-search" class="ask" aria-haspopup="dialog" aria-controls="knowledge-search" @click="requestSearch('', homeScope)">
+          <div class="modes" role="group" :aria-label="t('bankHome.search.modeLabel')">
+            <button v-for="mode in searchModes" :key="mode" type="button" :aria-pressed="homeMode === mode" @click="homeMode = mode">
+              {{ t(`bankHome.search.mode.${mode}`) }}
+            </button>
+          </div>
+          <button id="home-search" class="ask" aria-haspopup="dialog" aria-controls="knowledge-search"
+            @click="requestSearch('', homeScope, '', homeMode)">
             <t-icon name="search" size="20px" />
-            {{ t('bankHome.search.placeholder') }}
+            {{ homePlaceholder }}
             <kbd>{{ shortcutKey }}</kbd>
           </button>
           <div class="scope" role="group" :aria-label="t('bankHome.search.scopeLabel')">
@@ -149,11 +157,12 @@ button{border:0;background:none;padding:0}
 .ask{width:100%;gap:var(--app-space-3);min-height:58px;padding:0 var(--app-space-4);font-size:var(--app-text-xl);color:var(--app-ink-2);text-align:left;cursor:text}
 kbd{margin-left:auto;font:500 var(--app-text-sm)/1.7 var(--app-font-family);padding:0 var(--app-space-2);border:1px solid var(--app-line-strong);border-radius:var(--app-radius-sm);background:var(--app-bg)}
 .scope{gap:var(--app-space-1);padding:0 var(--app-space-3) var(--app-space-3)}
-.scope button,.suggestions button{min-height:28px;border-radius:var(--app-radius-pill);padding:0 var(--app-space-3);color:var(--app-ink-2);font-size:var(--app-text-sm);transition:background-color var(--app-motion-fast)}
-.scope button[aria-pressed=true]{background:var(--app-selected);color:var(--app-ink);font-weight:600}
+.modes{display:flex;align-items:center;gap:var(--app-space-1);padding:var(--app-space-3) var(--app-space-3) 0}
+.modes button,.scope button,.suggestions button{min-height:28px;border-radius:var(--app-radius-pill);padding:0 var(--app-space-3);color:var(--app-ink-2);font-size:var(--app-text-sm);transition:background-color var(--app-motion-fast)}
+.modes button[aria-pressed=true],.scope button[aria-pressed=true]{background:var(--app-selected);color:var(--app-ink);font-weight:600}
 .suggestions{flex-wrap:wrap;margin-top:var(--app-space-3);font-size:var(--app-text-sm);color:var(--app-ink-3)}
 .suggestions button{border:1px solid var(--app-line);border-radius:var(--app-radius-md);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.suggestions button:hover,.scope button:hover,.entry:hover,a.todo:hover{background:var(--app-hover)}
+.suggestions button:hover,.modes button:hover,.scope button:hover,.entry:hover,a.todo:hover{background:var(--app-hover)}
 section + section{margin-top:var(--app-space-6)}
 header{justify-content:space-between;min-height:40px;border-bottom:1px solid var(--app-line)}
 h2{font-size:var(--app-text-xl);font-weight:600;margin:0}
@@ -179,8 +188,9 @@ strong{font-size:var(--app-text-base);font-weight:500;color:var(--app-ink)}
 @media(max-width:640px){
   .launcher{margin:0 auto var(--app-space-4)}
   .ask{padding:0 var(--app-space-3);gap:var(--app-space-2);font-size:var(--app-text-base)}
+  .modes{padding:var(--app-space-1) var(--app-space-1) 0;flex-wrap:wrap}
   .scope{padding:0 var(--app-space-1) var(--app-space-1);flex-wrap:wrap}
-  .scope button{padding:0 var(--app-space-2);min-height:40px}
+  .modes button,.scope button{padding:0 var(--app-space-2);min-height:40px}
   .suggestions{overflow:auto;flex-wrap:nowrap}
   .suggestions>*{flex:none}
   .suggestions button{min-height:38px}

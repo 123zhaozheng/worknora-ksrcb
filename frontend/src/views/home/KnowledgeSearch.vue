@@ -9,22 +9,20 @@ import AnswerCard from './AnswerCard.vue'
 import { useAuthStore } from '@/stores/auth'
 import { restoreDialogFocus, trapDialogTab } from '@/composables/useCompactViewport'
 import { useLibraryActions } from '@/views/platform/libraryActions'
-import { homeScope, searchFocusRequest } from './searchFocus'
-import { scopes, useKnowledgeSearch, type Hit, type Scope } from './useKnowledgeSearch'
+import { homeMode, homeScope, searchFocusRequest } from './searchFocus'
+import { scopes, searchModes, useKnowledgeSearch, type Hit, type Scope, type SearchMode } from './useKnowledgeSearch'
 
 const { t } = useI18n()
 const route = useRoute(), router = useRouter(), auth = useAuthStore()
 const { libraryRevision } = useLibraryActions()
-const { visible, draft, keyword, scope, searching, failed, docsUnavailable, scopeLibraries, libraries: libraryHits, files: fileHits, run } = useKnowledgeSearch()
+const searchIdentity = () => `${auth.currentUserId}:${auth.effectiveTenantId}:${auth.currentTenantRole}:${libraryRevision.value}`
+const {
+  visible, draft, keyword, mode, scope, searching, loadingMore, failed, docsUnavailable, hasMore,
+  scopeLibraries, libraries: libraryHits, files: fileHits, run, loadMore,
+} = useKnowledgeSearch(searchIdentity)
 const suggestion = ref('')
 const submitted = ref('')
 const submission = ref(0)
-function ask() {
-  submitted.value = question.value.trim()
-  submission.value++
-  selected.value = -1
-  if (list.value) list.value.scrollTop = 0
-}
 const question = computed({
   get: () => suggestion.value || draft.value,
   set(value: string) {
@@ -33,6 +31,15 @@ const question = computed({
     draft.value = value
   },
 })
+function ask() {
+  if (mode.value !== 'ask') return
+  const value = question.value.trim().slice(0, 200)
+  if (!value) return
+  submitted.value = value
+  submission.value++
+  selected.value = -1
+  if (list.value) list.value.scrollTop = 0
+}
 const scoped = computed(() => scopeLibraries.value.filter(visibleLibrary))
 const catalog = computed(() => [...new Map(scoped.value.map(item => [item.kb_id, item])).values()])
 const scopeCount = (key: Scope) => key === 'all' ? catalog.value.length : scoped.value.filter(item => item.space === key).length
@@ -42,14 +49,24 @@ const dialog = ref<HTMLDialogElement>()
 const input = ref<HTMLInputElement>()
 const list = ref<HTMLElement>()
 const selected = ref(-1)
-const hits = computed(() => [...libraries.value, ...files.value])
-const placeholder = computed(() => scope.value === 'all'
-  ? t('bankHome.search.placeholder')
-  : t('bankHome.search.placeholderScoped', { scope: t(`bankHome.search.scopeIn.${scope.value}`) }))
-const groups = computed(() => [
-  { title: t(keyword.value ? 'bankHome.search.libraries' : 'bankHome.continue.title'), items: libraries.value, offset: 0 },
-  { title: t('bankHome.search.documents'), items: files.value, offset: libraries.value.length },
-].filter(group => group.items.length))
+const placeholder = computed(() => t(`bankHome.search.placeholder.${mode.value}`))
+const groups = computed(() => {
+  if (mode.value === 'document') {
+    return files.value.length ? [{ title: t('bankHome.search.documents'), items: files.value, offset: 0 }] : []
+  }
+  if (mode.value === 'library') {
+    return libraries.value.length ? [{ title: t('bankHome.search.libraries'), items: libraries.value, offset: 0 }] : []
+  }
+  return !submitted.value && libraries.value.length
+    ? [{ title: t('bankHome.continue.title'), items: libraries.value, offset: 0 }]
+    : []
+})
+const hits = computed(() => groups.value.flatMap(group => group.items))
+const emptyMessage = computed(() => {
+  if (mode.value === 'ask') return keyword.value ? t('bankHome.search.askHint') : t('bankHome.search.emptyScope')
+  if (mode.value === 'document') return keyword.value ? t('bankHome.search.noDocuments') : t('bankHome.search.documentHint')
+  return keyword.value ? t('bankHome.search.noLibraries') : t('bankHome.search.libraryHint')
+})
 const detail = (hit: Hit) => ({
   name: 'knowledgeBaseDetail', params: { kbId: hit.kb.kb_id },
   query: hit.documentId && atLeast(hit.kb.my_level, 'read') ? { knowledge_id: hit.documentId } : {},
@@ -78,17 +95,21 @@ function place() {
   el.style.top = `${top + y}px`
   el.style.maxHeight = `${Math.max(140, height - y - 16)}px`
 }
-function open(q = '', sc: Scope = 'all', prompt = '') {
+function open(q = '', sc: Scope = 'all', prompt = '', requestedMode: SearchMode = 'ask') {
   const el = dialog.value
   if (!el) return
   if (!el.open) {
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const nextMode = searchModes.includes(requestedMode) ? requestedMode : 'ask'
+    mode.value = nextMode
+    if (route.name === 'home') homeMode.value = nextMode
     scope.value = sc
     suggestion.value = prompt
-    draft.value = q
+    draft.value = q.slice(0, 200)
+    submitted.value = ''
     place()
     visible.value = true
-    if (q) ask()
+    if (nextMode === 'ask' && (prompt || q.trim())) ask()
     el.showModal()
   }
   input.value?.focus({ preventScroll: true })
@@ -99,8 +120,12 @@ function close(clearLink = true) {
   resizing?.cancel()
   dialog.value?.close()
   visible.value = false
-  question.value = ''
+  submitted.value = ''
+  suggestion.value = ''
+  draft.value = ''
   scope.value = 'all'
+  mode.value = 'ask'
+  selected.value = -1
   if (clearLink && route.name === 'home' && route.query.q) {
     const { q, scope: _scope, ...query } = route.query
     void router.replace({ query, hash: route.hash })
@@ -125,10 +150,35 @@ function shortcut(e: KeyboardEvent) {
   e.preventDefault()
   open('', route.name === 'home' ? homeScope.value : 'all')
 }
+function selectMode(next: SearchMode) {
+  if (mode.value === next) { input.value?.focus(); return }
+  if (suggestion.value) {
+    draft.value = suggestion.value
+    suggestion.value = ''
+  }
+  submitted.value = ''
+  mode.value = next
+  if (route.name === 'home') homeMode.value = next
+  selected.value = -1
+  if (list.value) list.value.scrollTop = 0
+  input.value?.focus({ preventScroll: true })
+}
 function selectScope(sc: Scope) {
+  if (scope.value === sc) { input.value?.focus(); return }
+  if (suggestion.value) {
+    draft.value = suggestion.value
+    suggestion.value = ''
+  }
+  submitted.value = ''
   scope.value = sc
   if (route.name === 'home') homeScope.value = sc
-  input.value?.focus()
+  selected.value = -1
+  if (list.value) list.value.scrollTop = 0
+  input.value?.focus({ preventScroll: true })
+}
+function submitCurrent() {
+  if (mode.value === 'ask') ask()
+  else if (keyword.value) void run()
 }
 function onInputKey(e: KeyboardEvent) {
   if (e.isComposing || e.keyCode === 229) return
@@ -136,7 +186,7 @@ function onInputKey(e: KeyboardEvent) {
     e.preventDefault()
     const hit = hits.value[selected.value]
     if (hit) void router.push(detail(hit)).then(() => close(false))
-    else if (keyword.value) ask()
+    else submitCurrent()
   } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
     e.preventDefault()
     move(e.key === 'ArrowDown' ? 1 : -1)
@@ -148,9 +198,12 @@ function move(step: number) {
   selected.value = selected.value < 0 ? (step > 0 ? 0 : n - 1) : (selected.value + step + n) % n
   document.getElementById('hit-' + selected.value)?.scrollIntoView({ block: 'nearest' })
 }
-watch([keyword, scope, visible, hits], () => {
+watch([keyword, scope, mode, visible], () => {
   selected.value = -1
   if (list.value) list.value.scrollTop = 0
+})
+watch(hits, value => {
+  if (selected.value >= value.length) selected.value = -1
 })
 // Animate just the floating surface when suggestions become results. The
 // underlying page never participates in measuring or sizing this transition.
@@ -169,8 +222,9 @@ watch([searching, hits], async () => {
     easing: style.getPropertyValue('--app-ease-out').trim(),
   })
 })
-watch(searchFocusRequest, ({ query, scope, question }) => open(query, scope, question))
-watch([() => auth.currentUserId, () => auth.effectiveTenantId], () => close(false), { flush: 'sync' })
+watch(searchFocusRequest, ({ query, scope: requestedScope, question: prompt, mode: requestedMode }) =>
+  open(query, requestedScope, prompt, requestedMode))
+watch([() => auth.currentUserId, () => auth.effectiveTenantId, () => auth.currentTenantRole], () => close(false), { flush: 'sync' })
 watch(libraryRevision, () => close())
 watch([() => route.path, () => route.name === 'home' ? route.fullPath : ''], () => {
   close(false)
@@ -178,7 +232,7 @@ watch([() => route.path, () => route.name === 'home' ? route.fullPath : ''], () 
   // query parameters in the other tabs must never activate the global search.
   if (route.name === 'home' && typeof route.query.q === 'string' && route.query.q.trim()) {
     const q = route.query.q.slice(0, 200), sc = route.query.scope as Scope
-    void nextTick(() => open(q, scopes.includes(sc) ? sc : 'all'))
+    void nextTick(() => open(q, scopes.includes(sc) ? sc : 'all', '', 'ask'))
   }
 }, { immediate: true })
 
@@ -209,22 +263,30 @@ onBeforeUnmount(() => {
       <button v-if="draft" type="button" class="clear" :aria-label="t('bankHome.search.clear')" @click="question = ''; input?.focus()">
         <t-icon name="close-circle" size="17px" />
       </button>
-      <button v-if="keyword" type="button" class="submit" @click="ask">提问</button>
+      <button v-if="keyword" type="button" class="submit" @click="submitCurrent">
+        {{ t(mode === 'ask' ? 'bankHome.search.ask' : 'bankHome.search.submit') }}
+      </button>
       <button type="button" class="dismiss" :aria-label="t('bankHome.search.close')" @click="close()">
         <kbd>Esc</kbd><span>{{ t('common.cancel') }}</span>
       </button>
     </div>
 
     <div ref="list" class="results">
-      <AnswerCard v-if="visible && submitted" :query="submitted" :scope="scope" :submission="submission"
+      <AnswerCard v-if="mode === 'ask' && visible && submitted" :query="submitted" :scope="scope" :submission="submission"
         @navigate="close(false)" @retry="ask" @reset="question = ''; input?.focus()" />
+      <div class="modes" role="group" :aria-label="t('bankHome.search.modeLabel')">
+        <button v-for="item in searchModes" :key="item" type="button" :aria-pressed="mode === item" @click="selectMode(item)">
+          {{ t(`bankHome.search.mode.${item}`) }}
+        </button>
+      </div>
       <div class="scopes" role="group" :aria-label="t('bankHome.search.scopeLabel')">
         <button v-for="space in scopes" :key="space" type="button" :aria-pressed="scope === space" @click="selectScope(space)">
           {{ t(`bankHome.search.scope.${space}`) }}
           <span v-if="scope === 'all' && catalog.length" :title="`可访问 ${scopeCount(space)} 个知识库`">{{ scopeCount(space) }} 库</span>
         </button>
       </div>
-      <div id="knowledge-hits" role="listbox" :aria-label="t('bankHome.search.resultsTitle', { q: keyword })" :aria-busy="searching">
+      <div id="knowledge-hits" role="listbox" :aria-label="keyword ? t('bankHome.search.resultsTitle', { q: keyword }) : t('bankHome.search.label')"
+        :aria-busy="searching">
         <section v-for="group in groups" :key="group.title" role="group" :aria-label="group.title">
           <h2>{{ group.title }}</h2>
           <RouterLink v-for="(hit, i) in group.items" :id="'hit-' + (group.offset + i)" :key="hit.kb.kb_id + '/' + (hit.documentId || '')"
@@ -239,6 +301,10 @@ onBeforeUnmount(() => {
           </RouterLink>
         </section>
       </div>
+      <button v-if="hasMore && hits.length && !searching && !failed && !docsUnavailable" type="button" class="more"
+        :disabled="loadingMore" @click="loadMore">
+        {{ t(loadingMore ? 'bankHome.search.loading' : 'bankHome.search.loadMore') }}
+      </button>
       <div role="status" aria-live="polite">
         <div v-if="searching" class="pending" :aria-label="t('bankHome.search.loading')">
           <span v-for="n in 3" :key="n" class="app-skeleton" />
@@ -247,16 +313,16 @@ onBeforeUnmount(() => {
           {{ t(failed ? 'bankHome.search.failed' : 'bankHome.search.documentsUnavailable') }}
           <button type="button" @click="run">{{ t('bankHome.state.retry') }}</button>
         </p>
-        <p v-else-if="!hits.length && !submitted" class="notice">{{ t(keyword ? 'bankHome.search.noResults' : 'bankHome.search.emptyScope') }}
-          <button v-if="scope !== 'all'" type="button" @click="selectScope('all')">搜索全部有权限的知识库</button>
-          <button v-else-if="!keyword" type="button" @click="close(); router.push({ name: 'plaza' })">浏览共享广场</button>
+        <p v-else-if="!hits.length && !(mode === 'ask' && submitted)" class="notice">{{ emptyMessage }}
+          <button v-if="scope !== 'all'" type="button" @click="selectScope('all')">{{ t('bankHome.search.searchAll') }}</button>
+          <button v-else-if="!keyword && mode === 'ask'" type="button" @click="close(); router.push({ name: 'plaza' })">浏览共享广场</button>
         </p>
       </div>
     </div>
 
     <footer v-if="keyword" aria-hidden="true">
       <span v-if="hits.length"><kbd>↑</kbd><kbd>↓</kbd>{{ t('bankHome.search.navigate') }}</span>
-      <span><kbd>Enter</kbd>{{ selected >= 0 ? '打开选中结果' : '提问' }}</span>
+      <span><kbd>Enter</kbd>{{ t(selected >= 0 ? 'bankHome.search.open' : mode === 'ask' ? 'bankHome.search.ask' : 'bankHome.search.submit') }}</span>
     </footer>
   </dialog>
 </template>
@@ -287,11 +353,13 @@ onBeforeUnmount(() => {
 .dismiss span{display:none}
 .palette kbd{display:inline-grid;place-items:center;min-width:18px;height:20px;padding:0 var(--app-space-1);border-radius:var(--app-radius-xs);background:var(--app-sidebar);font:500 var(--app-text-sm)/1 var(--app-font-family);box-sizing:border-box}
 .dismiss kbd{height:24px;padding-inline:var(--app-space-2)}
-.scopes{display:flex;align-items:center;flex:none;padding:var(--app-space-2);gap:var(--app-space-2);border-bottom:1px solid var(--app-line)}
-.scopes button{height:30px;padding:0 var(--app-space-3);color:var(--app-ink-2);font-size:var(--app-text-sm);border-radius:var(--app-radius-pill)}
-.scopes button span{margin-left:var(--app-space-1);color:var(--app-ink-2)}
-.scopes button:hover{background:var(--app-hover)}
-.scopes button[aria-pressed="true"]{font-weight:600;background:var(--app-selected);color:var(--app-ink)}
+.modes,.scopes{display:flex;align-items:center;flex:none;padding:var(--app-space-2);gap:var(--app-space-2)}
+.modes{padding-bottom:0}
+.scopes{border-bottom:1px solid var(--app-line)}
+.modes button,.scopes button{height:30px;padding:0 var(--app-space-3);color:var(--app-ink-2);font-size:var(--app-text-sm);border-radius:var(--app-radius-pill)}
+.modes button span,.scopes button span{margin-left:var(--app-space-1);color:var(--app-ink-2)}
+.modes button:hover,.scopes button:hover{background:var(--app-hover)}
+.modes button[aria-pressed="true"],.scopes button[aria-pressed="true"]{font-weight:600;background:var(--app-selected);color:var(--app-ink)}
 .results{min-height:0;max-height:min(70vh,680px);overflow-y:auto;overscroll-behavior:contain;padding:var(--app-space-2);scroll-padding-block:var(--app-space-2)}
 .results h2{margin:0;padding:var(--app-space-2) var(--app-space-3) var(--app-space-1);font-size:var(--app-text-sm);font-weight:500;line-height:1.5;color:var(--app-ink-2)}
 .hit{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;align-items:center;column-gap:var(--app-space-3);min-height:46px;padding:0 var(--app-space-3);border-radius:var(--app-radius-md);color:inherit;text-decoration:none;font-size:var(--app-text-lg);transition:background-color var(--app-motion-instant) var(--app-ease-out)}
@@ -305,25 +373,28 @@ onBeforeUnmount(() => {
 .pending span:nth-child(2){width:64%}
 .notice{margin:0;padding:var(--app-space-8) var(--app-space-4);text-align:center;color:var(--app-ink-2);font-size:var(--app-text-base)}
 .notice button{color:var(--app-ink);text-decoration:underline;text-underline-offset:3px}
+.more{width:calc(100% - var(--app-space-4));min-height:36px;margin:var(--app-space-1) var(--app-space-2) var(--app-space-2);border:1px solid var(--app-line);border-radius:var(--app-radius-md);color:var(--app-ink-2);font-size:var(--app-text-sm)}
+.more:hover{background:var(--app-hover);color:var(--app-ink)}
+.more:disabled{opacity:.6;cursor:default}
 footer,footer span{display:flex;align-items:center;gap:var(--app-space-1)}
 footer{flex:none;padding:var(--app-space-2) var(--app-space-5);border-top:1px solid var(--app-line);font-size:var(--app-text-sm);color:var(--app-ink-2);gap:var(--app-space-4)}
 @media(max-width:720px){
   .field{height:52px;padding:0 var(--app-space-2) 0 var(--app-space-3);gap:var(--app-space-1)}
   .field input{padding-left:var(--app-space-1)}
-  .field button,.scopes button,.notice button{min-height:44px;min-width:44px}
+  .field button,.modes button,.scopes button,.notice button{min-height:44px;min-width:44px}
   .dismiss kbd,footer{display:none}
   .dismiss span{display:block;font-size:var(--app-text-base);color:var(--app-ink)}
-  .scopes{gap:var(--app-space-3);padding-inline:var(--app-space-3);overflow-x:auto;overflow-y:hidden}
-  .scopes button{flex:none;white-space:nowrap}
+  .modes,.scopes{gap:var(--app-space-3);padding-inline:var(--app-space-3);overflow-x:auto;overflow-y:hidden}
+  .modes button,.scopes button{flex:none;white-space:nowrap}
   .hit{grid-template-columns:auto minmax(0,1fr) auto;gap:2px var(--app-space-2);min-height:44px;padding:var(--app-space-2);font-size:var(--app-text-base)}
   .hit-icon{grid-row:1/3}
   .hit :deep(.access-level){grid-row:1/3;grid-column:3}
-  .scopes button span{display:none}
+  .modes button span,.scopes button span{display:none}
   .hit-name{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;overflow-wrap:anywhere}
   .hit small{grid-column:2;max-width:none;font-size:var(--app-text-sm)}
 }
 @media(prefers-reduced-motion:reduce){
   .palette[open],.palette::backdrop{animation:none}
-  .scopes button::after,.arrow,.hit{transition:none}
+  .modes button::after,.scopes button::after,.arrow,.hit{transition:none}
 }
 </style>
