@@ -1,0 +1,896 @@
+package bankspace
+
+import (
+	"encoding/json"
+	"fmt"
+	"io"
+	"regexp"
+	"sort"
+	"strings"
+	"unicode"
+	"unicode/utf8"
+)
+
+const (
+	groundAgentMaxCitations     = 12
+	groundAgentExcerptRuneLimit = 100
+	groundAgentGenericMissing   = "该问题"
+	groundAgentDigitPattern     = `[0-9０-９]`
+	groundAgentUnitPattern      = `个百分点|百分点|个工作日|个自然日|个?小时|个?月|工作日|自然日|周岁|平方米|立方米|平方公里|公里|千米|厘米|毫米|公斤|千克|毫克|毫升|亿元|万元|千元|百元|分钟|小时|元|角|分|亿|万|千|百|年|月|日|号|天|周|时|秒钟|毫秒|秒|期|档|级|层|页|行|字|名|位|户|人|笔|次|倍|项|个|份|张|条|家|台|套|件|双|对|组|批|股|手|折|成|岁|亩|度|℃|℉|%|％|‰|‱|GB|MB|KB|TB|kg|mg|km|cm|mm|ml|L`
+)
+
+const (
+	groundAgentApprox uint16 = 1 << iota
+	groundAgentPrinciple
+	groundAgentForecast
+	groundAgentUpper
+	groundAgentLower
+	groundAgentRestrictive
+	groundAgentCaveat
+	groundAgentTarget
+	groundAgentPossible
+)
+
+type groundAgentQualifierRule struct {
+	bit     uint16
+	pattern *regexp.Regexp
+}
+
+var (
+	groundAgentSensitiveRE = sensitiveText
+	groundAgentURLRE       = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]*://|www\.|/api/|data:|mailto:|javascript:|vbscript:|tel:|file:)[^\s，。；、）]+`)
+	groundAgentLinkRE      = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)|\[([^\]]*)\]\([^)]*\)|<[^>]*>`)
+	groundAgentBareLinkRE  = regexp.MustCompile(`(?i)(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)+(?:com|cn|net|org|gov|edu|io|co)(?:[^a-z0-9]|$)`)
+	groundAgentHanRE       = regexp.MustCompile(`\p{Han}+`)
+	groundAgentWordRE      = regexp.MustCompile(`(?i)[a-z0-9]+`)
+	groundAgentSentenceRE  = regexp.MustCompile(`[^。！？!?；;\n\r]+(?:[。！？!?；;\n\r]+|$)`)
+	groundAgentNumberRE    = regexp.MustCompile(
+		`(?i)(?:` +
+			groundAgentDigitPattern + `{4}年(?:` + groundAgentDigitPattern + `{1,2}月(?:` + groundAgentDigitPattern + `{1,2}[日号])?)?` +
+			`|` + groundAgentDigitPattern + `{4}[-./／－．]` + groundAgentDigitPattern + `{1,2}[-./／－．]` + groundAgentDigitPattern + `{1,2}(?:[日号])?` +
+			`|` + groundAgentDigitPattern + `{1,2}月` + groundAgentDigitPattern + `{1,2}[日号]` +
+			`|` + groundAgentDigitPattern + `{1,2}月` +
+			`|` + groundAgentDigitPattern + `{1,2}[日号]` +
+			`|(?:[+＋\-−－]?[¥￥$€£]?|[¥￥$€£][+＋\-−－]?)(?:(?:` +
+			groundAgentDigitPattern + `{1,3}(?:[,，]` + groundAgentDigitPattern + `{3})+|` + groundAgentDigitPattern +
+			`+)(?:[.．]` + groundAgentDigitPattern + `+)?|[.．]` + groundAgentDigitPattern +
+			`+)(?:[ 　]?(?:` + groundAgentUnitPattern + `))?` +
+			`)`,
+	)
+	groundAgentDateCNRE     = regexp.MustCompile(`^(\d{4})年(\d{1,2})月(?:(\d{1,2})[日号])?$`)
+	groundAgentDateOnlyCNRE = regexp.MustCompile(`^(\d{4})年$`)
+	groundAgentDateSepRE    = regexp.MustCompile(`^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$`)
+	groundAgentDateMDRE     = regexp.MustCompile(`^(\d{1,2})月(\d{1,2})[日号]$`)
+	groundAgentDateMonthRE  = regexp.MustCompile(`^(\d{1,2})月$`)
+	groundAgentDateDayRE    = regexp.MustCompile(`^(\d{1,2})[日号]$`)
+	groundAgentPlainNumber  = regexp.MustCompile(`^([+-]?(?:\d+(?:\.\d+)?|\.\d+))(.*)$`)
+	groundAgentNegationRE   = regexp.MustCompile(`并非|并未|不是|没有|不得|不能|不应|不可|不予|无需|无须|无权|不再|拒绝|禁止|否认|尚未|未能|从未|绝不|并不|不支持|不允许|不适用|不提供|不包括|不包含|不存在|未达到|未满|未授权|未经|未上线|未生效|未确定|未规定|未明确|未提及|无明确|暂无|暂未|毋须|免收|免除|免于|勿|[不未无没非]`)
+	groundAgentNegationSkip = strings.NewReplacer(
+		"除非", "", "不过", "", "未来", "", "非常", "", "无论", "", "不断", "",
+		"不仅", "", "不但", "", "不只", "", "不管", "", "不论", "", "不光", "", "无比", "",
+	)
+	groundAgentStandaloneApproxRE = regexp.MustCompile(`(?:^|[，,：:；;\s])约(?:$|[，,：:；;\s])`)
+	groundAgentApproxSuffixRE     = regexp.MustCompile(`[0-9０-９%％年月日天周岁元万亿个项份次笔倍](?:左右|上下)`)
+	groundAgentRestrictiveOnlyRE  = regexp.MustCompile(`仅限|只限|仅限于|只限于|仅适用|只适用|仅在|只在|仅有|唯一|除外`)
+	groundAgentOnlyRestrictiveRE  = regexp.MustCompile(`只(?:能|可|对|按|提供|包含|支持|允许|针对|说明|作为|计入|算|报销|接收|面向|开放|出售|供)`)
+	groundAgentUpperSuffixRE      = regexp.MustCompile(`[0-9０-９年月日天周岁元万亿个项份次笔倍](?:以内|以下)`)
+	groundAgentLowerSuffixRE      = regexp.MustCompile(`[0-9０-９年月日天周岁元万亿个项份次笔倍]以上`)
+	groundAgentSingleRestrictive  = strings.NewReplacer(
+		"不仅", "", "不但", "", "不只", "", "至少", "", "最多", "", "至多", "",
+		"只是", "", "只要", "", "只有", "",
+	)
+	groundAgentQualifierClean = strings.NewReplacer("不仅", "", "不但", "", "不只", "")
+	groundAgentQualifierRules = []groundAgentQualifierRule{
+		{groundAgentApprox, regexp.MustCompile(`约为|大约|约莫|约计|约合|约[0-9０-９一二三四五六七八九十百千万亿半]|大概|大致`)},
+		{groundAgentPrinciple, regexp.MustCompile(`原则上|原则而言|按原则|一般原则`)},
+		{groundAgentForecast, regexp.MustCompile(`预计|预期|预估|预测|初步预计|据预计|估计`)},
+		{groundAgentUpper, regexp.MustCompile(`不超过|不高于|最多|至多|最高|上限|封顶`)},
+		{groundAgentLower, regexp.MustCompile(`不低于|不少于|至少|最少|最低|下限`)},
+		{groundAgentCaveat, regexp.MustCompile(`但|不过|然而|可是|只是`)},
+		{groundAgentTarget, regexp.MustCompile(`力争|争取|目标值|目标为|目标达|建议值|建议为|建议是|暂定|暂按|指导性`)},
+		{groundAgentPossible, regexp.MustCompile(`可能|或许|也许`)},
+	}
+	groundAgentStopTokens = map[string]struct{}{
+		"什么": {}, "多少": {}, "如何": {}, "怎么": {}, "是否": {}, "哪些": {}, "哪个": {},
+		"请问": {}, "分别": {}, "以及": {}, "或者": {}, "其中": {}, "关于": {}, "这个": {},
+		"那个": {}, "可以": {}, "需要": {}, "应当": {}, "怎样": {}, "多久": {}, "多长": {},
+	}
+)
+
+type groundAgentModelOutput struct {
+	claims  []groundAgentModelClaim
+	missing []string
+}
+
+type groundAgentModelClaim struct {
+	text     string
+	evidence []string
+}
+
+type groundAgentSegment struct {
+	start int
+	end   int
+}
+
+type groundAgentSignals struct {
+	negated    bool
+	qualifiers uint16
+}
+
+type groundAgentContext struct {
+	words      map[string]struct{}
+	numberKeys map[string]bool
+	signals    groundAgentSignals
+}
+
+type groundAgentWindow struct {
+	chunkID string
+	start   int
+	end     int
+}
+
+type groundAgentCitationState struct {
+	citations    []Citation
+	documents    []AnswerDocument
+	documentSeen map[string]bool
+	restricted   map[string]bool
+	windows      map[string]groundAgentWindow
+}
+
+type groundAgentResolvedSpan struct {
+	span     toolSpan
+	citation Citation
+	region   string
+}
+
+func groundAgentErr(format string, args ...any) error {
+	return fmt.Errorf("ground agent answer: "+format, args...)
+}
+
+func groundAgentHasControl(text string) bool {
+	return strings.IndexFunc(text, unicode.IsControl) >= 0 ||
+		strings.ContainsRune(text, '\u2028') || strings.ContainsRune(text, '\u2029')
+}
+
+func groundAgentUnsafe(text string) bool {
+	return groundAgentSensitiveRE.MatchString(text) ||
+		groundAgentURLRE.MatchString(text) ||
+		groundAgentLinkRE.MatchString(text) ||
+		groundAgentBareLinkRE.MatchString(text)
+}
+
+func groundAgentExactKeys(object map[string]json.RawMessage, expected ...string) bool {
+	if len(object) != len(expected) {
+		return false
+	}
+	for _, key := range expected {
+		if _, exists := object[key]; !exists {
+			return false
+		}
+	}
+	return true
+}
+
+func groundAgentStringArray(raw json.RawMessage) ([]string, error) {
+	trimmed := strings.TrimSpace(string(raw))
+	if trimmed == "" || trimmed[0] != '[' {
+		return nil, groundAgentErr("value must be an array")
+	}
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return nil, groundAgentErr("value must be an array")
+	}
+	values := make([]string, 0, len(items))
+	for _, item := range items {
+		trimmedItem := strings.TrimSpace(string(item))
+		if trimmedItem == "" || trimmedItem[0] != '"' {
+			return nil, groundAgentErr("array item must be a string")
+		}
+		var value string
+		if err := json.Unmarshal([]byte(trimmedItem), &value); err != nil {
+			return nil, groundAgentErr("array item must be a string")
+		}
+		values = append(values, value)
+	}
+	return values, nil
+}
+
+func groundAgentScanJSON(decoder *json.Decoder) error {
+	token, err := decoder.Token()
+	if err != nil {
+		return err
+	}
+	delimiter, isDelimiter := token.(json.Delim)
+	if !isDelimiter {
+		return nil
+	}
+	if delimiter != '{' && delimiter != '[' {
+		return groundAgentErr("response contains an unexpected JSON delimiter")
+	}
+	seen := make(map[string]bool)
+	for decoder.More() {
+		if delimiter == '{' {
+			keyToken, keyErr := decoder.Token()
+			if keyErr != nil {
+				return keyErr
+			}
+			key, ok := keyToken.(string)
+			if !ok || seen[key] {
+				return groundAgentErr("response contains an invalid or duplicate JSON key")
+			}
+			seen[key] = true
+		}
+		if scanErr := groundAgentScanJSON(decoder); scanErr != nil {
+			return scanErr
+		}
+	}
+	closing, closeErr := decoder.Token()
+	expected := json.Delim(']')
+	if delimiter == '{' {
+		expected = '}'
+	}
+	if closeErr != nil || closing != expected {
+		return groundAgentErr("response contains an unterminated JSON container")
+	}
+	return nil
+}
+
+func groundAgentParseModelOutput(raw string) (groundAgentModelOutput, error) {
+	if !utf8.ValidString(raw) {
+		return groundAgentModelOutput{}, groundAgentErr("response is not valid UTF-8")
+	}
+	decoder := json.NewDecoder(strings.NewReader(raw))
+	decoder.UseNumber()
+	if err := groundAgentScanJSON(decoder); err != nil {
+		return groundAgentModelOutput{}, groundAgentErr("response is not valid JSON")
+	}
+	if _, err := decoder.Token(); err != io.EOF {
+		return groundAgentModelOutput{}, groundAgentErr("response contains trailing data")
+	}
+	var root map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(raw), &root); err != nil || root == nil ||
+		!groundAgentExactKeys(root, "claims", "missing") {
+		return groundAgentModelOutput{}, groundAgentErr("response must contain exactly claims and missing")
+	}
+	var claimsValue []json.RawMessage
+	claimsRaw := strings.TrimSpace(string(root["claims"]))
+	if claimsRaw == "" || claimsRaw[0] != '[' || json.Unmarshal(root["claims"], &claimsValue) != nil {
+		return groundAgentModelOutput{}, groundAgentErr("claims and missing must be arrays")
+	}
+	missingValue, missingErr := groundAgentStringArray(root["missing"])
+	if missingErr != nil {
+		return groundAgentModelOutput{}, missingErr
+	}
+	output := groundAgentModelOutput{
+		claims:  make([]groundAgentModelClaim, 0, len(claimsValue)),
+		missing: make([]string, 0, len(missingValue)),
+	}
+	for claimIndex, claimValue := range claimsValue {
+		var claimObject map[string]json.RawMessage
+		if json.Unmarshal(claimValue, &claimObject) != nil || claimObject == nil ||
+			!groundAgentExactKeys(claimObject, "text", "evidence") {
+			return groundAgentModelOutput{}, groundAgentErr("claim %d must contain exactly text and evidence", claimIndex)
+		}
+		var text string
+		if json.Unmarshal(claimObject["text"], &text) != nil {
+			return groundAgentModelOutput{}, groundAgentErr("claim %d text must be a string", claimIndex)
+		}
+		text = strings.TrimSpace(text)
+		hasContent := strings.IndexFunc(text, func(char rune) bool {
+			return unicode.IsLetter(char) || unicode.IsNumber(char)
+		}) >= 0
+		if text == "" || !hasContent || strings.ContainsAny(text, "[]【】") || groundAgentHasControl(text) || groundAgentUnsafe(text) {
+			return groundAgentModelOutput{}, groundAgentErr("claim %d text is unsafe or empty", claimIndex)
+		}
+		evidence, evidenceErr := groundAgentStringArray(claimObject["evidence"])
+		if evidenceErr != nil || len(evidence) == 0 {
+			return groundAgentModelOutput{}, groundAgentErr("claim %d evidence must be a non-empty array", claimIndex)
+		}
+		for evidenceIndex, evidenceID := range evidence {
+			if evidenceID == "" || strings.TrimSpace(evidenceID) != evidenceID || groundAgentHasControl(evidenceID) {
+				return groundAgentModelOutput{}, groundAgentErr("claim %d evidence %d is invalid", claimIndex, evidenceIndex)
+			}
+		}
+		output.claims = append(output.claims, groundAgentModelClaim{text: text, evidence: evidence})
+	}
+	for _, missingName := range missingValue {
+		output.missing = append(output.missing, strings.TrimSpace(missingName))
+	}
+	return output, nil
+}
+
+func groundAgentIndexSpans(spans []toolSpan) (map[string]toolSpan, error) {
+	indexed := make(map[string]toolSpan, len(spans))
+	for _, span := range spans {
+		if span.ID == "" {
+			continue
+		}
+		if _, exists := indexed[span.ID]; exists {
+			return nil, groundAgentErr("duplicate tool span ID %q", span.ID)
+		}
+		indexed[span.ID] = span
+	}
+	return indexed, nil
+}
+
+func groundAgentValidateSpan(span toolSpan) error {
+	if span.ID == "" || strings.TrimSpace(span.Citation.Sentence) == "" || !utf8.ValidString(span.Citation.Sentence) {
+		return groundAgentErr("tool span %q has no valid source sentence", span.ID)
+	}
+	if span.Citation.Start < 0 || span.Citation.End <= span.Citation.Start ||
+		span.Citation.End-span.Citation.Start != utf8.RuneCountInString(span.Citation.Sentence) {
+		return groundAgentErr("tool span %q has an invalid citation range", span.ID)
+	}
+	if span.Source.ID != "" && span.Citation.DocumentID != "" && span.Source.ID != span.Citation.DocumentID {
+		return groundAgentErr("tool span %q document metadata disagrees", span.ID)
+	}
+	return nil
+}
+
+func groundAgentSearchOnly(span toolSpan) bool {
+	return span.Restricted || (!span.Source.Readable && span.Action == "search_knowledge")
+}
+
+func groundAgentNormalizeFullwidth(text string) string {
+	return strings.Map(func(char rune) rune {
+		switch {
+		case char >= '０' && char <= '９':
+			return '0' + (char - '０')
+		case char == '，':
+			return ','
+		case char == '．':
+			return '.'
+		case char == '％':
+			return '%'
+		case char == '＋':
+			return '+'
+		case char == '－' || char == '−':
+			return '-'
+		case char == '／':
+			return '/'
+		case char == '　':
+			return ' '
+		default:
+			return char
+		}
+	}, text)
+}
+
+func groundAgentCanonicalDecimal(value string) string {
+	sign := ""
+	if value != "" && (value[0] == '+' || value[0] == '-') {
+		sign = value[:1]
+		value = value[1:]
+	}
+	integerPart, fractionPart, _ := strings.Cut(value, ".")
+	integerPart = strings.TrimLeft(integerPart, "0")
+	if integerPart == "" {
+		integerPart = "0"
+	}
+	fractionPart = strings.TrimRight(fractionPart, "0")
+	canonical := integerPart
+	if fractionPart != "" {
+		canonical += "." + fractionPart
+	}
+	if sign == "-" && canonical != "0" {
+		return "-" + canonical
+	}
+	return canonical
+}
+
+func groundAgentNormalizeNumber(raw string) (string, bool) {
+	normalized := strings.ReplaceAll(groundAgentNormalizeFullwidth(raw), " ", "")
+	if matches := groundAgentDateCNRE.FindStringSubmatch(normalized); matches != nil {
+		if matches[3] == "" {
+			return fmt.Sprintf("date:%s-%s:", matches[1], matches[2]), true
+		}
+		return fmt.Sprintf("date:%s-%s-%s", matches[1], matches[2], matches[3]), true
+	}
+	if matches := groundAgentDateOnlyCNRE.FindStringSubmatch(normalized); matches != nil {
+		return "year:" + matches[1], true
+	}
+	if matches := groundAgentDateSepRE.FindStringSubmatch(normalized); matches != nil {
+		return fmt.Sprintf("date:%s-%s-%s", matches[1], matches[2], matches[3]), true
+	}
+	if matches := groundAgentDateMDRE.FindStringSubmatch(normalized); matches != nil {
+		return fmt.Sprintf("monthday:%s-%s", matches[1], matches[2]), true
+	}
+	if matches := groundAgentDateMonthRE.FindStringSubmatch(normalized); matches != nil {
+		return "month:" + matches[1], true
+	}
+	if matches := groundAgentDateDayRE.FindStringSubmatch(normalized); matches != nil {
+		return "day:" + matches[1], true
+	}
+	body := strings.ReplaceAll(normalized, ",", "")
+	sign := ""
+	if body != "" && (body[0] == '+' || body[0] == '-') {
+		sign, body = body[:1], body[1:]
+	}
+	currency := ""
+	if body != "" {
+		first, width := utf8.DecodeRuneInString(body)
+		if strings.ContainsRune("¥￥$€£", first) {
+			currency = string(first)
+			if first == '￥' {
+				currency = "¥"
+			}
+			body = body[width:]
+		}
+	}
+	plain := groundAgentPlainNumber.FindStringSubmatch(sign + body)
+	if plain == nil {
+		return "", false
+	}
+	return "number:" + groundAgentCanonicalDecimal(plain[1]) + ":" + currency + strings.ToLower(plain[2]), true
+}
+
+func groundAgentNumericKeys(text string) []string {
+	matches := groundAgentNumberRE.FindAllStringIndex(text, -1)
+	keys := make([]string, 0, len(matches))
+	for _, match := range matches {
+		key, ok := groundAgentNormalizeNumber(text[match[0]:match[1]])
+		if !ok {
+			continue
+		}
+		keys = append(keys, key)
+	}
+	return keys
+}
+
+func (signals *groundAgentSignals) merge(other groundAgentSignals) {
+	signals.negated = signals.negated || other.negated
+	signals.qualifiers |= other.qualifiers
+}
+
+func (signals groundAgentSignals) empty() bool {
+	return !signals.negated && signals.qualifiers == 0
+}
+
+func (signals groundAgentSignals) equal(other groundAgentSignals) bool {
+	return signals == other
+}
+
+func (signals groundAgentSignals) subsetOf(other groundAgentSignals) bool {
+	return (!signals.negated || other.negated) && signals.qualifiers&^other.qualifiers == 0
+}
+
+func groundAgentSignalsFromText(text string) groundAgentSignals {
+	signals := groundAgentSignals{}
+	if groundAgentNegationRE.MatchString(groundAgentNegationSkip.Replace(text)) {
+		signals.negated = true
+	}
+	qualifierText := groundAgentQualifierClean.Replace(text)
+	for _, rule := range groundAgentQualifierRules {
+		if rule.pattern.MatchString(qualifierText) {
+			signals.qualifiers |= rule.bit
+		}
+	}
+	if groundAgentUpperSuffixRE.MatchString(qualifierText) {
+		signals.qualifiers |= groundAgentUpper
+	}
+	if groundAgentLowerSuffixRE.MatchString(qualifierText) {
+		signals.qualifiers |= groundAgentLower
+	}
+	if groundAgentApproxSuffixRE.MatchString(qualifierText) {
+		signals.qualifiers |= groundAgentApprox
+	}
+	if groundAgentStandaloneApproxRE.MatchString(qualifierText) {
+		signals.qualifiers |= groundAgentApprox
+	}
+	restrictiveText := groundAgentSingleRestrictive.Replace(qualifierText)
+	if groundAgentRestrictiveOnlyRE.MatchString(restrictiveText) || strings.Contains(restrictiveText, "仅") ||
+		groundAgentOnlyRestrictiveRE.MatchString(restrictiveText) {
+		signals.qualifiers |= groundAgentRestrictive
+	}
+	return signals
+}
+
+func groundAgentSentenceSegments(runes []rune) []groundAgentSegment {
+	text := string(runes)
+	matches := groundAgentSentenceRE.FindAllStringIndex(text, -1)
+	segments := make([]groundAgentSegment, 0, len(matches))
+	for _, match := range matches {
+		start := utf8.RuneCountInString(text[:match[0]])
+		end := start + utf8.RuneCountInString(text[match[0]:match[1]])
+		segments = append(segments, groundAgentSegment{start: start, end: end})
+	}
+	return segments
+}
+
+func groundAgentTrimSegment(runes []rune, segment groundAgentSegment) (groundAgentSegment, bool) {
+	for segment.start < segment.end && unicode.IsSpace(runes[segment.start]) {
+		segment.start++
+	}
+	for segment.end > segment.start && unicode.IsSpace(runes[segment.end-1]) {
+		segment.end--
+	}
+	return segment, segment.start < segment.end
+}
+
+func groundAgentSentenceTexts(text string) []string {
+	runes := []rune(text)
+	sentences := make([]string, 0)
+	for _, segment := range groundAgentSentenceSegments(runes) {
+		if trimmed, ok := groundAgentTrimSegment(runes, segment); ok {
+			sentences = append(sentences, string(runes[trimmed.start:trimmed.end]))
+		}
+	}
+	return sentences
+}
+
+func groundAgentWordTokens(text string) map[string]struct{} {
+	tokens := make(map[string]struct{})
+	lower := strings.ToLower(text)
+	for _, phrase := range groundAgentHanRE.FindAllString(lower, -1) {
+		runes := []rune(phrase)
+		for index := 0; index+1 < len(runes); index++ {
+			pair := string(runes[index : index+2])
+			if _, stopped := groundAgentStopTokens[pair]; !stopped {
+				tokens[pair] = struct{}{}
+			}
+		}
+	}
+	for _, word := range groundAgentWordRE.FindAllString(lower, -1) {
+		if len(word) >= 2 {
+			tokens[word] = struct{}{}
+		}
+	}
+	return tokens
+}
+
+func groundAgentWordOverlap(left, right map[string]struct{}) int {
+	score := 0
+	for token := range left {
+		if _, exists := right[token]; exists {
+			score++
+		}
+	}
+	return score
+}
+
+func groundAgentSelectCitation(claim string, span toolSpan) (Citation, string, error) {
+	runes := []rune(span.Citation.Sentence)
+	if groundAgentSearchOnly(span) && len(runes) > groundAgentExcerptRuneLimit {
+		runes = runes[:groundAgentExcerptRuneLimit]
+	}
+	if len(runes) == 0 {
+		return Citation{}, "", groundAgentErr("tool span %q has no usable excerpt", span.ID)
+	}
+	claimNumbers := make(map[string]bool)
+	for _, key := range groundAgentNumericKeys(claim) {
+		claimNumbers[key] = true
+	}
+	claimWords := groundAgentWordTokens(claim)
+	bestScore := 0
+	selected := groundAgentSegment{start: 0, end: len(runes)}
+	// A single claim can compare facts in different sentences of one span.
+	// Keep a contiguous source interval containing all the referenced values.
+	numericStart, numericEnd := len(runes), 0
+	for _, sentence := range groundAgentSentenceSegments(runes) {
+		trimmed, ok := groundAgentTrimSegment(runes, sentence)
+		if !ok {
+			continue
+		}
+		candidate := string(runes[trimmed.start:trimmed.end])
+		if groundAgentUnsafe(candidate) {
+			continue
+		}
+		score := 0
+		seenNumbers := make(map[string]bool)
+		for _, key := range groundAgentNumericKeys(candidate) {
+			if claimNumbers[key] && !seenNumbers[key] {
+				score += 100
+				seenNumbers[key] = true
+				numericStart = min(numericStart, trimmed.start)
+				numericEnd = max(numericEnd, trimmed.end)
+			}
+		}
+		score += groundAgentWordOverlap(claimWords, groundAgentWordTokens(candidate))
+		if score > bestScore {
+			bestScore = score
+			selected = trimmed
+		}
+	}
+	selected.start = min(selected.start, numericStart)
+	selected.end = max(selected.end, numericEnd)
+	if groundAgentUnsafe(string(runes[selected.start:selected.end])) {
+		return Citation{}, "", groundAgentErr("tool span %q excerpt contains disallowed content", span.ID)
+	}
+	citation := span.Citation
+	citation.Start = span.Citation.Start + selected.start
+	citation.End = span.Citation.Start + selected.end
+	citation.Sentence = string(runes[selected.start:selected.end])
+	return citation, citation.Sentence, nil
+}
+
+func groundAgentSourceContexts(regions []string) []groundAgentContext {
+	contexts := make([]groundAgentContext, 0)
+	for _, region := range regions {
+		for _, sentence := range groundAgentSentenceTexts(region) {
+			numberKeys := make(map[string]bool)
+			for _, key := range groundAgentNumericKeys(sentence) {
+				numberKeys[key] = true
+			}
+			contexts = append(contexts, groundAgentContext{
+				words:      groundAgentWordTokens(sentence),
+				numberKeys: numberKeys,
+				signals:    groundAgentSignalsFromText(sentence),
+			})
+		}
+	}
+	return contexts
+}
+
+func groundAgentValidateSupport(claim string, regions []string) error {
+	contexts := groundAgentSourceContexts(regions)
+	global := groundAgentSignals{}
+	for _, context := range contexts {
+		global.merge(context.signals)
+	}
+	for _, key := range groundAgentNumericKeys(claim) {
+		found := false
+		for _, context := range contexts {
+			if context.numberKeys[key] {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return groundAgentErr("claim contains an unsupported number or unit")
+		}
+	}
+	for _, sentence := range groundAgentSentenceTexts(claim) {
+		claimSignals := groundAgentSignalsFromText(sentence)
+		sentenceNumbers := groundAgentNumericKeys(sentence)
+		if len(sentenceNumbers) > 0 {
+			distinctNumbers := make(map[string]bool)
+			for _, key := range sentenceNumbers {
+				distinctNumbers[key] = true
+			}
+			for _, key := range sentenceNumbers {
+				expected := groundAgentSignals{}
+				found := false
+				for _, context := range contexts {
+					if context.numberKeys[key] {
+						found = true
+						expected.merge(context.signals)
+					}
+				}
+				matches := claimSignals.equal(expected)
+				if len(distinctNumbers) > 1 {
+					matches = expected.subsetOf(claimSignals)
+				}
+				if !found || !matches {
+					return groundAgentErr("claim changes a number's negation or qualifier")
+				}
+			}
+			continue
+		}
+		claimWords := groundAgentWordTokens(sentence)
+		bestScore := 0
+		expected := groundAgentSignals{}
+		for _, context := range contexts {
+			score := groundAgentWordOverlap(claimWords, context.words)
+			if score > bestScore {
+				bestScore = score
+				expected = groundAgentSignals{}
+				expected.merge(context.signals)
+			} else if score > 0 && score == bestScore {
+				expected.merge(context.signals)
+			}
+		}
+		if bestScore > 0 {
+			if !claimSignals.equal(expected) {
+				return groundAgentErr("claim changes a related negation or qualifier")
+			}
+			continue
+		}
+		if !claimSignals.empty() && !claimSignals.subsetOf(global) {
+			return groundAgentErr("claim contains an unsupported negation or qualifier")
+		}
+	}
+	return nil
+}
+
+func groundAgentCloneDocument(document AnswerDocument) AnswerDocument {
+	if document.Classification != nil {
+		classification := *document.Classification
+		document.Classification = &classification
+	}
+	return document
+}
+
+func groundAgentCloneDocuments(documents []AnswerDocument) []AnswerDocument {
+	if documents == nil {
+		return nil
+	}
+	cloned := make([]AnswerDocument, len(documents))
+	for index, document := range documents {
+		cloned[index] = groundAgentCloneDocument(document)
+	}
+	return cloned
+}
+
+func groundAgentCopyAnswer(base Answer) Answer {
+	result := base
+	result.Retrieved = groundAgentCloneDocuments(base.Retrieved)
+	result.Documents = []AnswerDocument{}
+	result.Citations = []Citation{}
+	result.Parts = nil
+	result.GeneratedAnswer = ""
+	if base.RerankModel != nil {
+		rerankModel := *base.RerankModel
+		result.RerankModel = &rerankModel
+	}
+	if base.Retrieval != nil {
+		retrieval := *base.Retrieval
+		result.Retrieval = &retrieval
+	}
+	return result
+}
+
+func groundAgentDocumentKey(span toolSpan) string {
+	if span.Source.ID != "" {
+		return span.Source.ID
+	}
+	if span.Citation.DocumentID != "" {
+		return span.Citation.DocumentID
+	}
+	return "span:" + span.ID
+}
+
+func newGroundAgentCitationState() *groundAgentCitationState {
+	return &groundAgentCitationState{
+		citations:    make([]Citation, 0),
+		documents:    make([]AnswerDocument, 0),
+		documentSeen: make(map[string]bool),
+		restricted:   make(map[string]bool),
+		windows:      make(map[string]groundAgentWindow),
+	}
+}
+
+func (state *groundAgentCitationState) add(span toolSpan, citation Citation) (int, error) {
+	docKey := groundAgentDocumentKey(span)
+	if groundAgentSearchOnly(span) || state.restricted[docKey] {
+		window := groundAgentWindow{chunkID: span.Citation.ChunkID, start: span.Citation.Start, end: span.Citation.End}
+		if existing, exists := state.windows[docKey]; exists && existing != window {
+			return 0, groundAgentErr("search-only document %q used more than one excerpt window", docKey)
+		}
+		state.restricted[docKey] = true
+		state.windows[docKey] = window
+	}
+	for index, existing := range state.citations {
+		if existing == citation {
+			return index, nil
+		}
+	}
+	if len(state.citations) >= groundAgentMaxCitations {
+		return 0, groundAgentErr("citation limit exceeded")
+	}
+	state.citations = append(state.citations, citation)
+	if !state.documentSeen[docKey] {
+		state.documentSeen[docKey] = true
+		state.documents = append(state.documents, groundAgentCloneDocument(span.Source))
+	}
+	return len(state.citations) - 1, nil
+}
+
+func groundAgentMissingLabel(question, missing string) string {
+	if missing == "" || utf8.RuneCountInString(missing) > 40 || groundAgentHasControl(missing) ||
+		groundAgentUnsafe(missing) || strings.ContainsAny(missing, "。！？!?；;，,") ||
+		!strings.Contains(question, missing) {
+		return groundAgentGenericMissing
+	}
+	return missing
+}
+
+func groundAgentUniqueSorted(indices []int) []int {
+	seen := make(map[int]bool, len(indices))
+	result := make([]int, 0, len(indices))
+	for _, index := range indices {
+		if !seen[index] {
+			seen[index] = true
+			result = append(result, index)
+		}
+	}
+	sort.Ints(result)
+	return result
+}
+
+func groundAgentCloneParts(parts []AnswerPart) []AnswerPart {
+	if len(parts) == 0 {
+		return nil
+	}
+	cloned := make([]AnswerPart, len(parts))
+	for index, part := range parts {
+		cloned[index] = AnswerPart{Field: part.Field, Citations: append([]int(nil), part.Citations...)}
+		if cloned[index].Citations == nil {
+			cloned[index].Citations = []int{}
+		}
+	}
+	return cloned
+}
+
+func groundAgentAnswer(base Answer, raw string, spans []toolSpan) ([]Answer, error) {
+	modelOutput, err := groundAgentParseModelOutput(raw)
+	if err != nil {
+		return nil, err
+	}
+	if len(modelOutput.claims) == 0 {
+		return nil, nil
+	}
+	indexedSpans, err := groundAgentIndexSpans(spans)
+	if err != nil {
+		return nil, err
+	}
+	missingParts := make([]AnswerPart, 0, len(modelOutput.missing))
+	for _, missing := range modelOutput.missing {
+		missingParts = append(missingParts, AnswerPart{
+			Field:     groundAgentMissingLabel(base.Question, missing),
+			Citations: []int{},
+		})
+	}
+	state := newGroundAgentCitationState()
+	claimParts := make([]AnswerPart, 0, len(modelOutput.claims))
+	generatedSentences := make([]string, 0, len(modelOutput.claims))
+	restrictedRunes := make(map[string]int)
+	snapshots := make([]Answer, 0, len(modelOutput.claims))
+	for claimIndex, claim := range modelOutput.claims {
+		resolved := make([]groundAgentResolvedSpan, 0, len(claim.evidence))
+		regions := make([]string, 0, len(claim.evidence))
+		seenEvidence := make(map[string]bool, len(claim.evidence))
+		for evidenceIndex, evidenceID := range claim.evidence {
+			if seenEvidence[evidenceID] {
+				continue
+			}
+			seenEvidence[evidenceID] = true
+			span, exists := indexedSpans[evidenceID]
+			if !exists {
+				return nil, groundAgentErr("claim %d evidence %d references an unknown span", claimIndex, evidenceIndex)
+			}
+			if err := groundAgentValidateSpan(span); err != nil {
+				return nil, err
+			}
+			if groundAgentSearchOnly(span) {
+				key := groundAgentDocumentKey(span)
+				restrictedRunes[key] += utf8.RuneCountInString(claim.text)
+				if restrictedRunes[key] > groundAgentExcerptRuneLimit {
+					return nil, groundAgentErr("search-only answer exceeds the excerpt limit")
+				}
+			}
+			citation, region, selectErr := groundAgentSelectCitation(claim.text, span)
+			if selectErr != nil {
+				return nil, selectErr
+			}
+			resolved = append(resolved, groundAgentResolvedSpan{span: span, citation: citation, region: region})
+			regions = append(regions, region)
+		}
+		if err := groundAgentValidateSupport(claim.text, regions); err != nil {
+			return nil, err
+		}
+		claimCitationIndices := make([]int, 0, len(resolved))
+		for _, item := range resolved {
+			index, addErr := state.add(item.span, item.citation)
+			if addErr != nil {
+				return nil, addErr
+			}
+			claimCitationIndices = append(claimCitationIndices, index)
+		}
+		claimCitationIndices = groundAgentUniqueSorted(claimCitationIndices)
+		var markers strings.Builder
+		for _, index := range claimCitationIndices {
+			fmt.Fprintf(&markers, "[%d]", index+1)
+		}
+		generatedSentences = append(generatedSentences, claim.text+markers.String())
+		claimParts = append(claimParts, AnswerPart{Field: "", Citations: append([]int(nil), claimCitationIndices...)})
+		snapshot := groundAgentCopyAnswer(base)
+		snapshot.Outcome = "answer"
+		snapshot.Partial = base.Partial || len(missingParts) > 0
+		snapshot.GeneratedAnswer = strings.Join(generatedSentences, "\n")
+		snapshot.Documents = groundAgentCloneDocuments(state.documents)
+		snapshot.Citations = append([]Citation(nil), state.citations...)
+		snapshot.Parts = append(groundAgentCloneParts(claimParts), groundAgentCloneParts(missingParts)...)
+		snapshots = append(snapshots, snapshot)
+	}
+	return snapshots, nil
+}

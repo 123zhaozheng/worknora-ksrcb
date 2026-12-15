@@ -1,0 +1,248 @@
+package bankspace
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/stretchr/testify/require"
+)
+
+func groundAgentTestSpan(id, documentID, sentence string, start int, readable bool) toolSpan {
+	return toolSpan{
+		ID: id,
+		Source: AnswerDocument{
+			ID:       documentID,
+			Title:    "合成资料-" + documentID,
+			Readable: readable,
+		},
+		Citation: Citation{
+			DocumentID: documentID,
+			ChunkID:    "chunk-" + documentID,
+			ChunkIndex: 1,
+			Revision:   2,
+			Start:      start,
+			End:        start + utf8.RuneCountInString(sentence),
+			Sentence:   sentence,
+		},
+	}
+}
+
+func TestGroundAgentAnswerParaphraseAndRelevantCitation(t *testing.T) {
+	span := groundAgentTestSpan(
+		"e1",
+		"doc-paraphrase",
+		"前言。示例服务允许个人客户办理。其他说明不适用。",
+		20,
+		true,
+	)
+	base := Answer{
+		ID:          "answer-paraphrase",
+		Question:    "个人如何申请示例服务？",
+		Scope:       SpacePersonal,
+		Outcome:     "none",
+		Watermarked: true,
+	}
+	raw := `{"claims":[{"text":"个人能够申请该服务","evidence":["e1"]}],"missing":[]}`
+	snapshots, err := groundAgentAnswer(base, raw, []toolSpan{span})
+	require.NoError(t, err)
+	require.Len(t, snapshots, 1)
+	answer := snapshots[0]
+	require.Equal(t, base.ID, answer.ID)
+	require.Equal(t, base.Question, answer.Question)
+	require.True(t, answer.Watermarked)
+	require.Equal(t, "answer", answer.Outcome)
+	require.False(t, answer.Partial)
+	require.Equal(t, "个人能够申请该服务[1]", answer.GeneratedAnswer)
+	require.Len(t, answer.Documents, 1)
+	require.Equal(t, "doc-paraphrase", answer.Documents[0].ID)
+	require.Len(t, answer.Citations, 1)
+	offset := utf8.RuneCountInString("前言。")
+	quote := "示例服务允许个人客户办理。"
+	require.Equal(t, 20+offset, answer.Citations[0].Start)
+	require.Equal(t, 20+offset+utf8.RuneCountInString(quote), answer.Citations[0].End)
+	require.Equal(t, quote, answer.Citations[0].Sentence)
+	require.Equal(t, []AnswerPart{{Field: "", Citations: []int{0}}}, answer.Parts)
+}
+
+func TestGroundAgentAnswerRetainsBothDatesInSameChunk(t *testing.T) {
+	span := groundAgentTestSpan("e1", "two-events", "首期登记日为2026年4月1日。确认日为2026年5月2日。", 20, true)
+	raw := `{"claims":[{"text":"2026年4月1日登记，2026年5月2日确认。","evidence":["e1"]}],"missing":[]}`
+	snapshots, err := groundAgentAnswer(Answer{Question: "何时登记并确认？"}, raw, []toolSpan{span})
+	require.NoError(t, err)
+	require.Len(t, snapshots, 1)
+	require.Equal(t, span.Citation, snapshots[0].Citations[0])
+}
+
+func TestGroundAgentAnswerMergesEvidenceAcrossSpans(t *testing.T) {
+	first := groundAgentTestSpan("e1", "doc-term", "无关说明。方案甲期限为12个月。", 10, true)
+	second := groundAgentTestSpan("e2", "doc-rate", "方案甲年化费率预计为3.20%。", 30, true)
+	raw := `{"claims":[` +
+		`{"text":"方案甲期限为12个月","evidence":["e1"]},` +
+		`{"text":"方案甲期限12个月且年化费率预计为3.2%","evidence":["e2","e1"]}` +
+		`],"missing":[]}`
+	snapshots, err := groundAgentAnswer(Answer{Question: "方案甲期限和费率如何？"}, raw, []toolSpan{first, second})
+	require.NoError(t, err)
+	require.Len(t, snapshots, 2)
+	require.Equal(t, "方案甲期限为12个月[1]", snapshots[0].GeneratedAnswer)
+	last := snapshots[1]
+	require.Equal(t, "方案甲期限为12个月[1]\n方案甲期限12个月且年化费率预计为3.2%[1][2]", last.GeneratedAnswer)
+	require.Equal(t, []string{"doc-term", "doc-rate"}, []string{last.Documents[0].ID, last.Documents[1].ID})
+	require.Len(t, last.Citations, 2)
+	require.Equal(t, "方案甲期限为12个月。", last.Citations[0].Sentence)
+	require.Equal(t, "方案甲年化费率预计为3.20%。", last.Citations[1].Sentence)
+	require.Equal(t, []AnswerPart{
+		{Field: "", Citations: []int{0}},
+		{Field: "", Citations: []int{0, 1}},
+	}, last.Parts)
+	require.False(t, last.Partial)
+}
+
+func TestGroundAgentAnswerKeepsRelatedQualifiersAndNegation(t *testing.T) {
+	qualifierSpan := groundAgentTestSpan("e1", "doc-qualifier", "预计方案乙期限约为12个月。", 5, true)
+	negationSpan := groundAgentTestSpan("e2", "doc-negation", "方案丁不得提前终止。", 8, true)
+	unrelatedSpan := groundAgentTestSpan(
+		"e3",
+		"doc-unrelated",
+		"原则上旧方案暂停。\n方案丙期限为18个月。",
+		12,
+		true,
+	)
+	raw := `{"claims":[` +
+		`{"text":"预计方案乙期限大约12个月","evidence":["e1"]},` +
+		`{"text":"方案丁不允许提前终止","evidence":["e2"]},` +
+		`{"text":"方案丙期限为18个月","evidence":["e3"]}` +
+		`],"missing":[]}`
+	snapshots, err := groundAgentAnswer(
+		Answer{Question: "合成限定语问题"},
+		raw,
+		[]toolSpan{qualifierSpan, negationSpan, unrelatedSpan},
+	)
+	require.NoError(t, err)
+	require.Len(t, snapshots, 3)
+	last := snapshots[2]
+	require.Equal(t, "预计方案乙期限大约12个月[1]\n方案丁不允许提前终止[2]\n方案丙期限为18个月[3]", last.GeneratedAnswer)
+	require.Equal(t, "方案丙期限为18个月。", last.Citations[2].Sentence)
+}
+
+func TestGroundAgentAnswerRejectsWrongFactsAndMissingConditions(t *testing.T) {
+	cases := []struct {
+		name     string
+		sentence string
+		claim    string
+	}{
+		{"wrong_number", "方案甲期限为12个月。", "方案甲期限为24个月"},
+		{"wrong_unit", "方案甲期限为12个月。", "方案甲期限为12年"},
+		{"missing_percent_unit", "方案甲费率为3.2%。", "方案甲费率为3.2"},
+		{"partial_decimal", "方案甲费率为3.25%。", "方案甲费率为3.2%"},
+		{"date_fragment", "方案丁统计日为2026年3月5日。", "方案丁统计日为2026年3月"},
+		{"omitted_forecast", "预计方案乙期限约为12个月。", "方案乙期限为12个月"},
+		{"omitted_approx", "方案乙期限约为12个月。", "方案乙期限为12个月"},
+		{"omitted_principle", "原则上，方案乙允许办理。", "方案乙允许办理"},
+		{"flipped_negation", "方案丁不支持提前终止。", "方案丁支持提前终止"},
+		{"unsupported_qualifier", "方案乙期限为12个月。", "预计方案乙期限约为12个月"},
+	}
+	for _, testCase := range cases {
+		t.Run(testCase.name, func(t *testing.T) {
+			span := groundAgentTestSpan("e1", "doc-reject", testCase.sentence, 10, true)
+			raw := fmt.Sprintf(`{"claims":[{"text":%q,"evidence":["e1"]}],"missing":[]}`, testCase.claim)
+			snapshots, err := groundAgentAnswer(Answer{Question: "合成校验问题"}, raw, []toolSpan{span})
+			require.Error(t, err)
+			require.Nil(t, snapshots)
+		})
+	}
+}
+
+func TestGroundAgentAnswerSearchOnlyUsesFixedExcerptWindow(t *testing.T) {
+	sentence := strings.Repeat("示", 40) + "额度为100元" + strings.Repeat("附", 60) + "。"
+	span := groundAgentTestSpan("e1", "doc-excerpt", sentence, 50, false)
+	span.Restricted = true
+	raw := `{"claims":[{"text":"额度为100元","evidence":["e1"]}],"missing":[]}`
+	snapshots, err := groundAgentAnswer(Answer{Question: "合成摘答"}, raw, []toolSpan{span})
+	require.NoError(t, err)
+	require.Len(t, snapshots, 1)
+	require.Equal(t, 50, snapshots[0].Citations[0].Start)
+	require.Equal(t, 50+100, snapshots[0].Citations[0].End)
+	require.Equal(t, 100, utf8.RuneCountInString(snapshots[0].Citations[0].Sentence))
+
+	beyond := groundAgentTestSpan("e2", "doc-beyond", strings.Repeat("甲", 100)+"额度为100元。", 5, false)
+	beyond.Restricted = true
+	snapshots, err = groundAgentAnswer(Answer{Question: "合成摘答"}, raw, []toolSpan{beyond})
+	require.Error(t, err)
+	require.Nil(t, snapshots)
+
+	firstWindow := groundAgentTestSpan("e1", "doc-window", "示例甲项成立。", 10, false)
+	firstWindow.Restricted = true
+	secondWindow := groundAgentTestSpan("e2", "doc-window", "示例乙项成立。", 60, false)
+	secondWindow.Restricted = true
+	secondWindow.Citation.ChunkID = "chunk-other"
+	raw = `{"claims":[{"text":"示例甲项成立","evidence":["e1"]},{"text":"示例乙项成立","evidence":["e2"]}],"missing":[]}`
+	snapshots, err = groundAgentAnswer(Answer{Question: "合成窗口"}, raw, []toolSpan{firstWindow, secondWindow})
+	require.Error(t, err)
+	require.Nil(t, snapshots)
+}
+
+func TestGroundAgentAnswerPartsMissingAndSafety(t *testing.T) {
+	span := groundAgentTestSpan("e1", "doc-missing", "方案甲期限为12个月。", 1, true)
+	raw := `{"claims":[{"text":"方案甲期限为12个月","evidence":["e1"]}],` +
+		`"missing":["费用","费用。实际为99元"]}`
+	snapshots, err := groundAgentAnswer(
+		Answer{Question: "方案甲期限多久，费用是多少？"},
+		raw,
+		[]toolSpan{span},
+	)
+	require.NoError(t, err)
+	require.Len(t, snapshots, 1)
+	require.True(t, snapshots[0].Partial)
+	require.NotContains(t, snapshots[0].GeneratedAnswer, "99元")
+	require.NotContains(t, snapshots[0].GeneratedAnswer, "实际为")
+	require.Equal(t, []AnswerPart{
+		{Field: "", Citations: []int{0}},
+		{Field: "费用", Citations: []int{}},
+		{Field: groundAgentGenericMissing, Citations: []int{}},
+	}, snapshots[0].Parts)
+}
+
+func TestGroundAgentAnswerStrictEnvelopeAndLimits(t *testing.T) {
+	span := groundAgentTestSpan("e1", "doc-json", "合成事实成立。", 3, true)
+	invalid := []string{
+		``,
+		`not json`,
+		`{"claims":[],"missing":[],"extra":true}`,
+		`{"claims":[],"claims":[],"missing":[]}`,
+		`{"claims":null,"missing":[]}`,
+		`{"claims":[],"missing":[]} {}`,
+		`{"claims":[{"text":"合成事实成立","evidence":["e1"],"field":"x"}],"missing":[]}`,
+		`{"claims":[{"text":"联系 demo@example.com","evidence":["e1"]}],"missing":[]}`,
+		`{"claims":[{"text":"合成事实成立","evidence":["e9"]}],"missing":[]}`,
+	}
+	for _, raw := range invalid {
+		snapshots, err := groundAgentAnswer(Answer{}, raw, []toolSpan{span})
+		require.Error(t, err, raw)
+		require.Nil(t, snapshots, raw)
+	}
+	snapshots, err := groundAgentAnswer(
+		Answer{},
+		`{"claims":[],"missing":["保留问题项"]}`,
+		nil,
+	)
+	require.NoError(t, err)
+	require.Nil(t, snapshots)
+
+	spans := make([]toolSpan, 0, 13)
+	evidence := make([]string, 0, 13)
+	for index := 1; index <= 13; index++ {
+		id := fmt.Sprintf("e%d", index)
+		spans = append(spans, groundAgentTestSpan(id, fmt.Sprintf("doc-%d", index), "合成事实成立。", 1, true))
+		evidence = append(evidence, fmt.Sprintf("%q", id))
+	}
+	raw12 := fmt.Sprintf(`{"claims":[{"text":"合成事实成立","evidence":[%s]}],"missing":[]}`, strings.Join(evidence[:12], ","))
+	snapshots, err = groundAgentAnswer(Answer{}, raw12, spans)
+	require.NoError(t, err)
+	require.Len(t, snapshots[0].Citations, 12)
+	raw13 := fmt.Sprintf(`{"claims":[{"text":"合成事实成立","evidence":[%s]}],"missing":[]}`, strings.Join(evidence, ","))
+	snapshots, err = groundAgentAnswer(Answer{}, raw13, spans)
+	require.Error(t, err)
+	require.Nil(t, snapshots)
+}
