@@ -26,6 +26,34 @@ export type Answer = {
   parts?: { field?: string; citations: number[] }[]
   classification?: string; unclassified?: boolean; mixed?: boolean; print_restricted?: boolean
 }
+export type AnswerStreamKind = 'progress' | 'governance' | 'segment' | 'final' | 'interrupted' | 'error'
+export type AnswerStreamEvent = {
+  request_id: string
+  seq: number
+  kind: AnswerStreamKind
+  message?: string
+  answer?: Answer
+}
+export type AnswerStreamInput = {
+  query: string
+  scope: Space | 'all'
+  request_id: string
+  session_id?: string
+}
+export type AnswerStreamOptions = {
+  signal?: AbortSignal
+  onEvent?: (event: AnswerStreamEvent) => void
+}
+export class AnswerStreamError extends Error {
+  readonly kind: AnswerStreamKind
+  readonly status?: number
+  constructor(message: string, kind: AnswerStreamKind = 'error', status?: number) {
+    super(message)
+    this.name = 'AnswerStreamError'
+    this.kind = kind
+    this.status = status
+  }
+}
 export type GrantLevel = 'search_only' | 'read' | 'download' | 'edit'
 export type AccessLevel = GrantLevel | 'manage'
 export type SubjectType = 'user' | 'group' | 'department' | 'plaza'
@@ -165,6 +193,258 @@ const pa = async <T>(url: string, body: object) => unpack(await patch<Envelope<T
 const pu = async <T>(url: string, body: object) => unpack(await put<Envelope<T>>(url, body))
 const d = async <T = null>(url: string) => unpack(await del<Envelope<T>>(url))
 
+const ANSWER_STREAM_KINDS: readonly AnswerStreamKind[] = [
+  'progress', 'governance', 'segment', 'final', 'interrupted', 'error',
+]
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+function abortError() {
+  if (typeof DOMException !== 'undefined') return new DOMException('The operation was aborted.', 'AbortError')
+  const error = new Error('The operation was aborted.')
+  error.name = 'AbortError'
+  return error
+}
+
+function parseAnswerStreamEvent(raw: string, eventName: string, requestId: string): AnswerStreamEvent {
+  let payload: unknown
+  try {
+    payload = JSON.parse(raw)
+  } catch {
+    throw new AnswerStreamError('回答流数据损坏，请重试。', 'error')
+  }
+  if (!isRecord(payload)) throw new AnswerStreamError('回答流数据格式不正确，请重试。', 'error')
+
+  const request_id = payload.request_id
+  const seq = payload.seq
+  const kind = payload.kind
+  const message = payload.message
+  const answer = payload.answer
+  if (typeof request_id !== 'string' || !request_id || request_id !== requestId) {
+    throw new AnswerStreamError('回答流请求标识不一致，已停止接收。', 'error')
+  }
+  if (typeof seq !== 'number' || !Number.isSafeInteger(seq) || seq < 1) {
+    throw new AnswerStreamError('回答流序号无效，已停止接收。', 'error')
+  }
+  if (typeof kind !== 'string' || !ANSWER_STREAM_KINDS.includes(kind as AnswerStreamKind)) {
+    throw new AnswerStreamError('回答流事件类型无效，已停止接收。', 'error')
+  }
+  if (!eventName || eventName !== kind) {
+    throw new AnswerStreamError('回答流事件标识不一致，已停止接收。', 'error')
+  }
+  if (message !== undefined && typeof message !== 'string') {
+    throw new AnswerStreamError('回答流消息格式不正确，已停止接收。', 'error')
+  }
+  if (answer !== undefined && !isRecord(answer)) {
+    throw new AnswerStreamError('回答流答案格式不正确，已停止接收。', 'error')
+  }
+  if ((kind === 'governance' || kind === 'segment' || kind === 'final') && answer === undefined) {
+    throw new AnswerStreamError('回答流缺少必要答案，已停止接收。', 'error')
+  }
+
+  return {
+    request_id,
+    seq,
+    kind: kind as AnswerStreamKind,
+    ...(message !== undefined ? { message } : {}),
+    ...(answer !== undefined ? { answer: answer as unknown as Answer } : {}),
+  }
+}
+
+async function readAnswerStream(
+  body: ReadableStream<Uint8Array>,
+  input: AnswerStreamInput,
+  options: AnswerStreamOptions,
+): Promise<Answer> {
+  const reader = body.getReader()
+  const decoder = new TextDecoder()
+  let buffer = ''
+  let wireSeq = 0
+  let finalAnswer: Answer | undefined
+  let terminal = false
+
+  function readChunk(): Promise<ReadableStreamReadResult<Uint8Array>> {
+    const signal = options.signal
+    if (signal?.aborted) return Promise.reject(abortError())
+    if (!signal) return reader.read()
+    return new Promise<ReadableStreamReadResult<Uint8Array>>((resolve, reject) => {
+      const onAbort = () => reject(abortError())
+      signal.addEventListener('abort', onAbort, { once: true })
+      reader.read().then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort))
+    })
+  }
+
+  function consume(block: string) {
+    if (terminal) return
+    let eventName = ''
+    const data: string[] = []
+    for (const line of block.split(/\r\n|\r|\n/)) {
+      if (!line || line.startsWith(':')) continue
+      const colon = line.indexOf(':')
+      const field = colon < 0 ? line : line.slice(0, colon)
+      let value = colon < 0 ? '' : line.slice(colon + 1)
+      if (value.startsWith(' ')) value = value.slice(1)
+      if (field === 'event') eventName = value
+      else if (field === 'data') data.push(value)
+    }
+    if (!data.length) return
+
+    const event = parseAnswerStreamEvent(data.join('\n'), eventName, input.request_id)
+    if (event.seq !== wireSeq + 1) {
+      throw new AnswerStreamError('回答流序号不连续，请重试。', 'error')
+    }
+    wireSeq = event.seq
+    try {
+      options.onEvent?.(event)
+    } catch (error) {
+      const message = error && typeof error === 'object' && 'message' in error && typeof error.message === 'string'
+        ? error.message.trim()
+        : ''
+      throw new AnswerStreamError(message || '回答流处理失败，请重试。', 'error')
+    }
+
+    if (event.kind === 'interrupted' || event.kind === 'error') {
+      terminal = true
+      const fallback = event.kind === 'interrupted' ? '回答生成已中断，请重试。' : '回答生成失败，请重试。'
+      throw new AnswerStreamError(event.message || fallback, event.kind)
+    }
+    if (event.kind === 'final') {
+      if (!event.answer) throw new AnswerStreamError('回答流缺少最终结果，请重试。', 'error')
+      terminal = true
+      finalAnswer = event.answer
+    }
+  }
+
+  try {
+    while (!terminal) {
+      const { value, done } = await readChunk()
+      buffer += done ? decoder.decode() : value ? decoder.decode(value, { stream: true }) : ''
+      let boundary = /(?:\r\n|\n|\r){2}/.exec(buffer)
+      while (!terminal && boundary) {
+        const block = buffer.slice(0, boundary.index)
+        buffer = buffer.slice(boundary.index + boundary[0].length)
+        consume(block)
+        boundary = /(?:\r\n|\n|\r){2}/.exec(buffer)
+      }
+      if (done) break
+    }
+    if (!terminal && buffer.trim()) consume(buffer)
+    if (!terminal || !finalAnswer) {
+      if (options.signal?.aborted) throw abortError()
+      throw new AnswerStreamError('回答连接提前中断，请重试。', 'interrupted')
+    }
+    return finalAnswer
+  } finally {
+    try {
+      await reader.cancel()
+    } catch {
+      // The connection may already be closed.
+    }
+    reader.releaseLock()
+  }
+}
+
+function storageValue(key: string) {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function answerHttpMessage(payload: unknown, status: number) {
+  if (isRecord(payload)) {
+    if (typeof payload.message === 'string' && payload.message.trim()) return payload.message
+    if (typeof payload.error === 'string' && payload.error.trim()) return payload.error
+    if (isRecord(payload.error) && typeof payload.error.message === 'string' && payload.error.message.trim()) {
+      return payload.error.message
+    }
+  }
+  return `请求未完成（HTTP ${status}），请稍后重试。`
+}
+
+export async function streamAnswer(input: AnswerStreamInput, options: AnswerStreamOptions = {}): Promise<Answer> {
+  const [{ getApiBaseUrl }, auth] = await Promise.all([
+    import('@/utils/api-base'),
+    import('@/utils/authRefresh'),
+  ])
+  const url = `${getApiBaseUrl()}${BASE}/answers/stream`
+  const token = storageValue('weknora_token') || ''
+  const tenantId = storageValue('weknora_selected_tenant_id')
+  const language = storageValue('locale') || 'zh-CN'
+  const requestBody: AnswerStreamInput = {
+    query: input.query,
+    scope: input.scope,
+    request_id: input.request_id,
+  }
+  if (input.session_id) requestBody.session_id = input.session_id
+  const body = JSON.stringify(requestBody)
+
+  const run = async (accessToken: string) => {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+      Accept: 'text/event-stream',
+      'Accept-Language': language,
+      'X-Request-ID': input.request_id,
+    }
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`
+    if (tenantId) headers['X-Tenant-ID'] = tenantId
+
+    let response: Response
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers,
+        body,
+        signal: options.signal,
+      })
+    } catch {
+      if (options.signal?.aborted) throw abortError()
+      throw new AnswerStreamError('网络连接中断，请重试。', 'interrupted')
+    }
+    if (response.status === 401) throw new auth.StreamAuthError(401)
+    if (!response.ok) {
+      let message = ''
+      try {
+        message = answerHttpMessage(await response.json(), response.status)
+      } catch {
+        message = answerHttpMessage(undefined, response.status)
+      }
+      throw new AnswerStreamError(message, 'error', response.status)
+    }
+    if (!response.body) throw new AnswerStreamError('浏览器无法读取回答流，请重试。', 'error')
+    try {
+      return await readAnswerStream(response.body, input, options)
+    } catch (error) {
+      const name = error && typeof error === 'object' && 'name' in error ? String((error as { name?: unknown }).name) : ''
+      if (options.signal?.aborted || name === 'AbortError') throw abortError()
+      if (error instanceof AnswerStreamError || name === 'AnswerStreamError') throw error
+      throw new AnswerStreamError('回答连接中断，请重试。', 'interrupted')
+    }
+  }
+
+  const final = await auth.runStreamWithAuthRetry({
+    run,
+    initialToken: token,
+    isEmbed: false,
+    isCurrent: () => !options.signal?.aborted,
+    refreshAccessToken: () => auth.refreshAccessTokenShared({
+      messages: {
+        pleaseRelogin: '登录已失效，请重新登录',
+        tokenRefreshFailed: '登录状态刷新失败，请重新登录',
+      },
+    }),
+    reloginMessage: '登录已失效，请重新登录',
+  })
+  if (!final) {
+    if (options.signal?.aborted) throw abortError()
+    throw new AnswerStreamError('回答请求已取消，请重试。', 'interrupted')
+  }
+  return final
+}
+
 export const bankSpace = {
   notices: async (kb: string, ids: string[], signal: AbortSignal, reviewOnly = false) =>
     unpack(await post<Envelope<Record<string, DocumentNotice>>>(`${BASE}/libraries/${enc(kb)}/governance/documents`, { ids, review_only: reviewOnly }, { signal })),
@@ -173,6 +453,7 @@ export const bankSpace = {
   printAccess: (kb: string, id: string, updated_at: string) => p<MyAccess>(`${BASE}/libraries/${enc(kb)}/governance/documents/${enc(id)}/print`, { updated_at }),
   ask: async (query: string, scope: Space | 'all', signal: AbortSignal) =>
     unpack(await post<Envelope<Answer>>(`${BASE}/answers`, { query, scope }, { signal })),
+  askStream: (input: AnswerStreamInput, options?: AnswerStreamOptions) => streamAnswer(input, options),
   answerHistory: (signal?: AbortSignal) => g<Answer[]>(`${BASE}/answers`, signal),
   feedback: (id: string, value: Feedback) => p<{ value: Feedback }>(`${BASE}/answers/${enc(id)}/feedback`, { value }),
   documentTasks: (signal?: AbortSignal) => g<DocumentTasks[]>(`${BASE}/document-tasks`, signal),

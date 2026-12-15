@@ -1,37 +1,178 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import { bankSpace, type Answer, type Feedback } from '@/api/bankSpace'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { bankSpace, type Answer, type AnswerStreamEvent, type Feedback } from '@/api/bankSpace'
 import AnswerSource from '@/components/bank/AnswerSource.vue'
 import PreviewWatermark from '@/components/bank/PreviewWatermark.vue'
 import StatusBadge from '@/components/bank/StatusBadge.vue'
-import { citedSentences, missingParts, rankingNotice } from './evidence'
+import {
+  answerGovernance, applyAnswerGovernance, citedSentences, missingParts, rankingNotice,
+  type AnswerGovernance,
+} from './evidence'
 import type { Scope } from './useKnowledgeSearch'
 
-const props = defineProps<{ query: string; scope: Scope; submission: number }>()
+const props = defineProps<{ query: string; scope: Scope; submission: number; sessionId?: string }>()
 const emit = defineEmits<{ navigate: []; reset: []; retry: [] }>()
 const answer = ref<Answer>()
 const pending = ref(false)
 const saving = ref(false)
 const feedbackFailed = ref(false)
+const progressMessage = ref('')
+const failureMessage = ref('')
+const stopped = ref(false)
 const choices: Feedback[] = ['有帮助', '需改进']
 const citations = computed(() => citedSentences(answer.value))
 const sourceCount = computed(() => new Set(citations.value.map(item => item.document.id)).size)
+const stopMessage = computed(() => answer.value ? '已停止生成，以上为已核准的部分内容。' : '已停止生成。')
+const canFeedback = computed(() => Boolean(
+  answer.value?.id && !pending.value && !failureMessage.value && !stopped.value && citations.value.length,
+))
 
-watch(() => [props.query, props.scope, props.submission], async (_, __, cleanup) => {
-  const controller = new AbortController()
-  cleanup(() => controller.abort())
+function newUuid() {
+  const cryptoApi = globalThis.crypto
+  if (cryptoApi && typeof cryptoApi.randomUUID === 'function') return cryptoApi.randomUUID()
+  const bytes = new Uint8Array(16)
+  if (cryptoApi?.getRandomValues) cryptoApi.getRandomValues(bytes)
+  else for (let index = 0; index < bytes.length; index++) bytes[index] = Math.floor(Math.random() * 256)
+  bytes[6] = ((bytes[6] ?? 0) & 0x0f) | 0x40
+  bytes[8] = ((bytes[8] ?? 0) & 0x3f) | 0x80
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`
+}
+
+let sessionId = props.sessionId || newUuid()
+let activeScope = props.scope
+let requestId = ''
+let controller: AbortController | undefined
+let version = 0
+let lastSeq = 0
+let governance: AnswerGovernance = {}
+let governanceReady = false
+
+function resetAnswer() {
   answer.value = undefined
   saving.value = feedbackFailed.value = false
+  progressMessage.value = ''
+  failureMessage.value = ''
+  stopped.value = false
+  governance = {}
+  governanceReady = false
+  lastSeq = 0
+}
+
+function errorMessage(error: unknown) {
+  if (error && typeof error === 'object' && 'message' in error) {
+    const message = (error as { message?: unknown }).message
+    if (typeof message === 'string' && message.trim()) return message
+  }
+  return '回答生成中断，请重试。'
+}
+
+function applySnapshot(snapshot: Answer) {
+  const merged = applyAnswerGovernance(snapshot, governance)
+  const previous = answer.value
+  if (previous?.id && previous.id === merged.id && previous.feedback) merged.feedback = previous.feedback
+  answer.value = merged
+}
+
+function handleEvent(event: AnswerStreamEvent) {
+  if (event.seq <= lastSeq) {
+    if (event.kind === 'interrupted' || event.kind === 'error') {
+      failureMessage.value = event.message || (event.kind === 'interrupted' ? '回答生成已中断，请重试。' : '回答生成失败，请重试。')
+    }
+    return
+  }
+  if (event.seq !== lastSeq + 1) throw new Error('回答流序号不连续，请重试。')
+  switch (event.kind) {
+    case 'progress':
+      if (event.message) progressMessage.value = event.message
+      break
+    case 'governance':
+      if (!event.answer) throw new Error('回答治理信息缺失，已停止展示。')
+      governance = answerGovernance(event.answer)
+      governanceReady = true
+      break
+    case 'segment':
+      if (!governanceReady) throw new Error('回答尚未完成输出治理，已停止展示。')
+      if (!event.answer) throw new Error('回答片段缺少内容，请重试。')
+      applySnapshot(event.answer)
+      break
+    case 'final':
+      if (!governanceReady) throw new Error('回答尚未完成输出治理，已停止展示。')
+      if (!event.answer) throw new Error('回答最终结果缺失，请重试。')
+      applySnapshot(event.answer)
+      pending.value = false
+      break
+    case 'interrupted':
+    case 'error':
+      failureMessage.value = event.message || (event.kind === 'interrupted' ? '回答生成已中断，请重试。' : '回答生成失败，请重试。')
+      break
+  }
+  lastSeq = event.seq
+}
+
+async function runStream(target: AbortController, runVersion: number, retry: boolean) {
+  failureMessage.value = ''
+  progressMessage.value = ''
+  if (retry) stopped.value = false
   pending.value = true
   try {
-    const result = await bankSpace.ask(props.query, props.scope, controller.signal)
-    if (!controller.signal.aborted) answer.value = result
-  } catch {
-    if (!controller.signal.aborted) answer.value = undefined
+    await bankSpace.askStream({
+      query: props.query,
+      scope: props.scope,
+      request_id: requestId,
+      session_id: sessionId,
+    }, {
+      signal: target.signal,
+      onEvent: event => {
+        if (!target.signal.aborted && controller === target && runVersion === version) handleEvent(event)
+      },
+    })
+  } catch (error) {
+    if (target.signal.aborted || controller !== target || runVersion !== version) return
+    failureMessage.value = errorMessage(error)
   } finally {
-    if (!controller.signal.aborted) pending.value = false
+    if (!target.signal.aborted && controller === target && runVersion === version) {
+      pending.value = false
+      controller = undefined
+    }
   }
+}
+
+watch([() => props.query, () => props.scope, () => props.submission], (_, __, cleanup) => {
+  if (props.scope !== activeScope) {
+    activeScope = props.scope
+    sessionId = props.sessionId || newUuid()
+  }
+  resetAnswer()
+  requestId = newUuid()
+  const target = new AbortController()
+  controller = target
+  const runVersion = ++version
+  cleanup(() => {
+    if (controller === target) controller = undefined
+    target.abort()
+  })
+  void runStream(target, runVersion, false)
 }, { immediate: true })
+
+function stop() {
+  if (!pending.value) return
+  version++
+  controller?.abort()
+  controller = undefined
+  pending.value = false
+  failureMessage.value = ''
+  stopped.value = true
+}
+
+function retryStream() {
+  if (pending.value || !requestId) return
+  controller?.abort()
+  const target = new AbortController()
+  controller = target
+  const runVersion = ++version
+  void runStream(target, runVersion, true)
+}
 
 async function feedback(choice: Feedback) {
   const record = answer.value
@@ -48,11 +189,18 @@ async function feedback(choice: Feedback) {
   }
 }
 
+onBeforeUnmount(() => {
+  version++
+  controller?.abort()
+  controller = undefined
+  sessionId = ''
+})
+
 </script>
 
 <template>
   <section class="answer" :class="{ restricted: answer?.print_restricted }"
-    :aria-label="answer?.generated_answer ? 'AI 归纳与原文摘答' : '原文摘答'" aria-live="polite">
+    :aria-label="answer?.generated_answer ? 'AI 归纳与原文摘答' : '原文摘答'" :aria-busy="pending" aria-live="polite">
     <div v-if="answer?.generated_answer" class="generated-answer" aria-label="AI 归纳">
       <header>
         <strong>AI 归纳</strong>
@@ -62,9 +210,15 @@ async function feedback(choice: Feedback) {
     </div>
     <header>
       <strong>原文摘答</strong>
-      <span v-if="pending">正在检索当前范围内有权限的文档，核对原文和版本…</span>
+      <span v-if="pending">{{ progressMessage || (answer ? '正在继续生成并核对引用…' : '正在检索当前范围内有权限的文档，核对原文和版本…') }}</span>
+      <button v-if="pending" type="button" class="link" @click="stop">停止生成</button>
+      <template v-else-if="failureMessage || stopped">
+        <span role="alert">{{ failureMessage || stopMessage }}</span>
+        <button type="button" class="link" @click="retryStream">重试</button>
+      </template>
       <template v-else-if="!answer || answer.outcome === 'unavailable'">
-        <span>检索未完成，暂时无法判断是否有依据。</span><button class="link" @click="emit('retry')">重试</button>
+        <span>检索未完成，暂时无法判断是否有依据。</span>
+        <button type="button" class="link" @click="emit('retry')">重试</button>
       </template>
       <span v-else-if="citations.length">基于你有权限的 {{ sourceCount }} 篇文档</span>
       <span v-else-if="answer.outcome === 'related'">找到相关文档，原文依据不足。请补充产品、版本或期限。</span>
@@ -94,11 +248,11 @@ async function feedback(choice: Feedback) {
       <AnswerSource v-for="doc in answer.documents" :key="doc.id" :doc="doc" @navigate="emit('navigate')" />
     </template>
     <button v-if="answer?.outcome === 'none'" class="link" @click="emit('reset')">换个关键词</button>
-    <div v-if="answer && citations.length" class="feedback" role="group" aria-label="回答反馈">
-      <button v-for="choice in choices" :key="choice" :aria-pressed="answer.feedback === choice" :disabled="saving"
+    <div v-if="canFeedback" class="feedback" role="group" aria-label="回答反馈">
+      <button v-for="choice in choices" :key="choice" :aria-pressed="answer?.feedback === choice" :disabled="saving"
         @click="feedback(choice)">{{ choice }}</button>
       <span v-if="feedbackFailed" role="alert">反馈未保存，请重试</span>
-      <span v-else-if="answer.feedback" role="status">反馈已保存</span>
+      <span v-else-if="answer?.feedback" role="status">反馈已保存</span>
     </div>
     <PreviewWatermark v-if="answer?.watermarked" />
   </section>

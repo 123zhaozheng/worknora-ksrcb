@@ -23,6 +23,10 @@ const {
 const suggestion = ref('')
 const submitted = ref('')
 const submission = ref(0)
+// The card is unmounted while the user edits a follow-up. Keep the
+// conversation on the dialog and discard it when its scope changes.
+const answerSession = ref('')
+watch([visible, scope, mode], () => { answerSession.value = '' }, { flush: 'sync' })
 const question = computed({
   get: () => suggestion.value || draft.value,
   set(value: string) {
@@ -35,6 +39,10 @@ function ask() {
   if (mode.value !== 'ask') return
   const value = question.value.trim().slice(0, 200)
   if (!value) return
+  if (!answerSession.value) {
+    const bytes = crypto.getRandomValues(new Uint8Array(16))
+    answerSession.value = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('')
+  }
   submitted.value = value
   submission.value++
   selected.value = -1
@@ -272,7 +280,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div ref="list" class="results">
-      <AnswerCard v-if="mode === 'ask' && visible && submitted" :query="submitted" :scope="scope" :submission="submission"
+      <AnswerCard v-if="mode === 'ask' && visible && submitted" :query="submitted" :scope="scope" :submission="submission" :session-id="answerSession"
         @navigate="close(false)" @retry="ask" @reset="question = ''; input?.focus()" />
       <div class="modes" role="group" :aria-label="t('bankHome.search.modeLabel')">
         <button v-for="item in searchModes" :key="item" type="button" :aria-pressed="mode === item" @click="selectMode(item)">

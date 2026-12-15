@@ -79,6 +79,15 @@ test('审计脱敏摘句只展示已脱敏来源', async context => {
   assert.deepEqual(calls, [])
 })
 
+test('实时流中的等长脱敏摘句只展示核准摘录，不核读或跳转', async context => {
+  const { vm, calls, readerSource } = setup(context, { citation: { ...citation, sentence: '联系＊＊＊＊＊＊＊＊＊＊＊。' } })
+  await vm.openSource()
+  assert.equal(vm.masked, true)
+  assert.equal(vm.readable, false)
+  assert.deepEqual(calls, [])
+  assert.equal(readerSource.value, undefined)
+})
+
 test('审计点击时重验历史，撤权、换块或换版后不打开原文', async context => {
   const { vm, history, readerSource, calls, router, route } = setup(context, { auditId: 'audit' })
   router.currentRoute.value = route
