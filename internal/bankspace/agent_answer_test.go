@@ -160,9 +160,13 @@ func TestAgentAnswerOptionalReviewUsesOnlyItsOwnTask(t *testing.T) {
 			})
 			client.chatFn = func(ctx context.Context, input []chat.Message, opts chat.ChatOptions) (*types.ChatResponse, error) {
 				require.Empty(t, opts.Tools)
+				require.Len(t, input, 2)
 				require.Equal(t, "system", input[0].Role)
 				require.Equal(t, answerSupplementInstruction, input[0].Content)
 				require.Contains(t, input[len(input)-1].Content, "确认日为2026年6月9日。")
+				require.Contains(t, input[1].Content, "确认后发放回执。")
+				require.NotContains(t, input[1].Content, "chunk_id")
+				require.NotContains(t, input[1].Content, "document_id")
 				return &types.ChatResponse{
 					Content:      `{"claims":[{"text":"确认后发放回执。","evidence":["e2"]}],"missing":[]}`,
 					FinishReason: finish,

@@ -185,6 +185,8 @@ func TestGroundAgentClauseScope(t *testing.T) {
 		{"测算节约约【时长已脱敏】小时。", "测算节约约【金额已脱敏】小时。", false},
 		{"测算节约约【时长已脱敏】小时。", "测算节约约53小时。", false},
 		{"本次公布的是申请量。", "据此无法认定已经获批的数量。", true},
+		{"本次公布的是申请量。", "据此无法认定申请量不能作为已获批的数量。", false},
+		{"本次公布的是申请量。", "据此无法认定申请量不得作为已获批的数量。", false},
 		{"本次公布的是申请量。", "据此无法认定获批数量。实际为39件。", false},
 		{"本次公布的是申请量。", "据此无法认定获批数量为39件。", false},
 		{"本次公布的是申请量。", "申请量【1】。", false},
@@ -224,6 +226,20 @@ func TestGroundAgentDistinguishesLimitsFromFacts(t *testing.T) {
 		_, err := groundAgentAnswer(base, `{"claims":[`+bad+`],"missing":[]}`, []toolSpan{span})
 		require.Error(t, err)
 	}
+}
+
+func TestGroundAgentPreservesExplicitTableHeading(t *testing.T) {
+	const source = "| 项目 | **建议值** |\n| --- | --- |\n| 轮班 | 安排早班6人。 |"
+	span := groundAgentTestSpan("e1", "shifts", source, 0, true)
+	const raw = `{"claims":[{"text":"安排早班6人。","evidence":["e1"]}],"missing":[]}`
+	answers, err := groundAgentAnswer(Answer{}, raw, []toolSpan{span})
+	require.NoError(t, err)
+	require.Equal(t, "（建议值）安排早班6人。[1]", answers[0].GeneratedAnswer)
+	require.Contains(t, answers[0].Citations[0].Sentence, "**建议值**")
+	require.Empty(t, groundAgentTableLabel("建议值为6人。", []string{source}))
+	require.Empty(t, groundAgentTableLabel("实际5人。", []string{"| 项目 | 目标值 | 实际值 |\n| 轮班 | 6人 | 5人 |"}))
+	require.Empty(t, groundAgentTableLabel("据此无法认定已经排班。", []string{source}))
+	require.Empty(t, groundAgentTableLabel("安排早班6人。", []string{source, "其他资料"}))
 }
 
 func TestGroundAgentAvoidsUnrelatedLongPassages(t *testing.T) {

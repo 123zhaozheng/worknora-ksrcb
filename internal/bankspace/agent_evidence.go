@@ -702,6 +702,13 @@ func groundAgentValidateBoundary(subject, question, source string) error {
 	if subject == "" || strings.ContainsAny(subject, "。！？!?；;，,：:") || utf8.RuneCountInString(subject) > 80 {
 		return groundAgentErr("unsupported inference boundary")
 	}
+	// The server supplies the negative prefix. A second negative modal
+	// would reverse the inference unless that restriction was itself asked.
+	for _, modal := range []string{"不能", "不可以", "不可视为", "不得", "无法认定", "无法确定"} {
+		if strings.Contains(subject, modal) && !strings.Contains(question, modal) {
+			return groundAgentErr("unsupported inference boundary")
+		}
+	}
 	allowed := make(map[string]bool)
 	for _, key := range groundAgentNumericKeys(question + " " + source) {
 		allowed[key] = true
@@ -898,6 +905,36 @@ func groundAgentCloneParts(parts []AnswerPart) []AnswerPart {
 	return cloned
 }
 
+// Preserve an explicit goal heading when the model summarizes a row as a
+// bare fact. Only apply it to a single value column with label columns;
+// mixed target/actual tables need the model to identify the correct column.
+func groundAgentTableLabel(claim string, regions []string) string {
+	if len(regions) != 1 || strings.HasPrefix(claim, groundAgentLimitPrefix) {
+		return ""
+	}
+	header, rows, ok := strings.Cut(strings.TrimSpace(regions[0]), "\n")
+	if !ok || !strings.HasPrefix(header, "|") || !strings.HasPrefix(strings.TrimSpace(rows), "|") || strings.Contains(rows, "\n\n") {
+		return ""
+	}
+	label := ""
+	for _, cell := range strings.Split(strings.Trim(header, "|"), "|") {
+		switch name := strings.Trim(cell, "* \t\r"); name {
+		case "序号", "项目", "指标", "类别", "名称", "指标类别", "指标名称":
+		case "建议目标值", "建议值", "建议目标", "目标值", "目标指标":
+			if label != "" {
+				return ""
+			}
+			label = name
+		default:
+			return ""
+		}
+	}
+	if label == "" || strings.Contains(claim, label) || strings.Contains(claim, "建议") || strings.Contains(claim, "表头") {
+		return ""
+	}
+	return label
+}
+
 func groundAgentAnswer(base Answer, raw string, spans []toolSpan) ([]Answer, error) {
 	modelOutput, err := groundAgentParseModelOutput(raw)
 	if err != nil {
@@ -968,6 +1005,9 @@ func groundAgentAnswer(base Answer, raw string, spans []toolSpan) ([]Answer, err
 		}
 		if err := groundAgentValidateSupport(claim.text, base.Question, regions); err != nil {
 			return nil, err
+		}
+		if label := groundAgentTableLabel(claim.text, regions); label != "" && !groundAgentSearchOnly(resolved[0].span) {
+			claim.text = "（" + label + "）" + claim.text
 		}
 		claimCitationIndices := make([]int, 0, len(resolved))
 		for _, item := range resolved {
