@@ -27,13 +27,38 @@ func WrapShares(native interfaces.KBShareService, space *Service) interfaces.KBS
 func (d *shareLookup) HybridSearchScope(ctx context.Context, libraries []*types.KnowledgeBase, requested []string) (
 	map[string][]string, func([]*types.SearchResult, bool) ([]*types.SearchResult, error), error,
 ) {
-	if types.PrincipalAuthSourceFromContext(ctx) != types.AuthSourceWeb {
-		return nil, nil, nil
+	if types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb {
+		return d.retrievalScope(ctx, libraries, requested)
 	}
-	return d.retrievalScope(ctx, libraries, requested)
+	if scope, ok := connectorScopeFromContext(ctx); ok {
+		if err := scope.validateConnectorCall(ctx); err != nil {
+			return nil, nil, err
+		}
+		return d.connectorRetrievalScope(ctx, scope, libraries, requested)
+	}
+	return nil, nil, nil
 }
 
 func (d *shareLookup) ReaderDocumentCount(ctx context.Context, id string) (int64, error) {
+	if scope, ok := connectorScopeFromContext(ctx); ok {
+		if err := scope.validateConnectorCall(ctx); err != nil {
+			return 0, err
+		}
+		libraries, err := scope.Libraries(ctx)
+		if err != nil {
+			return 0, err
+		}
+		for _, library := range libraries {
+			if library.Library.ID != id {
+				continue
+			}
+			if library.Capability.DocumentCount == nil {
+				return 0, nil
+			}
+			return *library.Capability.DocumentCount, nil
+		}
+		return 0, nil
+	}
 	counts, err := documentCounts(d.space.db.WithContext(ctx), []string{id}, nil, types.BankDay(d.space.now()))
 	return counts[id], err
 }
@@ -41,6 +66,9 @@ func (d *shareLookup) ReaderDocumentCount(ctx context.Context, id string) (int64
 // bankLevel returns the Web caller's bank level for kbID; any non-Web,
 // delegated or mismatched-tenant caller gets nothing.
 func (d *shareLookup) bankLevel(ctx context.Context, kbID string, callerTenantID uint64) (Access, error) {
+	if scope, ok := connectorScopeFromContext(ctx); ok {
+		return d.connectorBankLevel(ctx, scope, kbID, callerTenantID)
+	}
 	actor, ok := WebActor(ctx)
 	if !ok || actor.TenantID != callerTenantID {
 		return Access{}, nil
@@ -48,7 +76,47 @@ func (d *shareLookup) bankLevel(ctx context.Context, kbID string, callerTenantID
 	return d.space.Effective(ctx, actor.UserID, kbID)
 }
 
+func (d *shareLookup) connectorBankLevel(ctx context.Context, scope *ToolScope, kbID string, callerTenantID uint64) (Access, error) {
+	if err := scope.validateConnectorCall(ctx); err != nil {
+		return Access{}, err
+	}
+	libraries, err := scope.Libraries(ctx)
+	if err != nil {
+		return Access{}, err
+	}
+	for _, library := range libraries {
+		if library.Library.ID != kbID {
+			continue
+		}
+		if callerTenantID != 0 && callerTenantID != scope.actor.TenantID && callerTenantID != library.Library.TenantID {
+			return Access{}, nil
+		}
+		level := LevelNone
+		switch library.Capability.ReadScope {
+		case ToolReadScopeContext:
+			level = LevelRead
+		case ToolReadScopeExcerpt:
+			level = LevelSearchOnly
+		}
+		if level == LevelNone {
+			return Access{}, nil
+		}
+		return Access{Level: level, Watermark: library.Capability.OutputPolicy.WatermarkEnabled()}, nil
+	}
+	return Access{}, nil
+}
+
 func (d *shareLookup) CheckTenantKBPermission(ctx context.Context, kbID string, callerTenantID uint64, role types.TenantRole) (types.OrgMemberRole, bool, error) {
+	if scope, ok := connectorScopeFromContext(ctx); ok {
+		access, err := d.connectorBankLevel(ctx, scope, kbID, callerTenantID)
+		if err != nil {
+			return "", false, err
+		}
+		if access.Level == LevelNone {
+			return "", false, nil
+		}
+		return access.Level.OrgRole(), true, nil
+	}
 	nativeRole, shared, err := d.KBShareService.CheckTenantKBPermission(ctx, kbID, callerTenantID, role)
 	a, bankErr := d.bankLevel(ctx, kbID, callerTenantID)
 	if bankErr != nil {
@@ -72,6 +140,40 @@ func (d *shareLookup) HasTenantKBPermission(ctx context.Context, kbID string, ca
 }
 
 func (d *shareLookup) ListSharedKnowledgeBases(ctx context.Context, tenantID uint64, role types.TenantRole) ([]*types.SharedKnowledgeBaseInfo, error) {
+	if scope, ok := connectorScopeFromContext(ctx); ok {
+		if err := scope.validateConnectorCall(ctx); err != nil {
+			return nil, err
+		}
+		libraries, err := scope.Libraries(ctx)
+		if err != nil {
+			return nil, err
+		}
+		out := make([]*types.SharedKnowledgeBaseInfo, 0, len(libraries))
+		for _, library := range libraries {
+			if tenantID != 0 && tenantID != scope.actor.TenantID && tenantID != library.Library.TenantID {
+				continue
+			}
+			level := LevelNone
+			switch library.Capability.ReadScope {
+			case ToolReadScopeContext:
+				level = LevelRead
+			case ToolReadScopeExcerpt:
+				level = LevelSearchOnly
+			}
+			if level == LevelNone {
+				continue
+			}
+			source := library.Library.kbRow
+			kb := &types.KnowledgeBase{
+				ID: source.ID, Name: source.Name, Description: source.Description, Type: source.Type,
+				TenantID: source.TenantID, CreatorID: source.CreatorID, UpdatedAt: source.UpdatedAt,
+			}
+			out = append(out, &types.SharedKnowledgeBaseInfo{
+				KnowledgeBase: kb, Permission: level.OrgRole(), SourceTenantID: source.TenantID, SharedAt: source.UpdatedAt,
+			})
+		}
+		return out, nil
+	}
 	list, err := d.KBShareService.ListSharedKnowledgeBases(ctx, tenantID, role)
 	if err != nil {
 		return nil, err

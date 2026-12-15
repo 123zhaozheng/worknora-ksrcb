@@ -24,6 +24,7 @@ type retrievalScope struct {
 	lookup    *shareLookup
 	ctx       context.Context
 	actor     Actor
+	connector *ToolScope
 	owners    map[string]uint64
 	documents map[string]retrievalDocument
 }
@@ -57,33 +58,24 @@ func (lookup *shareLookup) retrievalScope(ctx context.Context, libraries []*type
 	if err != nil {
 		return nil, nil, err
 	}
-	byKB := make(map[string][]string)
 	if len(levels) == 0 {
-		return byKB, nil, nil
+		return map[string][]string{}, nil, nil
 	}
-	query := scope.current(levels).Where("EXISTS (SELECT 1 FROM chunks c WHERE " + readyRetrievalChunk + ")")
-	if len(requested) > 0 {
-		query = query.Where("k.id IN ?", requested)
-	}
-	var rows []retrievalDocument
-	if err := query.Select("k.id, k.knowledge_base_id, k.tenant_id, k.document_revision").
-		Limit(maxRetrievalDocuments + 1).Scan(&rows).Error; err != nil {
-		return nil, nil, scopeUnavailable()
-	}
-	if len(rows) > maxRetrievalDocuments {
-		return nil, nil, scopeTooLarge()
-	}
-	for _, doc := range rows {
-		if doc.ID == "" || doc.TenantID != scope.owners[doc.KnowledgeBaseID] {
-			return nil, nil, scopeUnavailable()
-		}
-		scope.documents[doc.ID] = doc
-		byKB[doc.KnowledgeBaseID] = append(byKB[doc.KnowledgeBaseID], doc.ID)
+	byKB, err := scope.loadDocuments(levels, requested, false)
+	if err != nil {
+		return nil, nil, err
 	}
 	return byKB, scope.review, nil
 }
 
 func (scope *retrievalScope) levels() (map[string]Level, error) {
+	if scope.connector != nil {
+		return scope.connector.retrievalLevels(scope.ctx)
+	}
+	return scope.webLevels()
+}
+
+func (scope *retrievalScope) webLevels() (map[string]Level, error) {
 	db, viewer, err := scope.lookup.space.session(scope.ctx, scope.actor)
 	if errors.Is(err, ErrForbidden) {
 		return nil, nil
@@ -125,8 +117,128 @@ func (scope *retrievalScope) levels() (map[string]Level, error) {
 	return levels, nil
 }
 
+func retrievalLevelForLibrary(library ToolLibrary) (Level, bool) {
+	if !library.Capability.AllowsAction(ToolActionSearchKnowledge) || len(library.Capability.AvailableModes) == 0 {
+		return LevelNone, false
+	}
+	if library.Capability.ReadScope == ToolReadScopeContext {
+		return LevelRead, true
+	}
+	return LevelSearchOnly, true
+}
+
+func (scope *ToolScope) retrievalLevels(ctx context.Context) (map[string]Level, error) {
+	libraries, err := scope.Libraries(ctx)
+	if err != nil {
+		return nil, err
+	}
+	levels := make(map[string]Level, len(libraries))
+	for _, library := range libraries {
+		if level, searchable := retrievalLevelForLibrary(library); searchable {
+			levels[library.Library.ID] = level
+		}
+	}
+	return levels, nil
+}
+
+func (d *shareLookup) connectorRetrievalScope(
+	ctx context.Context,
+	connector *ToolScope,
+	libraries []*types.KnowledgeBase,
+	requested []string,
+) (map[string][]string, func([]*types.SearchResult, bool) ([]*types.SearchResult, error), error) {
+	if err := connector.validateConnectorCall(ctx); err != nil {
+		return nil, nil, err
+	}
+	if len(requested) > maxRetrievalDocuments || len(libraries) > maxRetrievalDocuments {
+		return nil, nil, scopeTooLarge()
+	}
+	scope := &retrievalScope{
+		lookup: d, ctx: ctx, connector: connector,
+		owners: make(map[string]uint64, len(libraries)), documents: make(map[string]retrievalDocument),
+	}
+	if len(libraries) == 0 {
+		return map[string][]string{}, scope.review, nil
+	}
+	live, err := connector.Libraries(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	byID := make(map[string]ToolLibrary, len(live))
+	for _, library := range live {
+		byID[library.Library.ID] = library
+	}
+	levels := make(map[string]Level, len(libraries))
+	for _, kb := range libraries {
+		if kb == nil || kb.ID == "" {
+			return nil, nil, toolResourceUnavailable()
+		}
+		library, allowed := byID[kb.ID]
+		if !allowed || library.Library.TenantID != kb.TenantID {
+			return nil, nil, toolResourceUnavailable()
+		}
+		level, searchable := retrievalLevelForLibrary(library)
+		if !searchable {
+			return nil, nil, toolResourceUnavailable()
+		}
+		scope.owners[kb.ID] = kb.TenantID
+		levels[kb.ID] = level
+	}
+	byKB, err := scope.loadDocuments(levels, requested, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	return byKB, scope.review, nil
+}
+
+func (scope *retrievalScope) loadDocuments(levels map[string]Level, requested []string, strictRequested bool) (map[string][]string, error) {
+	byKB := make(map[string][]string)
+	if len(levels) == 0 {
+		return byKB, nil
+	}
+	ids := make([]string, 0, len(levels))
+	for id := range levels {
+		ids = append(ids, id)
+	}
+	query := readyDocumentsQuery(scope.lookup.space.db.WithContext(scope.ctx), types.BankDay(scope.lookup.space.now()), ids)
+	if len(requested) > 0 {
+		query = query.Where("k.id IN ?", requested)
+	}
+	var rows []retrievalDocument
+	if err := query.Select("k.id, k.knowledge_base_id, k.tenant_id, k.document_revision").
+		Limit(maxRetrievalDocuments + 1).Scan(&rows).Error; err != nil {
+		return nil, scopeUnavailable()
+	}
+	if len(rows) > maxRetrievalDocuments {
+		return nil, scopeTooLarge()
+	}
+	matched := make(map[string]struct{}, len(rows))
+	for _, doc := range rows {
+		if doc.ID == "" || doc.TenantID != scope.owners[doc.KnowledgeBaseID] {
+			return nil, scopeUnavailable()
+		}
+		scope.documents[doc.ID] = doc
+		byKB[doc.KnowledgeBaseID] = append(byKB[doc.KnowledgeBaseID], doc.ID)
+		matched[doc.ID] = struct{}{}
+	}
+	if strictRequested && len(requested) > 0 {
+		unique := make(map[string]struct{}, len(requested))
+		for _, id := range requested {
+			if id == "" {
+				return nil, toolResourceUnavailable()
+			}
+			unique[id] = struct{}{}
+		}
+		if len(matched) != len(unique) {
+			return nil, toolResourceUnavailable()
+		}
+	}
+	return byKB, nil
+}
+
 const readyRetrievalChunk = `c.tenant_id=k.tenant_id AND c.knowledge_base_id=k.knowledge_base_id
-	AND c.knowledge_id=k.id AND c.deleted_at IS NULL AND c.is_enabled=TRUE AND c.index_status='ready'`
+	AND c.knowledge_id=k.id AND c.deleted_at IS NULL AND c.is_enabled=TRUE AND c.index_status='ready'
+	AND c.chunk_type IN ('text','parent_text')`
 
 func (scope *retrievalScope) current(levels map[string]Level) *gorm.DB {
 	ids := make([]string, 0, len(levels))
@@ -134,11 +246,7 @@ func (scope *retrievalScope) current(levels map[string]Level) *gorm.DB {
 		ids = append(ids, id)
 	}
 	space := scope.lookup.space
-	return space.db.WithContext(scope.ctx).Table("knowledges k").
-		Scopes(types.CurrentDocuments("k.", types.BankDay(space.now()))).
-		Where("k.knowledge_base_id IN ? AND k.deleted_at IS NULL AND k.enable_status='enabled' AND k.parse_status=?",
-			ids, types.ParseStatusCompleted).
-		Where("(k.type<>? OR k.metadata ->> 'status'=?)", types.KnowledgeTypeManual, types.ManualKnowledgeStatusPublish)
+	return readyDocumentsQuery(space.db.WithContext(scope.ctx), types.BankDay(space.now()), ids)
 }
 
 func (scope *retrievalScope) review(results []*types.SearchResult, final bool) ([]*types.SearchResult, error) {
