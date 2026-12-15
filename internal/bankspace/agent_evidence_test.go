@@ -164,6 +164,77 @@ func TestGroundAgentAnswerRejectsWrongFactsAndMissingConditions(t *testing.T) {
 	}
 }
 
+func TestGroundAgentClauseScope(t *testing.T) {
+	for _, tc := range []struct {
+		source, claim string
+		ok            bool
+	}{
+		{"旧方案不再受理，新方案期限为6个月。", "新方案期限为6个月。", true},
+		{"旧方案预计为3个月，新方案期限为6个月。", "新方案期限为6个月。", true},
+		{"旧方案期限为6个月，新方案预计为6个月。", "新方案为6个月。", false},
+		{"旧方案可以提前支取，新方案不允许提前支取。", "新方案允许提前支取。", false},
+		{"测算节约约【时长已脱敏】小时。", "测算节约约【时长已脱敏】小时。", true},
+		{"测算节约约【时长已脱敏】小时。", "测算节约【时长已脱敏】小时。", false},
+		{"测算节约约【时长已脱敏】小时。", "测算节约约【金额已脱敏】小时。", false},
+		{"测算节约约【时长已脱敏】小时。", "测算节约约53小时。", false},
+		{"本次公布的是申请量。", "据此无法认定已经获批的数量。", true},
+		{"本次公布的是申请量。", "据此无法认定获批数量。实际为39件。", false},
+		{"本次公布的是申请量。", "据此无法认定获批数量为39件。", false},
+		{"本次公布的是申请量。", "申请量【1】。", false},
+	} {
+		t.Run(tc.claim, func(t *testing.T) {
+			span := groundAgentTestSpan("e1", "doc", tc.source, 2, true)
+			raw := fmt.Sprintf(`{"claims":[{"text":%q,"evidence":["e1"]}],"missing":[]}`, tc.claim)
+			out, err := groundAgentAnswer(Answer{Question: "已经获批的数量？"}, raw, []toolSpan{span})
+			if tc.ok {
+				require.NoError(t, err)
+				require.Len(t, out, 1)
+			} else {
+				require.Error(t, err)
+				require.Empty(t, out)
+			}
+		})
+	}
+}
+
+func TestGroundAgentDistinguishesLimitsFromFacts(t *testing.T) {
+	span := groundAgentTestSpan("e1", "doc", "计划受理新申请。", 0, true)
+	base := Answer{Question: "是否已经批准新申请？"}
+	raw := `{"claims":[{"text":"计划受理新申请。","evidence":["e1"]},{"limit":"已经批准新申请","evidence":["e1"]}],"missing":[]}`
+	answers, err := groundAgentAnswer(base, raw, []toolSpan{span})
+	require.NoError(t, err)
+	require.Equal(t, "计划受理新申请。[1]\n据此无法认定已经批准新申请。[1]", answers[1].GeneratedAnswer)
+	withoutMissing := strings.Replace(raw, `,"missing":[]`, "", 1)
+	again, err := groundAgentAnswer(base, withoutMissing, []toolSpan{span})
+	require.NoError(t, err)
+	require.Equal(t, answers, again)
+	for _, bad := range []string{
+		`{"text":"已批准","limit":"已经批准新申请","evidence":["e1"]}`,
+		`{"limit":"已经批准新申请","evidence":["e2"]}`,
+		`{"limit":"已经批准新申请，额度为12万元","evidence":["e1"]}`,
+	} {
+		_, err := groundAgentAnswer(base, `{"claims":[`+bad+`],"missing":[]}`, []toolSpan{span})
+		require.Error(t, err)
+	}
+}
+
+func TestGroundAgentAvoidsUnrelatedLongPassages(t *testing.T) {
+	quote := "春季班报名费为30元。"
+	source := "冬季班报名费为50元。" + strings.Repeat("假期活动安排。", 300) + quote
+	span := groundAgentTestSpan("e1", "doc", source, 7, true)
+	citation, _, err := groundAgentSelectCitation("春季班的报名费是30元。", span)
+	require.NoError(t, err)
+	require.Equal(t, quote, citation.Sentence)
+}
+
+func TestGroundAgentIncludesHeaderAndSupportingRows(t *testing.T) {
+	source := "| 城市 | 受理日 |\n| --- | --- |\n| 江州 | 周二 |\n| 青城 | 周四 |"
+	span := groundAgentTestSpan("e1", "doc", source, 7, true)
+	citation, _, err := groundAgentSelectCitation("江州周二、青城周四受理。", span)
+	require.NoError(t, err)
+	require.Equal(t, source, citation.Sentence)
+}
+
 func TestGroundAgentAnswerSearchOnlyUsesFixedExcerptWindow(t *testing.T) {
 	sentence := strings.Repeat("示", 40) + "额度为100元" + strings.Repeat("附", 60) + "。"
 	span := groundAgentTestSpan("e1", "doc-excerpt", sentence, 50, false)

@@ -15,6 +15,7 @@ const (
 	groundAgentMaxCitations     = 12
 	groundAgentExcerptRuneLimit = 100
 	groundAgentGenericMissing   = "该问题"
+	groundAgentLimitPrefix      = "据此无法认定"
 	groundAgentDigitPattern     = `[0-9０-９]`
 	groundAgentUnitPattern      = `个百分点|百分点|个工作日|个自然日|个?小时|个?月|工作日|自然日|周岁|平方米|立方米|平方公里|公里|千米|厘米|毫米|公斤|千克|毫克|毫升|亿元|万元|千元|百元|分钟|小时|元|角|分|亿|万|千|百|年|月|日|号|天|周|时|秒钟|毫秒|秒|期|档|级|层|页|行|字|名|位|户|人|笔|次|倍|项|个|份|张|条|家|台|套|件|双|对|组|批|股|手|折|成|岁|亩|度|℃|℉|%|％|‰|‱|GB|MB|KB|TB|kg|mg|km|cm|mm|ml|L`
 )
@@ -26,7 +27,6 @@ const (
 	groundAgentUpper
 	groundAgentLower
 	groundAgentRestrictive
-	groundAgentCaveat
 	groundAgentTarget
 	groundAgentPossible
 )
@@ -37,14 +37,18 @@ type groundAgentQualifierRule struct {
 }
 
 var (
-	groundAgentSensitiveRE = sensitiveText
-	groundAgentURLRE       = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]*://|www\.|/api/|data:|mailto:|javascript:|vbscript:|tel:|file:)[^\s，。；、）]+`)
-	groundAgentLinkRE      = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)|\[([^\]]*)\]\([^)]*\)|<[^>]*>`)
-	groundAgentBareLinkRE  = regexp.MustCompile(`(?i)(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)+(?:com|cn|net|org|gov|edu|io|co)(?:[^a-z0-9]|$)`)
-	groundAgentHanRE       = regexp.MustCompile(`\p{Han}+`)
-	groundAgentWordRE      = regexp.MustCompile(`(?i)[a-z0-9]+`)
-	groundAgentSentenceRE  = regexp.MustCompile(`[^。！？!?；;\n\r]+(?:[。！？!?；;\n\r]+|$)`)
-	groundAgentNumberRE    = regexp.MustCompile(
+	groundAgentScopeRE        = regexp.MustCompile(`，(?:但)?(?:仅限|只限|仅适用|只适用|只对|仅对|仅供|只供|仅在|只在|仅可|只可|不适用|不含|不包括|除外)`)
+	groundAgentTableHeadingRE = regexp.MustCompile(`(?m)^\s*\|[^\n]*(?:目标值|建议目标|建议值|目标指标)[^\n]*\|`)
+	groundAgentAttributionRE  = regexp.MustCompile(`^(?:当前|已查到的|现有|所引)?(?:材料|摘录|资料|原文|文中|正文|文件|文档|表中|所引材料)(?:中)?(?:仅|只)(?:载明|记录|写明|介绍|给出|记载|说明|指出|列出|披露|提及|显示|提供)`)
+	groundAgentMaskRE         = regexp.MustCompile(`【[\p{Han}]{0,12}已脱敏】`)
+	groundAgentSensitiveRE    = sensitiveText
+	groundAgentURLRE          = regexp.MustCompile(`(?i)(?:[a-z][a-z0-9+.-]*://|www\.|/api/|data:|mailto:|javascript:|vbscript:|tel:|file:)[^\s，。；、）]+`)
+	groundAgentLinkRE         = regexp.MustCompile(`!\[[^\]]*\]\([^)]*\)|\[([^\]]*)\]\([^)]*\)|<[^>]*>`)
+	groundAgentBareLinkRE     = regexp.MustCompile(`(?i)(?:^|[^a-z0-9-])(?:[a-z0-9-]+\.)+(?:com|cn|net|org|gov|edu|io|co)(?:[^a-z0-9]|$)`)
+	groundAgentHanRE          = regexp.MustCompile(`\p{Han}+`)
+	groundAgentWordRE         = regexp.MustCompile(`(?i)[a-z0-9]+`)
+	groundAgentSentenceRE     = regexp.MustCompile(`[^。！？!?；;\n\r]+(?:[。！？!?；;\n\r]+|$)`)
+	groundAgentNumberRE       = regexp.MustCompile(
 		`(?i)(?:` +
 			groundAgentDigitPattern + `{4}年(?:` + groundAgentDigitPattern + `{1,2}月(?:` + groundAgentDigitPattern + `{1,2}[日号])?)?` +
 			`|` + groundAgentDigitPattern + `{4}[-./／－．]` + groundAgentDigitPattern + `{1,2}[-./／－．]` + groundAgentDigitPattern + `{1,2}(?:[日号])?` +
@@ -67,6 +71,7 @@ var (
 	groundAgentNegationRE   = regexp.MustCompile(`并非|并未|不是|没有|不得|不能|不应|不可|不予|无需|无须|无权|不再|拒绝|禁止|否认|尚未|未能|从未|绝不|并不|不支持|不允许|不适用|不提供|不包括|不包含|不存在|未达到|未满|未授权|未经|未上线|未生效|未确定|未规定|未明确|未提及|无明确|暂无|暂未|毋须|免收|免除|免于|勿|[不未无没非]`)
 	groundAgentNegationSkip = strings.NewReplacer(
 		"除非", "", "不过", "", "未来", "", "非常", "", "无论", "", "不断", "",
+		"不同", "", "不少于", "", "不低于", "", "不超过", "", "不高于", "", "不必要", "",
 		"不仅", "", "不但", "", "不只", "", "不管", "", "不论", "", "不光", "", "无比", "",
 	)
 	groundAgentStandaloneApproxRE = regexp.MustCompile(`(?:^|[，,：:；;\s])约(?:$|[，,：:；;\s])`)
@@ -79,14 +84,13 @@ var (
 		"不仅", "", "不但", "", "不只", "", "至少", "", "最多", "", "至多", "",
 		"只是", "", "只要", "", "只有", "",
 	)
-	groundAgentQualifierClean = strings.NewReplacer("不仅", "", "不但", "", "不只", "")
+	groundAgentQualifierClean = strings.NewReplacer("不仅", "", "不但", "", "不只", "", "节约", "", "签约", "", "合约", "", "制约", "")
 	groundAgentQualifierRules = []groundAgentQualifierRule{
-		{groundAgentApprox, regexp.MustCompile(`约为|大约|约莫|约计|约合|约[0-9０-９一二三四五六七八九十百千万亿半]|大概|大致`)},
+		{groundAgentApprox, regexp.MustCompile(`约为|大约|约莫|约计|约合|约【|约已脱敏|约若干|约一定|约…|约[0-9０-９一二三四五六七八九十百千万亿半]|大概|大致`)},
 		{groundAgentPrinciple, regexp.MustCompile(`原则上|原则而言|按原则|一般原则`)},
 		{groundAgentForecast, regexp.MustCompile(`预计|预期|预估|预测|初步预计|据预计|估计`)},
 		{groundAgentUpper, regexp.MustCompile(`不超过|不高于|最多|至多|最高|上限|封顶`)},
 		{groundAgentLower, regexp.MustCompile(`不低于|不少于|至少|最少|最低|下限`)},
-		{groundAgentCaveat, regexp.MustCompile(`但|不过|然而|可是|只是`)},
 		{groundAgentTarget, regexp.MustCompile(`力争|争取|目标值|目标为|目标达|建议值|建议为|建议是|暂定|暂按|指导性`)},
 		{groundAgentPossible, regexp.MustCompile(`可能|或许|也许`)},
 	}
@@ -248,8 +252,13 @@ func groundAgentParseModelOutput(raw string) (groundAgentModelOutput, error) {
 		return groundAgentModelOutput{}, groundAgentErr("response contains trailing data")
 	}
 	var root map[string]json.RawMessage
-	if err := json.Unmarshal([]byte(raw), &root); err != nil || root == nil ||
-		!groundAgentExactKeys(root, "claims", "missing") {
+	if err := json.Unmarshal([]byte(raw), &root); err != nil || root == nil {
+		return groundAgentModelOutput{}, groundAgentErr("response must be an object")
+	}
+	if groundAgentExactKeys(root, "claims") {
+		root["missing"] = json.RawMessage("[]")
+	}
+	if !groundAgentExactKeys(root, "claims", "missing") {
 		return groundAgentModelOutput{}, groundAgentErr("response must contain exactly claims and missing")
 	}
 	var claimsValue []json.RawMessage
@@ -267,20 +276,29 @@ func groundAgentParseModelOutput(raw string) (groundAgentModelOutput, error) {
 	}
 	for claimIndex, claimValue := range claimsValue {
 		var claimObject map[string]json.RawMessage
-		if json.Unmarshal(claimValue, &claimObject) != nil || claimObject == nil ||
-			!groundAgentExactKeys(claimObject, "text", "evidence") {
-			return groundAgentModelOutput{}, groundAgentErr("claim %d must contain exactly text and evidence", claimIndex)
+		if json.Unmarshal(claimValue, &claimObject) != nil || claimObject == nil {
+			return groundAgentModelOutput{}, groundAgentErr("claim %d must be an object", claimIndex)
+		}
+		field := "text"
+		if _, ok := claimObject["limit"]; ok {
+			field = "limit"
+		}
+		if !groundAgentExactKeys(claimObject, field, "evidence") {
+			return groundAgentModelOutput{}, groundAgentErr("claim %d must contain a statement and evidence", claimIndex)
 		}
 		var text string
-		if json.Unmarshal(claimObject["text"], &text) != nil {
+		if json.Unmarshal(claimObject[field], &text) != nil {
 			return groundAgentModelOutput{}, groundAgentErr("claim %d text must be a string", claimIndex)
 		}
 		text = strings.TrimSpace(text)
 		hasContent := strings.IndexFunc(text, func(char rune) bool {
 			return unicode.IsLetter(char) || unicode.IsNumber(char)
 		}) >= 0
-		if text == "" || !hasContent || strings.ContainsAny(text, "[]【】") || groundAgentHasControl(text) || groundAgentUnsafe(text) {
+		if text == "" || !hasContent || strings.ContainsAny(groundAgentMaskRE.ReplaceAllString(text, ""), "[]【】") || groundAgentHasControl(text) || groundAgentUnsafe(text) {
 			return groundAgentModelOutput{}, groundAgentErr("claim %d text is unsafe or empty", claimIndex)
+		}
+		if field == "limit" {
+			text = groundAgentLimitPrefix + strings.TrimSuffix(strings.TrimPrefix(text, groundAgentLimitPrefix), "。") + "。"
 		}
 		evidence, evidenceErr := groundAgentStringArray(claimObject["evidence"])
 		if evidenceErr != nil || len(evidence) == 0 {
@@ -446,19 +464,8 @@ func (signals *groundAgentSignals) merge(other groundAgentSignals) {
 	signals.qualifiers |= other.qualifiers
 }
 
-func (signals groundAgentSignals) empty() bool {
-	return !signals.negated && signals.qualifiers == 0
-}
-
-func (signals groundAgentSignals) equal(other groundAgentSignals) bool {
-	return signals == other
-}
-
-func (signals groundAgentSignals) subsetOf(other groundAgentSignals) bool {
-	return (!signals.negated || other.negated) && signals.qualifiers&^other.qualifiers == 0
-}
-
 func groundAgentSignalsFromText(text string) groundAgentSignals {
+	text = groundAgentAttributionRE.ReplaceAllString(text, "")
 	signals := groundAgentSignals{}
 	if groundAgentNegationRE.MatchString(groundAgentNegationSkip.Replace(text)) {
 		signals.negated = true
@@ -565,11 +572,18 @@ func groundAgentSelectCitation(claim string, span toolSpan) (Citation, string, e
 		claimNumbers[key] = true
 	}
 	claimWords := groundAgentWordTokens(claim)
-	bestScore := 0
-	selected := groundAgentSegment{start: 0, end: len(runes)}
-	// A single claim can compare facts in different sentences of one span.
-	// Keep a contiguous source interval containing all the referenced values.
-	numericStart, numericEnd := len(runes), 0
+	// A comparison can cite several sentences in one tool result. Keep their
+	// original offsets, including a table's heading when a row is selected.
+	selected := groundAgentSegment{start: len(runes)}
+	type excerpt struct {
+		groundAgentSegment
+		words   map[string]struct{}
+		numbers []string
+		score   int
+		table   bool
+	}
+	var choices []excerpt
+	header := -1
 	for _, sentence := range groundAgentSentenceSegments(runes) {
 		trimmed, ok := groundAgentTrimSegment(runes, sentence)
 		if !ok {
@@ -579,24 +593,50 @@ func groundAgentSelectCitation(claim string, span toolSpan) (Citation, string, e
 		if groundAgentUnsafe(candidate) {
 			continue
 		}
-		score := 0
-		seenNumbers := make(map[string]bool)
-		for _, key := range groundAgentNumericKeys(candidate) {
-			if claimNumbers[key] && !seenNumbers[key] {
+		if !strings.HasPrefix(candidate, "|") {
+			header = -1
+		} else if header < 0 {
+			header = trimmed.start
+		}
+		words := groundAgentWordTokens(candidate)
+		numbers := groundAgentNumericKeys(candidate)
+		score := groundAgentWordOverlap(claimWords, words)
+		for _, key := range numbers {
+			if claimNumbers[key] {
 				score += 100
-				seenNumbers[key] = true
-				numericStart = min(numericStart, trimmed.start)
-				numericEnd = max(numericEnd, trimmed.end)
 			}
 		}
-		score += groundAgentWordOverlap(claimWords, groundAgentWordTokens(candidate))
-		if score > bestScore {
-			bestScore = score
-			selected = trimmed
+		if header >= 0 && claim != candidate {
+			trimmed.start = header
 		}
+		choices = append(choices, excerpt{trimmed, words, numbers, score, header >= 0})
 	}
-	selected.start = min(selected.start, numericStart)
-	selected.end = max(selected.end, numericEnd)
+	sort.SliceStable(choices, func(i, j int) bool { return choices[i].score > choices[j].score })
+	for _, choice := range choices {
+		// Repeated product names must not widen a price or date citation.
+		addsNumber := false
+		for _, key := range choice.numbers {
+			if claimNumbers[key] {
+				addsNumber = true
+				delete(claimNumbers, key)
+			}
+		}
+		added := groundAgentWordOverlap(claimWords, choice.words)
+		if !addsNumber && added < 3 && !(choice.table && added >= 2) && selected.end > 0 {
+			continue
+		}
+		if choice.score == 0 {
+			break
+		}
+		for token := range choice.words {
+			delete(claimWords, token)
+		}
+		selected.start = min(selected.start, choice.start)
+		selected.end = max(selected.end, choice.end)
+	}
+	if selected.end == 0 {
+		selected = groundAgentSegment{end: len(runes)}
+	}
 	if groundAgentUnsafe(string(runes[selected.start:selected.end])) {
 		return Citation{}, "", groundAgentErr("tool span %q excerpt contains disallowed content", span.ID)
 	}
@@ -607,90 +647,125 @@ func groundAgentSelectCitation(claim string, span toolSpan) (Citation, string, e
 	return citation, citation.Sentence, nil
 }
 
+// Keep a leading qualifier attached to the predicate that follows it.
+// A negation on a different clause must not reverse that predicate.
+func groundAgentClauses(text string) []string {
+	var clauses []string
+	for _, sentence := range groundAgentSentenceTexts(text) {
+		if strings.Contains(sentence, "，") && groundAgentScopeRE.MatchString(sentence) {
+			clauses = append(clauses, sentence)
+			continue
+		}
+		var prefix string
+		for _, part := range strings.Split(sentence, "，") {
+			part = prefix + strings.TrimSpace(part)
+			prefix = ""
+			if part == "原则上" || part == "预计" || part == "按原则" || part == "据预计" || part == "一般原则" {
+				prefix = part + "，"
+				continue
+			}
+			if part != "" {
+				clauses = append(clauses, part)
+			}
+		}
+		if prefix != "" {
+			clauses = append(clauses, prefix)
+		}
+	}
+	return clauses
+}
+
 func groundAgentSourceContexts(regions []string) []groundAgentContext {
-	contexts := make([]groundAgentContext, 0)
+	var contexts []groundAgentContext
 	for _, region := range regions {
-		for _, sentence := range groundAgentSentenceTexts(region) {
+		for _, clause := range groundAgentClauses(region) {
 			numberKeys := make(map[string]bool)
-			for _, key := range groundAgentNumericKeys(sentence) {
+			for _, key := range groundAgentNumericKeys(clause) {
 				numberKeys[key] = true
 			}
 			contexts = append(contexts, groundAgentContext{
-				words:      groundAgentWordTokens(sentence),
+				words:      groundAgentWordTokens(clause),
 				numberKeys: numberKeys,
-				signals:    groundAgentSignalsFromText(sentence),
+				signals:    groundAgentSignalsFromText(clause),
 			})
 		}
 	}
 	return contexts
 }
 
-func groundAgentValidateSupport(claim string, regions []string) error {
+// A boundary statement denies an inference from the cited material. It
+// cannot introduce a second assertion or supply a value absent from both
+// the question and the sources.
+func groundAgentValidateBoundary(subject, question, source string) error {
+	subject = strings.TrimSuffix(strings.TrimSpace(subject), "。")
+	if subject == "" || strings.ContainsAny(subject, "。！？!?；;，,：:") || utf8.RuneCountInString(subject) > 80 {
+		return groundAgentErr("unsupported inference boundary")
+	}
+	allowed := make(map[string]bool)
+	for _, key := range groundAgentNumericKeys(question + " " + source) {
+		allowed[key] = true
+	}
+	for _, key := range groundAgentNumericKeys(subject) {
+		if !allowed[key] {
+			return groundAgentErr("boundary contains an unsupported number or unit")
+		}
+	}
+	return nil
+}
+
+func groundAgentValidateSupport(claim, question string, regions []string) error {
+	source := strings.Join(regions, "\n")
+	for _, mask := range groundAgentMaskRE.FindAllString(claim, -1) {
+		if !strings.Contains(source, mask) {
+			return groundAgentErr("unsupported redaction marker")
+		}
+	}
+	if subject, boundary := strings.CutPrefix(claim, groundAgentLimitPrefix); boundary {
+		return groundAgentValidateBoundary(subject, question, source)
+	}
 	contexts := groundAgentSourceContexts(regions)
-	global := groundAgentSignals{}
-	for _, context := range contexts {
-		global.merge(context.signals)
-	}
-	for _, key := range groundAgentNumericKeys(claim) {
-		found := false
-		for _, context := range contexts {
-			if context.numberKeys[key] {
-				found = true
-				break
-			}
+	for _, clause := range groundAgentClauses(claim) {
+		actual := groundAgentSignalsFromText(clause)
+		words := groundAgentWordTokens(clause)
+		keys := groundAgentNumericKeys(clause)
+		if len(keys) == 0 {
+			keys = []string{""}
 		}
-		if !found {
-			return groundAgentErr("claim contains an unsupported number or unit")
-		}
-	}
-	for _, sentence := range groundAgentSentenceTexts(claim) {
-		claimSignals := groundAgentSignalsFromText(sentence)
-		sentenceNumbers := groundAgentNumericKeys(sentence)
-		if len(sentenceNumbers) > 0 {
-			distinctNumbers := make(map[string]bool)
-			for _, key := range sentenceNumbers {
-				distinctNumbers[key] = true
-			}
-			for _, key := range sentenceNumbers {
-				expected := groundAgentSignals{}
-				found := false
-				for _, context := range contexts {
-					if context.numberKeys[key] {
-						found = true
-						expected.merge(context.signals)
-					}
+		var expected groundAgentSignals
+		for _, key := range keys {
+			bestScore := -1
+			var closest groundAgentSignals
+			for _, context := range contexts {
+				if key != "" && !context.numberKeys[key] {
+					continue
 				}
-				matches := claimSignals.equal(expected)
-				if len(distinctNumbers) > 1 {
-					matches = expected.subsetOf(claimSignals)
-				}
-				if !found || !matches {
-					return groundAgentErr("claim changes a number's negation or qualifier")
+				score := groundAgentWordOverlap(words, context.words)
+				if score > bestScore {
+					bestScore = score
+					closest = context.signals
 				}
 			}
-			continue
-		}
-		claimWords := groundAgentWordTokens(sentence)
-		bestScore := 0
-		expected := groundAgentSignals{}
-		for _, context := range contexts {
-			score := groundAgentWordOverlap(claimWords, context.words)
-			if score > bestScore {
-				bestScore = score
-				expected = groundAgentSignals{}
-				expected.merge(context.signals)
-			} else if score > 0 && score == bestScore {
-				expected.merge(context.signals)
+			if key != "" && bestScore < 0 {
+				return groundAgentErr("claim contains an unsupported number or unit")
+			}
+			if key != "" || bestScore > 0 {
+				expected.merge(closest)
 			}
 		}
-		if bestScore > 0 {
-			if !claimSignals.equal(expected) {
-				return groundAgentErr("claim changes a related negation or qualifier")
-			}
-			continue
+		// A column heading qualifies all rows underneath it. Bounds on a
+		// redacted quantity do not describe an independent qualitative fact.
+		if actual.qualifiers&groundAgentTarget != 0 && groundAgentTableHeadingRE.MatchString(source) {
+			expected.qualifiers |= groundAgentTarget
 		}
-		if !claimSignals.empty() && !claimSignals.subsetOf(global) {
-			return groundAgentErr("claim contains an unsupported negation or qualifier")
+		if keys[0] == "" && groundAgentMaskRE.MatchString(source) &&
+			!strings.Contains(clause, "脱敏") && actual.qualifiers&(groundAgentUpper|groundAgentLower) == 0 {
+			expected.qualifiers &^= groundAgentUpper | groundAgentLower
+		}
+		if actual != expected {
+			if keys[0] != "" {
+				return groundAgentErr("claim changes a number's negation or qualifier")
+			}
+			return groundAgentErr("claim changes a related negation or qualifier")
 		}
 	}
 	return nil
@@ -869,7 +944,7 @@ func groundAgentAnswer(base Answer, raw string, spans []toolSpan) ([]Answer, err
 			resolved = append(resolved, groundAgentResolvedSpan{span: span, citation: citation, region: region})
 			regions = append(regions, region)
 		}
-		if err := groundAgentValidateSupport(claim.text, regions); err != nil {
+		if err := groundAgentValidateSupport(claim.text, base.Question, regions); err != nil {
 			return nil, err
 		}
 		claimCitationIndices := make([]int, 0, len(resolved))
