@@ -473,3 +473,27 @@ func TestGroundAgentAnswerCrossDocumentScope(t *testing.T) {
 		"据此无法认定两个项目均对外展示。[1][2]"
 	require.Equal(t, want, snapshots[2].GeneratedAnswer)
 }
+
+func TestGroundAgentAnswerSharedAnchors(t *testing.T) {
+	north := groundAgentTestSpan("e1", "doc-north", "北站共同组织公益活动。北站在广场核实车票后放行。", 10, true)
+	south := groundAgentTestSpan("e2", "doc-south", "南站查验证件后允许通过。", 20, true)
+	raw := `{"claims":[` +
+		`{"text":"北站核实车票后放行。","evidence":["e1"]},` +
+		`{"text":"南站查验证件后允许通过。","evidence":["e2"]},` +
+		`{"text":"两处的共同步骤是先作检查。","evidence":["e1","e2"]}` +
+		`],"missing":[]}`
+	answers, err := groundAgentAnswer(
+		Answer{Question: "两处的共同步骤是什么？"}, raw, []toolSpan{north, south},
+	)
+	require.NoError(t, err)
+	require.Len(t, answers, 3)
+	answer := answers[2]
+	require.Len(t, answer.Parts, 3)
+	cited := ""
+	for _, index := range answer.Parts[2].Citations {
+		cited += answer.Citations[index].Sentence
+	}
+	require.Contains(t, cited, "核实车票")
+	require.Contains(t, cited, "查验证件")
+	require.NotContains(t, cited, "共同组织公益活动")
+}

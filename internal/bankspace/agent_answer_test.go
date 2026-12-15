@@ -321,3 +321,27 @@ func TestAgentAnswerCorrectionPreservesLimits(t *testing.T) {
 		require.NotContains(t, prompt, leaked)
 	}
 }
+
+func TestAgentAnswerReviewForeignTerms(t *testing.T) {
+	const (
+		limit = "CSV 和 PDF 的总页数"
+		prose = "系统提供 CSV、PDF 格式材料。"
+	)
+	spans := []toolSpan{
+		groundAgentTestSpan("e1", "formats", "合成平台累计办理业务12次。", 0, true),
+		groundAgentTestSpan("e2", "formats", prose, 50, true),
+		groundAgentTestSpan("e3", "formats", "服务中心于2025年度迁址。", 100, true),
+	}
+	draft := `{"claims":[{"text":"合成平台累计办理业务12次。","evidence":["e1"]},{"limit":"` + limit + `","evidence":["e1"]}],"missing":[]}`
+	snapshots, err := groundAgentAnswer(Answer{Question: "2025 年是否披露 CSV 和 PDF 的总页数？"}, draft, spans)
+	require.NoError(t, err)
+	require.Len(t, snapshots, 2)
+	notes := answerReviewNotes(snapshots[1], spans)
+	require.Equal(t, []answerTableNote{{Text: prose, Evidence: "e2"}}, notes)
+	prompt := answerReviewPrompt(snapshots[1], notes...)
+	require.Contains(t, prompt, "提及")
+	require.Contains(t, prompt, "用途")
+	require.Contains(t, prompt, limit)
+	require.Contains(t, prompt, prose)
+	require.Contains(t, prompt, "e2")
+}

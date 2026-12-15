@@ -1108,17 +1108,25 @@ func groundAgentAnswer(base Answer, raw string, spans []toolSpan) ([]Answer, err
 					return nil, groundAgentErr("search-only answer exceeds the excerpt limit")
 				}
 			}
-			// A limit is about information absent from the source. Locate it
-			// using the facts it relies on instead of the absent proposition.
+			// A limit describes absent information. A shared conclusion
+			// may paraphrase each party in different words. Locate these
+			// claims by the facts attributed to this specific evidence ID.
 			anchor := claim.text
-			if strings.HasPrefix(claim.text, groundAgentLimitPrefix) {
+			shared := len(claim.evidence) > 1 && groundAgentSharedRE.MatchString(claim.text)
+			if strings.HasPrefix(claim.text, groundAgentLimitPrefix) || shared {
 				var facts []string
-				for _, other := range modelOutput.claims {
-					if !strings.HasPrefix(other.text, groundAgentLimitPrefix) && slices.Contains(other.evidence, evidenceID) {
+				for i, other := range modelOutput.claims {
+					if i == claimIndex || strings.HasPrefix(other.text, groundAgentLimitPrefix) || !slices.Contains(other.evidence, evidenceID) {
+						continue
+					}
+					if !shared || len(other.evidence) == 1 || !groundAgentSharedRE.MatchString(other.text) {
 						facts = append(facts, other.text)
 					}
 				}
 				if len(facts) > 0 {
+					if shared {
+						facts = append(facts, groundAgentSharedRE.ReplaceAllString(claim.text, " "))
+					}
 					anchor = strings.Join(facts, " ")
 				}
 			}
