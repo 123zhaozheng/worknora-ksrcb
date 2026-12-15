@@ -907,7 +907,15 @@ func connectorToolLibrary(base *toolLibraryBase, grant ToolGrant, writable bool)
 	}
 	if capability.AllowsAction(ToolActionListDocuments) {
 		capability.DocumentCount = int64Value(base.ready)
+		if base.public != nil {
+			capability.WikiEnabled = boolValue(base.public.IsWikiEnabled())
+			capability.GraphEnabled = boolValue(base.public.IsGraphEnabled())
+		}
+		if base.config.Classification {
+			capability.Classification = "controlled"
+		}
 	}
+	capability.OutputPolicy.OriginalDelivery = boolValue(false)
 	if capability.ReadScope == ToolReadScopeExcerpt {
 		capability.OutputPolicy.ExcerptOnly = boolValue(true)
 	}
