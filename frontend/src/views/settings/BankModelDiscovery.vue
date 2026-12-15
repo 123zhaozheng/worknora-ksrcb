@@ -16,7 +16,7 @@ const props = defineProps<{
   existing: ModelConfig[]; initialBase?: string; initialProvider?: string; initialPurpose?: string
   providers?: ModelProviderOption[]
 }>()
-const emit = defineEmits<{ close: []; completed: []; manual: []; existing: [id: string]; release: [items: BankCandidate[]] }>()
+const emit = defineEmits<{ close: []; completed: []; existing: [id: string]; release: [items: BankCandidate[]] }>()
 const admin = '/api/v1/bank/space/admin'
 const provider = ref(props.initialProvider || 'generic')
 const vendor = computed(() => props.providers?.find(item => item.value === provider.value))
@@ -35,12 +35,16 @@ const results = {
 const gateways = ref<Gateway[]>([])
 const selectedGateway = ref(validUrl(props.initialBase || '') ? props.initialBase! : '')
 const base = computed(() => selectedGateway.value.trim().replace(/\/$/, ''))
-const gateway = computed(() => gateways.value.find(item => item.base_url === base.value))
-const invalidCount = ref(0)
-const readError = ref(false)
-const registration = computed(() => validUrl(base.value) && !/[,\\%?#\s]|\/models$/i.test(base.value)
-  ? `KXZ_MODEL_DISCOVERY_GATEWAYS=${base.value}` : '')
-const copyStatus = ref('')
+// Approved connections from the deployment are offered as presets. Unless the
+// deployment restricts discovery to them (approved_only), any service prefix the
+// admin types is used directly: the server applies the outbound (SSRF) policy.
+const approvedOnly = ref(false)
+const enteredBase = (value: string) => validUrl(value) && !/[,\\%?#\s]|\/models$/i.test(value)
+const gateway = computed<Gateway | undefined>(() => {
+  const approved = gateways.value.find(item => item.base_url === base.value)
+  if (approved) return approved
+  return !approvedOnly.value && enteredBase(base.value) ? { base_url: base.value, models_url: `${base.value}/models` } : undefined
+})
 const truncated = ref(false)
 const requestedPurpose = computed(() => purposes[props.initialPurpose as Purpose])
 const pathConfirmed = ref(false)
@@ -70,39 +74,22 @@ function validUrl(value: string) {
 
 async function loadGateways() {
   resetSession()
-  pathConfirmed.value = false
   const { signal } = request
   loading.value = true
-  readError.value = false
   gateways.value = []
-  invalidCount.value = 0
   try {
-    const reply = await get<Reply<Gateway[]> & { invalid_count?: number }>(`${admin}/gateways`, { signal })
+    const reply = await get<Reply<Gateway[]> & { approved_only?: boolean }>(`${admin}/gateways`, { signal })
     if (signal.aborted) return
     if (!reply?.success || !Array.isArray(reply.data)) throw new Error()
+    approvedOnly.value = reply.approved_only === true
     gateways.value = reply.data.filter(item => item && validUrl(item.base_url) && validUrl(item.models_url) &&
       item.models_url === `${item.base_url}/models`)
-    invalidCount.value = Number(reply.invalid_count || 0) + reply.data.length - gateways.value.length
   } catch {
-    if (!signal.aborted) readError.value = true
+    // Presets are optional; an admin-entered address still works and the
+    // server enforces the deployment's approved-only mode either way.
   } finally {
     if (!signal.aborted) loading.value = false
   }
-}
-
-async function copyRegistration() {
-  const line = registration.value
-  try {
-    await navigator.clipboard.writeText(line)
-    if (line === registration.value) copyStatus.value = '已复制，请部署人员核准后合并到现有名单。'
-  } catch {
-    copyStatus.value = '请选中配置行手动复制。'
-  }
-}
-
-function manual() {
-  close()
-  emit('manual')
 }
 
 function changeProvider(value: string) {
@@ -178,7 +165,7 @@ function discoveryError(reason: any) {
   switch (status) {
     case 403: return '当前账号或密钥无权访问该网关，请核对权限。'
     case 400:
-    case 422: return '网关地址或请求参数未通过校验，请重新打开并确认路径。'
+    case 422: return '服务地址未通过校验：公网地址须为 https，内网地址须在出站白名单内，且不含末尾的 /models。'
     case 429: return '请求过于频繁，请稍后重试。'
     case 502:
       if (reason?.message === '网关要求重定向，请配置最终地址') return '网关要求重定向，已停止访问。请联系管理员配置最终地址。'
@@ -215,8 +202,7 @@ function discoverySession() {
         return
       }
       resetSession()
-      pathConfirmed.value = false
-      message.value = '本次连接已超时，请重新核对地址并输入密钥。'
+      message.value = '本次连接已超时，请重新输入密钥。'
     }, 10 * 60_000)
   }
 
@@ -382,7 +368,6 @@ function resetSession() {
   clear()
   message.value = ''
   truncated.value = false
-  copyStatus.value = ''
   manualID.value = ''
   consent.value = false
   checking.value = ''
@@ -393,10 +378,10 @@ function resetSession() {
   confirmed.value = false
   destination.value = ''
 }
-watch([selectedGateway, provider], () => {
-  pathConfirmed.value = false
-  resetSession()
-}, { flush: 'sync' })
+watch([selectedGateway, provider], () => { resetSession() }, { flush: 'sync' })
+// The key field opens as soon as the address resolves to a list path; it is
+// shown next to the field, so no separate path confirmation is needed.
+watch(() => gateway.value?.models_url, value => { pathConfirmed.value = !!value }, { flush: 'sync', immediate: true })
 watch(pathConfirmed, value => { if (!value) resetSession() }, { flush: 'sync' })
 
 function close() {
@@ -410,11 +395,11 @@ onBeforeUnmount(() => { request.abort(); clear() })
 </script>
 
 <template>
-  <SettingDrawer visible :title="initialBase ? '获取模型' : '添加服务商'" :description="requestedPurpose ? `配置${requestedPurpose}模型` : '选择获批连接或输入服务地址，先获取候选，再按需配置。'"
+  <SettingDrawer visible :title="initialBase ? '获取模型' : '添加服务商'" :description="requestedPurpose ? `配置${requestedPurpose}模型` : '填写服务地址和 API Key 获取模型列表，勾选后指定对话、向量或重排用途。'"
     width="660px" :z-index="2300" :cancel-disabled="importing" :close-on-overlay-click="!importing"
     :close-on-esc-keydown="!importing" @update:visible="visible => { if (!visible) close() }">
     <section class="discovery" aria-label="服务商模型发现">
-      <div v-if="loading" role="status">正在读取获批网关…</div>
+      <div v-if="loading" role="status">正在加载服务商…</div>
       <template v-else>
         <label class="field" for="discovery-provider">服务商</label>
         <div class="vendor">
@@ -423,81 +408,58 @@ onBeforeUnmount(() => { request.abort(); clear() })
             <option value="generic">自定义 · OpenAI 兼容</option>
             <option v-if="!vendor && provider !== 'generic'" :value="provider">{{ provider }}</option>
             <template v-for="item in providers" :key="item.value">
-              <option v-if="item.value !== 'generic'" :value="item.value">
-                {{ item.labels?.['zh-CN'] || item.label }}{{ compatibleProviders.has(item.value) ? '' : ' · 目录配置' }}
+              <option v-if="item.value !== 'generic' && compatibleProviders.has(item.value)" :value="item.value">
+                {{ item.labels?.['zh-CN'] || item.label }}
               </option>
             </template>
           </select>
         </div>
-        <p v-if="!compatible">该协议暂不支持在线发现。请使用原生编辑器选择厂商目录、部署名或本地模型。</p>
+        <p v-if="!compatible">该服务商暂不支持在线获取模型列表。请改选「自定义 · OpenAI 兼容」并填写它的兼容接口地址。</p>
         <div v-else-if="candidates.length" class="paths">
           <div><span>发现路径</span><code>{{ gateway?.models_url }}</code></div>
         </div>
         <div v-else class="address-fields">
         <label class="field" for="discovery-address">服务地址</label>
         <input id="discovery-address" v-model="selectedGateway" type="url" spellcheck="false" autocomplete="off"
-          placeholder="https://gateway.example/v1" :disabled="importing" />
+          placeholder="https://api.example.com/v1" :disabled="importing" />
         <template v-if="gateways.length">
-          <label class="field" for="discovery-gateway">获批网关</label>
-          <select id="discovery-gateway" :value="gateway?.base_url || ''" :disabled="importing"
+          <label class="field" for="discovery-gateway">常用连接</label>
+          <select id="discovery-gateway" :value="gateways.some(item => item.base_url === base) ? base : ''" :disabled="importing"
             @change="selectedGateway = ($event.target as HTMLSelectElement).value">
-            <option value="" disabled>请选择网关</option>
+            <option value="" disabled>选择已登记的连接</option>
             <option v-for="item in gateways" :key="item.base_url" :value="item.base_url">{{ item.base_url }}</option>
           </select>
         </template>
-        <div v-if="!gateway || invalidCount" class="notice" role="status">
-          <span v-if="readError">无法读取获批网关，请稍后重试。</span>
-          <span v-else-if="invalidCount">{{ invalidCount }} 项部署配置无效，请核对地址和出站策略。</span>
-          <span v-else-if="!gateways.length">暂无获批网关。首次连接需由部署人员登记。</span>
-          <span v-else>{{ base ? '此服务前缀尚未获批。' : '选择连接后可核对请求路径。' }}</span>
-          <button type="button" :disabled="importing" @click="loadGateways">刷新名单</button>
-        </div>
-        <div v-if="base && !gateway && !readError" class="registration">
-          <template v-if="registration">
-            <span>待核准的发现路径</span>
-            <code>{{ base }}/models</code>
-            <code>{{ registration }}</code>
-            <button type="button" @click="copyRegistration">复制无密钥配置</button>
-            <span role="status">{{ copyStatus }}</span>
-          </template>
-          <span v-else>请填写服务前缀，不含账号、密钥、参数或末尾的 /models。</span>
-        </div>
-        <template v-if="gateway">
-          <div class="paths">
-            <div><span>服务地址</span><code id="discovery-base-url">{{ gateway.base_url }}</code></div>
-            <div><span>发现路径</span><code id="discovery-models-url">{{ gateway.models_url }}</code></div>
+        <p v-if="!gateway" class="notice" role="status">
+          {{ approvedOnly ? '当前部署仅允许已登记的连接，请从常用连接中选择。'
+            : base ? '请填写服务前缀，如 https://api.example.com/v1，不含账号、密钥、参数或末尾的 /models。'
+              : '填写服务商的接口地址（通常以 /v1 结尾）。' }}
+        </p>
+        <template v-if="gateway && pathConfirmed">
+          <label class="field" for="discovery-key">API Key</label>
+          <div class="key-line">
+            <input id="discovery-key" ref="keyInput" type="password" autocomplete="new-password" spellcheck="false"
+              autocapitalize="off" placeholder="请输入 API Key" :disabled="discovering"
+              @input="keyEntered = !!keyInput?.value.trim(); expireLater()" @keydown.enter.prevent="discover()" />
+            <button id="discovery-fetch" class="primary" type="button" :disabled="!keyEntered || discovering"
+              @click="discover">{{ discovering ? '获取中…' : '获取模型' }}</button>
           </div>
-          <label class="consent">
-            <input id="discovery-confirm-path" v-model="pathConfirmed" type="checkbox" :disabled="importing" />
-            <span>已核对完整路径，同意向该网关发送本次密钥。</span>
-          </label>
-          <template v-if="pathConfirmed">
-            <label class="field" for="discovery-key">本次 API Key</label>
+          <p>将请求 <code id="discovery-models-url">{{ gateway.models_url }}</code>。获取列表不会保存模型，切换地址或关闭抽屉会清空密钥。</p>
+          <details class="fallback">
+            <summary>列表不可用时，从目录选择或输入模型 ID</summary>
             <div class="key-line">
-              <input id="discovery-key" ref="keyInput" type="password" autocomplete="new-password" spellcheck="false"
-                autocapitalize="off" placeholder="请输入本次密钥" :disabled="discovering"
-                @input="keyEntered = !!keyInput?.value.trim(); expireLater()" @keydown.enter.prevent="discover()" />
-              <button id="discovery-fetch" class="primary" type="button" :disabled="!keyEntered || discovering"
-                @click="discover">{{ discovering ? '发现中…' : '获取模型' }}</button>
+              <input v-model="manualID" aria-label="手动模型 ID" :disabled="discovering" placeholder="可选，输入模型 ID" maxlength="100" />
+              <button type="button" :disabled="!keyEntered || discovering || (!manualID.trim() && !vendor?.models?.length)"
+                @click="addOffline">{{ manualID.trim() ? '添加候选' : '加载目录' }}</button>
             </div>
-            <p>切换网关或关闭抽屉会清空密钥。获取列表不会保存模型。</p>
-            <details class="fallback">
-              <summary>列表不可用时，从目录选择或输入模型 ID</summary>
-              <div class="key-line">
-                <input v-model="manualID" aria-label="手动模型 ID" :disabled="discovering" placeholder="可选，输入模型 ID" maxlength="100" />
-                <button type="button" :disabled="!keyEntered || discovering || (!manualID.trim() && !vendor?.models?.length)"
-                  @click="addOffline">{{ manualID.trim() ? '添加候选' : '加载目录' }}</button>
-              </div>
-              <p>预置和手填候选需要单独检测，目录不代表当前账号已获授权。</p>
-            </details>
-          </template>
+            <p>预置和手填候选需要单独检测，目录不代表当前账号已获授权。</p>
+          </details>
         </template>
         </div>
       </template>
       <div v-if="message" class="notice" role="alert">
         <span>{{ message }}</span>
       </div>
-      <button v-if="!candidates.length && !discovering" type="button" class="link manual" @click="manual">打开原生编辑器 · 目录或手动添加</button>
       <template v-if="candidates.length">
         <p v-if="truncated" role="status">仅显示部分候选，未列出的模型可从目录或手动添加。</p>
         <header>
@@ -573,9 +535,6 @@ onBeforeUnmount(() => { request.abort(); clear() })
 <style scoped>
 .discovery { container-type:inline-size; color:var(--app-ink); font-size:var(--app-text-base) }
 .discovery,.address-fields { display:grid; grid-template-columns:minmax(0,1fr); gap:var(--app-space-2) }
-.registration{display:grid;justify-items:start;gap:6px;font-size:var(--app-text-sm);color:var(--app-ink-2);min-width:0}
-.registration code{max-width:100%}
-.manual{justify-self:start}
 .vendor{display:flex;align-items:center;gap:var(--app-space-2)}
 .vendor select{flex:1}
 .fallback summary{cursor:pointer;font-size:var(--app-text-sm);color:var(--app-ink-2)}

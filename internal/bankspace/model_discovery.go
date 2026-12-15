@@ -119,6 +119,15 @@ func discoveryGateways() ([]discoveryGateway, int) {
 	return gateways, invalidCount
 }
 
+// discoveryApprovedOnly restores the deployment-approved-list-only mode.
+// By default a system admin may fetch the model list from any service
+// prefix that passes the outbound (SSRF) policy; set
+// KXZ_MODEL_DISCOVERY_APPROVED_ONLY=true to require KXZ_MODEL_DISCOVERY_GATEWAYS.
+func discoveryApprovedOnly() bool {
+	value, _ := strconv.ParseBool(strings.TrimSpace(os.Getenv("KXZ_MODEL_DISCOVERY_APPROVED_ONLY")))
+	return value
+}
+
 func (s *Service) registerModelDiscovery(g *gin.RouterGroup) {
 	admin := func(c *gin.Context) {
 		if _, err := s.systemAdmin(s.db.WithContext(c.Request.Context()), actorOf(c)); err != nil {
@@ -128,7 +137,8 @@ func (s *Service) registerModelDiscovery(g *gin.RouterGroup) {
 	g.GET("/admin/gateways", admin, func(c *gin.Context) {
 		gateways, invalidCount := discoveryGateways()
 		c.Header("Cache-Control", "private, no-store")
-		c.JSON(http.StatusOK, gin.H{"success": true, "data": gateways, "invalid_count": invalidCount})
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": gateways, "invalid_count": invalidCount,
+			"approved_only": discoveryApprovedOnly()})
 	})
 	g.POST("/admin/model-candidate-check", admin, s.checkModelCandidate)
 	g.POST("/admin/model-discovery", admin, func(c *gin.Context) {
@@ -165,8 +175,17 @@ func (input discoveryInput) validate() string {
 		return "请填写有效的 API Key"
 	}
 	gateways, _ := discoveryGateways()
-	if !slices.Contains(gateways, input.discoveryGateway) {
+	if slices.Contains(gateways, input.discoveryGateway) {
+		return ""
+	}
+	if discoveryApprovedOnly() {
 		return "请选择已获批的网关和模型列表地址"
+	}
+	// Admin-entered address: same outbound policy WeKnora applies to model
+	// base URLs (SSRF whitelist, https for public hosts, http only for
+	// whitelisted private hosts), and the list path is always <base>/models.
+	if !validDiscoveryBase(input.BaseURL) || input.ModelsURL != input.BaseURL+"/models" {
+		return "服务地址无效或不在出站访问策略内，请填写不含 /models 的服务前缀"
 	}
 	return ""
 }

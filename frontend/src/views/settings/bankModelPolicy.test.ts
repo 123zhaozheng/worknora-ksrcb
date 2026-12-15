@@ -108,15 +108,14 @@ test('同厂商不同地址独立分组，搜索不改变连接标识，展示�
   vm.modelQuery = 'vendor example.org'
   assert.equal(vm.filteredGroups.length, 1)
   assert.equal(vm.filteredGroups[0].label, vm.connections.get('vector'))
-  vm.openGroup = vm.groups[0].key
-  const row = vm.currentGroup.items[0]
-  vm.editModel(row._modelType, row)
-  assert.equal(vm.currentGroup, undefined)
-  assert.equal(vm.showDialog, true)
-  assert.equal(vm.editingModel.id, 'old')
+  vm.editById('old')
+  assert.equal(vm.currentGroup.key, vm.groups[0].key)
+  assert.equal(vm.keyEditing, 'old')
+  vm.toggleKeyEditor('old')
+  assert.equal(vm.keyEditing, '')
   const template = readFileSync(settingsFile, 'utf8')
-  assert.match(template, /'model-card--builtin': model\.isBuiltin[\s\S]*?@click="editModel\(model\._modelType, model\)"/)
-  assert.doesNotMatch(template, /copyModel|common\.copy|modelCopyName/)
+  assert.match(template, /'model-card--builtin': model\.isBuiltin[\s\S]*?@click="openGroup = group\.key"/)
+  assert.doesNotMatch(template, /copyModel|common\.copy|modelCopyName|ModelEditorDialog|ModelDebugDrawer|openAddDialog/)
 })
 
 test('检测逐项并行、同项去重，失败或不完整的结果不能沿用上一次成功', async context => {
@@ -280,7 +279,7 @@ test('原生编辑需清除全部凭据才能改连接，凭据变更立即刷�
     visible: true, modelData: original, modelType: 'chat', saveModel: save, onCredentialsChanged: vm.loadModels,
   })
   await flush()
-  assert.match(readFileSync(settingsFile, 'utf8'), /@credentials-changed="loadModels"/)
+  assert.match(readFileSync(settingsFile, 'utf8'), /putModelCredentials\(model\.id, \{ api_key: key \}\)[\s\S]*?await loadModels\(\)/)
   assert.match(readFileSync(editorFile, 'utf8'), /v-model="formData\.baseUrl" :disabled="connectionLocked"/)
   assert.equal(editor.connectionLocked, true)
   assert.equal(editor.credentialFields.length, 2)

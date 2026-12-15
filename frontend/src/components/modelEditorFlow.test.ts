@@ -575,13 +575,16 @@ test('failed connection test does not prevent saving', async () => {
 // errors would otherwise look like a successful save to the editor.
 const settingsSource = readFileSync(new URL('../views/settings/ModelSettings.vue', import.meta.url), 'utf8')
 const saveStart = settingsSource.indexOf('const handleModelSave =')
+// The bank model page manages providers through BankModelDiscovery and no longer
+// hosts this editor, so the parent-save contract only applies where it still does.
+const parentSave = { skip: saveStart < 0 ? 'ModelSettings.vue does not host ModelEditorDialog' : false }
 const saveEnd = settingsSource.indexOf('// 删除模型', saveStart)
-const saveScript = ts.transpileModule(settingsSource.slice(saveStart, saveEnd), {
+const saveScript = ts.transpileModule(saveStart < 0 ? '' : settingsSource.slice(saveStart, saveEnd), {
   compilerOptions: { target: ts.ScriptTarget.ES2022 },
 }).outputText
 
 for (const edit of [false, true]) {
-  test(`${edit ? 'update' : 'create'}: parent propagates API and validation failures to the editor`, async () => {
+  test(`${edit ? 'update' : 'create'}: parent propagates API and validation failures to the editor`, parentSave, async () => {
     let calls = 0
     const api = async () => { calls++; throw new Error('API rejected') }
     const save = runInNewContext(saveScript + '\nhandleModelSave', {
@@ -905,7 +908,7 @@ test('editing a legacy row keeps thinking_control until the user clears it', asy
   } finally { f.close() }
 })
 
-test('parent save serializes extra_config, spec.compat and max_output_tokens from the editor payload', async () => {
+test('parent save serializes extra_config, spec.compat and max_output_tokens from the editor payload', parentSave, async () => {
   const payloads: any[] = []
   const save = runInNewContext(saveScript + '\nhandleModelSave', {
     URL, console: { error() {} },
@@ -933,7 +936,7 @@ test('parent save serializes extra_config, spec.compat and max_output_tokens fro
 
 // PUT /models/:id restores the stored extra_config when the field is absent
 // (internal/handler/model.go), so clearing the last key has to be sent as {}.
-test('parent save sends an empty extra_config so cleared vendor fields really clear', async () => {
+test('parent save sends an empty extra_config so cleared vendor fields really clear', parentSave, async () => {
   const updates: any[] = []
   const creates: any[] = []
   const save = runInNewContext(saveScript + '\nhandleModelSave', {

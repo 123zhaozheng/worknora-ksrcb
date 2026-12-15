@@ -67,76 +67,80 @@ async function drawer(context: TestContext, options: {
   return { vm, get, post, createModel, enterKey, discover, probe, html, onCompleted, onClose, onRelease, unmount: mounted.close }
 }
 
-test('只有管理员可打开发现抽屉，保留原生添加入口，导入结束刷新', () => {
+test('只有系统管理员可打开发现抽屉，页面不再挂载原生编辑器，导入结束刷新', () => {
   const parent = readFileSync(new URL('./ModelSettings.vue', import.meta.url), 'utf8')
   assert.match(parent, /v-if="authStore\.isSystemAdmin" id="model-discovery-open"/)
   assert.match(parent, /<BankModelDiscovery v-if="authStore\.isSystemAdmin && showDiscovery"[\s\S]*?@completed="loadModels"/)
   assert.match(parent, /data-guide="settings-add-model"[\s\S]*?@click="openDiscovery\(\)"/)
-  assert.match(parent, /@manual="openAddDialog(?:\(\))?"/)
+  assert.doesNotMatch(parent, /@manual=|<ModelEditorDialog|<ModelDebugDrawer|openAddDialog|docsUrl/)
   assert.doesNotMatch(source, /copyModel|updateModel|model-policy|localStorage|sessionStorage|console\.|v-html/)
+  assert.doesNotMatch(source, /KXZ_MODEL_DISCOVERY_GATEWAYS|原生编辑器|部署人员登记|目录配置/)
 })
 
-test('仅使用获批地址，先确认完整路径才出现密钥输入，切换或取消确认均清空', async context => {
+test('填写服务地址即出现密钥输入并按该地址获取，切换或改成无效地址均清空', async context => {
   const { vm, get, post, enterKey, html, onClose } = await drawer(context)
   assert.equal(get.mock.calls[0].arguments[0], `${admin}/gateways`)
   assert.doesNotMatch(await html(), /id="discovery-key"/)
-  vm.selectedGateway = 'https://not-approved.example'
-  vm.pathConfirmed = true
-  enterKey()
-  await vm.discover()
-  assert.equal(post.mock.callCount(), 0)
-  vm.selectedGateway = first.base_url
-  assert.equal(vm.keyInput.value, '')
-  assert.equal(vm.pathConfirmed, false)
+  vm.selectedGateway = 'https://team.example/v1/'
+  assert.equal(vm.pathConfirmed, true)
   const preview = await html()
-  assert.ok(preview.includes(first.models_url))
-  assert.doesNotMatch(preview, /id="discovery-key"/)
-  vm.pathConfirmed = true
-  assert.match(await html(), /id="discovery-key"[^>]*type="password"/)
-  enterKey()
-  vm.pathConfirmed = false
-  assert.equal(vm.keyInput.value, '')
-  vm.pathConfirmed = true
+  assert.ok(preview.includes('https://team.example/v1/models'))
+  assert.match(preview, /id="discovery-key"[^>]*type="password"/)
   enterKey()
   await vm.discover()
   assert.equal(vm.keyInput.value, '')
-  assert.deepEqual(structuredClone(post.mock.calls[0].arguments[1]), { ...first, api_key: secret })
-  vm.selectedGateway = second.base_url
-  assert.equal(vm.pathConfirmed, false)
+  assert.deepEqual(structuredClone(post.mock.calls[0].arguments[1]), {
+    base_url: 'https://team.example/v1', models_url: 'https://team.example/v1/models', api_key: secret,
+  })
+  assert.equal(vm.candidates.length, names.length)
+  vm.selectedGateway = first.base_url
   assert.equal(vm.candidates.length, 0)
-  vm.pathConfirmed = true
+  assert.equal(vm.pathConfirmed, true)
+  enterKey()
+  vm.selectedGateway = 'https://admin:unsafe@team.example/v1?key=unsafe'
+  assert.equal(vm.pathConfirmed, false)
+  assert.equal(vm.keyInput.value, '')
+  assert.doesNotMatch(await html(), /id="discovery-key"/)
+  for (const invalid of ['https://team.example/v1/models', 'ftp://team.example/v1', 'team.example/v1']) {
+    vm.selectedGateway = invalid
+    assert.equal(vm.gateway, undefined, invalid)
+  }
+  enterKey()
+  await vm.discover()
+  assert.equal(post.mock.callCount(), 1)
+  vm.selectedGateway = second.base_url
   enterKey()
   vm.close()
   assert.equal(onClose.mock.callCount(), 1)
   assert.equal(vm.keyInput.value, '')
 })
 
-test('地址可以手填但未获批不得输入密钥，刷新后按最新名单重新确认', async context => {
+test('部署限定已登记连接时，手填地址不出现密钥输入，常用连接仍可用', async context => {
   const { vm, get, html, enterKey } = await drawer(context)
-  vm.selectedGateway = 'https://team.example/v1/'
-  assert.match(await html(), /KXZ_MODEL_DISCOVERY_GATEWAYS=https:\/\/team.example\/v1/)
-  assert.doesNotMatch(await html(), /id="discovery-key"/)
-  vm.selectedGateway = 'https://admin:unsafe@team.example/v1?key=unsafe'
-  assert.equal(vm.registration, '')
-  vm.selectedGateway = first.base_url
-  vm.pathConfirmed = true
-  enterKey()
-  get.mock.mockImplementationOnce(async () => ({ success: true, data: [], invalid_count: 2 }))
+  get.mock.mockImplementationOnce(async () => ({ success: true, data: [first], approved_only: true }))
   await vm.loadGateways()
-  assert.equal(vm.pathConfirmed, false)
+  vm.selectedGateway = 'https://team.example/v1'
+  assert.equal(vm.gateway, undefined)
+  assert.match(await html(), /仅允许已登记的连接/)
+  assert.doesNotMatch(await html(), /id="discovery-key"/)
+  vm.selectedGateway = first.base_url
+  assert.equal(vm.pathConfirmed, true)
+  enterKey()
+  get.mock.mockImplementationOnce(async () => { throw new Error('offline') })
+  await vm.loadGateways()
   assert.equal(vm.keyInput.value, '')
-  assert.match(await html(), /2 项部署配置无效/)
+  assert.doesNotMatch(await html(), /KXZ_MODEL_DISCOVERY_GATEWAYS|部署人员登记/)
 })
 
-test('没有获批网关时不可请求，空列表、重复名称和回显密钥的条目安全处理', async context => {
+test('名单异常条目不作为常用连接，空列表、重复名称和回显密钥的条目安全处理', async context => {
   const options = { gateways: [{ ...first, models_url: second.models_url }], models: [] as string[] }
   const { vm, discover, html, createModel } = await drawer(context, options)
-  assert.match(await html(), /部署配置无效/)
+  assert.equal(vm.gateways.length, 0)
+  assert.doesNotMatch(await html(), /id="discovery-gateway"/)
   options.gateways.splice(0)
-  await vm.loadGateways()
-  assert.match(await html(), /暂无获批网关/)
   options.gateways.push(first)
   await vm.loadGateways()
+  assert.match(await html(), /id="discovery-gateway"/)
   await discover()
   assert.match(vm.message, /未返回可导入/)
   options.models.push('chat-one', 'chat-one', '', `echo-${secret}`, 'bad\nid')
@@ -175,7 +179,8 @@ test('发现会话超时后清除本次凭据、候选与确认', async context 
   Object.assign(vm.candidates[0], { selected: true, type: 'KnowledgeQA' })
   vm.confirmed = true
   context.mock.timers.tick(600_000)
-  assert.equal(vm.pathConfirmed, false)
+  assert.equal(vm.keyEntered, false)
+  assert.match(vm.message, /已超时/)
   assert.equal(vm.candidates.length, 0)
   assert.equal(vm.confirmed, false)
   await vm.importSelected()

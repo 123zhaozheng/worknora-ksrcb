@@ -28,13 +28,15 @@ Admin 编辑过的内置项由界面接管，重启不会被模板覆盖。不�
 
 昆小知快捷建库和首页提问优先使用已保存的全行策略。未指定的用途沿用原工作区规则，建库依次尝试工作区明确选择、模板默认或唯一活动内置项。缺少或冲突时请 Admin 核对配置。现有库的文本和向量绑定不变。部门首次建库仍由平台按需建立独立租户。向量模型或维度变化时请使用新的模型 ID 和新库重新入库。
 
-## 获批网关发现
+## 模型列表获取
 
 模型页和建库预览按需打包 `@lobehub/icons-static-svg` 1.107.0 的原始单色 SVG。品牌标识归各商标权利人所有，仅用于辨识，不表示合作或背书。自定义连接使用通用图标，浏览器无需访问图标 CDN。
 
-发现功能默认关闭。运维人员先向网关方确认兼容的模型列表路径和 Bearer 认证方式，再将获批的服务前缀用英文逗号分隔，填入 `KXZ_MODEL_DISCOVERY_GATEWAYS`。标准 Compose 使用 `.env`。`compose.selftest.yml` 仅向 `app` 转发这个可选变量，默认值为空。Windows 自测使用当前实例的 `.env.selftest` 或 `.env.selftest.<实例名>`，保留原有密钥。配置变更后沿用原项目名、环境文件和覆盖文件，仅重新创建 `app` 容器。
+系统 Admin 在「模型服务 → 添加服务商」填写服务地址和本次 API Key 即可获取模型列表，无需事先登记。服务端对手填地址执行与原生模型地址相同的出站策略：公网地址必须为 HTTPS，HTTP 仅限出站白名单内且解析到内网或回环的主机，地址不得含凭据、参数、片段或末尾的 `/models`。
 
-以下示例中的两个前缀需要分别获批。
+`KXZ_MODEL_DISCOVERY_GATEWAYS` 现为可选的「常用连接」名单，在抽屉中作为预设下拉项。需要只允许已登记连接时，另设 `KXZ_MODEL_DISCOVERY_APPROVED_ONLY=true`，此时手填地址不出现密钥输入，服务端也会拒绝名单外的地址。标准 Compose 使用 `.env`。Windows 自测使用当前实例的 `.env.selftest` 或 `.env.selftest.<实例名>`。配置变更后沿用原项目名、环境文件和覆盖文件，仅重新创建 `app` 容器。
+
+以下示例登记两个常用连接。
 
 ```dotenv
 KXZ_MODEL_DISCOVERY_GATEWAYS=https://gateway.example.invalid,https://gateway.example.invalid/team-a/v1
@@ -42,16 +44,16 @@ KXZ_MODEL_DISCOVERY_GATEWAYS=https://gateway.example.invalid,https://gateway.exa
 
 第一项是 HTTPS 根地址，发现请求为 `GET /models`。第二项的发现请求为 `GET /team-a/v1/models`。服务端去掉前缀末尾的单个 `/` 再拼接 `/models`，不会自动补 `/v1` 或换路径重试。请勿在前缀中填写末尾的 `/models`、凭据、查询参数或片段。每项仍须符合部署的出站访问策略。正式环境使用 HTTPS。隔离测试中的 HTTP 地址必须带路径前缀，主机须在原生出站白名单内，且只能解析到内网或回环地址。
 
-系统 Admin 可通过 `GET /api/v1/bank/space/admin/gateways` 核对生效名单。`data` 返回去重后的 `base_url` 和 `models_url` 对，顶层 `invalid_count` 统计未通过校验的非空配置项，不回显无效原文。读取名单不验证上游认证或连通性。
+系统 Admin 可通过 `GET /api/v1/bank/space/admin/gateways` 核对常用连接。`data` 返回去重后的 `base_url` 和 `models_url` 对，顶层 `invalid_count` 统计未通过校验的非空配置项，不回显无效原文，`approved_only` 表示是否仅允许已登记连接。读取名单不验证上游认证或连通性。
 
-- `data` 为空且 `invalid_count` 为 0，表示未配置。检查 `app` 是否收到变量。
+- `data` 为空且 `invalid_count` 为 0，表示未配置常用连接，手填地址仍可使用（`approved_only` 为 `true` 时除外）。
 - `invalid_count` 大于 0，表示有无效项。核对前缀格式及出站策略。若 `data` 为空，表示全部无效，否则仍可使用列出的网关。
 
-1. 系统 Admin 在「模型服务」核对获批的服务地址和完整发现路径，输入本次 API Key。`POST /api/v1/bank/space/admin/model-discovery` 仅接收 `base_url`、`models_url`、`api_key`。服务端重新核对两个地址与当前名单完全匹配后，仅用本次输入的 Key 请求一次，不读取已存凭据，不跟随重定向或自动翻页。
+1. 系统 Admin 在「模型服务」选择服务商、填写服务地址（或选常用连接），抽屉显示将请求的 `<地址>/models`，输入本次 API Key 后点「获取模型」。`POST /api/v1/bank/space/admin/model-discovery` 仅接收 `base_url`、`models_url`、`api_key`。服务端核对 `models_url` 等于 `base_url + /models`，且地址属于常用连接或通过出站策略后，仅用本次输入的 Key 请求一次，不读取已存凭据，不跟随重定向或自动翻页。
    请求超时为 10 秒，响应体上限为 1 MiB。`data.models` 返回最多 512 个去重后的有效模型 ID。若还有有效 ID 未返回，或上游用 `has_more: true`、非空字符串 `next`、`next_cursor`、`next_page_token` 提示有下一页，`data.truncated` 为 `true`。未列出某个 ID 时仍可手动配置并检测。
-2. 初始全不选。网关声明或同厂商精确目录能唯一确认用途时才预填。名称只作提示。列表接口不可用时，可在获批连接上加载目录或手填 ID。仅支持发现与推理均符合兼容协议的连接，其他厂商和本地模型使用原生编辑器。
-3. 选中候选并确认用途，核对推理地址及可能产生的费用。单项检测或“检测所选”通过 `POST /api/v1/bank/space/admin/model-candidate-check` 调用合成内容。服务端使用上游适配器复核同一获批前缀下的实际路径，包括 `/chat/completions`、`/responses`、`/embeddings` 或 `/rerank`。不同前缀需分别登记。向量维度可留空实测，填写值不符时先核对再重测。未通过的项可单独重试或取消勾选。检测不创建模型。
-4. **工作区试用**只在明确确认后为所选项分别保存本次密钥，再按新模型 ID 复测。部分失败时按逐项结果处理，已保存项可在“配置”内编辑、检测或删除。工作区模型不能直接设为全行默认。
+2. 初始全不选。网关声明或同厂商精确目录能唯一确认用途时才预填。名称只作提示。列表接口不可用时，可在同一地址上加载目录或手填 ID。服务商下拉只列出发现与推理均符合兼容协议的厂商（自定义 OpenAI 兼容、OpenAI、DeepSeek、OpenRouter、硅基流动、智谱），其他厂商请选「自定义 · OpenAI 兼容」并填写其兼容接口地址。模型页不再挂载原生单模型编辑器。
+3. 选中候选并确认用途，核对推理地址及可能产生的费用。单项检测或“检测所选”通过 `POST /api/v1/bank/space/admin/model-candidate-check` 调用合成内容。服务端使用上游适配器复核同一服务前缀下的实际路径，包括 `/chat/completions`、`/responses`、`/embeddings` 或 `/rerank`。向量维度可留空实测，填写值不符时先核对再重测。未通过的项可单独重试或取消勾选。检测不创建模型。
+4. **工作区试用**只在明确确认后为所选项分别保存本次密钥，再按新模型 ID 复测。部分失败时按逐项结果处理，已保存项可在服务商“配置”内更换密钥、检测或删除。工作区模型不能直接设为全行默认。
 5. **配置全行**立即清除发现密钥。清单可跨连接添加，只在当前模型页保存非敏感规格。按厂商、服务前缀、远端 ID、用途及向量维度精确匹配内置项。已部署的从清单配置专用凭据并重新检测。检测通过后点击“设为全行默认”，核对上方草稿后另点“保存默认”。首次保存时也会核对沿用的部署默认项。没有改动时保持原来源。
 
 ### 新增全行内置项

@@ -4,53 +4,17 @@
       <div class="section-header__top">
         <div class="model-title">
           <h2>模型服务</h2>
-          <t-popup placement="bottom-left" trigger="hover" show-arrow>
-            <button type="button" class="model-title-help" :aria-label="$t('modelSettings.builtinModels.title')">
-              <t-icon name="help-circle" size="16px" />
-            </button>
-            <template #content>
-              <div class="builtin-models-hint" role="note">
-                <p class="builtin-hint-label">{{ $t('modelSettings.builtinModels.title') }}</p>
-                <p class="builtin-hint-text">
-                  {{ $t(authStore.isSystemAdmin
-                    ? 'modelSettings.builtinModels.descriptionAdmin'
-                    : 'modelSettings.builtinModels.description') }}
-                </p>
-                <p v-if="authStore.isSystemAdmin" class="builtin-hint-text">新增模型仅供当前工作区使用。修改内置模型会影响全行使用它的知识库，请勿直接更换已有索引的向量模型或维度。</p>
-                <a class="doc-link" :href="docsUrl('models')" target="_blank"
-                  rel="noopener noreferrer">
-                  {{ $t('modelSettings.builtinModels.viewGuide') }}
-                  <t-icon name="link" class="link-icon" />
-                </a>
-              </div>
-            </template>
-          </t-popup>
         </div>
         <div class="model-header-actions">
-          <t-button
-            v-if="authStore.hasRole('admin')"
-            type="button"
-            theme="default"
-            variant="outline"
-            class="model-header-action"
-            @click="showDebugDrawer = true"
-          >
-            <template #icon><play-circle-icon /></template>
-            {{ $t('modelSettings.actions.debugModel') }}
-          </t-button>
           <t-button v-if="authStore.isSystemAdmin" id="model-discovery-open" data-guide="settings-add-model"
             class="add-model" :theme="muteAdd ? 'default' : 'primary'" :variant="muteAdd ? 'outline' : 'base'"
             :disabled="loading || loadError || state.saving" @click="openDiscovery()">
             <template #icon><add-icon /></template>
             添加服务商
           </t-button>
-          <t-button v-else-if="authStore.hasRole('admin')" data-guide="settings-add-model" class="add-model"
-            :theme="muteAdd ? 'default' : 'primary'" :variant="muteAdd ? 'outline' : 'base'" @click="openAddDialog">
-            <template #icon><add-icon /></template>
-            {{ $t('modelSettings.actions.addModel') }}
-          </t-button>
         </div>
       </div>
+      <p class="model-subtitle">按服务商管理连接：填写地址和 API Key 获取模型列表，勾选后指定对话、向量或重排用途。</p>
     </div>
 
     <div v-if="loading" class="models-loading" role="status" aria-label="正在加载模型服务">
@@ -99,8 +63,6 @@
             @click="modelQuery = ''; activeTypeFilter = 'all'">清除筛选</t-button>
           <t-button v-else-if="authStore.isSystemAdmin" variant="outline" theme="default"
             :disabled="state.saving" @click="openDiscovery()">添加服务商</t-button>
-          <t-button v-else-if="authStore.hasRole('admin')" variant="outline" theme="default"
-            @click="openAddDialog">{{ $t('modelSettings.actions.addModel') }}</t-button>
         </div>
         <article v-for="group in filteredGroups" :key="group.key" class="provider-card">
           <div class="provider-identity">
@@ -113,9 +75,9 @@
           <div class="model-chips">
             <button v-for="model in group.items.slice(0, 3)" :key="model.id" type="button" class="model-card model-chip"
               :class="[`model-card--${model._modelType}`, { 'model-card--builtin': model.isBuiltin }]"
-              :disabled="!canEditModel(model) || state.saving" :title="modelDescription(model)"
-              :aria-label="`编辑${typeLabel(model._modelType)}模型 ${modelDisplayName(model)}`"
-              @click="editModel(model._modelType, model)">
+              :disabled="state.saving" :title="modelDescription(model)"
+              :aria-label="`查看${typeLabel(model._modelType)}模型 ${modelDisplayName(model)}`"
+              @click="openGroup = group.key">
               <span class="model-purpose">{{ typeLabel(model._modelType) }}</span>
               <span class="model-card__title">{{ modelDisplayName(model) }}</span>
               <ModelCheckStatus v-if="model.purpose && authStore.isSystemAdmin && model.status === 'active'"
@@ -149,15 +111,18 @@
         <BankModelIcon :provider="currentGroup.provider" :model="currentGroup.items[0].name" :size="24" />
       </template>
       <div v-if="currentGroup" class="connection-panel">
-        <p>每个模型单独管理凭据。检测使用已保存的配置，编辑器内的测试仅验证草稿。</p>
+        <p>每个模型单独保存密钥。更换密钥后请重新检测；需要新增模型时点「获取模型」。</p>
+        <t-button v-if="authStore.isSystemAdmin" size="small" variant="outline" theme="default" class="drawer-fetch"
+          :disabled="state.saving" @click="openDiscovery(currentGroup)">获取模型</t-button>
         <p v-if="currentGroup.items.some(model => model.isBuiltin)" class="connection-warning">修改内置模型会影响全行使用它的知识库。请勿直接更换已有索引的向量模型或维度。</p>
         <article v-for="model in currentGroup.items" :key="model.id" class="connection-item">
           <div class="connection-title">
             <span class="model-purpose">{{ typeLabel(model._modelType) }}</span>
             <strong>{{ modelDisplayName(model) }}</strong>
-            <t-button size="small" variant="outline" theme="default" :disabled="!canEditModel(model) || state.saving"
-              :aria-label="`编辑 ${modelDisplayName(model)}`" @click="editModel(model._modelType, model)">
-              <template #icon><t-icon name="edit-1" /></template>编辑
+            <t-button v-if="model.source === 'remote'" size="small" variant="outline" theme="default"
+              :disabled="!canEditModel(model) || state.saving || !!keySaving"
+              :aria-label="`更换密钥 ${modelDisplayName(model)}`" @click="toggleKeyEditor(model.id)">
+              <template #icon><t-icon name="lock-on" /></template>{{ keyEditing === model.id ? '收起' : '更换密钥' }}
             </t-button>
             <t-popconfirm v-if="canDeleteModel(model)" :popup-props="{ attach: 'body', zIndex: 2300 }"
               :content="$t('modelSettings.confirmDelete', { name: modelDisplayName(model) })"
@@ -182,13 +147,19 @@
             <span v-if="model.credentials?.api_key">密钥{{ model.credentials.api_key.configured ? '已配置' : '未配置' }}</span>
             <span v-if="model.credentials?.app_secret?.configured">应用密钥已配置</span>
           </div>
+          <form v-if="keyEditing === model.id" class="key-editor" @submit.prevent="saveKey(model)">
+            <input :id="`model-key-${model.id}`" v-model="keyDraft" type="password" autocomplete="new-password"
+              spellcheck="false" autocapitalize="off" placeholder="输入新的 API Key" :aria-label="`${modelDisplayName(model)} 的新 API Key`"
+              :disabled="!!keySaving" />
+            <t-button size="small" type="submit" :loading="keySaving === model.id" :disabled="!keyDraft.trim()">保存</t-button>
+          </form>
           <div v-if="model.purpose && authStore.isSystemAdmin" class="connection-check">
             <ModelCheckStatus v-slot="{ latency }" :state="state" :id="model.id">{{ latency }} 毫秒</ModelCheckStatus>
             <t-button size="small" theme="default" variant="text" :loading="state.checking.has(model.id)"
               :disabled="!state.policy || state.saving || !!state.error" :aria-label="`检测 ${modelDisplayName(model)}`"
               @click="state.check(model.id)">检测</t-button>
           </div>
-          <p v-else>请在编辑器内测试连接。</p>
+          <p v-else>该用途不参与全行默认，无需检测。</p>
         </article>
         <p v-if="state.error" role="alert">{{ state.error }}</p>
       </div>
@@ -305,14 +276,10 @@
       </div>
     </t-dialog>
 
-    <!-- 模型编辑器抽屉 -->
-    <ModelEditorDialog v-model:visible="showDialog" :model-type="currentModelType" :model-data="editingModel"
-      :save-model="handleModelSave" @credentials-changed="loadModels" />
-    <ModelDebugDrawer v-model:visible="showDebugDrawer" :models="allModels" />
     <BankModelDiscovery v-if="authStore.isSystemAdmin && showDiscovery" :existing="allModels"
       :providers="providersStore.providersFor('')"
       :initial-base="discoveryBase" :initial-provider="discoveryProvider" :initial-purpose="discoveryPurpose"
-      @manual="openAddDialog()" @existing="editById" @release="addToRelease"
+      @existing="editById" @release="addToRelease"
       @close="showDiscovery = false" @completed="loadModels" />
 
   </div>
@@ -321,11 +288,9 @@
 <script setup lang="ts">
 import { ref, reactive, computed, nextTick, onMounted, onBeforeUnmount, watch } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { AddIcon, PlayCircleIcon } from 'tdesign-icons-vue-next'
+import { AddIcon } from 'tdesign-icons-vue-next'
 import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
-import ModelEditorDialog from '@/components/ModelEditorDialog.vue'
-import ModelDebugDrawer from '@/components/ModelDebugDrawer.vue'
 import BankModelIcon from '@/components/BankModelIcon.vue'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import BankModelDefaults from './BankModelDefaults.vue'
@@ -337,8 +302,7 @@ import ModelCheckStatus from './ModelCheckStatus.vue'
 import { groupConnections, modelStatus, purposes, useBankModelPolicy, type Purpose } from './bankModelPolicy'
 import {
   listModels,
-  createModel,
-  updateModel as updateModelAPI,
+  putModelCredentials,
   deleteModel as deleteModelAPI,
   ModelInUseError,
   modelUsageBindingI18nKey,
@@ -355,7 +319,6 @@ import { useUIStore } from '@/stores/ui'
 import { focusKbEditorSection } from '@/config/contextualGuides'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { useModelProvidersStore } from '@/stores/modelProviders'
-import { docsUrl } from '@/utils/docsUrl'
 import { matchesResourceQuery } from '@/utils/resourceListSearch'
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import {
@@ -374,14 +337,15 @@ const route = useRoute()
 type ModelType = 'chat' | 'embedding' | 'rerank' | 'vllm' | 'asr'
 type FilterType = 'all' | ModelType
 
-const showDialog = ref(false)
-const showDebugDrawer = ref(false)
 const showDiscovery = ref(false)
+// Inline key rotation inside the provider drawer (WeKnora PUT /models/:id/credentials).
+const keyEditing = ref('')
+const keyDraft = ref('')
+const keySaving = ref('')
 const releaseItems = ref<ReleaseItem[]>([])
 watch(() => [authStore.currentUserId, authStore.effectiveTenantId, authStore.isSystemAdmin], () => {
   showDiscovery.value = false
-  showDialog.value = false
-  editingModel.value = null
+  closeKeyEditor()
   releaseItems.value = []
   state.reset()
   void loadModels()
@@ -392,8 +356,6 @@ const discoveryPurpose = ref<Purpose['type'] | ''>('')
 const showUsageDialog = ref(false)
 const usageConflict = ref<ModelUsageDetails | null>(null)
 const usageConflictModelName = ref('')
-const currentModelType = ref<ModelType>('chat')
-const editingModel = ref<any>(null)
 const loading = ref(true)
 const activeTypeFilter = ref<FilterType>('all')
 const modelQuery = ref('')
@@ -424,7 +386,7 @@ const allModels = ref<ModelConfig[]>([])
 const loadError = ref(false)
 const openGroup = ref('')
 const state = reactive(useBankModelPolicy(() => authStore.isSystemAdmin, () => allModels.value))
-const drawerOpen = computed(() => !!openGroup.value || showDialog.value || showDebugDrawer.value || showDiscovery.value || showUsageDialog.value)
+const drawerOpen = computed(() => !!openGroup.value || showDiscovery.value || showUsageDialog.value)
 const muteAdd = computed(() => drawerOpen.value || state.changes.length > 0)
 
 async function saveDefaults() {
@@ -624,15 +586,41 @@ function addToRelease(items: BankCandidate[]) {
 
 function editById(id: string) {
   const model = allLegacyModels.value.find(item => item.id === id)
-  if (model && canEditModel(model)) editModel(model._modelType, model)
+  const group = model && groups.value.find(item => item.items.some(entry => entry.id === id))
+  if (!model || !group) return
+  showDiscovery.value = false
+  openGroup.value = group.key
+  if (model.source === 'remote' && canEditModel(model)) toggleKeyEditor(id, true)
 }
 
-const openAddDialog = () => {
-  currentModelType.value = discoveryPurpose.value
-    ? backendTypeToModelType[discoveryPurpose.value]
-    : activeTypeFilter.value === 'all' ? 'chat' : activeTypeFilter.value
-  editingModel.value = null
-  showDialog.value = true
+function closeKeyEditor() {
+  keyEditing.value = ''
+  keyDraft.value = ''
+}
+
+function toggleKeyEditor(id: string, open = keyEditing.value !== id) {
+  closeKeyEditor()
+  if (!open) return
+  keyEditing.value = id
+  nextTick(() => (globalThis.document?.getElementById?.(`model-key-${id}`) as HTMLInputElement | null)?.focus())
+}
+
+async function saveKey(model: ModelRow) {
+  const key = keyDraft.value.trim()
+  if (!key || keySaving.value || !canEditModel(model)) return
+  keySaving.value = model.id
+  try {
+    await putModelCredentials(model.id, { api_key: key })
+    closeKeyEditor()
+    MessagePlugin.success('已更换密钥，请重新检测')
+    await loadModels()
+    openGroup.value = groups.value.find(item => item.items.some(entry => entry.id === model.id))?.key ?? ''
+  } catch (error: any) {
+    MessagePlugin.error(error?.message || '密钥保存失败')
+  } finally {
+    keyDraft.value = ''
+    keySaving.value = ''
+  }
 }
 
 // Tenant Admin+ manages tenant models; only SystemAdmin manages shared
@@ -644,173 +632,6 @@ const canEditModel = (model: any) =>
 // exposes configuration and credential editing to SystemAdmin.
 const canDeleteModel = (model: any) =>
   authStore.hasRole('admin') && !model.isBuiltin
-
-// 编辑模型
-const editModel = (type: ModelType, model: any) => {
-  if (model.isBuiltin && !authStore.isSystemAdmin) {
-    MessagePlugin.warning(t('modelSettings.toasts.builtinCannotEdit'))
-    return
-  }
-  if (!model.isBuiltin && !authStore.hasRole('admin')) {
-    return
-  }
-  openGroup.value = ''
-  currentModelType.value = type
-  editingModel.value = { ...model }
-  showDialog.value = true
-}
-
-// 保存模型
-const handleModelSave = async (modelData: any) => {
-  const saveType: ModelType = modelData.modelType ?? currentModelType.value
-  currentModelType.value = saveType
-
-  try {
-    if (!modelData.modelName || !modelData.modelName.trim()) {
-      throw new Error(t('modelSettings.toasts.nameRequired'))
-    }
-
-    if (modelData.modelName.trim().length > 100) {
-      throw new Error(t('modelSettings.toasts.nameTooLong'))
-    }
-
-    if (modelData.displayName && modelData.displayName.trim().length > 100) {
-      throw new Error(t('modelSettings.toasts.displayNameTooLong'))
-    }
-
-    if (modelData.source === 'remote') {
-      if (!modelData.baseUrl || !modelData.baseUrl.trim()) {
-        throw new Error(t('modelSettings.toasts.baseUrlRequired'))
-      }
-
-      try {
-        new URL(modelData.baseUrl.trim())
-      } catch {
-        throw new Error(t('modelSettings.toasts.baseUrlInvalid'))
-      }
-    }
-
-    if (saveType === 'embedding') {
-      if (!modelData.dimension || modelData.dimension < 128 || modelData.dimension > 4096) {
-        throw new Error(t('modelSettings.toasts.dimensionInvalid'))
-      }
-    }
-
-    const customHeadersMap: Record<string, string> = {}
-    if (Array.isArray(modelData.customHeaders)) {
-      for (const item of modelData.customHeaders) {
-        const key = (item?.key ?? '').trim()
-        const value = (item?.value ?? '').trim()
-        if (key && value) {
-          customHeadersMap[key] = value
-        }
-      }
-    }
-
-    // api_key flows in only on initial create (modelData.apiKey is wiped on
-    // every edit-mode open). Edits to existing models commit credentials via
-    // the /credentials subresource (handled inside ModelEditorDialog).
-    const trimmedApiKey = (modelData.apiKey ?? '').trim()
-    const apiKeyFields: { api_key?: string } =
-      !editingModel.value && trimmedApiKey ? { api_key: trimmedApiKey } : {}
-    const trimmedAppSecret = (modelData.appSecret ?? '').trim()
-    const appSecretFields: { app_secret?: string } =
-      !editingModel.value && trimmedAppSecret ? { app_secret: trimmedAppSecret } : {}
-    // extra_config: vendor extra fields + advanced overrides (already trimmed
-    // by the editor) plus the legacy thinking_control for rows that still
-    // carry it. Empty values are dropped so cleared keys disappear.
-    const extraConfig: Record<string, string> = {}
-    if (modelData.source === 'remote') {
-      for (const [key, value] of Object.entries(modelData.extraConfig || {})) {
-        const trimmed = String(value ?? '').trim()
-        if (key && trimmed) extraConfig[key] = trimmed
-      }
-      const legacyThinking = String(modelData.thinkingControl || '').trim()
-      if (saveType === 'chat' && legacyThinking) {
-        extraConfig.thinking_control = legacyThinking
-      } else {
-        delete extraConfig.thinking_control
-      }
-    }
-    // Always send extra_config for remote models, even when it ends up empty:
-    // PUT /models/:id restores the stored map when the field is absent
-    // (internal/handler/model.go), so omitting it would make "clear the last
-    // vendor field / protocol override" silently no-op. Local rows keep the
-    // omit-when-empty behaviour — this form never edits their extra_config.
-    const extraConfigFields = modelData.source === 'remote'
-      ? { extra_config: extraConfig }
-      : {}
-
-    // parameters.spec: keep whatever the row already had, replace compat with
-    // the (validated) JSON from the advanced textarea; drop spec when empty.
-    const specText = String(modelData.specCompat ?? '').trim()
-    const baseSpec = (modelData.spec && typeof modelData.spec === 'object') ? { ...modelData.spec } : {}
-    if (specText) {
-      const compat = JSON.parse(specText)
-      if (!compat || typeof compat !== 'object' || Array.isArray(compat)) {
-        throw new Error(t('model.editor.advanced.compat.invalid'))
-      }
-      baseSpec.compat = compat
-    } else {
-      delete baseSpec.compat
-    }
-    const specFields = Object.keys(baseSpec).length > 0 ? { spec: baseSpec } : {}
-
-    const apiModelData: ModelConfig = {
-      name: modelData.modelName.trim(),
-      display_name: modelData.displayName?.trim() || '',
-      type: getModelType(saveType),
-      source: modelData.source,
-      description: '',
-      parameters: {
-        base_url: modelData.baseUrl?.trim() || '',
-        ...apiKeyFields,
-        ...appSecretFields,
-        provider: modelData.provider || '',
-        ...extraConfigFields,
-        ...(Object.keys(customHeadersMap).length > 0 ? { custom_headers: customHeadersMap } : {}),
-        ...(saveType === 'embedding' && modelData.dimension ? {
-          embedding_parameters: {
-            dimension: modelData.dimension,
-            truncate_prompt_tokens: 0,
-            supports_dimension_override: modelData.supportsDimensionOverride ?? false
-          }
-        } : {}),
-        ...(saveType === 'vllm' ? {
-          supports_vision: true
-        } : saveType === 'chat' ? {
-          supports_vision: modelData.supportsVision ?? false
-        } : {}),
-        ...((saveType === 'chat' || saveType === 'vllm')
-          && Number(modelData.contextWindow) >= 1024
-          ? { context_window: Math.round(Number(modelData.contextWindow)) }
-          : {}),
-        ...((saveType === 'chat' || saveType === 'vllm')
-          && Number(modelData.maxOutputTokens) > 0
-          ? { max_output_tokens: Math.round(Number(modelData.maxOutputTokens)) }
-          : {}),
-        ...specFields,
-        // 后台并发上限：仅 chat/embedding/vllm 受治理，>0 才写入（0/空沿用全局默认）。
-        ...(['chat', 'embedding', 'vllm'].includes(saveType)
-          && Number(modelData.maxConcurrency) > 0
-          ? { max_concurrency: Number(modelData.maxConcurrency) }
-          : {})
-      }
-    }
-
-    if (editingModel.value && editingModel.value.id) {
-      await updateModelAPI(editingModel.value.id, apiModelData)
-      MessagePlugin.success(t('modelSettings.toasts.updated'))
-    } else {
-      await createModel(apiModelData)
-      MessagePlugin.success(t('modelSettings.toasts.added'))
-    }
-
-    await loadModels()
-  } catch (error: any) {
-    throw error
-  }
-}
 
 // 删除模型
 const deleteModel = async (_type: ModelType, modelId: string) => {
@@ -877,25 +698,13 @@ const openUsageResource = async (
   }
 }
 
-// 获取后端模型类型
-function getModelType(type: ModelType): 'KnowledgeQA' | 'Embedding' | 'Rerank' | 'VLLM' | 'ASR' {
-  const typeMap = {
-    chat: 'KnowledgeQA' as const,
-    embedding: 'Embedding' as const,
-    rerank: 'Rerank' as const,
-    vllm: 'VLLM' as const,
-    asr: 'ASR' as const
-  }
-  return typeMap[type]
-}
-
 const openRequestedModel = () => {
   const id = typeof route.query.model_id === 'string' ? route.query.model_id : ''
   if (!id || loading.value) return
   const model = allLegacyModels.value.find(m => m.id === id)
   const { model_id: _id, ...rest } = route.query
   void router.replace({ path: route.path, query: rest })
-  if (model) editModel(model._modelType, model)
+  if (model) editById(model.id)
   else MessagePlugin.warning(t('modelSettings.toasts.linkedModelMissing'))
 }
 
@@ -941,8 +750,10 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   gap: 6px;
 }
 
-.model-title-help {
-  .settings-title-help();
+.model-subtitle {
+  margin: var(--app-space-1) 0 0;
+  color: var(--app-ink-2);
+  font-size: var(--app-text-sm);
 }
 
 .model-header-actions {
@@ -965,35 +776,24 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
   outline-offset: 2px;
 }
 
-.builtin-models-hint {
+.drawer-fetch { justify-self: start; }
+
+.key-editor {
   display: flex;
-  flex-direction: column;
-  gap: 6px;
-  max-width: min(320px, calc(100vw - 64px));
-  padding: 4px;
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-sm);
-  line-height: 20px;
-}
+  gap: var(--app-space-2);
 
-.builtin-hint-label {
-  margin: 0;
-  color: var(--td-text-color-primary);
-  font-weight: 500;
-}
-
-.builtin-hint-text {
-  margin: 0;
-}
-
-.builtin-models-hint .doc-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--td-brand-color);
-  text-decoration: none;
-
-  &:hover { text-decoration: underline; }
+  input {
+    flex: 1;
+    min-width: 0;
+    min-height: 32px;
+    padding: 0 var(--app-space-3);
+    border: 1px solid var(--app-line-strong);
+    border-radius: var(--app-radius-md);
+    background: var(--app-bg);
+    color: var(--app-ink);
+    font: inherit;
+  }
+  input:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
 }
 
 .providers, .connection-panel, .models-loading, .loading-slots {
@@ -1191,7 +991,6 @@ useAssistantDataChange(() => { void loadModels() }, { areas: ['model'] })
 
 @container (max-width: 440px) {
   .section-header__top { padding-right: 0; }
-  .model-title-help { width: 44px; height: 44px; }
   .model-header-actions { gap: var(--app-space-2); }
   .model-header-actions .t-button { min-height: 44px; padding-inline: var(--app-space-2); }
   .provider-filters { grid-template-columns: 84px minmax(0, 1fr); }

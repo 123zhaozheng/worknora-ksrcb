@@ -70,7 +70,7 @@ func TestBankModelCandidateRejectsUnapprovedInput(test *testing.T) {
 		require.Equal(test, http.StatusForbidden, response.Code)
 	}
 	bad := []string{
-		candidatePayload(server.URL+"/unapproved", "generic", "KnowledgeQA", "/chat/completions"),
+		candidatePayload("http://203.0.113.5/v1", "generic", "KnowledgeQA", "/chat/completions"),
 		strings.Replace(body, base+"/models", other+"/models", 1),
 		strings.Replace(body, base+"/chat", other+"/chat", 1),
 		strings.Replace(body, base+"/chat", "https://unapproved.invalid/chat", 1),
@@ -105,7 +105,9 @@ func TestBankModelCandidateRejectsUnapprovedInput(test *testing.T) {
 		require.NotContains(test, response.Body.String(), `"data"`)
 	}
 	test.Setenv("KXZ_MODEL_DISCOVERY_GATEWAYS", other)
+	test.Setenv("KXZ_MODEL_DISCOVERY_APPROVED_ONLY", "true")
 	require.Equal(test, http.StatusBadRequest, candidateRequest(ctx, fixture.svc, admin, body).Code)
+	test.Setenv("KXZ_MODEL_DISCOVERY_APPROVED_ONLY", "")
 	test.Setenv("KXZ_MODEL_DISCOVERY_GATEWAYS", base)
 	utils.SetSSRFWhitelistFromRaw("")
 	require.Equal(test, http.StatusBadRequest, candidateRequest(ctx, fixture.svc, admin, body).Code)

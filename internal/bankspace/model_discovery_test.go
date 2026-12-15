@@ -56,7 +56,7 @@ func TestBankModelDiscoveryGateways(test *testing.T) {
 	response := discoveryRequest(ctx, fixture.svc, admin, "")
 	require.Equal(test, http.StatusOK, response.Code)
 	require.Contains(test, response.Header().Get("Cache-Control"), "no-store")
-	require.JSONEq(test, `{"success":true,"data":[],"invalid_count":0}`, response.Body.String())
+	require.JSONEq(test, `{"success":true,"approved_only":false,"data":[],"invalid_count":0}`, response.Body.String())
 	for _, invalid := range []string{
 		"/", "/v1", "//demo.invalid/v1", "https:demo.invalid/v1", "https:///v1", "ftp://demo.invalid/v1",
 		"https://demo.invalid//", "https://demo.invalid/models", "https://demo.invalid/v1/models",
@@ -77,12 +77,12 @@ func TestBankModelDiscoveryGateways(test *testing.T) {
 	}
 	test.Setenv("KXZ_MODEL_DISCOVERY_GATEWAYS", " , https://user:private@demo.invalid, ,https://demo.invalid?token=private,")
 	response = discoveryRequest(ctx, fixture.svc, admin, "")
-	require.JSONEq(test, `{"success":true,"data":[],"invalid_count":2}`, response.Body.String())
+	require.JSONEq(test, `{"success":true,"approved_only":false,"data":[],"invalid_count":2}`, response.Body.String())
 	test.Setenv("KXZ_MODEL_DISCOVERY_GATEWAYS", " https://demo.invalid/, https://demo.invalid, "+
 		"https://demo.invalid/proxy/v1/, https://demo.invalid/proxy/v1, "+
 		"http://kxz-fixture:8081/v1, http://10.0.0.8/prefix, http://[::1]:8000/v1, http://other.invalid/v1")
 	response = discoveryRequest(ctx, fixture.svc, admin, "")
-	require.JSONEq(test, `{"success":true,"invalid_count":1,"data":[
+	require.JSONEq(test, `{"success":true,"approved_only":false,"invalid_count":1,"data":[
 		{"base_url":"https://demo.invalid","models_url":"https://demo.invalid/models"},
 		{"base_url":"https://demo.invalid/proxy/v1","models_url":"https://demo.invalid/proxy/v1/models"},
 		{"base_url":"http://kxz-fixture:8081/v1","models_url":"http://kxz-fixture:8081/v1/models"},
@@ -95,7 +95,7 @@ func TestBankModelDiscoveryGateways(test *testing.T) {
 	require.Equal(test, 4, invalidCount)
 	test.Setenv("SSRF_DNS_WHITELIST_ONLY", "true")
 	response = discoveryRequest(ctx, fixture.svc, admin, "")
-	require.JSONEq(test, `{"success":true,"data":[],"invalid_count":8}`, response.Body.String())
+	require.JSONEq(test, `{"success":true,"approved_only":false,"data":[],"invalid_count":8}`, response.Body.String())
 }
 
 func TestBankModelDiscoveryAuthorizationAndExactPair(test *testing.T) {
@@ -138,7 +138,9 @@ func TestBankModelDiscoveryAuthorizationAndExactPair(test *testing.T) {
 		require.NotContains(test, response.Body.String(), server.URL)
 	}
 	test.Setenv("KXZ_MODEL_DISCOVERY_GATEWAYS", other)
+	test.Setenv("KXZ_MODEL_DISCOVERY_APPROVED_ONLY", "true")
 	require.Equal(test, http.StatusBadRequest, discoveryRequest(ctx, fixture.svc, admin, body).Code)
+	test.Setenv("KXZ_MODEL_DISCOVERY_APPROVED_ONLY", "")
 	test.Setenv("KXZ_MODEL_DISCOVERY_GATEWAYS", base)
 	utils.SetSSRFWhitelistFromRaw("")
 	require.Equal(test, http.StatusBadRequest, discoveryRequest(ctx, fixture.svc, admin, body).Code)
@@ -153,6 +155,41 @@ func TestBankModelDiscoveryAuthorizationAndExactPair(test *testing.T) {
 	}
 }
 
+func TestBankModelDiscoveryAdminEnteredBase(test *testing.T) {
+	fixture, admin, _ := newModelCheckFixture(test)
+	ctx := context.Background()
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+		calls.Add(1)
+		require.Equal(test, "/entered/v1/models", request.URL.Path)
+		require.Equal(test, "Bearer entered-token", request.Header.Get("Authorization"))
+		_, _ = io.WriteString(writer, `{"data":[{"id":"chat-a"},{"id":"embed-b","type":"embedding"}]}`)
+	}))
+	defer server.Close()
+	base := server.URL + "/entered/v1"
+	configureDiscovery(test, "", "127.0.0.1")
+	response := discoveryRequest(ctx, fixture.svc, admin, discoveryBody(base, base+"/models", "entered-token"))
+	require.Equal(test, http.StatusOK, response.Code, response.Body.String())
+	require.JSONEq(test, `{"success":true,"data":{"models":["chat-a","embed-b"],"truncated":false,"purposes":{"embed-b":"embedding"}}}`, response.Body.String())
+	for _, payload := range []string{
+		discoveryBody(base, base+"/other", "entered-token"),
+		discoveryBody(base+"/models", base+"/models/models", "entered-token"),
+		discoveryBody("http://203.0.113.5/v1", "http://203.0.113.5/v1/models", "entered-token"),
+		discoveryBody("http://169.254.169.254/v1", "http://169.254.169.254/v1/models", "entered-token"),
+		discoveryBody(server.URL, server.URL+"/models", "entered-token"),
+	} {
+		response := discoveryRequest(ctx, fixture.svc, admin, payload)
+		require.Equal(test, http.StatusBadRequest, response.Code, payload)
+		require.NotContains(test, response.Body.String(), "entered-token")
+	}
+	test.Setenv("KXZ_MODEL_DISCOVERY_APPROVED_ONLY", "true")
+	response = discoveryRequest(ctx, fixture.svc, admin, discoveryBody(base, base+"/models", "entered-token"))
+	require.Equal(test, http.StatusBadRequest, response.Code)
+	response = discoveryRequest(ctx, fixture.svc, admin, "")
+	require.JSONEq(test, `{"success":true,"approved_only":true,"data":[],"invalid_count":0}`, response.Body.String())
+	require.Equal(test, int32(1), calls.Load())
+}
+
 func TestBankModelDiscoveryHTTPSRoot(test *testing.T) {
 	fixture, admin, models := newModelCheckFixture(test)
 	var calls atomic.Int32
@@ -162,18 +199,23 @@ func TestBankModelDiscoveryHTTPSRoot(test *testing.T) {
 	ctx := context.Background()
 	base, endpoint := server.URL, server.URL+"/models"
 	response := discoveryRequest(ctx, fixture.svc, admin, "")
-	require.JSONEq(test, fmt.Sprintf(`{"success":true,"invalid_count":0,"data":[{"base_url":%q,"models_url":%q}]}`, base, endpoint), response.Body.String())
+	require.JSONEq(test, fmt.Sprintf(`{"success":true,"approved_only":false,"invalid_count":0,"data":[{"base_url":%q,"models_url":%q}]}`, base, endpoint), response.Body.String())
 	for _, payload := range []string{
 		discoveryBody(base+"/", endpoint, "new-token"),
 		discoveryBody(base, base+"/v1/models", "new-token"),
-		discoveryBody(base+"/v1", base+"/v1/models", "new-token"),
 		discoveryBody(base, base+"//models", "new-token"),
 	} {
 		require.Equal(test, http.StatusBadRequest, discoveryRequest(ctx, fixture.svc, admin, payload).Code)
 	}
-	response = discoveryRequest(ctx, fixture.svc, admin, discoveryBody(base, endpoint, "new-token"))
-	require.Equal(test, http.StatusBadGateway, response.Code)
-	require.Contains(test, response.Body.String(), "证书")
+	for _, payload := range []string{
+		discoveryBody(base, endpoint, "new-token"),
+		// An admin-entered prefix is fetched under the same TLS rules.
+		discoveryBody(base+"/v1", base+"/v1/models", "new-token"),
+	} {
+		response = discoveryRequest(ctx, fixture.svc, admin, payload)
+		require.Equal(test, http.StatusBadGateway, response.Code)
+		require.Contains(test, response.Body.String(), "证书")
+	}
 	require.Zero(test, calls.Load(), "an untrusted TLS certificate must prevent sending the key")
 	require.Zero(test, models.lookups)
 }
