@@ -76,10 +76,16 @@ type qaAgentConfig struct {
 	Tools       []chat.Tool
 	Invoke      func(ctx context.Context, name, args string) (string, error)
 	BeforeModel func(context.Context) error
-	// Review may request one tool-free correction of a complete candidate.
-	// Only the trusted instruction, never rejected model output, is replayed.
-	Review  func(context.Context, string) (string, error)
+	// Review can request one tool-free pass over this turn's receipts.
+	Review  func(context.Context, string) (*qaAgentReview, error)
 	Observe func(context.Context, qaAgentEvent) error
+}
+
+type qaAgentReview struct {
+	// A focused review can replace the initial search and drafting task.
+	// Only trusted instructions belong here. Drafts are untrusted data.
+	System string
+	Task   string
 }
 
 type qaAgentTimeouts struct {
@@ -319,15 +325,21 @@ func runQAAgentWithTimeouts(ctx context.Context, cfg qaAgentConfig, timeouts qaA
 			if err != nil || cfg.Review == nil {
 				return text, err
 			}
-			instruction, err := cfg.Review(runCtx, text)
-			if err != nil || instruction == "" {
+			review, err := cfg.Review(runCtx, text)
+			if err != nil || review == nil {
 				return text, err
 			}
 			input, err := rt.buildFinalMessages(true)
 			if err != nil {
 				return "", err
 			}
-			input = append(input, schema.UserMessage(instruction))
+			if review.System != "" {
+				if input[0].Role != schema.System {
+					return "", errors.New("qa agent: missing review system message")
+				}
+				input[0] = schema.SystemMessage(review.System)
+			}
+			input = append(input, schema.UserMessage(review.Task))
 			return runQAAgentFinalWithMessages(runCtx, rt, chatModel, input)
 		}
 		if evidenceCtx.Err() != nil {

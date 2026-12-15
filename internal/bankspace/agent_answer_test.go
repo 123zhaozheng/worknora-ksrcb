@@ -15,14 +15,17 @@ import (
 
 func newAgentAnswerTest(t *testing.T) (*fixture, Actor, *agentExecutor, *qaRunnerChatClient) {
 	t.Helper()
+	return newAgentAnswerTestWithText(t, []string{"登记日为2026年6月2日。", "确认日为2026年6月9日。"})
+}
+
+func newAgentAnswerTestWithText(t *testing.T, contents []string) (*fixture, Actor, *agentExecutor, *qaRunnerChatClient) {
+	t.Helper()
 	f, _, models := newModelCheckFixture(t)
 	require.NoError(t, f.db.AutoMigrate(&answerAudit{}, &types.Chunk{}))
 	actor := f.user("qa-reader", false)
 	kb := f.kb(actor, "办理事项")
 	configureGenerationPolicy(t, f, &models.model, models.model.ID)
-	chunks := readDocumentTestAddDocument(t, f, kb, actor.TenantID, "agent-doc", []string{
-		"登记日为2026年6月2日。", "确认日为2026年6月9日。",
-	})
+	chunks := readDocumentTestAddDocument(t, f, kb, actor.TenantID, "agent-doc", contents)
 	f.svc.search.libraries = &toolSearchTestKBService{knowledge: map[string]*types.KnowledgeBase{
 		kb: toolSearchTestPublicKB(kb, "办理事项", actor.TenantID, ""),
 	}}
@@ -149,6 +152,34 @@ func TestAgentAnswerCorrectsUnverifiedClaimOnce(t *testing.T) {
 	}
 }
 
+func TestAgentAnswerOptionalReviewUsesOnlyItsOwnTask(t *testing.T) {
+	for _, finish := range []string{"stop", "length"} {
+		t.Run(finish, func(t *testing.T) {
+			_, actor, executor, client := newAgentAnswerTestWithText(t, []string{
+				"|事项|日期|\n|登记日|2026年6月2日|", "确认日为2026年6月9日。确认后发放回执。",
+			})
+			client.chatFn = func(ctx context.Context, input []chat.Message, opts chat.ChatOptions) (*types.ChatResponse, error) {
+				require.Empty(t, opts.Tools)
+				require.Equal(t, "system", input[0].Role)
+				require.Equal(t, answerSupplementInstruction, input[0].Content)
+				require.Contains(t, input[len(input)-1].Content, "确认日为2026年6月9日。")
+				return &types.ChatResponse{
+					Content:      `{"claims":[{"text":"确认后发放回执。","evidence":["e2"]}],"missing":[]}`,
+					FinishReason: finish,
+				}, nil
+			}
+			ctx := retrievalWebContext(t, actor, actor.TenantID)
+			input := sampleAgentQuestion("review")
+			input.Query = "何时登记、确认，确认后发什么？"
+			answer, err := executor.run(ctx, actor, input, nil)
+			require.NoError(t, err)
+			require.Len(t, client.chatCalls, 1)
+			require.Contains(t, answer.GeneratedAnswer, "登记日为2026年6月2日。")
+			require.Equal(t, finish == "stop", strings.Contains(answer.GeneratedAnswer, "确认后发放回执。"))
+		})
+	}
+}
+
 func TestAgentAnswerVerifiedSupplement(t *testing.T) {
 	spans := []toolSpan{
 		groundAgentTestSpan("e1", "a", "早班9时开始。", 1, true),
@@ -165,6 +196,17 @@ func TestAgentAnswerVerifiedSupplement(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, checked, 3)
 	require.Contains(t, checked[2].GeneratedAnswer, "值班期间不得离岗。")
+	// Some providers repeat the draft around the additional sentence.
+	repeated := `{"claims":[
+		{"text":"早班9时开始","evidence":["e1"]},
+		{"text":"晚班16时开始。","evidence":["e2"]},
+		{"limit":"是否适用节假日","evidence":["e1"]},
+		{"text":"值班期间不得离岗。","evidence":["e2"]},
+		{"text":"值班期间不得离岗。","evidence":["e2"]}
+	],"missing":["节假日"]}`
+	merged, ok := supplementAnswer(draft, repeated)
+	require.True(t, ok)
+	require.JSONEq(t, combined, merged)
 	for _, bad := range []string{
 		`{"claims":[{"text":"值班期间可以离岗。","evidence":["e2"]}],"missing":[]}`,
 		`{"claims":[{"text":"值班期间不得离岗。","evidence":["e3"]}],"missing":[]}`,
