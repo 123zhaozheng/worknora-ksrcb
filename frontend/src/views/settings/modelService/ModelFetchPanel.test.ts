@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
+import { reactive } from 'vue'
 import type {
   CandidateCheckInput,
   CandidateCheckResult,
@@ -35,6 +36,14 @@ function candidate(rows: readonly CandidateRow[], name: string) {
 
 function names(rows: readonly CandidateRow[]) {
   return Array.from(rows, row => row.name)
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>(resolvePromise => {
+    resolve = resolvePromise
+  })
+  return { promise, resolve }
 }
 
 async function panel(context: TestContext, options: {
@@ -166,6 +175,84 @@ test('视觉模型保存后执行真实复测并展示结果', async context => 
   )
 })
 
+test('手动保存等待复测期间不提前报通过，失败后换 ID 重置', async context => {
+  const pending = deferred<ModelCheck>()
+  const connection = reactive(makeConnection())
+  const { vm, i18n, checkModel } = await panel(context, {
+    connection,
+    catalog: [],
+    checkModel: () => pending.promise,
+  })
+  vm.setMode('manual')
+  vm.manual.name = 'manual-chat'
+  vm.onManualIdentityChange()
+  vm.saveManual()
+  await flush()
+
+  assert.equal(checkModel.mock.callCount(), 1)
+  assert.equal(vm.manual.saveState, 'saving')
+  assert.equal(vm.saveStateText(vm.manual), i18n.global.t('modelSettings.service.fetch.saving'))
+  assert.equal(vm.manualPrecheckVisible, false)
+  connection.models.push(makeModel('manual-chat', 'KnowledgeQA'))
+  await flush()
+  assert.equal(vm.manualDuplicate, false)
+
+  pending.resolve({ ok: false, at: '2026-12-15T10:05:00Z', latency_ms: 31 })
+  await flush()
+  assert.equal(vm.manual.saveState, 'saved')
+  assert.equal(vm.manual.saveError, i18n.global.t('modelSettings.service.fetch.autoCheckNotPassed'))
+  assert.equal(
+    vm.saveStateText(vm.manual),
+    i18n.global.t('modelSettings.service.fetch.addedWithDetail', { detail: vm.manual.saveError }),
+  )
+  assert.equal(vm.manualDuplicate, false)
+
+  vm.manual.name = 'manual-chat-2'
+  vm.onManualIdentityChange()
+  assert.equal(vm.manual.saveState, 'idle')
+  assert.equal(vm.manualPrecheckVisible, true)
+  assert.equal(vm.manualDuplicate, false)
+})
+
+test('批量保存等待自动检测期间不提前显示通过，复测失败与成功分别展示可信结果', async context => {
+  const checks = [deferred<ModelCheck>(), deferred<ModelCheck>()]
+  let checkIndex = 0
+  const connection = reactive(makeConnection())
+  const { vm, i18n, checkModel } = await panel(context, {
+    connection,
+    catalog: ['gpt-4o', 'rerank-v1'],
+    checkModel: () => checks[checkIndex++].promise,
+  })
+  vm.selectVisible('all')
+  vm.saveSelected()
+  await flush()
+
+  const chat = candidate(vm.candidates, 'gpt-4o')
+  const rerank = candidate(vm.candidates, 'rerank-v1')
+  assert.equal(chat.saveState, 'saving')
+  assert.equal(rerank.saveState, 'saving')
+  assert.equal(vm.saveStateText(chat), i18n.global.t('modelSettings.service.fetch.saving'))
+  assert.equal(vm.saveStateText(rerank), i18n.global.t('modelSettings.service.fetch.saving'))
+
+  checks[0].resolve({ ok: false, at: '2026-12-15T10:05:00Z', latency_ms: 20 })
+  await flush()
+  assert.equal(chat.saveState, 'saved')
+  assert.equal(chat.saveError, i18n.global.t('modelSettings.service.fetch.autoCheckNotPassed'))
+  assert.equal(
+    vm.saveStateText(chat),
+    i18n.global.t('modelSettings.service.fetch.addedWithDetail', { detail: chat.saveError }),
+  )
+  assert.equal(rerank.saveState, 'saving')
+  assert.equal(vm.saveStateText(rerank), i18n.global.t('modelSettings.service.fetch.saving'))
+
+  checks[1].resolve({ ok: true, at: '2026-12-15T10:06:00Z', latency_ms: 12 })
+  await flush()
+  assert.equal(rerank.saveState, 'saved')
+  assert.equal(rerank.saveError, '')
+  assert.equal(vm.saveStateText(rerank), i18n.global.t('modelSettings.service.fetch.addedPassed'))
+  assert.deepEqual(checkModel.mock.calls.map(call => call.arguments[0]), ['new-gpt-4o', 'new-rerank-v1'])
+})
+
 test('批量保存部分失败后仅重试失败项，已成功项不会重复创建', async context => {
   const result = await panel(context)
   const { vm, createModels, checkModel } = result
@@ -250,7 +337,10 @@ test('已存在模型和手动重名模型不会重复创建，合法手动模�
   vm.manual.type = 'KnowledgeQA'
   vm.onManualIdentityChange()
   assert.equal(vm.manualDuplicate, true)
+  assert.equal(vm.manualPrecheckVisible, true)
   assert.equal(vm.canSaveManual, false)
+  await vm.probeTarget(vm.manual)
+  assert.equal(vm.manual.checkState, 'passed')
   await vm.persistTargets([vm.manual])
   assert.equal(createModels.mock.callCount(), 1)
   assert.ok(vm.manual.saveError)

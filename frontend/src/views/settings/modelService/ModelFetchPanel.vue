@@ -95,7 +95,9 @@ const canSaveSelection = computed(() => saveableSelectedRows.value.length > 0)
 const probeTargets = computed(() => selectedRows.value.filter(row => isCheckable(row.type) && !isVerified(row) &&
   !(row.type === 'Embedding' && row.checkState === 'passed' && dimensionIssue(row))))
 const canSaveManual = computed(() => canAttemptSave(manual) && !manualDuplicate.value && manualDisplayValid.value)
-const manualDuplicate = computed(() => !!manual.name.trim() && props.connection.models.some(model =>
+const manualPrecheckVisible = computed(() => manual.saveState === 'idle' || manual.saveState === 'failed' ||
+  manual.saveState === 'unknown')
+const manualDuplicate = computed(() => manualPrecheckVisible.value && !!manual.name.trim() && props.connection.models.some(model =>
   model.name === manual.name.trim() && model.type === manual.type))
 const manualDisplayValid = computed(() => manual.displayName.trim().length <= 255)
 const purposeOptions = computed(() => [
@@ -564,7 +566,6 @@ async function persistTargets(targets: Target[]) {
         continue
       }
       target.savedId = item.id
-      target.saveState = 'saved'
       target.saveError = ''
       target.canRetry = false
       if ('selected' in target) (target as CandidateRow).selected = false
@@ -819,7 +820,8 @@ onBeforeUnmount(() => {
                 <button v-if="row.saveState === 'unknown'" type="button" class="inline-btn" :disabled="busy"
                   @click="emit('refresh')">{{ $t('modelSettings.service.fetch.refreshCheck') }}</button>
               </p>
-              <p v-if="!isAddedRow(row) && row.saveState !== 'saved'" :class="['state-line', preState(row).kind]"
+              <p v-if="!isAddedRow(row) && row.saveState !== 'saved' && row.saveState !== 'saving'"
+                :class="['state-line', preState(row).kind]"
                 role="status">{{ preState(row).text }}</p>
             </li>
           </ul>
@@ -866,7 +868,7 @@ onBeforeUnmount(() => {
           </label>
         </div>
         <p v-if="manualDuplicate" class="warning" role="status">{{ $t('modelSettings.service.fetch.manualDuplicate') }}</p>
-        <div class="manual-actions">
+        <div v-if="manualPrecheckVisible" class="manual-actions">
           <button v-if="isCheckable(manual.type)" type="button" class="secondary-btn" :disabled="!editable || busy"
             @click="probeTarget(manual)">
             {{ manual.type === 'Embedding'
@@ -882,7 +884,8 @@ onBeforeUnmount(() => {
           <button v-if="manual.saveState === 'unknown'" type="button" class="inline-btn" :disabled="busy"
             @click="emit('refresh')">{{ $t('modelSettings.service.fetch.refreshCheck') }}</button>
         </p>
-        <p :class="['state-line', preState(manual).kind]" role="status">{{ preState(manual).text }}</p>
+        <p v-if="manualPrecheckVisible" :class="['state-line', preState(manual).kind]"
+          role="status">{{ preState(manual).text }}</p>
       </section>
     </div>
 
