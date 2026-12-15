@@ -205,7 +205,7 @@ onBeforeUnmount(() => {
       <input ref="input" v-model="question" autofocus type="text" inputmode="search" maxlength="200" autocomplete="off"
         role="combobox" aria-autocomplete="list" :aria-expanded="visible" aria-controls="knowledge-hits"
         :aria-activedescendant="selected >= 0 ? 'hit-' + selected : undefined" :placeholder="placeholder"
-        :aria-label="t('bankHome.search.label')" @keydown="onInputKey" />
+        :aria-label="t('bankHome.search.label')" :title="question" @keydown="onInputKey" />
       <button v-if="draft" type="button" class="clear" :aria-label="t('bankHome.search.clear')" @click="question = ''; input?.focus()">
         <t-icon name="close-circle" size="17px" />
       </button>
@@ -279,6 +279,7 @@ onBeforeUnmount(() => {
 .palette button:focus-visible,.hit:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:-2px}
 .field{display:flex;align-items:center;flex:none;gap:var(--app-space-3);height:56px;padding:0 var(--app-space-4);color:var(--app-ink-2)}
 .field input{flex:1;min-width:0;appearance:none;padding:0;height:44px;margin:0;background:none;border:0;border-radius:0;box-shadow:none;outline:none;color:var(--app-ink);caret-color:var(--app-ink);font:400 var(--app-text-xl)/1.5 var(--app-font-family)}
+.field input:not(:focus){overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .field input::placeholder{color:var(--app-ink-2)}
 .field button{padding:0;height:32px;min-width:32px;border-radius:var(--app-radius-sm)}
 .field button:hover{background:var(--app-hover);color:var(--app-ink)}
