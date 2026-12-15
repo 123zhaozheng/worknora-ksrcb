@@ -166,3 +166,66 @@ func TestBankAnswerEvidenceVariants(t *testing.T) {
 		})
 	}
 }
+
+func TestBankEvidenceQuestionPunctuationBoundaries(t *testing.T) {
+	const launch = "昆小智2.0于2026年8月28日面向全员上线。"
+	const rate = "微光经营贷年化利率为4.25%。"
+	for _, example := range []struct {
+		name, query, body, want string
+	}{
+		{
+			name:  "question_followed_by_period_sentence",
+			query: "昆小智2.0何时面向全员上线？请引用原文。",
+			body:  launch,
+			want:  launch,
+		},
+		{
+			name:  "question_followed_by_period_with_percent",
+			query: "昆小智2.0何时面向全员上线？请保留3.25%原文。",
+			body:  launch,
+			want:  launch,
+		},
+		{
+			name:  "question_mark_rate_verification",
+			query: "微光经营贷年化利率为4.25%？",
+			body:  rate,
+			want:  rate,
+		},
+		{
+			name:  "question_mark_rate_verification_rejects_extra_clause",
+			query: "微光经营贷年化利率为4.25%？",
+			body:  "微光经营贷年化利率为4.25%，最长期限为三年。",
+			want:  "",
+		},
+		{
+			name:  "semicolon_statement_remains_exact",
+			query: "微光经营贷年化利率为4.25%；最长期限为三年。",
+			body:  "微光经营贷年化利率为4.25%；最长期限为三年。",
+			want:  "微光经营贷年化利率为4.25%；最长期限为三年。",
+		},
+	} {
+		t.Run(example.name, func(t *testing.T) {
+			require.True(t, relatedText(example.query, "", example.body))
+			require.Equal(t, example.want, quotedEvidence(example.query, example.body, true))
+		})
+	}
+}
+
+func TestBankEvidenceQuestionFormatDirectives(t *testing.T) {
+	const launchQuestion = "昆小智2.0何时面向全员上线"
+	for _, directive := range []string{"请引用原文", "请给出原文出处"} {
+		parts := evidenceQuestions(launchQuestion + "？" + directive + "。")
+		require.Len(t, parts, 1, directive)
+		require.Equal(t, launchQuestion, parts[0].query, directive)
+	}
+
+	parts := evidenceQuestions(launchQuestion + "？请给出原文出处。微光经营贷年化利率是多少？")
+	require.Len(t, parts, 2)
+	require.Equal(t, "微光经营贷年化利率是多少", parts[1].query)
+	require.Equal(t, "微光经营贷", parts[1].subject)
+	require.Equal(t, "annual_rate", parts[1].field)
+
+	parts = evidenceQuestions("给出原文出处的具体要求是什么？")
+	require.Len(t, parts, 1)
+	require.Equal(t, "给出原文出处的具体要求是什么", parts[0].query)
+}

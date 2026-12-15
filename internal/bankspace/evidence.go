@@ -43,6 +43,7 @@ var (
 	timeQuestion   = regexp.MustCompile(`多久|几天|几点|何时|什么时候|多长时间|多少天`)
 	queryPrefix    = regexp.MustCompile(`^(?:麻烦(?:你)?|请问(?:一下)?|请帮我|帮我|我想知道|我想了解(?:一下)?|我?想问(?:一下)?|请|查询(?:一下)?|查(?:找|一下|下)|看看|介绍一下|什么是|如何|怎么)[，, ]*`)
 	questionEnd    = regexp.MustCompile(`(?:有哪些要点|有哪些|是什么|是多少元?|是多久|怎么办|怎么做|需要多久|要多久|多久|几天|多少天|几点|多少|何时|什么时候|如何办理|如何处理|多长时间|是啥|怎么规定)$`)
+	formatClause   = regexp.MustCompile(`^(?:请)?(?:引用|给出|提供|附上|列出|注明)原文(?:的?(?:出处|来源|依据))?$`)
 	questionJoin   = regexp.MustCompile(`以及|还有|和|及|与|、`)
 	materialsQuery = regexp.MustCompile(`(?:需要|要)(?:哪些|什么)(?:申请|准备)?材料$`)
 	clockValue     = regexp.MustCompile(`(?:[0-9一二三四五六七八九十两]+[时点]|[0-9]{1,2}:[0-9]{2})`)
@@ -135,7 +136,8 @@ func parseQuestion(query string) evidenceQuestion {
 
 func evidenceQuestions(query string) []evidenceQuestion {
 	text := trimQuestion(query)
-	if strings.ContainsAny(text, "%％") || strings.HasSuffix(query, "。") && parseQuestion(text).field == "" {
+	if !strings.ContainsAny(text, "？?") &&
+		(strings.ContainsAny(text, "%％") || strings.HasSuffix(query, "。") && parseQuestion(text).field == "") {
 		return []evidenceQuestion{{query: query, subject: compactText(strings.Trim(query, " \t\r\n？?。！!「」“”\"")), field: "statement"}}
 	}
 	text = strings.TrimPrefix(text, "关于")
@@ -184,6 +186,9 @@ func questionClauses(text string) []evidenceQuestion {
 		return strings.ContainsRune("，,；;？?。！!\n", char)
 	}) {
 		clause = strings.TrimSpace(clause)
+		if formatClause.MatchString(clause) {
+			continue
+		}
 		if len(parts) > 0 && countQuestion.MatchString(clause) && parts[len(parts)-1].field == "date" {
 			previous := parts[len(parts)-1]
 			parts = append(parts, evidenceQuestion{query: clause, subject: previous.subject, field: "count", event: previous.event})
