@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"path"
 	"reflect"
@@ -129,6 +130,7 @@ func (s *Service) addConnectionModels(ctx context.Context, actor Actor, id strin
 	if mcConnectionReadOnly(conn, existing) {
 		return nil, forbidden("本地连接为只读")
 	}
+	connBase := mcCanonicalBase(conn.BaseURL)
 	items := append(append([]mcCreateModelItem{}, req.Models...), req.Items...)
 	if len(items) == 0 {
 		return nil, invalid("请选择要保存的模型")
@@ -167,7 +169,7 @@ func (s *Service) addConnectionModels(ctx context.Context, actor Actor, id strin
 			fail("服务商与连接不一致", false)
 			continue
 		}
-		if item.BaseURL != "" && mcCanonicalBase(item.BaseURL) != mcCanonicalBase(conn.BaseURL) {
+		if item.BaseURL != "" && mcCanonicalBase(item.BaseURL) != connBase {
 			fail("模型地址必须与连接地址一致", false)
 			continue
 		}
@@ -187,13 +189,11 @@ func (s *Service) addConnectionModels(ctx context.Context, actor Actor, id strin
 		if item.SupportsVision != nil {
 			params.SupportsVision = *item.SupportsVision
 		}
-		if item.Dimension > 0 {
-			params.EmbeddingParameters.Dimension = item.Dimension
+		if message := mcMergeDeclaredDimension(&params, item); message != "" {
+			fail(message, false)
+			continue
 		}
 		if item.EmbeddingParams != nil {
-			if item.EmbeddingParams.Dimension != nil && *item.EmbeddingParams.Dimension > 0 {
-				params.EmbeddingParameters.Dimension = *item.EmbeddingParams.Dimension
-			}
 			if item.EmbeddingParams.TruncatePromptTokens != nil && *item.EmbeddingParams.TruncatePromptTokens >= 0 {
 				params.EmbeddingParameters.TruncatePromptTokens = *item.EmbeddingParams.TruncatePromptTokens
 			}
@@ -225,7 +225,7 @@ func (s *Service) addConnectionModels(ctx context.Context, actor Actor, id strin
 			}
 		}
 		params.Provider = conn.Provider
-		params.BaseURL = mcCanonicalBase(conn.BaseURL)
+		params.BaseURL = connBase
 		params.APIKey = key
 		if err := modelruntime.ValidateRow(name, kind, &params); err != nil {
 			fail("模型参数无效", false)
@@ -238,6 +238,26 @@ func (s *Service) addConnectionModels(ctx context.Context, actor Actor, id strin
 		if source != types.ModelSourceRemote && source != types.ModelSourceLocal {
 			fail("模型来源无效", false)
 			continue
+		}
+		if kind == types.ModelTypeEmbedding {
+			if source != types.ModelSourceRemote {
+				fail("无法实测向量维度：不支持本地向量模型", false)
+				continue
+			}
+			measured, reason := mcMeasureEmbeddingDimension(ctx, name, &params)
+			if reason != "" {
+				fail("无法实测向量维度："+reason, false)
+				continue
+			}
+			declared := params.EmbeddingParameters.Dimension
+			if measured != declared {
+				message := fmt.Sprintf("向量维度声明与实测不一致：声明 %d 维，实测 %d 维", declared, measured)
+				if measured < 128 || measured > 4096 {
+					message += "（实测值不在 128-4096 范围内）"
+				}
+				fail(message, false)
+				continue
+			}
 		}
 		tenantID := actor.TenantID
 		isBuiltin := false
@@ -299,17 +319,63 @@ func (s *Service) addConnectionModels(ctx context.Context, actor Actor, id strin
 }
 
 func mcCandidateTarget(base, provider, name string, kind types.ModelType) (string, string) {
-	resolved, err := modelruntime.Resolve(modelruntime.Ref{
-		Provider: provider, Model: name, ModelType: kind, BaseURL: base,
-	})
-	if err != nil || resolved.Vendor.ID != provider || !resolved.Vendor.SupportsType(kind) {
-		return "", "服务商不支持该模型用途"
+	resolved, rejection := candidateResolve(base, provider, name, kind, nil)
+	if rejection != "" {
+		return "", rejection
 	}
 	targetPath := candidatePath(resolved, kind)
 	if targetPath == "" {
 		return "", "暂不支持该模型的检测协议"
 	}
 	return base + targetPath, ""
+}
+
+func mcMergeDeclaredDimension(params *types.ModelParameters, item mcCreateModelItem) string {
+	declarations := []int{params.EmbeddingParameters.Dimension, item.Dimension}
+	if item.EmbeddingParams != nil && item.EmbeddingParams.Dimension != nil {
+		declarations = append(declarations, *item.EmbeddingParams.Dimension)
+	}
+	declared := 0
+	for _, value := range declarations {
+		if value == 0 {
+			continue
+		}
+		if value < 0 {
+			return "向量维度无效"
+		}
+		if declared != 0 && declared != value {
+			return "向量维度声明冲突，请保持一致"
+		}
+		declared = value
+	}
+	params.EmbeddingParameters.Dimension = declared
+	return ""
+}
+
+func mcMeasureEmbeddingDimension(
+	ctx context.Context, name string, params *types.ModelParameters,
+) (int, string) {
+	result, rejection := probeModelCandidate(ctx, modelCandidate{
+		discoveryInput: discoveryInput{
+			discoveryGateway: discoveryGateway{BaseURL: params.BaseURL, ModelsURL: params.BaseURL + "/models"},
+			APIKey:           params.APIKey,
+		},
+		Provider:           params.Provider,
+		Name:               name,
+		Type:               types.ModelTypeEmbedding,
+		internalParameters: params,
+	})
+	if rejection != "" {
+		return 0, rejection
+	}
+	if !result.OK || result.Dimension <= 0 {
+		reason := strings.TrimSpace(result.Reason)
+		if reason == "" {
+			reason = "上游未返回有效向量"
+		}
+		return 0, reason
+	}
+	return result.Dimension, ""
 }
 
 type mcEmbeddingParametersPatch struct {

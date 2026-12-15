@@ -31,10 +31,11 @@ const (
 
 type modelCandidate struct {
 	discoveryInput
-	Provider  string          `json:"provider"`
-	Name      string          `json:"name"`
-	Type      types.ModelType `json:"type"`
-	TargetURL string          `json:"target_url"`
+	Provider           string                 `json:"provider"`
+	Name               string                 `json:"name"`
+	Type               types.ModelType        `json:"type"`
+	TargetURL          string                 `json:"target_url"`
+	internalParameters *types.ModelParameters `json:"-"`
 }
 
 type candidateResult struct {
@@ -97,28 +98,44 @@ func probeModelCandidate(ctx context.Context, input modelCandidate) (candidateRe
 	default:
 		return candidateResult{}, "暂不支持该服务商的保存前检测"
 	}
-	resolved, err := modelruntime.Resolve(modelruntime.Ref{
-		Provider: input.Provider, Model: input.Name, ModelType: input.Type, BaseURL: input.BaseURL,
-	})
-	if err != nil || resolved.Vendor.ID != input.Provider || !resolved.Vendor.SupportsType(input.Type) {
-		return candidateResult{}, "服务商不支持该模型用途"
+	resolved, rejection := candidateResolve(input.BaseURL, input.Provider, input.Name, input.Type, input.internalParameters)
+	if rejection != "" {
+		return candidateResult{}, rejection
 	}
-	path := candidatePath(resolved, input.Type)
-	if path == "" {
+	requestPath := candidatePath(resolved, input.Type)
+	if requestPath == "" {
 		return candidateResult{}, "暂不支持该模型的检测协议"
 	}
-	target := input.BaseURL + path
-	if input.TargetURL != target || resolved.BaseURL != input.BaseURL || resolved.RemoteModel != input.Name {
+	target := input.BaseURL + requestPath
+	if resolved.BaseURL != input.BaseURL {
 		return candidateResult{}, "检测地址与获批前缀或模型用途不匹配"
 	}
+	if input.internalParameters == nil {
+		if input.TargetURL != target || resolved.RemoteModel != input.Name {
+			return candidateResult{}, "检测地址与获批前缀或模型用途不匹配"
+		}
+	}
+	var headers, extra map[string]string
+	if input.internalParameters != nil {
+		headers = input.internalParameters.CustomHeaders
+		extra = input.internalParameters.ExtraConfig
+	}
 	endpoint, err := resolved.Endpoint(input.Type, modelruntime.Connection{
-		Credentials: api.Credentials{APIKey: input.APIKey}, Client: discoveryHTTPClient(target),
+		Credentials: api.Credentials{APIKey: input.APIKey},
+		Headers:     headers,
+		Extra:       extra,
+		Client:      discoveryHTTPClient(target),
 	})
-	if err != nil || endpoint.Resolve(path) != target {
+	if err != nil || endpoint.Resolve(requestPath) != target {
 		return candidateResult{}, "服务商实际请求地址与确认地址不一致"
 	}
-	endpoint.Headers = nil
-	body, err := candidateBody(resolved, endpoint, path, input.Type)
+	if input.internalParameters == nil {
+		endpoint.Headers = nil
+	}
+	if input.internalParameters == nil && input.Type == types.ModelTypeEmbedding {
+		resolved.Embeddings.ExtraBody = nil
+	}
+	body, err := candidateBody(resolved, endpoint, requestPath, input.Type)
 	if err != nil {
 		return candidateResult{}, "无法构造该模型的检测请求"
 	}
@@ -139,7 +156,50 @@ func probeModelCandidate(ctx context.Context, input modelCandidate) (candidateRe
 	if err != nil {
 		return candidateFailure(err), ""
 	}
-	return validateCandidateResponse(path, raw), ""
+	return validateCandidateResponse(requestPath, raw), ""
+}
+
+func candidateResolve(
+	base, provider, name string, kind types.ModelType, params *types.ModelParameters,
+) (*modelruntime.Resolved, string) {
+	if params != nil && kind != types.ModelTypeEmbedding {
+		return nil, "内部候选配置仅支持向量模型"
+	}
+	ref := modelruntime.Ref{Provider: provider, Model: name, ModelType: kind, BaseURL: base}
+	if params != nil {
+		ref.Extra = params.ExtraConfig
+		ref.Override = params.Spec
+		ref.TruncatePromptTokens = params.EmbeddingParameters.TruncatePromptTokens
+	}
+	resolved, err := modelruntime.Resolve(ref)
+	if err != nil || resolved.Vendor.ID != provider || !resolved.Vendor.SupportsType(kind) {
+		return nil, "服务商不支持该模型用途"
+	}
+	if params == nil {
+		return resolved, ""
+	}
+	if resolved.EmbeddingAPI != api.EmbeddingOpenAI {
+		return nil, "暂不支持该模型的检测协议"
+	}
+	if candidateHasDimensionOverride(resolved.Embeddings) {
+		return nil, "向量模型包含维度覆盖设置"
+	}
+	return resolved, ""
+}
+
+func candidateHasDimensionOverride(settings api.EmbeddingsSettings) bool {
+	field := strings.TrimSpace(settings.DimensionsField)
+	for key := range settings.ExtraBody {
+		normalized := strings.ToLower(strings.TrimSpace(key))
+		switch normalized {
+		case "dimensions", "dimension", "outputdimensionality", "output_dimensionality":
+			return true
+		}
+		if field != "" && strings.EqualFold(normalized, field) {
+			return true
+		}
+	}
+	return false
 }
 
 func candidatePath(resolved *modelruntime.Resolved, kind types.ModelType) string {
@@ -201,7 +261,6 @@ func candidateBody(
 		return client.BuildRequestBody(messages, options, false)
 	case candidateEmbeddingsPath:
 		settings := resolved.Embeddings
-		settings.ExtraBody = nil
 		client := openaiembeddings.New(openaiembeddings.Config{Endpoint: endpoint, Settings: settings})
 		if settings.TextAsMessages {
 			return client.BuildTextMessageBody("蓝色的天空", api.EmbedDocument), nil

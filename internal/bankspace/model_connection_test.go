@@ -160,6 +160,49 @@ func decodeData[T any](t *testing.T, recorder *httptest.ResponseRecorder) T {
 	return out
 }
 
+func mcEmbeddingReply(dimension int) []byte {
+	values := make([]float32, dimension)
+	if dimension > 0 {
+		values[0] = 0.25
+	}
+	raw, _ := json.Marshal(map[string]any{
+		"data": []map[string]any{{"index": 0, "embedding": values}},
+	})
+	return raw
+}
+
+type mcProbeCall struct {
+	path   string
+	header http.Header
+	body   map[string]any
+}
+
+func startMCProbeServer(t *testing.T, reply func(mcProbeCall) (int, []byte)) (*httptest.Server, func() []mcProbeCall) {
+	t.Helper()
+	var mu sync.Mutex
+	var calls []mcProbeCall
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		call := mcProbeCall{path: r.URL.Path, header: r.Header.Clone(), body: body}
+		mu.Lock()
+		calls = append(calls, call)
+		mu.Unlock()
+		status, raw := reply(call)
+		w.Header().Set("Content-Type", "application/json")
+		if status != 0 {
+			w.WriteHeader(status)
+		}
+		_, _ = w.Write(raw)
+	}))
+	t.Cleanup(server.Close)
+	return server, func() []mcProbeCall {
+		mu.Lock()
+		defer mu.Unlock()
+		return append([]mcProbeCall{}, calls...)
+	}
+}
+
 func TestModelConnectionBackfillMatchesFrontendGroups(t *testing.T) {
 	f, admin, _ := newConnectionFixture(t)
 	ctx := context.Background()
@@ -494,8 +537,9 @@ func TestModelConnectionCandidateCheck(t *testing.T) {
 
 func TestModelConnectionBatchCreate(t *testing.T) {
 	f, admin, models := newConnectionFixture(t)
-	server := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
-	defer server.Close()
+	server, probeCalls := startMCProbeServer(t, func(mcProbeCall) (int, []byte) {
+		return http.StatusOK, mcEmbeddingReply(1024)
+	})
 	base := server.URL + "/v1"
 	configureDiscovery(t, "", "127.0.0.1")
 	connID := createTestConnection(t, f, admin, base)
@@ -522,6 +566,7 @@ func TestModelConnectionBatchCreate(t *testing.T) {
 	var membership int64
 	require.NoError(t, f.db.Model(&modelConnectionMember{}).Where("connection_id = ?", connID).Count(&membership).Error)
 	require.Equal(t, int64(1), membership)
+	require.Empty(t, probeCalls())
 
 	// New models inherit the connection's own stored key when no key is supplied.
 	body = `{"models":[{"name":"embed-good","type":"Embedding","dimension":1024}]}`
@@ -532,12 +577,109 @@ func TestModelConnectionBatchCreate(t *testing.T) {
 	var storedEmbed types.Model
 	require.NoError(t, f.db.Where("id = ?", result.Results[0].ModelID).Take(&storedEmbed).Error)
 	require.Equal(t, "batch-secret-key", storedEmbed.Parameters.APIKey)
+	require.Equal(t, base, storedEmbed.Parameters.BaseURL)
 	require.Equal(t, 1024, storedEmbed.Parameters.EmbeddingParameters.Dimension)
+	calls := probeCalls()
+	require.Len(t, calls, 1)
+	require.Equal(t, "/v1/embeddings", calls[0].path)
+	require.Equal(t, "Bearer batch-secret-key", calls[0].header.Get("Authorization"))
+	require.Equal(t, "embed-good", calls[0].body["model"])
+	_, hasDimensions := calls[0].body["dimensions"]
+	require.False(t, hasDimensions)
+	require.NoError(t, f.db.Model(&modelConnectionMember{}).Where("connection_id = ?", connID).Count(&membership).Error)
+	require.Equal(t, int64(2), membership)
 
 	var events []types.AuditLog
 	require.NoError(t, f.db.Order("id").Find(&events).Error)
 	for _, event := range events {
 		require.NotContains(t, string(event.Details), "batch-secret-key")
+	}
+}
+
+func TestModelConnectionBatchCreateVectorProbe(t *testing.T) {
+	f, admin, models := newConnectionFixture(t)
+	server, probeCalls := startMCProbeServer(t, func(call mcProbeCall) (int, []byte) {
+		if call.body["model"] == "embed-error" {
+			return http.StatusInternalServerError, []byte(`{"error":"private-upstream-failure"}`)
+		}
+		if _, hasDimensions := call.body["dimensions"]; hasDimensions {
+			return http.StatusOK, mcEmbeddingReply(128)
+		}
+		return http.StatusOK, mcEmbeddingReply(256)
+	})
+	attacker, attackerCalls := startMCProbeServer(t, func(mcProbeCall) (int, []byte) {
+		return http.StatusOK, mcEmbeddingReply(128)
+	})
+	base := server.URL + "/v1"
+	configureDiscovery(t, "", "127.0.0.1")
+	connID := createTestConnection(t, f, admin, base)
+	body := fmt.Sprintf(`{"api_key":"batch-key","models":[
+{"name":"embed-mismatch","type":"Embedding","dimension":128},
+{"name":"embed-error","type":"Embedding","dimension":256},
+{"name":"embed-conflict-param","type":"Embedding","dimension":128,"parameters":{"embedding_parameters":{"dimension":256}}},
+{"name":"embed-conflict-legacy","type":"Embedding","dimension":128,"embedding_parameters":{"dimension":256}},
+{"name":"embed-dimension-override","type":"Embedding","dimension":256,"parameters":{"spec":{"compat":{"extra_body":{"dimensions":128}}}}},
+{"name":"embed-custom-path","type":"Embedding","dimension":256,"parameters":{"spec":{"compat":{"path":"/custom/embeddings"}}}},
+{"name":"embed-config","type":"Embedding","dimension":256,"embedding_parameters":{"supports_dimension_override":true},"parameters":{"provider":"openai","base_url":%q,"api_key":"item-key","extra_config":{"remote_model_name":"embed-config-remote"},"custom_headers":{"X-Route":"team"},"spec":{"compat":{"extra_body":{"add_special_tokens":true}}}}}
+]}`, attacker.URL+"/v1")
+	response := connectionRequest(t, f, admin, http.MethodPost, "/admin/model-connections/"+connID+"/models", body)
+	require.Equal(t, http.StatusOK, response.Code, response.Body.String())
+	result := decodeData[mcBatchCreateResponse](t, response)
+	require.Equal(t, 1, result.Created, response.Body.String())
+	require.Equal(t, 6, result.Failed)
+	require.Len(t, result.Results, 7)
+	for i := 0; i < 6; i++ {
+		require.False(t, result.Results[i].OK, result.Results[i].Name)
+		require.Empty(t, result.Results[i].ModelID)
+	}
+	require.Contains(t, result.Results[0].Error, "声明 128 维")
+	require.Contains(t, result.Results[0].Error, "实测 256 维")
+	require.Contains(t, result.Results[0].Error, "不一致")
+	require.Contains(t, result.Results[1].Error, "无法实测向量维度")
+	require.Contains(t, result.Results[1].Error, "HTTP 500")
+	require.Contains(t, result.Results[2].Error, "维度声明冲突")
+	require.Contains(t, result.Results[3].Error, "维度声明冲突")
+	require.Contains(t, result.Results[4].Error, "维度覆盖")
+	require.Contains(t, result.Results[5].Error, "检测协议")
+	require.True(t, result.Results[6].OK)
+	require.NotEmpty(t, result.Results[6].ModelID)
+	for _, secret := range []string{"batch-key", "item-key", "private-upstream-failure", server.URL, attacker.URL} {
+		require.NotContains(t, response.Body.String(), secret)
+	}
+	require.Empty(t, attackerCalls())
+	calls := probeCalls()
+	require.Len(t, calls, 3)
+	for _, call := range calls {
+		_, hasDimensions := call.body["dimensions"]
+		require.False(t, hasDimensions)
+	}
+	require.Equal(t, "/v1/embeddings", calls[0].path)
+	require.Equal(t, "embed-mismatch", calls[0].body["model"])
+	require.Equal(t, "Bearer batch-key", calls[0].header.Get("Authorization"))
+	require.Equal(t, "/v1/embeddings", calls[1].path)
+	require.Equal(t, "embed-error", calls[1].body["model"])
+	require.Equal(t, "Bearer batch-key", calls[1].header.Get("Authorization"))
+	require.Equal(t, "/v1/embeddings", calls[2].path)
+	require.Equal(t, "embed-config-remote", calls[2].body["model"])
+	require.Equal(t, "Bearer item-key", calls[2].header.Get("Authorization"))
+	require.Equal(t, "team", calls[2].header.Get("X-Route"))
+	require.Equal(t, true, calls[2].body["add_special_tokens"])
+	var stored types.Model
+	require.NoError(t, f.db.Where("id = ?", result.Results[6].ModelID).Take(&stored).Error)
+	require.Equal(t, 256, stored.Parameters.EmbeddingParameters.Dimension)
+	require.True(t, stored.Parameters.EmbeddingParameters.SupportsDimensionOverride)
+	require.Equal(t, base, stored.Parameters.BaseURL)
+	require.Equal(t, "generic", stored.Parameters.Provider)
+	require.Equal(t, "item-key", stored.Parameters.APIKey)
+	require.Equal(t, "team", stored.Parameters.CustomHeaders["X-Route"])
+	require.Equal(t, "embed-config-remote", stored.Parameters.ExtraConfig["remote_model_name"])
+	require.Equal(t, 1, models.createCalls)
+	var events []types.AuditLog
+	require.NoError(t, f.db.Order("id").Find(&events).Error)
+	for _, event := range events {
+		require.NotContains(t, string(event.Details), "item-key")
+		require.NotContains(t, string(event.Details), "batch-key")
+		require.NotContains(t, string(event.Details), "private-upstream-failure")
 	}
 }
 
