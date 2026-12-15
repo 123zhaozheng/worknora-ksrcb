@@ -1,34 +1,53 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import openai from '@lobehub/icons-static-svg/icons/openai.svg'
-import anthropic from '@lobehub/icons-static-svg/icons/anthropic.svg'
-import claude from '@lobehub/icons-static-svg/icons/claude.svg'
-import gemini from '@lobehub/icons-static-svg/icons/gemini.svg'
-import deepseek from '@lobehub/icons-static-svg/icons/deepseek.svg'
-import zhipu from '@lobehub/icons-static-svg/icons/zhipu.svg'
-import aliyun from '@lobehub/icons-static-svg/icons/alibabacloud.svg'
-import qwen from '@lobehub/icons-static-svg/icons/qwen.svg'
-import azure from '@lobehub/icons-static-svg/icons/azure.svg'
-import moonshot from '@lobehub/icons-static-svg/icons/moonshot.svg'
-import ollama from '@lobehub/icons-static-svg/icons/ollama.svg'
-import openrouter from '@lobehub/icons-static-svg/icons/openrouter.svg'
-import siliconflow from '@lobehub/icons-static-svg/icons/siliconcloud.svg'
-import volcengine from '@lobehub/icons-static-svg/icons/volcengine.svg'
-import jina from '@lobehub/icons-static-svg/icons/jina.svg'
-import cohere from '@lobehub/icons-static-svg/icons/cohere.svg'
+import { useModelProvidersStore } from '@/stores/modelProviders'
+import {
+  isBuiltinGenericProvider,
+  modelLobeIcon,
+  providerLobeIcon,
+  validBackendIcon,
+} from './providerIcons'
 
-const props = withDefaults(defineProps<{ provider?: string; model?: string; size?: number }>(), { size: 18 })
-const brands = new Map(Object.entries({
-  openai, anthropic, claude, google: gemini, gemini, deepseek, zhipu, glm: zhipu, aliyun,
-  alibaba: aliyun, qwen, azure, azureopenai: azure, moonshot, kimi: moonshot, ollama, openrouter,
-  siliconflow, volcengine, jina, cohere, gpt: openai,
-}))
+const props = withDefaults(defineProps<{
+  provider?: string
+  model?: string
+  /** Explicit backend catalog / custom icon; ignored when lobe has a brand. */
+  icon?: string
+  size?: number
+}>(), { size: 18 })
+
 const failed = ref('')
 const logo = computed(() => {
-  const vendor = props.provider?.trim().toLowerCase().replace(/[-_]/g, '')
-  if (vendor) return brands.get(vendor)
-  const family = props.model?.trim().toLowerCase().split('/').pop()?.match(/^[a-z]+/)?.[0]
-  return family ? brands.get(family) : undefined
+  const provider = props.provider?.trim() || ''
+  if (!provider) {
+    const byModel = modelLobeIcon(props.model)
+    if (byModel) return byModel
+    return validBackendIcon(props.icon) || undefined
+  }
+
+  // 1. Frontend lobe brand table wins (including over the backend generic
+  //    icon for Cohere and similar vendors).
+  const byProvider = providerLobeIcon(provider)
+  if (byProvider) return byProvider
+
+  // 2. Backend catalog icon (built-in embedded SVG or an overlay custom icon).
+  //    A present provider id — `generic` and custom connections included —
+  //    never falls back to the model name: a model called "gpt-4" on a
+  //    generic gateway is not an OpenAI model. `generic` itself stays on the
+  //    built-in generic mark unless the caller passes an explicit icon.
+  const explicit = validBackendIcon(props.icon)
+  if (explicit) return explicit
+  if (!isBuiltinGenericProvider(provider)) {
+    try {
+      const fromStore = validBackendIcon(useModelProvidersStore().iconFor(provider))
+      if (fromStore) return fromStore
+    } catch {
+      // No active Pinia (e.g. an isolated render) — use the generic fallback.
+    }
+  }
+
+  // 3. Generic fallback rendered by the template.
+  return undefined
 })
 </script>
 
