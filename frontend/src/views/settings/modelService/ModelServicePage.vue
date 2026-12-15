@@ -1,0 +1,998 @@
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
+import { MessagePlugin } from 'tdesign-vue-next'
+import { useRoute } from 'vue-router'
+import { useI18n } from 'vue-i18n'
+import UsageSlotBar from './UsageSlotBar.vue'
+import ProviderList from './ProviderList.vue'
+import ProviderDetail from './ProviderDetail.vue'
+import type { CheckOutcome, KeyCheckOutcome, KeySubmitOutcome, LegacyModel } from './ProviderDetail.vue'
+import { useModelService, type ModelServiceApi } from './useModelService'
+import {
+  bankModelService,
+  CONNECTION_MODEL_TYPES,
+  ModelServiceError,
+  modelServicePaths,
+  parseConnection,
+  parseConnectionUpdateResult,
+  parseInUseConflict,
+  type Connection,
+  type ConnectionModel,
+  type ConnectionUpdateResult,
+  type InUseConflict,
+  type UpdateConnectionInput,
+} from '@/api/bankModelService'
+import type { ModelProviderOption } from '@/api/initialization'
+import { get, put } from '@/utils/request'
+import { useAuthStore } from '@/stores/auth'
+import { useModelProvidersStore } from '@/stores/modelProviders'
+import { pickLocalized } from '@/stores/modelProvidersState'
+import { useAssistantDataChange } from '@/utils/assistantDataChange'
+
+type RawRecord = Record<string, unknown>
+type Envelope<T> = { success?: boolean; data?: T; message?: string }
+type ServiceModel = ConnectionModel & { top_p?: number }
+type ServiceConnection = Omit<Connection, 'models'> & { models: ServiceModel[]; legacyModels: LegacyModel[] }
+type AddPreset = { provider?: string; display_name?: string; base_url?: string }
+
+const copy = {
+  title: '模型服务',
+  subtitle: '管理服务商连接、密钥与全行默认用途。',
+  addProvider: '添加服务商',
+  adminOnly: '仅系统管理员可以管理模型服务。',
+  loadingLabel: '正在加载模型服务',
+  loadFailed: '未能加载模型服务，请稍后重试。',
+  reload: '重新加载',
+  selectHint: '请选择左侧服务商查看连接详情。',
+  noConnectionsHint: '从左侧厂商目录选择服务商，或添加自定义连接。',
+  addTitle: '添加服务商',
+  addProviderLabel: '服务商',
+  addProviderHint: '可选目录厂商或自定义兼容接口',
+  addName: '连接名称',
+  addNamePlaceholder: '例如：智云网关',
+  addBaseUrl: 'API 地址',
+  addBaseUrlPlaceholder: 'https://gateway.example/v1',
+  willRequest: (url: string) => `将请求 ${url}`,
+  addKey: 'API Key（可选）',
+  addKeyPlaceholder: '输入本次 API Key',
+  addKeyHint: 'API Key 仅用于本次保存，不会回显；也可稍后在详情中配置。',
+  cancel: '取消',
+  create: '创建服务商',
+  customProvider: '自定义（OpenAI 兼容）',
+  added: '已添加服务商',
+  addFailed: '未能添加服务商，请稍后重试。',
+  nameRequired: '请填写 1–100 个字符的连接名称。',
+  baseRequired: '请填写 API 地址。',
+  savedDetails: '连接信息已保存',
+  enabledToast: '已启用服务商',
+  disabledToast: '已停用服务商',
+  toggleFailed: '未能更新启用设置，请稍后重试。',
+  deleted: '已删除服务商连接',
+  deleteFailed: '未能删除服务商连接，请稍后重试。',
+  keyRequired: '请输入 API Key。',
+  saveDraftFirst: '请先保存或撤销连接信息修改，再更换密钥。',
+  keyFailed: '密钥同步失败，请稍后重试。',
+  checkPassed: (ms: number) => `检测通过 · ${ms} ms`,
+  checkFailed: '检测未通过，请核对密钥、地址或模型配置。',
+  checkRequestFailed: '检测请求失败，请重试。',
+  discoverPassed: (count: number) => `列表接口可用，发现 ${count} 个模型。`,
+  checkNeedTarget: '请先配置密钥或添加模型。',
+  modelMissing: '链接指向的模型不存在或已删除。',
+  connectionMissing: '链接指向的服务商连接不存在或已删除。',
+  legacyModel: '该模型为历史只读模型，无法在此编辑。',
+  conflictTitle: (name: string) => `无法完成操作：${name}`,
+  conflictMessage: '连接仍被知识库使用的向量模型占用。',
+  conflictMore: (shown: number, total: number) => `共 ${total} 个知识库${total > shown ? `，仅列出前 ${shown} 个` : ''}。`,
+  documents: (count: number) => `${count} 篇文档`,
+  close: '关闭',
+} as const
+
+const normalizeBase = (value: string) => value.trim().replace(/\/+$/, '')
+const isRecord = (value: unknown): value is RawRecord =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+const isSupportedType = (value: unknown): value is ConnectionModel['type'] =>
+  typeof value === 'string' && (CONNECTION_MODEL_TYPES as readonly string[]).includes(value)
+const isCheckableModel = (model: ConnectionModel) =>
+  model.type === 'KnowledgeQA' || model.type === 'Embedding' || model.type === 'Rerank'
+
+function redact(text: string, secret = '') {
+  const key = secret.trim()
+  return key ? text.split(key).join('***') : text
+}
+
+function errorMessage(reason: unknown, fallback: string, secret = '') {
+  let raw = ''
+  if (typeof reason === 'string') raw = reason
+  else if (isRecord(reason) && typeof reason.message === 'string') raw = reason.message
+  return redact(raw.trim() || fallback, secret)
+}
+
+function legacyModel(raw: RawRecord): LegacyModel | null {
+  if (typeof raw.id !== 'string' || !raw.id || typeof raw.name !== 'string' || !raw.name) return null
+  return {
+    id: raw.id,
+    name: raw.name,
+    ...(typeof raw.display_name === 'string' && raw.display_name ? { display_name: raw.display_name } : {}),
+    type: typeof raw.type === 'string' ? raw.type : 'UNKNOWN',
+    ...(typeof raw.status === 'string' ? { status: raw.status } : {}),
+  }
+}
+
+function parseServiceConnection(raw: unknown): ServiceConnection {
+  if (!isRecord(raw) || !Array.isArray(raw.models)) {
+    return { ...parseConnection(raw), models: [], legacyModels: [] }
+  }
+  const legacyModels: LegacyModel[] = []
+  const models: unknown[] = []
+  const topP = new Map<string, number>()
+  for (const item of raw.models) {
+    if (isRecord(item) && typeof item.type === 'string' && item.type && !isSupportedType(item.type)) {
+      const legacy = legacyModel(item)
+      if (legacy) legacyModels.push(legacy)
+      continue
+    }
+    models.push(item)
+    if (isRecord(item) && typeof item.id === 'string' && typeof item.top_p === 'number' && Number.isFinite(item.top_p)) {
+      topP.set(item.id, item.top_p)
+    }
+  }
+  const parsed = parseConnection({ ...raw, models })
+  return {
+    ...parsed,
+    models: parsed.models.map(model => {
+      const value = topP.get(model.id)
+      return value === undefined ? model : { ...model, top_p: value }
+    }),
+    legacyModels,
+  }
+}
+
+async function listConnections(signal?: AbortSignal): Promise<ServiceConnection[]> {
+  const reply = await get<Envelope<unknown>>(modelServicePaths.connections, { signal })
+  if (reply?.success !== true || !Array.isArray(reply.data)) {
+    throw new ModelServiceError(reply?.message?.trim() || '请求未完成，请稍后重试', { status: reply?.$httpStatus })
+  }
+  return reply.data.map(parseServiceConnection)
+}
+
+function normalizeUpdatePayload(payload: unknown) {
+  if (!isRecord(payload) || typeof payload.base_url !== 'string' || !Array.isArray(payload.models)) return payload
+  if (!payload.models.every(item => isRecord(item) && !isRecord(item.usage))) return payload
+  const { models: _models, ...rest } = payload
+  return rest
+}
+
+async function updateConnection(
+  id: string,
+  input: UpdateConnectionInput,
+  signal?: AbortSignal,
+): Promise<ConnectionUpdateResult> {
+  const reply = await put<Envelope<unknown>>(modelServicePaths.connection(id), input, { signal })
+  if (reply?.success !== true) {
+    throw new ModelServiceError(reply?.message?.trim() || '请求未完成，请稍后重试', { status: reply?.$httpStatus })
+  }
+  return parseConnectionUpdateResult(normalizeUpdatePayload(reply.data))
+}
+
+const adapter: ModelServiceApi = {
+  listConnections,
+  updateConnection,
+  discover: (id, input, signal) => bankModelService.discover(id, input, signal),
+}
+
+const route = useRoute()
+const authStore = useAuthStore()
+const providersStore = useModelProvidersStore()
+const { locale } = useI18n()
+const queryValue = (value: unknown) => typeof value === 'string' ? value.trim() : ''
+const initialConnectionQuery = queryValue(route.query.connection)
+const initialModelQuery = queryValue(route.query.model_id)
+const activeModelId = ref('')
+let locationApplied = false
+
+const service = useModelService(adapter)
+const {
+  connections,
+  selected,
+  selectedId,
+  draft,
+  dirty,
+  loading,
+  saving,
+  error,
+  conflict,
+  credentialTargets,
+  syncResults,
+} = service
+
+const isAdmin = computed(() => authStore.isSystemAdmin)
+const loadedOnce = ref(false)
+const loadFailed = ref(false)
+const togglingIds = ref<string[]>([])
+const deleting = ref(false)
+const addOpen = ref(false)
+const addSaving = ref(false)
+const addError = ref('')
+const addForm = reactive({ provider: 'generic', display_name: '', base_url: '' })
+const addKeyInput = ref<HTMLInputElement | null>(null)
+const addNameInput = ref<HTMLInputElement | null>(null)
+const conflictDialog = ref<{ name: string; message: string; conflict: InUseConflict } | null>(null)
+let unmounted = false
+let refreshGeneration = 0
+
+const genericProvider: ModelProviderOption = {
+  value: 'generic',
+  label: copy.customProvider,
+  labels: { 'zh-CN': copy.customProvider },
+  description: '',
+  defaultUrls: {},
+  modelTypes: [],
+}
+
+const providerOptions = computed<ModelProviderOption[]>(() => {
+  const list = providersStore.providersFor('')
+  return list.some(item => item.value === 'generic') ? list : [genericProvider, ...list]
+})
+const initialLoading = computed(() => !loadedOnce.value ||
+  (loading.value && !connections.value.length && !loadFailed.value))
+
+function displayProviderLabel(id: string) {
+  if (id === 'generic') return copy.customProvider
+  return providersStore.labelFor(id, String(locale.value || '')) || id
+}
+
+function optionLabel(option: ModelProviderOption) {
+  return option.value === 'generic'
+    ? copy.customProvider
+    : pickLocalized(option.labels, String(locale.value || ''), option.label || option.value)
+}
+
+function defaultUrlFor(id: string) {
+  const urls = providersStore.providerById(id)?.defaultUrls || {}
+  return urls.chat || urls.embedding || urls.rerank || urls.vllm || Object.values(urls).find(Boolean) || ''
+}
+
+const addBasePreview = computed(() => {
+  const base = normalizeBase(addForm.base_url)
+  return base ? `${base}/models` : '—'
+})
+
+function connectionContainsModel(connection: Connection, modelId: string) {
+  return connection.models.some(model => model.id === modelId) ||
+    (connection as ServiceConnection).legacyModels?.some(model => model.id === modelId) === true
+}
+
+function applyInitialLocation() {
+  if (locationApplied) return
+  locationApplied = true
+  const list = service.connections.value
+  let targetConnectionId = ''
+  let targetModelId = ''
+  if (initialModelQuery) {
+    const matched = list.find(connection => connectionContainsModel(connection, initialModelQuery))
+    if (matched) {
+      targetConnectionId = matched.id
+      if (matched.models.some(model => model.id === initialModelQuery)) targetModelId = initialModelQuery
+      else MessagePlugin.warning(copy.legacyModel)
+    } else {
+      MessagePlugin.warning(copy.modelMissing)
+    }
+  }
+  if (!targetConnectionId && initialConnectionQuery) {
+    if (list.some(connection => connection.id === initialConnectionQuery)) targetConnectionId = initialConnectionQuery
+    else MessagePlugin.warning(copy.connectionMissing)
+  }
+  if (!targetConnectionId) return
+  service.selectConnection(targetConnectionId)
+  activeModelId.value = targetModelId
+}
+
+async function reloadConnections(options: { preserveDraft?: boolean } = {}) {
+  if (!authStore.isSystemAdmin) return null
+  const turn = ++refreshGeneration
+  const connectionId = service.selectedId.value
+  const snapshot = options.preserveDraft && service.dirty.value
+    ? { display_name: service.draft.display_name, base_url: service.draft.base_url }
+    : null
+  if (!service.connections.value.length) loadFailed.value = false
+  const list = await service.load()
+  if (unmounted || turn !== refreshGeneration) return null
+  loadedOnce.value = true
+  if (!list) {
+    if (service.error.value) loadFailed.value = true
+    return null
+  }
+  loadFailed.value = false
+  if (snapshot && service.selectedId.value === connectionId) {
+    service.draft.display_name = snapshot.display_name
+    service.draft.base_url = snapshot.base_url
+  }
+  if (activeModelId.value) {
+    const current = service.selected.value
+    if (!current || !current.models.some(model => model.id === activeModelId.value)) activeModelId.value = ''
+  }
+  return list
+}
+
+async function retryLoad() {
+  const list = await reloadConnections({ preserveDraft: connections.value.length > 0 })
+  if (list) applyInitialLocation()
+}
+
+function selectConnection(id: string) {
+  if (!service.selectConnection(id)) return
+  activeModelId.value = ''
+}
+
+function openAddDialog(preset?: AddPreset) {
+  if (!authStore.isSystemAdmin || addSaving.value) return
+  const provider = preset?.provider || 'generic'
+  addForm.provider = provider
+  addForm.display_name = preset?.display_name ?? (provider === 'generic' ? '' : displayProviderLabel(provider))
+  addForm.base_url = preset?.base_url ?? defaultUrlFor(provider)
+  addError.value = ''
+  if (addKeyInput.value) addKeyInput.value.value = ''
+  addOpen.value = true
+  void nextTick(() => addNameInput.value?.focus())
+}
+
+function setAddOpen(visible: boolean) {
+  if (!visible && addSaving.value) return
+  if (!visible && addKeyInput.value) addKeyInput.value.value = ''
+  addOpen.value = visible
+}
+
+function resetAddForm() {
+  if (addKeyInput.value) addKeyInput.value.value = ''
+  addError.value = ''
+  addForm.provider = 'generic'
+  addForm.display_name = ''
+  addForm.base_url = ''
+}
+
+function changeAddProvider(event: Event) {
+  const next = (event.target as HTMLSelectElement).value
+  const previous = addForm.provider
+  const previousUrl = normalizeBase(defaultUrlFor(previous))
+  const previousLabel = displayProviderLabel(previous)
+  addForm.provider = next
+  if (!addForm.base_url.trim() || normalizeBase(addForm.base_url) === previousUrl) addForm.base_url = defaultUrlFor(next)
+  if (!addForm.display_name.trim() || addForm.display_name.trim() === previousLabel) {
+    addForm.display_name = next === 'generic' ? '' : displayProviderLabel(next)
+  }
+  addError.value = ''
+}
+
+async function createConnection() {
+  if (addSaving.value || !authStore.isSystemAdmin) return
+  const input = addKeyInput.value
+  const apiKey = input?.value.trim() ?? ''
+  if (input) input.value = ''
+  const display_name = addForm.display_name.trim()
+  const base_url = normalizeBase(addForm.base_url)
+  if (!display_name || Array.from(display_name).length > 100) {
+    addError.value = copy.nameRequired
+    return
+  }
+  if (!base_url) {
+    addError.value = copy.baseRequired
+    return
+  }
+  addSaving.value = true
+  addError.value = ''
+  try {
+    const created = await bankModelService.createConnection({
+      scope: 'workspace',
+      provider: addForm.provider.trim() || 'generic',
+      display_name,
+      base_url,
+      ...(apiKey ? { api_key: apiKey } : {}),
+    })
+    if (unmounted) return
+    addOpen.value = false
+    resetAddForm()
+    await reloadConnections({ preserveDraft: true })
+    if (service.connections.value.some(item => item.id === created.id)) {
+      service.selectConnection(created.id)
+      activeModelId.value = ''
+    }
+    MessagePlugin.success(copy.added)
+  } catch (reason) {
+    if (!unmounted) addError.value = errorMessage(reason, copy.addFailed, apiKey)
+  } finally {
+    if (input) input.value = ''
+    if (!unmounted) addSaving.value = false
+  }
+}
+
+async function saveSelectedDetails() {
+  const current = service.selected.value
+  if (!current || !authStore.isSystemAdmin || !current.editable || service.saving.value) return
+  const display_name = service.draft.display_name.trim()
+  const base_url = normalizeBase(service.draft.base_url)
+  if (!display_name || !base_url) return
+  const baseChanged = base_url !== normalizeBase(current.base_url)
+  const vectorLocked = current.models.some(model => model.type === 'Embedding' &&
+    (model.locked_fields.includes('base_url') || model.usage.libraries > 0))
+  if (baseChanged && (vectorLocked || current.key_configured)) return
+  const patch: UpdateConnectionInput = {}
+  if (display_name !== current.display_name) patch.display_name = display_name
+  if (baseChanged) patch.base_url = base_url
+  if (!Object.keys(patch).length) {
+    resetDraft()
+    return
+  }
+  const result = await service.saveConnection(patch)
+  if (!result || result.requires_confirmation || unmounted) return
+  await reloadConnections({ preserveDraft: false })
+  MessagePlugin.success(copy.savedDetails)
+}
+
+function resetDraft() {
+  const current = service.selected.value
+  if (!current) return
+  service.draft.display_name = current.display_name
+  service.draft.base_url = current.base_url
+}
+
+function showConflict(name: string, message: string, conflict: InUseConflict) {
+  conflictDialog.value = { name, message, conflict }
+}
+
+async function changeEnabled(connection: Connection, enabled: boolean) {
+  if (!authStore.isSystemAdmin || !connection.editable || service.loading.value) return false
+  if (togglingIds.value.includes(connection.id)) return false
+  const id = connection.id
+  togglingIds.value = [...togglingIds.value, id]
+  try {
+    const result = await updateConnection(id, { enabled })
+    if (result.requires_confirmation || unmounted) return false
+    await reloadConnections({ preserveDraft: true })
+    if (!unmounted) MessagePlugin.success(enabled ? copy.enabledToast : copy.disabledToast)
+    return true
+  } catch (reason) {
+    if (!unmounted) {
+      const reasonConflict = parseInUseConflict(reason)
+      const message = errorMessage(reason, copy.toggleFailed)
+      if (reasonConflict) showConflict(connection.display_name, message, reasonConflict)
+      else MessagePlugin.error(message)
+    }
+    return false
+  } finally {
+    if (!unmounted) togglingIds.value = togglingIds.value.filter(value => value !== id)
+  }
+}
+
+function onListToggle(connection: Connection, enabled: boolean) {
+  void changeEnabled(connection, enabled)
+}
+
+function onDetailToggle(enabled: boolean) {
+  const current = service.selected.value
+  if (current) void changeEnabled(current, enabled)
+}
+
+async function runModelChecks(ids: string[], signal: AbortSignal) {
+  const outcomes: Record<string, KeyCheckOutcome> = {}
+  await Promise.all(ids.map(async id => {
+    if (signal.aborted) {
+      outcomes[id] = { state: 'skipped' }
+      return
+    }
+    try {
+      const check = await bankModelService.checkModel(id, signal)
+      outcomes[id] = { state: check.ok ? 'passed' : 'failed', latency_ms: check.latency_ms }
+    } catch {
+      outcomes[id] = signal.aborted ? { state: 'skipped' } : { state: 'error', error: copy.checkRequestFailed }
+    }
+  }))
+  return outcomes
+}
+
+async function submitConnectionKey(
+  apiKey: string,
+  confirmModels: string[],
+  signal: AbortSignal,
+): Promise<KeySubmitOutcome> {
+  const current = service.selected.value
+  if (!current || !authStore.isSystemAdmin || !current.editable) return { status: 'stale', results: [], checks: {} }
+  if (service.dirty.value) return { status: 'failed', results: [], checks: {}, message: copy.saveDraftFirst }
+  const key = apiKey.trim()
+  if (!key) return { status: 'failed', results: [], checks: {}, message: copy.keyRequired }
+  const connectionId = current.id
+  const patch: UpdateConnectionInput = { api_key: key }
+  const targets = Array.from(new Set(confirmModels.filter(Boolean)))
+  if (targets.length) patch.confirm_models = targets
+  const result = await service.saveConnection(patch)
+  if (!result) {
+    if (signal.aborted || service.selectedId.value !== connectionId || unmounted) {
+      return { status: 'stale', results: [], checks: {} }
+    }
+    const message = service.error.value || copy.keyFailed
+    await reloadConnections({ preserveDraft: true })
+    return { status: 'failed', results: [], checks: {}, message }
+  }
+  if (result.requires_confirmation) {
+    return {
+      status: 'confirmation',
+      results: [],
+      checks: {},
+      targets: service.credentialTargets.value.map(item => ({ ...item })),
+    }
+  }
+  const results = service.syncResults.value.map(item => ({ ...item }))
+  const checkableIds = new Set(current.models.filter(isCheckableModel).map(model => model.id))
+  const checkIds = results.filter(item => item.ok && checkableIds.has(item.model_id)).map(item => item.model_id)
+  const checks = checkIds.length ? await runModelChecks(checkIds, signal) : {}
+  if (signal.aborted || service.selectedId.value !== connectionId || unmounted) {
+    return { status: 'stale', results, checks }
+  }
+  await reloadConnections({ preserveDraft: true })
+  return { status: 'done', results, checks }
+}
+
+async function retryConnectionChecks(ids: string[], signal: AbortSignal) {
+  const current = service.selected.value
+  if (!current) return {}
+  const connectionId = current.id
+  const checkableIds = new Set(current.models.filter(isCheckableModel).map(model => model.id))
+  const targetIds = ids.filter(id => checkableIds.has(id))
+  if (!targetIds.length) return {}
+  const outcomes = await runModelChecks(targetIds, signal)
+  if (!signal.aborted && service.selectedId.value === connectionId && !unmounted) {
+    await reloadConnections({ preserveDraft: true })
+  }
+  return outcomes
+}
+
+async function checkSelectedConnection(signal: AbortSignal): Promise<CheckOutcome> {
+  const current = service.selected.value
+  if (!current) return { ok: false, message: copy.checkNeedTarget }
+  const connectionId = current.id
+  const probeModel = current.models.find(model => model.status === 'active' && isCheckableModel(model))
+  const canDiscover = current.editable && current.key_configured && !!current.base_url.trim()
+  if (!probeModel && !canDiscover) {
+    return { ok: false, message: copy.checkNeedTarget }
+  }
+  try {
+    let ok = true
+    let message = ''
+    if (probeModel) {
+      const check = await bankModelService.checkModel(probeModel.id, signal)
+      ok = check.ok
+      message = ok ? copy.checkPassed(check.latency_ms) : copy.checkFailed
+    } else {
+      const discovered = await bankModelService.discover(connectionId, {}, signal)
+      message = copy.discoverPassed(discovered.models.length)
+    }
+    if (signal.aborted || service.selectedId.value !== connectionId || unmounted) {
+      return { ok: false, message: '' }
+    }
+    await reloadConnections({ preserveDraft: true })
+    return { ok, message }
+  } catch (reason) {
+    if (signal.aborted || service.selectedId.value !== connectionId || unmounted) {
+      return { ok: false, message: '' }
+    }
+    return { ok: false, message: errorMessage(reason, copy.checkRequestFailed) }
+  }
+}
+
+async function deleteSelectedConnection() {
+  const current = service.selected.value
+  if (!current || deleting.value || !authStore.isSystemAdmin || !current.editable || current.scope !== 'workspace') return
+  if ((current as ServiceConnection).legacyModels?.length) return
+  const occupied = current.models.some(model =>
+    model.usage.libraries > 0 ||
+    model.usage.default_for.length > 0 ||
+    model.locked_fields.length > 0)
+  if (occupied) return
+  deleting.value = true
+  try {
+    await bankModelService.deleteConnection(current.id)
+    if (unmounted) return
+    MessagePlugin.success(copy.deleted)
+    activeModelId.value = ''
+    const remaining = service.connections.value.filter(item => item.id !== current.id)
+    service.connections.value = remaining
+    service.selectConnection(remaining[0]?.id ?? '')
+    await reloadConnections({ preserveDraft: false })
+  } catch (reason) {
+    if (unmounted) return
+    const reasonConflict = parseInUseConflict(reason)
+    const message = errorMessage(reason, copy.deleteFailed)
+    if (reasonConflict) showConflict(current.display_name, message, reasonConflict)
+    else MessagePlugin.error(message)
+  } finally {
+    if (!unmounted) deleting.value = false
+  }
+}
+
+async function refreshFromDetail(connectionId: string) {
+  if (connectionId !== service.selectedId.value) return
+  await reloadConnections({ preserveDraft: true })
+}
+
+function handleUsageRefresh() {
+  void reloadConnections({ preserveDraft: true })
+}
+
+watch(
+  () => [authStore.currentUserId, authStore.effectiveTenantId, authStore.isSystemAdmin],
+  () => {
+    activeModelId.value = ''
+    togglingIds.value = []
+    conflictDialog.value = null
+    addOpen.value = false
+    service.reset()
+    if (!authStore.isSystemAdmin) {
+      loadedOnce.value = true
+      loadFailed.value = false
+      return
+    }
+    loadedOnce.value = false
+    loadFailed.value = false
+    void reloadConnections().then(list => {
+      if (list && !unmounted) applyInitialLocation()
+    })
+  },
+)
+
+onMounted(async () => {
+  if (!authStore.isSystemAdmin) {
+    loadedOnce.value = true
+    return
+  }
+  void providersStore.ensureLoaded('').catch(() => {})
+  const list = await reloadConnections()
+  if (list && !unmounted) applyInitialLocation()
+})
+
+onBeforeUnmount(() => {
+  unmounted = true
+  refreshGeneration++
+  if (addKeyInput.value) addKeyInput.value.value = ''
+})
+
+useAssistantDataChange(() => {
+  if (authStore.isSystemAdmin && !addOpen.value) void reloadConnections({ preserveDraft: true })
+}, { areas: ['model'] })
+</script>
+
+<template>
+  <section class="model-service" aria-labelledby="model-service-title">
+    <header class="model-service__header">
+      <div>
+        <h2 id="model-service-title">{{ copy.title }}</h2>
+        <p>{{ copy.subtitle }}</p>
+      </div>
+      <t-button v-if="isAdmin" id="model-discovery-open" data-guide="settings-add-model" theme="primary"
+        :disabled="initialLoading || loading || saving || addSaving" @click="openAddDialog()">
+        <template #icon><t-icon name="add" /></template>{{ copy.addProvider }}
+      </t-button>
+    </header>
+
+    <div v-if="!isAdmin" class="model-service__empty" role="alert">{{ copy.adminOnly }}</div>
+    <template v-else>
+      <div class="model-service__usage">
+        <UsageSlotBar :connections="connections" @refresh="handleUsageRefresh" />
+      </div>
+
+      <div v-if="initialLoading" class="model-service__loading" role="status" :aria-label="copy.loadingLabel">
+        <span class="app-skeleton" />
+        <div class="model-service__loading-grid">
+          <span class="app-skeleton" />
+          <span class="app-skeleton" />
+        </div>
+      </div>
+
+      <div v-else-if="loadFailed && !connections.length" class="model-service__empty" role="alert">
+        <span>{{ error || copy.loadFailed }}</span>
+        <t-button theme="default" variant="outline" size="small" @click="retryLoad">{{ copy.reload }}</t-button>
+      </div>
+
+      <template v-else>
+        <div v-if="loadFailed && connections.length" class="model-service__alert" role="alert">
+          <span>{{ error || copy.loadFailed }}</span>
+          <t-button size="small" variant="outline" theme="default" @click="retryLoad">{{ copy.reload }}</t-button>
+        </div>
+        <div class="model-service__grid" data-guide="settings-models">
+          <ProviderList :connections="connections" :providers="providerOptions" :selected-id="selectedId"
+            :disabled="loading || saving || addSaving || togglingIds.length > 0" :toggling-ids="togglingIds"
+            @select="selectConnection" @toggle="onListToggle" @add="openAddDialog()"
+            @add-provider="provider => openAddDialog({ provider })" />
+          <div class="model-service__detail">
+            <ProviderDetail v-if="selected" :key="selected.id" :connection="selected"
+              :model-id="activeModelId || undefined" :draft="draft" :dirty="dirty"
+              :saving="saving || togglingIds.includes(selectedId)" :loading="loading" :deleting="deleting"
+              :error="error" :conflict="conflict" :credential-targets="credentialTargets"
+              :sync-results="syncResults" :submit-key="submitConnectionKey"
+              :retry-checks="retryConnectionChecks" :check-connection="checkSelectedConnection"
+              @save="saveSelectedDetails" @reset="resetDraft" @toggle="onDetailToggle"
+              @delete="deleteSelectedConnection" @refresh="refreshFromDetail"
+              @new-connection="openAddDialog" />
+            <div v-else class="model-service__empty">
+              {{ connections.length ? copy.selectHint : copy.noConnectionsHint }}
+            </div>
+          </div>
+        </div>
+      </template>
+    </template>
+
+    <t-dialog attach="body" placement="center" :z-index="2300" :visible="addOpen" :header="copy.addTitle"
+      :footer="false" width="min(520px, calc(100vw - 32px))" :close-on-overlay-click="!addSaving"
+      :close-on-esc-keydown="!addSaving" @update:visible="setAddOpen" @closed="resetAddForm">
+      <form class="add-form" @submit.prevent="createConnection">
+        <label class="field">
+          <span>{{ copy.addProviderLabel }}</span>
+          <select :value="addForm.provider" :disabled="addSaving" @change="changeAddProvider">
+            <option v-for="option in providerOptions" :key="option.value" :value="option.value">{{ optionLabel(option) }}</option>
+          </select>
+          <small>{{ copy.addProviderHint }}</small>
+        </label>
+        <label class="field">
+          <span>{{ copy.addName }}</span>
+          <input ref="addNameInput" v-model="addForm.display_name" type="text" maxlength="100" autocomplete="off"
+            :placeholder="copy.addNamePlaceholder" :disabled="addSaving" />
+        </label>
+        <label class="field">
+          <span>{{ copy.addBaseUrl }}</span>
+          <input v-model="addForm.base_url" type="url" inputmode="url" spellcheck="false" autocomplete="off"
+            :placeholder="copy.addBaseUrlPlaceholder" :disabled="addSaving" />
+          <small>{{ copy.willRequest(addBasePreview) }}</small>
+        </label>
+        <label class="field">
+          <span>{{ copy.addKey }}</span>
+          <input ref="addKeyInput" type="password" autocomplete="new-password" spellcheck="false" autocapitalize="off"
+            :placeholder="copy.addKeyPlaceholder" :disabled="addSaving" />
+          <small>{{ copy.addKeyHint }}</small>
+        </label>
+        <p v-if="addError" class="notice notice--error" role="alert">{{ addError }}</p>
+        <div class="dialog-actions">
+          <t-button theme="default" variant="text" :disabled="addSaving" @click="setAddOpen(false)">{{ copy.cancel }}</t-button>
+          <t-button theme="primary" type="submit" :loading="addSaving">{{ copy.create }}</t-button>
+        </div>
+      </form>
+    </t-dialog>
+
+    <t-dialog attach="body" placement="center" :z-index="2300" :visible="!!conflictDialog"
+      :header="conflictDialog ? copy.conflictTitle(conflictDialog.name) : ''" :footer="false"
+      width="min(520px, calc(100vw - 32px))" @update:visible="(visible: boolean) => { if (!visible) conflictDialog = null }">
+      <div v-if="conflictDialog" class="conflict-dialog">
+        <p>{{ conflictDialog.message || copy.conflictMessage }}</p>
+        <ul v-if="conflictDialog.conflict.libraries.length" class="conflict-list">
+          <li v-for="library in conflictDialog.conflict.libraries.slice(0, 12)" :key="library.id">
+            <strong>{{ library.name || library.id }}</strong>
+            <span>{{ copy.documents(library.documents) }}</span>
+          </li>
+        </ul>
+        <p v-if="conflictDialog.conflict.total > Math.min(12, conflictDialog.conflict.libraries.length)" class="muted">
+          {{ copy.conflictMore(Math.min(12, conflictDialog.conflict.libraries.length), conflictDialog.conflict.total) }}
+        </p>
+        <div class="dialog-actions">
+          <t-button theme="default" variant="outline" @click="conflictDialog = null">{{ copy.close }}</t-button>
+        </div>
+      </div>
+    </t-dialog>
+  </section>
+</template>
+
+<style scoped>
+.model-service {
+  width: 100%;
+  min-width: 0;
+  container-type: inline-size;
+  padding-bottom: var(--app-space-6);
+  color: var(--app-ink);
+}
+
+.model-service__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--app-space-4);
+  margin-bottom: var(--app-space-4);
+}
+
+.model-service__header h2 {
+  margin: 0;
+  font-family: var(--app-font-serif);
+  font-size: var(--app-page-title);
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.model-service__header p {
+  margin: var(--app-space-1) 0 0;
+  color: var(--app-ink-2);
+  font-size: var(--app-text-sm);
+  line-height: 1.6;
+}
+
+.model-service__usage,
+.model-service__detail,
+.model-service__alert {
+  min-width: 0;
+}
+
+.model-service__usage {
+  margin-bottom: var(--app-space-5);
+}
+
+.model-service__grid {
+  display: grid;
+  grid-template-columns: minmax(200px, 236px) minmax(0, 1fr);
+  gap: var(--app-space-4);
+  align-items: start;
+  min-width: 0;
+}
+
+.model-service__grid > * {
+  min-width: 0;
+}
+
+.model-service__empty {
+  display: grid;
+  justify-items: center;
+  gap: var(--app-space-3);
+  padding: var(--app-space-8) var(--app-space-4);
+  border: 1px dashed var(--app-line-strong);
+  border-radius: var(--app-radius-xl);
+  color: var(--app-ink-2);
+  font-size: var(--app-text-sm);
+  text-align: center;
+}
+
+.model-service__alert {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  margin-bottom: var(--app-space-3);
+  padding: var(--app-space-2) var(--app-space-3);
+  border: 1px solid color-mix(in srgb, var(--app-status-danger) 35%, var(--app-line));
+  border-radius: var(--app-radius-md);
+  color: var(--app-status-danger);
+  font-size: var(--app-text-sm);
+}
+
+.model-service__loading {
+  display: grid;
+  gap: var(--app-space-3);
+}
+
+.model-service__loading > span {
+  min-height: 64px;
+}
+
+.model-service__loading-grid {
+  display: grid;
+  grid-template-columns: minmax(200px, 236px) minmax(0, 1fr);
+  gap: var(--app-space-4);
+}
+
+.model-service__loading-grid span {
+  min-height: 180px;
+}
+
+.add-form,
+.conflict-dialog {
+  display: grid;
+  gap: var(--app-space-3);
+  color: var(--app-ink);
+  font-size: var(--app-text-base);
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field > span {
+  font-size: var(--app-text-base);
+  font-weight: 500;
+}
+
+.field small,
+.muted {
+  color: var(--app-ink-2);
+  font-size: var(--app-text-sm);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.field input,
+.field select {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 var(--app-space-3);
+  border: 1px solid var(--app-line-strong);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  color: var(--app-ink);
+  font: inherit;
+}
+
+.field input:focus-visible,
+.field select:focus-visible {
+  outline: 2px solid var(--app-ink);
+  outline-offset: 2px;
+}
+
+.notice {
+  margin: 0;
+  padding: var(--app-space-2) var(--app-space-3);
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  font-size: var(--app-text-sm);
+  line-height: 1.6;
+}
+
+.notice--error {
+  border-color: color-mix(in srgb, var(--app-status-danger) 35%, var(--app-line));
+  color: var(--app-status-danger);
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--app-space-2);
+  margin-top: var(--app-space-1);
+}
+
+.conflict-dialog p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.conflict-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-md);
+  overflow: hidden;
+}
+
+.conflict-list li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  padding: var(--app-space-2) var(--app-space-3);
+  font-size: var(--app-text-sm);
+}
+
+.conflict-list li + li {
+  border-top: 1px solid var(--app-line);
+}
+
+.conflict-list span {
+  color: var(--app-ink-2);
+}
+
+@container (max-width: 660px) {
+  .model-service__header {
+    flex-wrap: wrap;
+  }
+
+  .model-service__grid,
+  .model-service__loading-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .model-service__header .t-button,
+  .dialog-actions .t-button {
+    min-height: 44px;
+  }
+
+  .field input,
+  .field select {
+    min-height: 44px;
+  }
+}
+</style>
