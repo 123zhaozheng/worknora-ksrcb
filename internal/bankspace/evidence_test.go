@@ -229,3 +229,64 @@ func TestBankEvidenceQuestionFormatDirectives(t *testing.T) {
 	require.Len(t, parts, 1)
 	require.Equal(t, "给出原文出处的具体要求是什么", parts[0].query)
 }
+
+func TestBankEvidenceResponsibilityAndLaunch(t *testing.T) {
+	const (
+		ownerQuestion  = "授信审批和风险判断由谁负责？"
+		ownerSentence  = "授信审批和风险判断由有权人员负责。"
+		dutyQuestion   = "项目负责人负责什么？"
+		dutySentence   = "项目负责人负责总体协调、重大事项决策和资源配置；各子任务负责人对研究进度、质量控制、经费执行和成果产出承担直接责任；技术骨干按照任务书和进度计划开展具体研发工作。"
+		researchDuty   = "研发项目负责人负责总体协调、重大事项决策和资源配置。"
+		launchQuestion = "昆小智2.0是哪天上线的？"
+		launchSentence = "昆小智2.0于2026年8月28日面向全员上线。"
+	)
+	for _, example := range []struct{ query, subject, field string }{
+		{ownerQuestion, "授信审批和风险判断", "owner"},
+		{dutyQuestion, "项目负责人", "duty"},
+		{"项目负责人负责哪些工作？", "项目负责人", "duty"},
+	} {
+		parts := evidenceQuestions(example.query)
+		require.Len(t, parts, 1, example.query)
+		require.Equal(t, example.subject, parts[0].subject, example.query)
+		require.Equal(t, example.field, parts[0].field, example.query)
+	}
+	launch := evidenceQuestions(launchQuestion)
+	require.Len(t, launch, 1)
+	for _, modifier := range []string{"暂未", "计划", "延期"} {
+		require.Empty(t, launch[0].value(compactText("昆小智2.0于2026年8月28日面向全员"+modifier+"上线")), modifier)
+	}
+	for _, example := range []struct {
+		name, query, body, want string
+	}{
+		{"owner", ownerQuestion, ownerSentence, ownerSentence},
+		{"duty_what", dutyQuestion, dutySentence, dutySentence},
+		{"duty_which", "项目负责人负责哪些工作？", dutySentence, dutySentence},
+		{"launch_generic", launchQuestion, launchSentence, launchSentence},
+		{"launch_staff", launchQuestion, "昆小智2.0于2026年8月28日面向全体员工上线。", "昆小智2.0于2026年8月28日面向全体员工上线。"},
+		{"launch_audience", "昆小智2.0面向全员上线的日期是哪天？", launchSentence, launchSentence},
+		{"owner_other_subject", ownerQuestion, "风险判断由有权人员负责。", ""},
+		{"owner_wrong_relation", ownerQuestion, "授信审批和风险判断由有权人员牵头。", ""},
+		{"owner_negated", ownerQuestion, "授信审批和风险判断不由有权人员负责。", ""},
+		{"owner_unauthorized", ownerQuestion, "授信审批和风险判断由未授权人员负责。", ""},
+		{"owner_conflict", ownerQuestion, ownerSentence + "授信审批和风险判断由风险管理部负责。", ""},
+		{"duty_other_role", dutyQuestion, "各子任务负责人负责总体协调、重大事项决策和资源配置。", ""},
+		{"duty_wrong_relation", dutyQuestion, "项目负责人参与总体协调、重大事项决策和资源配置。", ""},
+		{"duty_negated", dutyQuestion, "项目负责人不负责总体协调、重大事项决策和资源配置。", ""},
+		{"duty_negative_question", "项目负责人不负责什么？", "项目负责人不负责总体协调。", ""},
+		{"duty_conflict", dutyQuestion, dutySentence + "项目负责人负责人力配置。", ""},
+		{"duty_research_lead", dutyQuestion, researchDuty, ""},
+		{"duty_later_subject_boundary", "科技部门负责什么？", "业务部门明确规则，科技部门负责测试。", ""},
+		{"launch_other_subject", launchQuestion, "昆小智2.01于2026年8月28日面向全员上线。", ""},
+		{"launch_other_event", launchQuestion, "昆小智2.0于2026年8月28日面向全员发布。", ""},
+		{"launch_other_audience", "昆小智2.0面向员工上线的日期是哪天？", launchSentence, ""},
+		{"launch_conflict", launchQuestion, launchSentence + "昆小智2.0于2026年8月29日面向员工上线。", ""},
+		{"launch_planned", launchQuestion, "昆小智2.0于2026年8月28日面向全员计划上线。", ""},
+	} {
+		t.Run(example.name, func(t *testing.T) {
+			if example.want != "" {
+				require.True(t, relatedText(example.query, "", example.body))
+			}
+			require.Equal(t, example.want, quotedEvidence(example.query, example.body, true))
+		})
+	}
+}

@@ -27,6 +27,9 @@ var (
 	rateValue      = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?[%％]$`)
 	fieldQuestion  = regexp.MustCompile(`(年化利率|年利率|年化|利率|(?:最长)?(?:贷款)?期限(?:最长)?|(?:最长|最多)?(?:可以|能|可)(?:贷款|贷|借)|(?:最长|最多)(?:贷款|贷|借)|最长)(?:分别|各)?(?:是|为|有)?(?:多少(?:年|个月|天|个点)?|几个点|几年|几个月|几天|多久|多长时间|多长|怎么样)?$`)
 	launchQuestion = regexp.MustCompile(`(?:是)?(?:在|于)?(?:什么时间|什么时候|何时|哪天|哪一天|几月几[日号])(?:正式)?((?:面向[\p{Han}]{2,8})?(?:上线|发布|启用|生效))$|(?:正式)?((?:面向[\p{Han}]{2,8})?(?:上线|发布|启用|生效))(?:的?(?:时间|日期))?(?:是|在)?(?:什么时间|什么时候|何时|哪天|哪一天|几月几[日号])$`)
+	launchAudience = regexp.MustCompile(`^面向(?:[\p{Han}]{0,8}(?:员工|客户|用户|成员|人员)|全员|全行)$`)
+	negativeRole   = regexp.MustCompile(`^(?:无(?:权|需|须|人|授权)|未(?:授权|经授权|有权)|非(?:授权|有权)|不(?:负责|明确|具备)|没有|拒绝)|(?:不|未|无|非|不得|不能|不应|不可|没有|并未|并非|无需|无须|无权|不再|拒绝|不直接|未直接)$`)
+	responsibility = regexp.MustCompile(`^(.{2,40}?)(?:由谁负责|负责(?:什么(?:工作)?|哪些工作))$`)
 	enumeration    = regexp.MustCompile(`^(?:文中|原文中|文中所)?(?:列举|列出|列明|提及)了?哪些([\p{Han}]{2,15})$`)
 	leadUnit       = regexp.MustCompile(`^(?:该|本)?项目由(?:哪家单位|哪个单位|谁)牵头$`)
 	scopedQuestion = regexp.MustCompile(`^《?(` + documentHeading + `)》?(?:里|中|的)(.+)$`)
@@ -130,6 +133,13 @@ func parseQuestion(query string) evidenceQuestion {
 	} else if event := launchQuestion.FindStringSubmatch(text); event != nil {
 		part.subject = strings.TrimSuffix(strings.TrimSuffix(text, event[0]), "的")
 		part.field, part.event = "date", event[1]+event[2]
+	} else if match := responsibility.FindStringSubmatch(text); match != nil && !negativeRole.MatchString(match[1]) {
+		part.subject = strings.TrimSuffix(match[1], "的")
+		if strings.HasSuffix(match[0], "由谁负责") {
+			part.field = "owner"
+		} else {
+			part.field = "duty"
+		}
 	}
 	return part
 }
@@ -332,6 +342,32 @@ func (part evidenceQuestion) value(text string) string {
 		}
 		return part.financialValue(rest)
 	}
+	if part.field == "owner" {
+		if end := strings.IndexAny(rest, "，,；;"); end >= 0 {
+			rest = rest[:end]
+		}
+		if !strings.HasPrefix(rest, "由") || !strings.HasSuffix(rest, "负责") {
+			return ""
+		}
+		owner := strings.TrimSuffix(strings.TrimPrefix(rest, "由"), "负责")
+		if owner == "" || utf8.RuneCountInString(owner) > 20 || negativeRole.MatchString(owner) {
+			return ""
+		}
+		return owner
+	}
+	if part.field == "duty" {
+		if end := strings.IndexAny(rest, "；;"); end >= 0 {
+			rest = rest[:end]
+		}
+		if !strings.HasPrefix(rest, "负责") {
+			return ""
+		}
+		duty := strings.Trim(strings.TrimPrefix(rest, "负责"), " \t，,：:")
+		if duty == "" {
+			return ""
+		}
+		return duty
+	}
 	if end := strings.IndexAny(rest, "，,；;"); end >= 0 {
 		rest = rest[:end]
 	}
@@ -345,6 +381,18 @@ func (part evidenceQuestion) value(text string) string {
 		case date + part.event, "于" + date + part.event, "在" + date + part.event,
 			part.event + "日期为" + date, part.event + "时间为" + date:
 			return date
+		}
+		if !strings.HasPrefix(part.event, "面向") && strings.HasSuffix(event, part.event) {
+			event = strings.TrimSuffix(event, part.event)
+			if trimmed, ok := strings.CutPrefix(event, "于"); ok {
+				event = trimmed
+			} else if trimmed, ok := strings.CutPrefix(event, "在"); ok {
+				event = trimmed
+			}
+			audience, ok := strings.CutPrefix(event, date)
+			if ok && launchAudience.MatchString(audience) {
+				return date
+			}
 		}
 		return ""
 	}
