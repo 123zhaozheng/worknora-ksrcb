@@ -11,6 +11,7 @@ import (
 	"github.com/Tencent/WeKnora/internal/models/chat"
 	"github.com/Tencent/WeKnora/internal/models/embedding"
 	"github.com/Tencent/WeKnora/internal/models/rerank"
+	"github.com/Tencent/WeKnora/internal/models/vlm"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/types/interfaces"
 	"github.com/stretchr/testify/require"
@@ -25,6 +26,7 @@ type checkTestModels struct {
 	chat      chat.Chat
 	embedder  embedding.Embedder
 	ranker    rerank.Reranker
+	vision    vlm.VLM
 }
 
 func (models *checkTestModels) GetModelByID(ctx context.Context, id string) (*types.Model, error) {
@@ -50,6 +52,10 @@ func (models *checkTestModels) GetEmbeddingModel(context.Context, string) (embed
 
 func (models *checkTestModels) GetRerankModel(context.Context, string) (rerank.Reranker, error) {
 	return models.ranker, nil
+}
+
+func (models *checkTestModels) GetVLMModel(context.Context, string) (vlm.VLM, error) {
+	return models.vision, nil
 }
 
 type checkChatAPI = chat.Chat
@@ -79,6 +85,15 @@ type checkTestRanker struct {
 
 func (client checkTestRanker) Rerank(context.Context, string, []string) ([]rerank.RankResult, error) {
 	return client.results, nil
+}
+
+type checkTestVLM struct {
+	vlm.VLM
+	run func(context.Context, [][]byte, string) (string, error)
+}
+
+func (client checkTestVLM) Predict(ctx context.Context, images [][]byte, prompt string) (string, error) {
+	return client.run(ctx, images, prompt)
 }
 
 type checkTestAudit struct {
@@ -194,6 +209,29 @@ func TestBankModelCheckProbe(test *testing.T) {
 	require.False(test, probe())
 	models.chat = nil
 	require.False(test, probe())
+
+	model.Type = types.ModelTypeVLLM
+	var gotImages [][]byte
+	var gotPrompt string
+	models.vision = checkTestVLM{run: func(_ context.Context, images [][]byte, prompt string) (string, error) {
+		gotImages, gotPrompt = images, prompt
+		return "OK", nil
+	}}
+	require.True(test, probe())
+	require.Equal(test, [][]byte{visionProbeImage()}, gotImages)
+	requireVisionProbeImage(test, gotImages[0])
+	require.Equal(test, visionProbePrompt, gotPrompt)
+	models.vision = checkTestVLM{run: func(context.Context, [][]byte, string) (string, error) {
+		return " \n", nil
+	}}
+	require.False(test, probe())
+	models.vision = checkTestVLM{run: func(context.Context, [][]byte, string) (string, error) {
+		return "OK", errors.New("private failure")
+	}}
+	require.False(test, probe())
+	models.vision = nil
+	require.False(test, probe())
+
 	model.Type = types.ModelTypeASR
 	require.False(test, probe())
 }

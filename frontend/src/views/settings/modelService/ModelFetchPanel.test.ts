@@ -123,6 +123,49 @@ test('勾选向量候选会实测维度，声明值不一致时禁止保存，�
   assert.equal(vector.selected, false)
 })
 
+test('视觉候选与手动检测调用真实候选检测', async context => {
+  const { vm, i18n, checkCandidate } = await panel(context, { catalog: ['qwen-vl-max'] })
+  const vision = candidate(vm.candidates, 'qwen-vl-max')
+  assert.equal(vm.preState(vision).text, i18n.global.t('modelSettings.service.common.checks.unchecked'))
+
+  vm.selectRow(vision, true)
+  await vm.probeSelected()
+  assert.deepEqual(plain(checkCandidate.mock.calls[0].arguments[1]), {
+    provider: 'generic', name: 'qwen-vl-max', type: 'VLLM',
+  })
+  assert.equal(vision.checkState, 'passed')
+
+  vm.setMode('manual')
+  vm.manual.name = 'manual-vl'
+  vm.manual.type = 'VLLM'
+  vm.onManualIdentityChange()
+  await vm.probeTarget(vm.manual)
+  assert.deepEqual(plain(checkCandidate.mock.calls[1].arguments[1]), {
+    provider: 'generic', name: 'manual-vl', type: 'VLLM',
+  })
+  assert.equal(vm.manual.checkState, 'passed')
+})
+
+test('视觉模型保存后执行真实复测并展示结果', async context => {
+  const { vm, i18n, checkModel } = await panel(context, {
+    catalog: ['qwen-vl-max'],
+    checkModel: async () => ({ ok: false, at: '2026-12-15T10:05:00Z', latency_ms: 31 }),
+  })
+  const vision = candidate(vm.candidates, 'qwen-vl-max')
+  vm.selectRow(vision, true)
+  await flush()
+  vm.saveSelected()
+  await flush()
+
+  assert.equal(checkModel.mock.callCount(), 1)
+  assert.equal(checkModel.mock.calls[0].arguments[0], 'new-qwen-vl-max')
+  assert.equal(vision.saveError, i18n.global.t('modelSettings.service.fetch.autoCheckNotPassed'))
+  assert.equal(
+    vm.saveStateText(vision),
+    i18n.global.t('modelSettings.service.fetch.addedWithDetail', { detail: vision.saveError }),
+  )
+})
+
 test('批量保存部分失败后仅重试失败项，已成功项不会重复创建', async context => {
   const result = await panel(context)
   const { vm, createModels, checkModel } = result

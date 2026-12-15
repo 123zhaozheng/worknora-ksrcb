@@ -215,3 +215,26 @@ test('单独密钥只提交新值并复测，脏表单阻止更新且失败信�
   assert.equal(checkModel.mock.callCount(), 1)
   assert.equal(onSaved.mock.callCount(), 1)
 })
+
+test('视觉模型参数与凭据变更后均执行真实复测', async context => {
+  const model = makeModel('vision-v1', 'VLLM')
+  const check: ModelCheck = { ok: false, at: '2026-12-15T10:00:00Z', latency_ms: 25 }
+  const { vm, patchModel, putModelCredentials, checkModel, onSaved } = await drawer(context, {
+    model,
+    checkModel: async () => check,
+  })
+
+  vm.form.max_output_tokens = '4096'
+  await flush()
+  await vm.save()
+  assert.deepEqual(plain(patchModel.mock.calls[0].arguments[1]), { max_output_tokens: 4096 })
+  vm.form.max_output_tokens = '2048'
+  await flush()
+
+  vm.apiKeyInput = { value: 'sk-vllm-retest-18' }
+  await vm.saveCredentials()
+
+  assert.equal(putModelCredentials.mock.callCount(), 1)
+  assert.deepEqual(checkModel.mock.calls.map(call => call.arguments[0]), [model.id, model.id])
+  assert.deepEqual(plain(onSaved.mock.calls.map(call => call.arguments[0].check)), [check, check])
+})

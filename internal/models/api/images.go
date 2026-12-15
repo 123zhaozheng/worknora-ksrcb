@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/base64"
 	"errors"
 	"fmt"
@@ -119,6 +120,25 @@ func IsMultimodalNotSupportedError(err error) bool {
 	// an input their model cannot read) is worth a stripped retry.
 	var httpErr *HTTPError
 	return errors.As(err, &httpErr) && httpErr.StatusCode == http.StatusBadRequest
+}
+
+type requiredImagesKey struct{}
+
+// WithRequiredImages marks a vision probe where retrying without images would
+// turn a rejected image into a false success.
+func WithRequiredImages(ctx context.Context) context.Context {
+	return context.WithValue(ctx, requiredImagesKey{}, true)
+}
+
+// ShouldRetryWithoutImages preserves the normal multimodal fallback while
+// refusing it for requests that require images.
+func ShouldRetryWithoutImages(ctx context.Context, err error) bool {
+	if ctx != nil {
+		if required, _ := ctx.Value(requiredImagesKey{}).(bool); required {
+			return false
+		}
+	}
+	return IsMultimodalNotSupportedError(err)
 }
 
 // StripImagesFromMessages returns a copy of messages with all image data removed.

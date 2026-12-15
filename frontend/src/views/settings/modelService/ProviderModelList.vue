@@ -102,15 +102,16 @@ const releaseIndex = computed(() => {
   }
   const provider = props.connection.provider
   for (const model of props.connection.models) {
-    if (!isCheckable(model) || model.status !== 'active' || model.check?.ok !== true ||
+    const type = model.type
+    if (!isReleaseType(type) || model.status !== 'active' || model.check?.ok !== true ||
         !validCandidateID(model.name)) continue
     let candidate: BankCandidate
-    if (model.type === 'Embedding') {
+    if (type === 'Embedding') {
       const dimension = model.dimension
       if (!dimension || !Number.isInteger(dimension) || dimension < 128 || dimension > 4096) continue
-      candidate = { name: model.name, type: model.type, provider, base, dimension }
+      candidate = { name: model.name, type, provider, base, dimension }
     } else {
-      candidate = { name: model.name, type: model.type, provider, base }
+      candidate = { name: model.name, type, provider, base }
     }
     byModel.set(model.id, candidate)
     releaseKeys.add(releaseKey(candidate))
@@ -151,8 +152,8 @@ function typeLabel(value: ConnectionModelType) {
 function displayDiffers(model: ConnectionModel) {
   return !!model.display_name.trim() && model.display_name.trim() !== model.name
 }
-function isCheckable(model: ConnectionModel): model is ConnectionModel & { type: 'KnowledgeQA' | 'Embedding' | 'Rerank' } {
-  return model.type === 'KnowledgeQA' || model.type === 'Embedding' || model.type === 'Rerank'
+function isReleaseType(type: ConnectionModelType): type is BankCandidate['type'] {
+  return type === 'KnowledgeQA' || type === 'Embedding' || type === 'Rerank'
 }
 function releaseKey(item: BankCandidate) {
   return JSON.stringify([item.name, item.type, item.provider, item.base, item.dimension ?? null])
@@ -187,10 +188,6 @@ function formatDateTime(value: string) {
   return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 function checkInfo(model: ConnectionModel) {
-  if (model.type === 'VLLM') {
-    const text = t('modelSettings.service.common.checks.unsupported')
-    return { kind: 'muted', text, title: text }
-  }
   if (!model.check) return { kind: 'muted', text: t('modelSettings.service.common.checks.unchecked') }
   const text = model.check.ok
     ? t('modelSettings.service.common.checks.passed')
@@ -203,7 +200,7 @@ function checkInfo(model: ConnectionModel) {
   }
 }
 async function checkOne(model: ConnectionModel) {
-  if (props.disabled || !isCheckable(model) || checkingIds.has(model.id)) return
+  if (props.disabled || checkingIds.has(model.id)) return
   const connectionId = props.connection.id
   const turn = generation
   checkingIds.add(model.id)
@@ -239,8 +236,6 @@ function onParamsSaved(result: { id: string; check?: ModelCheck; checkError?: st
   editingId.value = ''
   if (result.checkError) {
     notice.value = t('modelSettings.service.list.saveCheckError', { name, reason: result.checkError })
-  } else if (model?.type === 'VLLM') {
-    notice.value = t('modelSettings.service.list.saveVllm', { name })
   } else if (result.check?.ok === false) {
     notice.value = t('modelSettings.service.list.saveCheckFailed', { name })
   } else {
@@ -474,15 +469,11 @@ onBeforeUnmount(() => {
           <div class="row-actions">
             <button v-if="connection.scope === 'workspace' && releaseCandidate(model)" type="button" class="link-btn"
               @click="addToRelease(model)">{{ $t('modelSettings.service.list.addRelease') }}</button>
-            <button v-if="isCheckable(model)" type="button" class="link-btn"
-              :disabled="!!disabled || checkingIds.has(model.id)" @click="checkOne(model)">
+            <button type="button" class="link-btn" :disabled="!!disabled || checkingIds.has(model.id)"
+              @click="checkOne(model)">
               {{ checkingIds.has(model.id)
                 ? $t('modelSettings.service.common.checks.checking')
                 : $t('modelSettings.service.common.checks.check') }}
-            </button>
-            <button v-else type="button" class="link-btn" disabled
-              :title="$t('modelSettings.service.common.checks.unsupported')">
-              {{ $t('modelSettings.service.common.checks.unsupported') }}
             </button>
             <button type="button" class="link-btn" :disabled="!!disabled" @click="openParams(model)">
               {{ $t('modelSettings.service.list.params') }}

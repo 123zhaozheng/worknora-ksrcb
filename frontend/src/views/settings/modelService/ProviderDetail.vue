@@ -241,7 +241,6 @@ function checkLabel(item: CredentialSyncResultItem) {
       ? t('bankAdmin.modelService.providerDetail.checkLegacy')
       : ''
   }
-  if (model.type === 'VLLM') return t('bankAdmin.modelService.providerDetail.checkVllm')
   const state = checks.value[item.model_id]
   if (!state) return ''
   if (state.state === 'passed') {
@@ -390,9 +389,7 @@ async function retryFailedChecks() {
 const checking = ref(false)
 const checkResult = ref<CheckOutcome | null>(null)
 let checkController: AbortController | undefined
-const hasCheckableModel = computed(() => models.value.some(model =>
-  model.status === 'active' &&
-  (model.type === 'KnowledgeQA' || model.type === 'Embedding' || model.type === 'Rerank')))
+const hasCheckableModel = computed(() => models.value.some(model => model.status === 'active'))
 const canDiscover = computed(() =>
   isEditable.value && props.connection.key_configured && !!props.connection.base_url.trim())
 const canCheck = computed(() => !props.loading && !props.saving && !keyBusy.value &&

@@ -1860,10 +1860,10 @@ func (s *Service) checkConnectionCandidate(ctx context.Context, actor Actor, id 
 	var result candidateResult
 	rejection := ""
 	switch input.Type {
-	case types.ModelTypeKnowledgeQA, types.ModelTypeEmbedding, types.ModelTypeRerank:
+	case types.ModelTypeKnowledgeQA, types.ModelTypeEmbedding, types.ModelTypeRerank, types.ModelTypeVLLM:
 		result, rejection = probeModelCandidate(ctx, input)
 	default:
-		rejection = "请选择文本、向量或重排用途"
+		rejection = "请选择文本、向量、重排或视觉用途"
 	}
 	latencyMS := time.Since(started).Milliseconds()
 	status := http.StatusOK

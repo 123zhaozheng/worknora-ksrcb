@@ -426,7 +426,6 @@ export default {
         checkError: '复测请求失败，请重试',
         checkSkipped: '未完成复测',
         checkLegacy: '历史模型仅只读保留',
-        checkVllm: '视觉模型暂不支持复测',
         checkNeedTarget: '暂无可检测模型或可用密钥。',
         retrySync: '重新输入密钥并重试失败项（{count}）',
         retryCheck: '重新检测未通过项（{count}）',

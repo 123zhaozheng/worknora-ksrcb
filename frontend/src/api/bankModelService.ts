@@ -117,7 +117,7 @@ export type DiscoverResult = {
 export type CandidateCheckInput = {
   provider?: string
   name: string
-  type: 'KnowledgeQA' | 'Embedding' | 'Rerank'
+  type: ConnectionModelType
   base_url?: string
   models_url?: string
   target_url?: string

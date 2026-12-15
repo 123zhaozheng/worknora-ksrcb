@@ -58,11 +58,11 @@ func (s *Service) checkModelCandidate(c *gin.Context) {
 		rejection = "请求格式错误或内容过大"
 	} else {
 		switch input.Type {
-		case types.ModelTypeKnowledgeQA, types.ModelTypeEmbedding, types.ModelTypeRerank:
+		case types.ModelTypeKnowledgeQA, types.ModelTypeEmbedding, types.ModelTypeRerank, types.ModelTypeVLLM:
 			purpose = string(input.Type)
 			result, rejection = probeModelCandidate(c.Request.Context(), input)
 		default:
-			rejection = "请选择文本、向量或重排用途"
+			rejection = "请选择文本、向量、重排或视觉用途"
 		}
 	}
 	latencyMS := time.Since(started).Milliseconds()
@@ -118,7 +118,7 @@ func probeModelCandidate(ctx context.Context, input modelCandidate) (candidateRe
 		return candidateResult{}, "服务商实际请求地址与确认地址不一致"
 	}
 	endpoint.Headers = nil
-	body, err := candidateBody(resolved, endpoint, path)
+	body, err := candidateBody(resolved, endpoint, path, input.Type)
 	if err != nil {
 		return candidateResult{}, "无法构造该模型的检测请求"
 	}
@@ -144,14 +144,14 @@ func probeModelCandidate(ctx context.Context, input modelCandidate) (candidateRe
 
 func candidatePath(resolved *modelruntime.Resolved, kind types.ModelType) string {
 	protocol := resolved.Vendor.API
-	if kind == types.ModelTypeKnowledgeQA {
+	if kind == types.ModelTypeKnowledgeQA || kind == types.ModelTypeVLLM {
 		protocol = resolved.API
 	}
 	if resolved.Vendor.AuthStyleFor(protocol) != providers.AuthBearer {
 		return ""
 	}
 	switch kind {
-	case types.ModelTypeKnowledgeQA:
+	case types.ModelTypeKnowledgeQA, types.ModelTypeVLLM:
 		if protocol == api.APIOpenAICompletions {
 			return candidateChatPath
 		}
@@ -174,9 +174,16 @@ func candidatePath(resolved *modelruntime.Resolved, kind types.ModelType) string
 
 var candidateDocuments = []string{"天空是蓝色的。", "草地是绿色的。"}
 
-func candidateBody(resolved *modelruntime.Resolved, endpoint api.Endpoint, path string) (map[string]any, error) {
+func candidateBody(
+	resolved *modelruntime.Resolved, endpoint api.Endpoint, path string, kind types.ModelType,
+) (map[string]any, error) {
 	messages := []api.Message{{Role: "user", Content: "请只回复 OK。"}}
-	options := &api.Options{MaxTokens: 64, Isolated: true}
+	maxTokens := 64
+	if kind == types.ModelTypeVLLM {
+		messages = []api.Message{visionProbeMessage()}
+		maxTokens = visionProbeMaxTokens
+	}
+	options := &api.Options{MaxTokens: maxTokens, Isolated: true}
 	switch path {
 	case candidateChatPath:
 		settings := resolved.OpenAICompletions

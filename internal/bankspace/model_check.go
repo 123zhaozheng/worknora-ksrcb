@@ -158,6 +158,8 @@ func (s *Service) probeModel(ctx context.Context, model *types.Model) bool {
 			seen[result.Index] = true
 		}
 		return true
+	case types.ModelTypeVLLM:
+		return s.probeVisionModel(ctx, model)
 	default:
 		return false
 	}

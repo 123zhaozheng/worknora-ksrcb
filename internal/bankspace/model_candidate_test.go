@@ -46,7 +46,7 @@ func requireCandidateAudit(test *testing.T, event types.AuditLog, passed bool, s
 		LatencyMS int64  `json:"latency_ms"`
 	}
 	require.NoError(test, json.Unmarshal(event.Details, &details))
-	require.Contains(test, []string{"KnowledgeQA", "Embedding", "Rerank", "unknown"}, details.Purpose)
+	require.Contains(test, []string{"KnowledgeQA", "Embedding", "Rerank", "VLLM", "unknown"}, details.Purpose)
 	require.GreaterOrEqual(test, details.LatencyMS, int64(0))
 	require.JSONEq(test, fmt.Sprintf(`{"ok":%t,"status":%d,"purpose":%q,"latency_ms":%d}`,
 		passed, status, details.Purpose, details.LatencyMS), string(event.Details))
@@ -218,7 +218,7 @@ func TestBankModelCandidateResponsesProtocol(test *testing.T) {
 	require.NoError(test, err)
 	path := candidatePath(resolved, types.ModelTypeKnowledgeQA)
 	require.Equal(test, "/responses", path)
-	body, err := candidateBody(resolved, api.Endpoint{Model: "test-model"}, path)
+	body, err := candidateBody(resolved, api.Endpoint{Model: "test-model"}, path, types.ModelTypeKnowledgeQA)
 	require.NoError(test, err)
 	require.Contains(test, body, "input")
 	require.NotContains(test, body, "messages")
@@ -229,6 +229,68 @@ func TestBankModelCandidateResponsesProtocol(test *testing.T) {
 	resolved.Embeddings.Path = "/redirect"
 	resolved.EmbeddingAPI = api.EmbeddingOpenAI
 	require.Empty(test, candidatePath(resolved, types.ModelTypeEmbedding))
+
+	vision, err := modelruntime.Resolve(modelruntime.Ref{
+		Provider: "openai", BaseURL: "https://api.openai.com/v1", Model: "gpt-4o", ModelType: types.ModelTypeVLLM,
+	})
+	require.NoError(test, err)
+	visionPath := candidatePath(vision, types.ModelTypeVLLM)
+	require.Equal(test, "/responses", visionPath)
+	visionBody, err := candidateBody(vision, api.Endpoint{Model: "gpt-4o"}, visionPath, types.ModelTypeVLLM)
+	require.NoError(test, err)
+	visionRaw, err := json.Marshal(visionBody)
+	require.NoError(test, err)
+	require.Contains(test, visionBody, "input")
+	require.NotContains(test, visionBody, "messages")
+	requireVisionProbePayload(test, visionRaw)
+}
+
+func TestBankModelCandidateVisionProbe(test *testing.T) {
+	fixture, admin, _ := newModelCheckFixture(test)
+	cases := []struct {
+		name   string
+		status int
+		reply  string
+		passed bool
+	}{
+		{"success", http.StatusOK, `{"choices":[{"message":{"content":"OK"}}]}`, true},
+		{"empty", http.StatusOK, `{"choices":[{"message":{"content":" \n"}}]}`, false},
+		{"error", http.StatusOK, `{"error":{"message":"private failure"}}`, false},
+		{"rejected", http.StatusBadRequest, `{"error":"image input not supported"}`, false},
+	}
+	for _, item := range cases {
+		test.Run(item.name, func(test *testing.T) {
+			var calls int
+			var rawBody []byte
+			server := httptest.NewServer(http.HandlerFunc(func(writer http.ResponseWriter, request *http.Request) {
+				calls++
+				rawBody, _ = io.ReadAll(request.Body)
+				writer.WriteHeader(item.status)
+				_, _ = io.WriteString(writer, item.reply)
+			}))
+			base := server.URL + "/v1"
+			configureDiscovery(test, base, "127.0.0.1")
+			response := candidateRequest(context.Background(), fixture.svc, admin,
+				candidatePayload(base, "generic", "VLLM", "/chat/completions"))
+			server.Close()
+			require.Equal(test, http.StatusOK, response.Code)
+			require.Equal(test, 1, calls)
+			requireVisionProbePayload(test, rawBody)
+			if item.passed {
+				require.JSONEq(test, `{"success":true,"data":{"ok":true}}`, response.Body.String())
+			} else {
+				require.Contains(test, response.Body.String(), `"ok":false`)
+				require.NotContains(test, response.Body.String(), "private failure")
+			}
+		})
+	}
+	var events []types.AuditLog
+	require.NoError(test, fixture.db.Order("id").Find(&events).Error)
+	require.Len(test, events, len(cases))
+	for index, event := range events {
+		purpose, _ := requireCandidateAudit(test, event, cases[index].passed, http.StatusOK)
+		require.Equal(test, "VLLM", purpose)
+	}
 }
 
 func TestBankModelCandidateFailuresAndAudit(test *testing.T) {

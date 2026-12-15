@@ -141,8 +141,8 @@ function keyOf(target: Target) {
 function signature(target: Target) {
   return `${target.name.trim()}\u0000${target.type}`
 }
-function isCheckable(type: RowPurpose): type is Exclude<Purpose, 'VLLM'> {
-  return type === 'KnowledgeQA' || type === 'Embedding' || type === 'Rerank'
+function isCheckable(type: RowPurpose): type is Purpose {
+  return type !== 'ignore'
 }
 function validDimension(value?: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 128 && value <= 4096
@@ -250,7 +250,6 @@ function clearKeyInput() {
 }
 function preState(target: Target) {
   if (target.type === 'ignore') return { kind: 'muted', text: t('modelSettings.service.fetch.ignored') }
-  if (target.type === 'VLLM') return { kind: 'muted', text: t('modelSettings.service.fetch.vllmUnsupported') }
   if (target.checkState === 'checking') return { kind: 'pending', text: t('modelSettings.service.common.checks.checking') }
   if (target.checkState === 'failed') {
     return { kind: 'bad', text: target.checkError || t('modelSettings.service.common.checks.failed') }
@@ -283,7 +282,6 @@ function preState(target: Target) {
 function saveStateText(target: Target) {
   if (target.saveState === 'saving') return t('modelSettings.service.fetch.saving')
   if (target.saveState === 'saved') {
-    if (target.type === 'VLLM') return t('modelSettings.service.fetch.addedVisual')
     if (target.saveError) return t('modelSettings.service.fetch.addedWithDetail', { detail: target.saveError })
     return t('modelSettings.service.fetch.addedPassed')
   }
@@ -299,7 +297,7 @@ function targetExists(target: Target) {
 
 async function probeTarget(target: Target, options: { savedOnly?: boolean } = {}) {
   const purpose = target.type
-  if (purpose === 'ignore' || purpose === 'VLLM') return
+  if (purpose === 'ignore') return
   const rowKey = keyOf(target)
   if (probing.has(rowKey) || saving.value) return
   const modelName = target.name.trim()
@@ -546,7 +544,7 @@ async function persistTargets(targets: Target[]) {
       queue.push(item)
       queues.set(item.name, queue)
     }
-    const savedNow: { target: Target; id: string; type: Purpose }[] = []
+    const savedNow: { target: Target; id: string }[] = []
     let failedCount = 0
     for (const { target, payload } of prepared) {
       const item = queues.get(payload.name)?.shift()
@@ -570,11 +568,10 @@ async function persistTargets(targets: Target[]) {
       target.saveError = ''
       target.canRetry = false
       if ('selected' in target) (target as CandidateRow).selected = false
-      savedNow.push({ target, id: item.id, type: payload.type })
+      savedNow.push({ target, id: item.id })
     }
     key = ''
     for (const saved of savedNow) {
-      if (saved.type === 'VLLM') continue
       try {
         const check = await bankModelService.checkModel(saved.id, lifecycle.signal)
         if (!alive(connectionId, turn)) return

@@ -407,7 +407,6 @@ function takeInput(input?: HTMLInputElement) {
 }
 async function recheckAfterWrite(connectionId: string, modelId: string, turn: number) {
   if (!isAlive(connectionId, modelId, turn)) return null
-  if (props.model.type === 'VLLM') return {}
   let check: ModelCheck | undefined
   let checkError = ''
   try {

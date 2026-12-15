@@ -9,7 +9,7 @@ const file = new URL('./ProviderModelList.vue', import.meta.url)
 
 async function list(context: TestContext, connection: Connection) {
   const { i18n, mount } = testFixture(context)
-  const checkModel = context.mock.fn(async () => ({
+  const checkModel = context.mock.fn(async (_id: string, _signal?: AbortSignal) => ({
     ok: true, at: '2026-12-15T10:00:00Z', latency_ms: 12,
   }))
   const deleteModel = context.mock.fn(async (_id: string) => undefined)
@@ -53,7 +53,7 @@ async function list(context: TestContext, connection: Connection) {
     onRefresh: context.mock.fn(),
   }, { webGlobals: true })
   await flush()
-  return { vm, i18n, deleteModel }
+  return { vm, i18n, deleteModel, checkModel }
 }
 
 for (const keyConfigured of [false, true]) {
@@ -169,4 +169,25 @@ test('被使用的向量模型显示锁定范围并在删除前拦截，检测�
   vm.addToRelease(locked)
   assert.equal(vm.releaseItems.length, 1)
   assert.equal(vm.releaseItems[0].dimension, 1024)
+})
+
+test('视觉模型列表使用真实检测结果并反馈真实复测', async context => {
+  const vision = makeModel('vision-v1', 'VLLM', { check: undefined })
+  const { vm, i18n, checkModel } = await list(context, makeConnection([vision]))
+  assert.equal(vm.checkInfo(vision).text, i18n.global.t('modelSettings.service.common.checks.unchecked'))
+
+  const check = { ok: false, at: '2026-12-15T10:00:00Z', latency_ms: 26 }
+  checkModel.mock.mockImplementation(async () => check)
+  await vm.checkOne(vision)
+  assert.equal(checkModel.mock.calls[0].arguments[0], vision.id)
+  assert.equal(
+    vm.notice,
+    i18n.global.t('modelSettings.service.list.checkFailedNotice', { name: 'vision-v1' }),
+  )
+
+  vm.onParamsSaved({ id: vision.id, check })
+  assert.equal(
+    vm.notice,
+    i18n.global.t('modelSettings.service.list.saveCheckFailed', { name: 'vision-v1' }),
+  )
 })

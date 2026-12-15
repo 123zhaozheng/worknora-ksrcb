@@ -221,3 +221,24 @@ test('发现、候选检测、参数编辑与业务失败信封按契约解析',
     (reason: any) => reason instanceof api.ModelServiceError && reason.message === '无权访问',
   )
 })
+
+test('视觉模型候选检测提交 VLLM 类型并解析真实结果', async context => {
+  const post = context.mock.fn(async (_url: string, _body?: unknown): Promise<any> => ({
+    success: true,
+    data: { ok: false, reason: '上游视觉模型返回空内容' },
+  }))
+  const { api } = load(context, { post })
+  const result = await api.bankModelService.checkCandidate('c1', {
+    provider: 'generic',
+    name: 'qwen-vl-max',
+    type: 'VLLM',
+  })
+
+  assert.equal(post.mock.calls[0].arguments[0], '/api/v1/bank/space/admin/model-connections/c1/candidate-check')
+  assert.deepEqual(structuredClone(post.mock.calls[0].arguments[1]), {
+    provider: 'generic',
+    name: 'qwen-vl-max',
+    type: 'VLLM',
+  })
+  assert.deepEqual(structuredClone(result), { ok: false, reason: '上游视觉模型返回空内容' })
+})

@@ -42,8 +42,6 @@ const isRecord = (value: unknown): value is RawRecord =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const isSupportedType = (value: unknown): value is ConnectionModel['type'] =>
   typeof value === 'string' && (CONNECTION_MODEL_TYPES as readonly string[]).includes(value)
-const isCheckableModel = (model: ConnectionModel) =>
-  model.type === 'KnowledgeQA' || model.type === 'Embedding' || model.type === 'Rerank'
 
 function redact(text: string, secret = '') {
   const key = secret.trim()
@@ -484,8 +482,8 @@ async function submitConnectionKey(
     }
   }
   const results = service.syncResults.value.map(item => ({ ...item }))
-  const checkableIds = new Set(current.models.filter(isCheckableModel).map(model => model.id))
-  const checkIds = results.filter(item => item.ok && checkableIds.has(item.model_id)).map(item => item.model_id)
+  const modelIds = new Set(current.models.map(model => model.id))
+  const checkIds = results.filter(item => item.ok && modelIds.has(item.model_id)).map(item => item.model_id)
   const checks = checkIds.length ? await runModelChecks(checkIds, signal) : {}
   if (signal.aborted || service.selectedId.value !== connectionId || unmounted) {
     return { status: 'stale', results, checks }
@@ -498,8 +496,8 @@ async function retryConnectionChecks(ids: string[], signal: AbortSignal) {
   const current = service.selected.value
   if (!current) return {}
   const connectionId = current.id
-  const checkableIds = new Set(current.models.filter(isCheckableModel).map(model => model.id))
-  const targetIds = ids.filter(id => checkableIds.has(id))
+  const modelIds = new Set(current.models.map(model => model.id))
+  const targetIds = ids.filter(id => modelIds.has(id))
   if (!targetIds.length) return {}
   const outcomes = await runModelChecks(targetIds, signal)
   if (!signal.aborted && service.selectedId.value === connectionId && !unmounted) {
@@ -512,7 +510,7 @@ async function checkSelectedConnection(signal: AbortSignal): Promise<CheckOutcom
   const current = service.selected.value
   if (!current) return { ok: false, message: t('bankAdmin.modelService.page.checkNeedTarget') }
   const connectionId = current.id
-  const probeModel = current.models.find(model => model.status === 'active' && isCheckableModel(model))
+  const probeModel = current.models.find(model => model.status === 'active')
   const canDiscover = current.editable && current.key_configured && !!current.base_url.trim()
   if (!probeModel && !canDiscover) {
     return { ok: false, message: t('bankAdmin.modelService.page.checkNeedTarget') }

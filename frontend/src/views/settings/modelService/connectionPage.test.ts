@@ -63,6 +63,7 @@ function detail(
   const submitKey = context.mock.fn<SubmitKey>(options.submitKey ?? (async () => ({
     status: 'done', results: [], checks: {},
   })))
+  const checkConnection = context.mock.fn(async () => ({ ok: true, message: '' }))
   const { vm } = fixture.mount(providerDetailFile, {}, {
     connection,
     draft,
@@ -71,9 +72,9 @@ function detail(
     loading: false,
     submitKey,
     retryChecks: context.mock.fn(async () => ({})),
-    checkConnection: context.mock.fn(async () => ({ ok: true, message: '' })),
+    checkConnection,
   })
-  return { vm, connection, draft, submitKey, i18n: fixture.i18n }
+  return { vm, connection, draft, submitKey, checkConnection, i18n: fixture.i18n }
 }
 
 test('服务商列表按启用状态分组，搜索不改变分组归属', async context => {
@@ -251,6 +252,34 @@ test('密钥只在提交瞬间读取并清空，按服务端清单确认且只�
   assert.equal(JSON.stringify([vm.results, vm.checks, vm.keyOutcome]).includes(secret), false)
 })
 
+test('视觉模型按真实复测状态展示标签并参与连接检测', async context => {
+  const vision = makeModel('vision-1', 'VLLM', { check: undefined })
+  const submitKey: SubmitKey = async () => ({
+    status: 'done',
+    results: [{ model_id: vision.id, name: vision.name, ok: true }],
+    checks: { [vision.id]: { state: 'failed' } },
+  })
+  const { vm, i18n, checkConnection } = detail(context, {
+    connection: makeConnection([vision], { key_configured: false, editable: true }),
+    submitKey,
+  })
+
+  assert.equal(vm.canCheck, true)
+  await vm.runConnectionCheck()
+  assert.equal(checkConnection.mock.callCount(), 1)
+
+  vm.startKeyChange()
+  const secret = 'sk-vision-label-42'
+  vm.keyInput = { value: secret, focus() {} }
+  vm.onKeyInput({ target: { value: secret } })
+  await vm.submitKey()
+  assert.equal(vm.keyOutcome.status, 'done')
+  assert.equal(
+    vm.checkLabel(vm.results[0]),
+    i18n.global.t('bankAdmin.modelService.providerDetail.checkFailed'),
+  )
+})
+
 test('连接页兼容真实 M1 响应：旧模型只读、向量锁和扁平密钥回执', async context => {
   const m1Connection = {
     id: 'conn-1', scope: 'workspace', provider: 'generic', display_name: '智云网关',
@@ -271,6 +300,11 @@ test('连接页兼容真实 M1 响应：旧模型只读、向量锁和扁平密�
         locked_fields: ['name', 'base_url', 'dimension', 'provider', 'spec', 'source'],
       },
       {
+        id: 'vision-1', name: 'qwen-vl-max', display_name: '视觉一号', type: 'VLLM',
+        status: 'active', check: { ok: true, at: '2026-12-15T08:13:00Z', latency_ms: 26 },
+        usage: { libraries: 0, default_for: [] }, locked_fields: [],
+      },
+      {
         id: 'legacy-asr', name: 'whisper', display_name: '历史语音', type: 'ASR',
         status: 'active', usage: { libraries: 0, default_for: [] }, locked_fields: [],
       },
@@ -280,6 +314,7 @@ test('连接页兼容真实 M1 响应：旧模型只读、向量锁和扁平密�
   const affected = [
     { id: 'chat-1', name: 'qwen-max', display_name: '对话一号', type: 'KnowledgeQA' },
     { id: 'embed-1', name: 'bge-m3', display_name: '向量一号', type: 'Embedding' },
+    { id: 'vision-1', name: 'qwen-vl-max', display_name: '视觉一号', type: 'VLLM' },
   ]
   const m1Confirmation = {
     ...connectionView, editable: true, locked: true,
@@ -288,6 +323,7 @@ test('连接页兼容真实 M1 响应：旧模型只读、向量锁和扁平密�
   const m1Results = [
     { model_id: 'chat-1', name: 'qwen-max', display_name: '对话一号', ok: true },
     { model_id: 'embed-1', name: 'bge-m3', display_name: '向量一号', ok: false, error: '更新密钥失败，可重试', retryable: true },
+    { model_id: 'vision-1', name: 'qwen-vl-max', display_name: '视觉一号', ok: true },
   ]
   const m1Done = {
     ...connectionView, editable: true, locked: true, key_configured: true,
@@ -335,7 +371,7 @@ test('连接页兼容真实 M1 响应：旧模型只读、向量锁和扁平密�
   await settle()
   assert.equal(vm.connections.length, 1)
   assert.equal(vm.connections[0].id, 'conn-1')
-  assert.deepEqual(plain(vm.connections[0].models.map((item: ConnectionModel) => item.id)), ['chat-1', 'embed-1'])
+  assert.deepEqual(plain(vm.connections[0].models.map((item: ConnectionModel) => item.id)), ['chat-1', 'embed-1', 'vision-1'])
   assert.equal(vm.connections[0].models[0].top_p, 0.85)
   assert.deepEqual(plain(vm.connections[0].legacyModels), [
     { id: 'legacy-asr', name: 'whisper', display_name: '历史语音', type: 'ASR', status: 'active' },
@@ -349,24 +385,41 @@ test('连接页兼容真实 M1 响应：旧模型只读、向量锁和扁平密�
   const signal = new AbortController().signal
   const confirmation = await vm.submitConnectionKey(secret, [], signal)
   assert.equal(confirmation.status, 'confirmation')
-  assert.deepEqual(plain(confirmation.targets), affected.slice(0, 2).map(item => ({
+  assert.deepEqual(plain(confirmation.targets), affected.map(item => ({
     id: item.id, name: item.name, display_name: item.display_name,
   })))
   assert.deepEqual(plain(put.mock.calls[0].arguments[1]), { api_key: secret })
 
   putStage = 'done'
-  const done = await vm.submitConnectionKey(secret, ['chat-1', 'embed-1'], signal)
+  const done = await vm.submitConnectionKey(secret, ['chat-1', 'embed-1', 'vision-1'], signal)
   assert.equal(done.status, 'done')
   assert.deepEqual(plain(done.results), [
     { model_id: 'chat-1', name: 'qwen-max', ok: true },
     { model_id: 'embed-1', name: 'bge-m3', ok: false, error: '更新密钥失败，可重试' },
+    { model_id: 'vision-1', name: 'qwen-vl-max', ok: true },
   ])
   assert.deepEqual(plain(put.mock.calls[1].arguments[1]), {
-    api_key: secret, confirm_models: ['chat-1', 'embed-1'],
+    api_key: secret, confirm_models: ['chat-1', 'embed-1', 'vision-1'],
   })
-  assert.equal(post.mock.callCount(), 1)
-  assert.deepEqual(plain(post.mock.calls[0].arguments.slice(0, 2)), [checkPath, { id: 'chat-1' }])
+  assert.deepEqual(plain(post.mock.calls.map(call => call.arguments.slice(0, 2))), [
+    [checkPath, { id: 'chat-1' }],
+    [checkPath, { id: 'vision-1' }],
+  ])
   assert.equal(done.checks['chat-1'].state, 'passed')
+  assert.equal(done.checks['vision-1'].state, 'passed')
+  assert.equal(done.checks['legacy-asr'], undefined)
   assert.equal(get.mock.callCount(), 2)
   assert.equal(JSON.stringify([confirmation, done, vm.error, vm.connections, vm.syncResults]).includes(secret), false)
+
+  const retried = await vm.retryConnectionChecks(['vision-1', 'legacy-asr'], signal)
+  assert.deepEqual(plain(retried), { 'vision-1': { state: 'passed', latency_ms: 19 } })
+  assert.equal(post.mock.callCount(), 3)
+  assert.deepEqual(plain(post.mock.calls[2].arguments[1]), { id: 'vision-1' })
+
+  m1Connection.models = m1Connection.models.filter(model => model.id === 'vision-1')
+  await vm.retryLoad()
+  const checked = await vm.checkSelectedConnection(signal)
+  assert.equal(checked.ok, true)
+  assert.equal(post.mock.callCount(), 4)
+  assert.deepEqual(plain(post.mock.calls[3].arguments[1]), { id: 'vision-1' })
 })
