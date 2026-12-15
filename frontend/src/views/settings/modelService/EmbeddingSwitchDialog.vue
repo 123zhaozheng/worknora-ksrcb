@@ -485,7 +485,12 @@ onBeforeUnmount(() => {
 .field-control:focus {
   outline: none;
   border-color: var(--app-ink);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-ink) 10%, transparent);
+  box-shadow: 0 0 0 3px var(--app-line);
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+  .field-control:focus {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-ink) 10%, transparent);
+  }
 }
 .field-control:disabled,
 .check-row:has(input:disabled) {

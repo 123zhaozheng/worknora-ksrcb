@@ -836,7 +836,7 @@ useAssistantDataChange(() => {
   gap: var(--app-space-3);
   margin-bottom: var(--app-space-3);
   padding: var(--app-space-2) var(--app-space-3);
-  border: 1px solid color-mix(in srgb, var(--app-status-danger) 35%, var(--app-line));
+  border: 1px solid var(--app-line-strong);
   border-radius: var(--app-radius-md);
   color: var(--app-status-danger);
   font-size: var(--app-text-sm);
@@ -918,8 +918,15 @@ useAssistantDataChange(() => {
 }
 
 .notice--error {
-  border-color: color-mix(in srgb, var(--app-status-danger) 35%, var(--app-line));
+  border-color: var(--app-line-strong);
   color: var(--app-status-danger);
+}
+
+@supports (color: color-mix(in srgb, red, blue)) {
+  .model-service__alert,
+  .notice--error {
+    border-color: color-mix(in srgb, var(--app-status-danger) 35%, var(--app-line));
+  }
 }
 
 .dialog-actions {

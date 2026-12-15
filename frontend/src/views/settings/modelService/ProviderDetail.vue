@@ -888,17 +888,28 @@ onBeforeUnmount(() => {
 }
 
 .notice--error {
-  border-color: color-mix(in srgb, var(--app-status-danger) 35%, var(--app-line));
+  border-color: var(--app-line-strong);
   color: var(--app-status-danger);
 }
 
 .notice.is-ok {
-  border-color: color-mix(in srgb, var(--app-status-ok) 35%, var(--app-line));
+  border-color: var(--app-line-strong);
   color: var(--app-status-ok);
 }
 
 .notice.is-bad {
-  border-color: color-mix(in srgb, var(--app-status-danger) 35%, var(--app-line));
+  border-color: var(--app-line-strong);
+}
+
+@supports (color: color-mix(in srgb, red, blue)) {
+  .notice--error,
+  .notice.is-bad {
+    border-color: color-mix(in srgb, var(--app-status-danger) 35%, var(--app-line));
+  }
+
+  .notice.is-ok {
+    border-color: color-mix(in srgb, var(--app-status-ok) 35%, var(--app-line));
+  }
 }
 
 .notice p {
