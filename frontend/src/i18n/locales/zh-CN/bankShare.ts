@@ -77,7 +77,7 @@ export default {
       colSource: '授权方式',
       colActions: '操作',
       remove: '移除',
-      removeConfirm: '移除「{name}」的访问权限？对方将立即无法访问本库。',
+      removeConfirm: '移除「{name}」的访问权限？本次仅移除该条授权，有其他有效授权的成员仍可访问本库。',
       empty: '还没有授权给任何成员或用户组',
       groupDetail: '{count} 人',
       direct: '{name} 直接授权',
