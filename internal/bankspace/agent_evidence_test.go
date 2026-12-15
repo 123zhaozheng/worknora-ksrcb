@@ -412,3 +412,31 @@ func TestGroundAgentAnswerVersionedName(t *testing.T) {
 	wrongRaw := `{"claims":[{"text":"星桥3.0支持在线申报，须在20个工作日内办结。","evidence":["e1"]}],"missing":[]}`
 	reject([]toolSpan{first, second}, wrongRaw)
 }
+
+func TestGroundAgentAnswerCorrectionContext(t *testing.T) {
+	const (
+		question   = "方案丁是否支持提前终止？"
+		wrongClaim = "方案丁支持提前终止"
+	)
+	correctSpan := groundAgentTestSpan("e1", "doc-correction", "方案甲期限为12个月。", 10, true)
+	wrongSpan := groundAgentTestSpan("e2", "doc-correction", "方案丁不支持提前终止。", 30, true)
+	raw := fmt.Sprintf(
+		`{"claims":[{"text":"方案甲期限为12个月","evidence":["e1"]},{"text":%q,"evidence":["e2"]}],"missing":[]}`,
+		wrongClaim,
+	)
+	snapshots, err := groundAgentAnswer(Answer{Question: question}, raw, []toolSpan{correctSpan, wrongSpan})
+	require.Error(t, err)
+	require.Nil(t, snapshots)
+	var claimErr *groundAgentClaimError
+	require.ErrorAs(t, err, &claimErr)
+	require.Equal(t, 1, claimErr.Index)
+	require.NotEmpty(t, err.Error())
+	hint := answerCorrectionPrompt(raw, err)
+	require.Contains(t, hint, "e2")
+	require.NotContains(t, hint, "e1")
+	require.Contains(t, hint, "否定条件")
+	for _, sensitive := range []string{question, wrongClaim, wrongSpan.Citation.Sentence} {
+		require.NotContains(t, err.Error(), sensitive)
+		require.NotContains(t, hint, sensitive)
+	}
+}

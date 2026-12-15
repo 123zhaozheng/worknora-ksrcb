@@ -113,6 +113,16 @@ type groundAgentModelClaim struct {
 	evidence []string
 }
 
+// Only the claim position and a fixed validation category may be used to
+// guide a retry. The rejected model text must not enter the next request.
+type groundAgentClaimError struct {
+	Index int
+	cause error
+}
+
+func (e *groundAgentClaimError) Error() string { return e.cause.Error() }
+func (e *groundAgentClaimError) Unwrap() error { return e.cause }
+
 type groundAgentSegment struct {
 	start int
 	end   int
@@ -1094,14 +1104,14 @@ func groundAgentAnswer(base Answer, raw string, spans []toolSpan) ([]Answer, err
 		}
 		resolved, err = groundAgentVersionRefs(claim.text, resolved, spans)
 		if err != nil {
-			return nil, err
+			return nil, &groundAgentClaimError{Index: claimIndex, cause: err}
 		}
 		regions := make([]string, len(resolved))
 		for i, ref := range resolved {
 			regions[i] = ref.region
 		}
 		if err := groundAgentValidateSupport(claim.text, base.Question, regions); err != nil {
-			return nil, err
+			return nil, &groundAgentClaimError{Index: claimIndex, cause: err}
 		}
 		if label := groundAgentTableLabel(claim.text, regions); label != "" && !groundAgentSearchOnly(resolved[0].span) {
 			claim.text = "（" + label + "）" + claim.text

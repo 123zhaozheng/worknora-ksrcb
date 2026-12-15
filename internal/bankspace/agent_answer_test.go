@@ -274,5 +274,31 @@ func TestAgentAnswerTableNotes(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, snapshots, 1)
 	require.Len(t, snapshots[0].Citations, 1)
-	require.Equal(t, []answerTableNote{{Text: note, Evidence: "e-note"}}, answerTableNotes(snapshots[0], spans))
+	require.Equal(t, []answerTableNote{{Text: note, Evidence: "e-note"}}, answerReviewNotes(snapshots[0], spans))
+}
+
+func TestAgentAnswerReviewNotes(t *testing.T) {
+	const docID = "doc-review-note"
+	first := groundAgentTestSpan("e-first", docID, "预约办理需要提前联系。", 0, true)
+	second := groundAgentTestSpan("e-second", docID, "抵达站点后由专人复查证件。会议室每日开放。", 50, true)
+	spans := []toolSpan{first, second}
+	draft := `{"claims":[{"text":"预约办理需要提前联系。","evidence":["e-first"]}],"missing":[]}`
+	snapshots, err := groundAgentAnswer(Answer{Question: "‘预约办理/抵达复查’分别怎么执行？"}, draft, spans)
+	require.NoError(t, err)
+	require.Len(t, snapshots, 1)
+	require.Len(t, snapshots[0].Documents, 1)
+	require.True(t, snapshots[0].Documents[0].Readable)
+	require.True(t, needsAnswerReview(snapshots))
+	require.Equal(t, []answerTableNote{{Text: "抵达站点后由专人复查证件。", Evidence: "e-second"}}, answerReviewNotes(snapshots[0], spans))
+
+	fact := groundAgentTestSpan("e-fact", docID, "档案借阅实行登记制度。", 100, true)
+	fee := groundAgentTestSpan("e-fee", docID, "工单金额须依照维保费率折算。", 200, true)
+	spans = []toolSpan{fact, fee}
+	draft = `{"claims":[{"limit":"核定维保费率","evidence":["e-fact"]},{"text":"档案借阅实行登记制度。","evidence":["e-fact"]}],"missing":[]}`
+	snapshots, err = groundAgentAnswer(Answer{Question: "是否披露核定维保费率？"}, draft, spans)
+	require.NoError(t, err)
+	require.Len(t, snapshots, 2)
+	require.Len(t, snapshots[1].Documents, 1)
+	require.True(t, snapshots[1].Documents[0].Readable)
+	require.Equal(t, []answerTableNote{{Text: "工单金额须依照维保费率折算。", Evidence: "e-fee"}}, answerReviewNotes(snapshots[1], spans))
 }
