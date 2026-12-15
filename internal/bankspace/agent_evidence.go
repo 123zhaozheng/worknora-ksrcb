@@ -38,6 +38,7 @@ type groundAgentQualifierRule struct {
 }
 
 var (
+	groundAgentVersionRE      = regexp.MustCompile(`^([\p{Han}a-zA-Z][\p{Han}a-zA-Z -]{1,24})[0-9]+(?:\.[0-9]+)+`)
 	groundAgentScopeRE        = regexp.MustCompile(`，(?:但)?(?:仅限|只限|仅适用|只适用|只对|仅对|仅供|只供|仅在|只在|仅可|只可|不适用|不含|不包括|除外)`)
 	groundAgentTableHeadingRE = regexp.MustCompile(`(?m)^\s*\|[^\n]*(?:目标值|建议目标|建议值|目标指标)[^\n]*\|`)
 	groundAgentAttributionRE  = regexp.MustCompile(`^(?:当前|已查到的|现有|所引)?(?:材料|摘录|资料|原文|文中|正文|文件|文档|表中|所引材料)(?:中)?(?:仅|只)(?:载明|记录|写明|介绍|给出|记载|说明|指出|列出|披露|提及|显示|提供)`)
@@ -530,6 +531,96 @@ func groundAgentSentenceTexts(text string) []string {
 	return sentences
 }
 
+func groundAgentProse(sentence string) bool {
+	if sentence == "" || strings.ContainsAny(sentence, "|#") || strings.HasPrefix(sentence, "*") || groundAgentUnsafe(sentence) {
+		return false
+	}
+	last, _ := utf8.DecodeLastRuneInString(sentence)
+	return strings.ContainsRune("。；;！!", last)
+}
+
+// A figure number can be numerically equal to a product version. Use
+// the title only to recognize the name, then require the literal version
+// in prose from the same revision. Only the name can support the claim,
+// never unrelated values in the sentence that identifies the product.
+func groundAgentVersionSource(doc AnswerDocument, name string, spans []toolSpan) (groundAgentResolvedSpan, error) {
+	for _, span := range spans {
+		if !doc.Readable || !span.Source.Readable || groundAgentSearchOnly(span) ||
+			doc.ID == "" || doc.ID != span.Source.ID || doc.KBID != span.Source.KBID ||
+			doc.Version != span.Source.Version || doc.Revision != span.Source.Revision {
+			continue
+		}
+		if !strings.Contains(span.Citation.Sentence, name) || groundAgentValidateSpan(span) != nil {
+			continue
+		}
+		runes := []rune(span.Citation.Sentence)
+		for _, segment := range groundAgentSentenceSegments(runes) {
+			trimmed, ok := groundAgentTrimSegment(runes, segment)
+			if !ok {
+				continue
+			}
+			sentence := string(runes[trimmed.start:trimmed.end])
+			if !groundAgentProse(sentence) || !groundAgentHasVersion(sentence, name) {
+				continue
+			}
+			citation := span.Citation
+			citation.Start += trimmed.start
+			citation.End = span.Citation.Start + trimmed.end
+			citation.Sentence = sentence
+			return groundAgentResolvedSpan{span: span, citation: citation, region: name}, nil
+		}
+	}
+	return groundAgentResolvedSpan{}, groundAgentErr("unsupported number in versioned name")
+}
+
+func groundAgentHasVersion(text, name string) bool {
+	_, tail, found := strings.Cut(text, name)
+	return found && (tail == "" || !strings.ContainsRune("0123456789.", rune(tail[0])))
+}
+
+func groundAgentVersionRefs(text string, refs []groundAgentResolvedSpan, spans []toolSpan) ([]groundAgentResolvedSpan, error) {
+	if !strings.Contains(text, ".") || strings.HasPrefix(text, groundAgentLimitPrefix) {
+		return refs, nil
+	}
+	checked := make(map[string]bool)
+	for _, item := range refs {
+		doc := item.span.Source
+		prefix := groundAgentVersionRE.FindStringSubmatch(doc.Title)
+		if len(prefix) == 0 || checked[doc.ID] {
+			continue
+		}
+		checked[doc.ID] = true
+		start := strings.Index(text, prefix[1])
+		if start < 0 {
+			continue
+		}
+		version := groundAgentVersionRE.FindStringSubmatch(text[start:])
+		if len(version) == 0 || version[1] != prefix[1] {
+			continue
+		}
+		name := version[0]
+		if slices.ContainsFunc(refs, func(ref groundAgentResolvedSpan) bool {
+			if ref.span.Source.ID != doc.ID || ref.span.Source.Revision != doc.Revision {
+				return false
+			}
+			for _, sentence := range groundAgentSentenceTexts(ref.region) {
+				if groundAgentProse(sentence) && groundAgentHasVersion(sentence, name) {
+					return true
+				}
+			}
+			return false
+		}) {
+			continue
+		}
+		ref, err := groundAgentVersionSource(doc, name, spans)
+		if err != nil {
+			return nil, err
+		}
+		refs = append(refs, ref)
+	}
+	return refs, nil
+}
+
 func groundAgentWordTokens(text string) map[string]struct{} {
 	tokens := make(map[string]struct{})
 	lower := strings.ToLower(text)
@@ -961,7 +1052,6 @@ func groundAgentAnswer(base Answer, raw string, spans []toolSpan) ([]Answer, err
 	snapshots := make([]Answer, 0, len(modelOutput.claims))
 	for claimIndex, claim := range modelOutput.claims {
 		resolved := make([]groundAgentResolvedSpan, 0, len(claim.evidence))
-		regions := make([]string, 0, len(claim.evidence))
 		seenEvidence := make(map[string]bool, len(claim.evidence))
 		for evidenceIndex, evidenceID := range claim.evidence {
 			if seenEvidence[evidenceID] {
@@ -1001,7 +1091,14 @@ func groundAgentAnswer(base Answer, raw string, spans []toolSpan) ([]Answer, err
 				return nil, selectErr
 			}
 			resolved = append(resolved, groundAgentResolvedSpan{span: span, citation: citation, region: region})
-			regions = append(regions, region)
+		}
+		resolved, err = groundAgentVersionRefs(claim.text, resolved, spans)
+		if err != nil {
+			return nil, err
+		}
+		regions := make([]string, len(resolved))
+		for i, ref := range resolved {
+			regions[i] = ref.region
 		}
 		if err := groundAgentValidateSupport(claim.text, base.Question, regions); err != nil {
 			return nil, err

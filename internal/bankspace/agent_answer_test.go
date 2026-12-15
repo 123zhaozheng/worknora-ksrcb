@@ -245,3 +245,34 @@ func TestAgentAnswerEmptyScopeSkipsModel(t *testing.T) {
 	require.Equal(t, listKnowledgeBases, attempts[0].Tool)
 	require.Equal(t, "empty", attempts[0].Status)
 }
+
+func TestAgentAnswerTableNotes(t *testing.T) {
+	const (
+		docID = "doc-table-note"
+		fact  = "培训初级服务人员并安排现场实习"
+		note  = "拟培训或引进初级服务人员并安排现场实习，学员接受岗位辅导。"
+	)
+	table := groundAgentTestSpan("e-table", docID, "|对象|安排|\n|---|---|\n|新员工|"+fact+"|", 0, true)
+	table.Citation.ChunkID, table.Citation.ChunkIndex = "chunk-table", 1
+	body := groundAgentTestSpan("e-note", docID, "## "+fact+"\n财务报销按月度结算。"+note, 100, true)
+	body.Citation.ChunkID, body.Citation.ChunkIndex = "chunk-note", 2
+	old := groundAgentTestSpan("e-old", docID, note, 100, true)
+	old.Source.Revision, old.Citation.ChunkID, old.Citation.ChunkIndex = 1, "chunk-note", 2
+	other := groundAgentTestSpan("e-other", "doc-other", note, 100, true)
+	other.Citation.ChunkID, other.Citation.ChunkIndex = "chunk-note", 2
+	searchOnly := groundAgentTestSpan("e-search", docID, note, 100, false)
+	searchOnly.Action = "search_knowledge"
+	searchOnly.Citation.ChunkID, searchOnly.Citation.ChunkIndex = "chunk-note", 2
+	title := groundAgentTestSpan("e-title", docID, "财务报销按月度结算。", 200, true)
+	title.Source.Title = note
+	title.Citation.ChunkID, title.Citation.ChunkIndex = "chunk-title", 3
+	unrelated := groundAgentTestSpan("e-unrelated", docID, "财务报销按月度结算。", 220, true)
+	unrelated.Citation.ChunkID, unrelated.Citation.ChunkIndex = "chunk-unrelated", 4
+	spans := []toolSpan{table, old, other, searchOnly, title, unrelated, body}
+	raw := `{"claims":[{"text":"` + fact + `。","evidence":["e-table"]}],"missing":[]}`
+	snapshots, err := groundAgentAnswer(Answer{Question: "如何培训初级服务人员？"}, raw, spans)
+	require.NoError(t, err)
+	require.Len(t, snapshots, 1)
+	require.Len(t, snapshots[0].Citations, 1)
+	require.Equal(t, []answerTableNote{{Text: note, Evidence: "e-note"}}, answerTableNotes(snapshots[0], spans))
+}

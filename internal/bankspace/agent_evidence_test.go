@@ -351,3 +351,64 @@ func TestGroundAgentAnswerStrictEnvelopeAndLimits(t *testing.T) {
 	require.Error(t, err)
 	require.Nil(t, snapshots)
 }
+
+func TestGroundAgentAnswerVersionedName(t *testing.T) {
+	const (
+		firstStart  = 120
+		secondStart = 240
+		nameQuote   = "本部部署星桥3.0，支持跨区填报。"
+	)
+	firstSource := "员工在线申报须在5个工作日内办结（见图3）。"
+	secondSource := nameQuote + "\n维护记录为20个工作日。"
+	first := groundAgentTestSpan("e1", "doc-starbridge", firstSource, firstStart, true)
+	second := groundAgentTestSpan("e2", "doc-starbridge", secondSource, secondStart, true)
+	first.Citation.ChunkID, first.Citation.ChunkIndex = "chunk-ops", 1
+	second.Citation.ChunkID, second.Citation.ChunkIndex = "chunk-name", 2
+	for _, span := range []*toolSpan{&first, &second} {
+		span.Source.Title = "星桥3.0使用说明.docx"
+		span.Source.Version, span.Source.Revision = "当前版", 3
+		span.Citation.Revision = 3
+	}
+	base := Answer{Question: "合成版本名称校验"}
+	raw := `{"claims":[{"text":"星桥3.0支持在线申报。","evidence":["e1"]}],"missing":[]}`
+	answers, err := groundAgentAnswer(base, raw, []toolSpan{first, second})
+	require.NoError(t, err)
+	require.Len(t, answers, 1)
+	answer := answers[0]
+	require.Equal(t, "星桥3.0支持在线申报。[1][2]", answer.GeneratedAnswer)
+	require.Len(t, answer.Documents, 1)
+	require.Len(t, answer.Citations, 2)
+	require.Equal(t, []string{"chunk-ops", "chunk-name"}, []string{answer.Citations[0].ChunkID, answer.Citations[1].ChunkID})
+	require.Equal(t, []string{firstSource, nameQuote}, []string{answer.Citations[0].Sentence, answer.Citations[1].Sentence})
+	require.Equal(t, [][2]int{
+		{firstStart, firstStart + utf8.RuneCountInString(firstSource)},
+		{secondStart, secondStart + utf8.RuneCountInString(nameQuote)},
+	}, [][2]int{
+		{answer.Citations[0].Start, answer.Citations[0].End},
+		{answer.Citations[1].Start, answer.Citations[1].End},
+	})
+	reject := func(spans []toolSpan, modelOutput string) {
+		t.Helper()
+		snapshots, err := groundAgentAnswer(base, modelOutput, spans)
+		require.Error(t, err)
+		require.Nil(t, snapshots)
+	}
+	reject([]toolSpan{first}, raw)
+	title := second
+	title.Citation.Sentence = "# 星桥3.0使用说明.docx"
+	title.Citation.End = secondStart + utf8.RuneCountInString(title.Citation.Sentence)
+	reject([]toolSpan{first, title}, raw)
+	reject([]toolSpan{first, title}, strings.Replace(raw, `["e1"]`, `["e1","e2"]`, 1))
+	reject([]toolSpan{first, second}, strings.Replace(raw, "星桥3.0", "星桥3.00", 1))
+	otherDocument := second
+	otherDocument.Source.ID, otherDocument.Citation.DocumentID = "doc-other", "doc-other"
+	reject([]toolSpan{first, otherDocument}, raw)
+	oldVersion := second
+	oldVersion.Source.Version, oldVersion.Source.Revision, oldVersion.Citation.Revision = "旧版", 2, 2
+	reject([]toolSpan{first, oldVersion}, raw)
+	searchOnly := second
+	searchOnly.Source.Readable, searchOnly.Action, searchOnly.Restricted = false, "search_knowledge", true
+	reject([]toolSpan{first, searchOnly}, raw)
+	wrongRaw := `{"claims":[{"text":"星桥3.0支持在线申报，须在20个工作日内办结。","evidence":["e1"]}],"missing":[]}`
+	reject([]toolSpan{first, second}, wrongRaw)
+}
