@@ -852,7 +852,14 @@ func TestBankAnswerEvaluation(t *testing.T) {
 func TestBankAnswerAudit(t *testing.T) {
 	bankRegisterVec.Do(sqlitevec.Auto)
 	runBankSearch(t, func(t *testing.T, fixture *bankSearchFixture) {
-		models := newEvalModels()
+		// An empty slot still resolves a single deployed reranker. Exercise
+		// the no_model audit path with a catalogue that has none.
+		models := fakeModels{
+			ModelService: newEvalModels(),
+			list: slices.DeleteFunc(syntheticModels(), func(model *types.Model) bool {
+				return model.Type == types.ModelTypeRerank
+			}),
+		}
 		index, engines := answerEngineWithModels(t, fixture, models, "")
 		owner := fixture.user(t, "owner", false)
 		reader := fixture.user(t, "reader", false)
