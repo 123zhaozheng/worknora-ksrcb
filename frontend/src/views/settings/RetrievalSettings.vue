@@ -40,6 +40,12 @@ function validField(settings: Options, field: Field) {
     (field.key === 'threshold' || Number.isInteger(value))
 }
 
+function filledTrack(field: Field) {
+  const value = draft[field.key]
+  const bounded = Number.isFinite(value) ? Math.min(field.max, Math.max(value, field.min)) : field.min
+  return { '--fill': ((bounded - field.min) / (field.max - field.min) * 100) + '%' }
+}
+
 function reset() {
   if (saved.value && !saving.value) {
     const { mode, rerank, recall, top_k, threshold } = saved.value
@@ -125,7 +131,7 @@ function confirmLeave() {
   if (pendingLeave) return pendingLeave
   pendingLeave = new Promise<boolean>(resolve => {
     const dialog = DialogPlugin.confirm({
-      header: '放弃未保存的检索设置？', body: '离开后，本次修改将丢失。',
+      width: 'min(448px, calc(100vw - 32px))', header: '放弃未保存的检索设置？', body: '离开后，本次修改将丢失。',
       confirmBtn: '放弃修改', cancelBtn: '继续编辑',
       onConfirm: () => finish(true), onClose: () => finish(false),
     })
@@ -144,7 +150,7 @@ defineExpose({ dirty, saving, reset, confirmLeave })
 </script>
 
 <template>
-  <section class="bank-settings retrieval" aria-labelledby="retrieval-title">
+  <section class="retrieval" aria-labelledby="retrieval-title">
     <header class="retrieval-head">
       <h2 id="retrieval-title">检索设置</h2>
       <p>仅作用于昆小知首页问答。标题独立检索，不受下方正文检索参数影响。</p>
@@ -174,7 +180,7 @@ defineExpose({ dirty, saving, reset, confirmLeave })
             <label class="bank-row__title" for="retrieval-rerank">启用重排</label>
             <span class="bank-row__desc">{{ draft.rerank ? '使用重排模型对候选片段重新评分。' : '按原召回顺序保留片段，召回深度和阈值暂不生效。' }}</span>
           </div>
-          <input id="retrieval-rerank" v-model="draft.rerank" type="checkbox" role="switch" :disabled="disabled" />
+          <input id="retrieval-rerank" v-model="draft.rerank" class="config-switch" type="checkbox" role="switch" :disabled="disabled" />
         </div>
         <div v-for="field in fields" :key="field.key" class="bank-row bank-row--inline parameter-row">
           <div class="bank-row__text">
@@ -186,7 +192,7 @@ defineExpose({ dirty, saving, reset, confirmLeave })
             </span>
           </div>
           <div class="number-control">
-            <input type="range" :aria-label="`调节${field.label}`" :min="field.min" :max="field.max" :step="field.step"
+            <input type="range" :style="filledTrack(field)" :aria-label="`调节${field.label}`" :min="field.min" :max="field.max" :step="field.step"
               :value="draft[field.key]" :disabled="disabled || (!draft.rerank && field.key !== 'top_k')"
               @input="draft[field.key] = ($event.target as HTMLInputElement).valueAsNumber" />
             <input :id="`retrieval-${field.key}`" v-model.number="draft[field.key]" type="number"
@@ -216,11 +222,11 @@ defineExpose({ dirty, saving, reset, confirmLeave })
         <button type="button" @click="loadModels">重试</button>
       </div>
       <div v-else-if="models" class="bank-group model-summary">
-        <div><span>重排</span><strong id="retrieval-rank-model" :title="models.rerank">{{ models.rerank }}</strong></div>
-        <div><span>向量</span><strong id="retrieval-vector-model" :title="models.embedding">{{ models.embedding }}</strong></div>
+        <div><KxzIcon name="swap" size="16px" aria-hidden="true" /><span>重排</span><strong id="retrieval-rank-model" :title="models.rerank">{{ models.rerank }}</strong></div>
+        <div><KxzIcon name="layers" size="16px" aria-hidden="true" /><span>向量</span><strong id="retrieval-vector-model" :title="models.embedding">{{ models.embedding }}</strong></div>
       </div>
       <div v-else class="bank-state" role="status">正在读取全行默认模型…</div>
-      <p class="risk">已有库沿用原向量绑定。直接更换向量模型或维度可能导致索引不兼容，请新建知识库并重新入库。</p>
+      <p class="risk"><KxzIcon name="info-circle" size="16px" aria-hidden="true" />已有库沿用原向量绑定。直接更换向量模型或维度可能导致索引不兼容，请新建知识库并重新入库。</p>
       <footer>
         <button id="retrieval-restore" type="button" :disabled="disabled || atInitial" @click="restore">恢复初始值</button>
         <span v-if="dirty" role="status">尚未保存</span>
@@ -231,78 +237,78 @@ defineExpose({ dirty, saving, reset, confirmLeave })
   </section>
 </template>
 
-<style scoped src="./bank/bankSettings.css"></style>
+<style scoped src="./bank/configSwitch.css"></style>
 <style scoped>
-.retrieval { font-size:var(--app-text-base); line-height:1.55 }
-.retrieval-head { margin-bottom:var(--app-space-4); padding-right:var(--app-space-6) }
-.retrieval-head p, .risk, .bank-row__desc, .notice, footer span {
-  margin:0; font-size:var(--app-text-sm); color:var(--app-ink-2); line-height:1.6;
+.retrieval { color:var(--kx-ink); font:400 14px/22px var(--kx-font); --halo:#285ca825; --danger-bg:#fff0ec; }
+[theme-mode=dark] .retrieval { --halo:#9dbdff33; --danger-bg:#432b2b; }
+.retrieval-head { margin-bottom:16px; }
+h2 { margin:0 0 4px; font:600 20px/28px var(--kx-font); letter-spacing:-.25px; }
+.retrieval-head p { margin:0; font:400 13px/21px var(--kx-font); color:var(--kx-sub); }
+.bank-state, .bank-row__desc, .parameter-help, .risk, .notice, footer span {
+  margin:0; font:400 13px/20px var(--kx-font); color:var(--kx-sub);
 }
-.bank-row { padding-block:var(--app-space-3) }
-.bank-row__desc { display:block; margin-top:2px }
-.parameter-help { margin-top: var(--app-space-2); color: var(--app-ink-2); font-size: var(--app-text-sm); }
-.parameter-help summary { width: fit-content; padding-block: var(--app-space-1); cursor: pointer; }
-.parameter-help p { margin: var(--app-space-1) 0; }
-.parameter-help summary:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
-.number-control, .modes { flex:none; display:grid; width:248px; max-width:100%; align-items:center }
-.modes { grid-template-columns:repeat(3,1fr); background:var(--app-hover); border-radius:var(--app-radius-md); padding:3px; box-sizing:border-box }
-.modes label { position:relative }
-.modes input { position:absolute; inset:0; width:100%; height:100%; opacity:0; margin:0; cursor:pointer }
-.modes span { display:block; padding:4px; text-align:center; color:var(--app-ink-2); border-radius:var(--app-radius-sm) }
-.modes input:checked + span { background:var(--app-bg); color:var(--app-ink); font-weight:500 }
-.modes input:focus-visible + span, button:focus-visible, input:is([type=checkbox],[type=range]):focus-visible { outline:2px solid var(--app-focus-border); outline-offset:2px }
-input { margin:0; accent-color:var(--app-ink); cursor:pointer }
-input[type=checkbox] {
-  appearance:none; flex:none; width:36px; height:20px; border-radius:var(--app-radius-pill);
-  padding:3px; background:var(--app-line-strong); box-sizing:border-box;
+.bank-group { border:1px solid var(--kx-line); border-radius:var(--app-radius-xl); padding-inline:16px; }
+.bank-row { display:flex; align-items:center; justify-content:space-between; gap:24px; min-height:64px; padding:10px 0; box-sizing:border-box; }
+.bank-row + .bank-row { box-shadow:inset 0 1px var(--kx-line); }
+.bank-row__text { min-width:0; }
+.bank-row__title { font-weight:500; }
+.bank-row__desc { display:block; margin-top:2px; }
+.parameter-help { margin-top:8px; }
+.parameter-help summary { width:fit-content; padding-block:4px; cursor:pointer; }
+.parameter-help p { margin:4px 0; }
+.number-control, .modes { flex:none; display:grid; width:280px; max-width:100%; align-items:center; }
+.modes { grid-template-columns:repeat(3,1fr); background:var(--kx-side); border-radius:var(--app-radius-lg); padding:3px; box-sizing:border-box; }
+.modes label { position:relative; }
+.modes input { position:absolute; inset:0; width:100%; height:100%; opacity:0; }
+.modes span { display:block; padding:4px; text-align:center; color:var(--kx-sub); border-radius:var(--app-radius-sm); transition:background-color var(--app-motion-instant) var(--kx-ease); }
+.modes input:checked + span { background:var(--kx-paper); color:var(--kx-ink); font-weight:500; box-shadow:0 1px 3px #171c1912; }
+.modes input:focus-visible + span, :is(summary,button,input[type=range]):focus-visible { outline:2px solid var(--kx-key); outline-offset:2px; }
+input { margin:0; cursor:pointer; }
+.number-control { grid-template-columns:minmax(0,1fr) 76px; gap:16px; }
+.number-control input { width:100%; min-width:0; height:36px; box-sizing:border-box; }
+input[type=range] { appearance:none; background:transparent; padding:0; }
+input[type=range]::-webkit-slider-runnable-track {
+  height:4px; border-radius:var(--app-radius-pill); background:linear-gradient(to right,var(--kx-jade) var(--fill),var(--kx-line) var(--fill));
 }
-input[type=checkbox]::before { display:block; content:''; width:14px; height:14px; border-radius:50%; background:var(--app-bg) }
-input[type=checkbox]:checked { background:var(--app-ink) }
-input[type=checkbox]:checked::before { transform:translateX(16px) }
-.number-control { grid-template-columns:minmax(0,1fr) 76px; gap:var(--app-space-4) }
-input[type=range] { width:100%; min-width:0 }
+input[type=range]::-webkit-slider-thumb {
+  appearance:none; width:14px; height:14px; margin-top:-5px; background:var(--kx-paper); border:2px solid var(--kx-jade); border-radius:50%;
+}
 input[type=number] {
-  box-sizing:border-box; width:100%; height:32px; border:1px solid var(--app-line-strong);
-  border-radius:var(--app-radius-md); padding-inline:var(--app-space-2); background:var(--app-bg);
-  color:var(--app-ink); font:inherit; font-variant-numeric:tabular-nums; text-align:center; cursor:text;
+  cursor:text; padding:0 8px; border:1px solid var(--kx-edge); border-radius:var(--app-radius-lg); background:var(--kx-paper);
+  color:inherit; font:500 14px/20px var(--kx-font); font-variant-numeric:tabular-nums; text-align:center;
 }
-input[aria-invalid=true] { border-color:var(--app-status-danger) }
-button { display:inline-flex; align-items:center; justify-content:center; border:0; padding:0; background:none; color:var(--app-ink); font:inherit; cursor:pointer }
-button:hover:enabled { text-decoration:underline }
-button:disabled, input:disabled:not([type=radio]), .modes input:disabled + span { opacity:.48; cursor:default }
-.model-heading, .notice, footer { display:flex; align-items:center; gap:var(--app-space-3); flex-wrap:wrap }
-.model-heading { justify-content:space-between; margin:var(--app-space-4) 0 var(--app-space-2) }
-h3 { font-size:var(--app-text-base); margin:0; font-weight:600 }
-.model-heading button { font-size:var(--app-text-sm); color:var(--app-ink-2) }
-.model-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
-.model-summary div { display:flex; align-items:center; gap:var(--app-space-3); padding:var(--app-space-3) var(--app-space-4) }
-.model-summary div+div { border-left:1px solid var(--app-line) }
-.model-summary span { flex:none; font-size:var(--app-text-sm); color:var(--app-ink-2) }
-.model-summary strong { font-weight:500; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
-.risk { margin-top:var(--app-space-2) }
-.notice { padding:var(--app-space-2) 0 }
-.notice button { text-decoration:underline }
-footer { margin-top:var(--app-space-4); padding-top:var(--app-space-3); border-top:1px solid var(--app-line) }
-footer button { min-height:32px }
-#retrieval-restore { margin-right:auto; color:var(--app-ink-2) }
-#retrieval-save { background:var(--app-ink); color:var(--app-bg); padding-inline:var(--app-space-4); border-radius:var(--app-radius-md) }
-#retrieval-save:hover:enabled { opacity:.9; text-decoration:none }
-@container bank-settings (max-width:660px) {
-  .modes { width:100% }
-  .number-control { width:34%; gap:var(--app-space-2) }
+input[type=number]:focus { outline:none; border-color:var(--kx-key); box-shadow:0 0 0 3px var(--halo); }
+input[type=number][aria-invalid=true] { border-color:var(--kx-bad); }
+.model-heading, .model-summary > div, button, .risk, footer, .notice { display:flex; align-items:center; gap:8px; }
+.model-heading { margin:16px 0 8px; justify-content:space-between; flex-wrap:wrap; }
+.model-heading h3 { margin:0; font:600 14px/24px var(--kx-font); }
+.model-summary { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; padding-block:12px; border:0; background:var(--kx-bg); }
+.model-summary > div { position:relative; color:var(--kx-sub); }
+.model-summary > div + div::before { content:''; position:absolute; left:-8px; inset-block:0; width:1px; background:var(--kx-line); }
+.model-summary span, .risk :deep(svg), .model-summary :deep(svg) { flex:none; }
+.model-summary strong { color:var(--kx-ink); font-weight:500; overflow-wrap:anywhere; }
+.risk { align-items:flex-start; margin-top:8px; }
+.risk :deep(svg) { margin-top:2px; }
+footer { flex-wrap:wrap; margin-top:16px; padding-top:12px; border-top:1px solid var(--kx-line); }
+button { appearance:none; border:0; background:transparent; font:500 13px/20px var(--kx-font); color:inherit; cursor:pointer; border-radius:var(--app-radius-sm); min-height:28px; padding:0; }
+button:enabled:hover { background:var(--kx-hover); }
+footer button { height:36px; padding:0 12px; font-size:var(--app-text-base); border-radius:var(--app-radius-lg); }
+#retrieval-restore { margin-right:auto; }
+#retrieval-undo { border:1px solid var(--kx-line); }
+#retrieval-save { color:var(--kx-paper); background:var(--kx-ink); }
+#retrieval-save:enabled:hover { opacity:.9; }
+.notice { justify-content:space-between; padding:10px 12px; margin:12px 0; background:var(--danger-bg); color:var(--kx-bad); border-radius:var(--app-radius-lg); }
+.notice button { flex:none; }
+button:disabled, input:not([type=radio]):disabled, input:disabled + span { opacity:.46; cursor:not-allowed; }
+@media(max-width:1024px) {
+  .bank-row { gap:12px; }
+  .number-control, .modes { width:220px; }
 }
-@container bank-settings (max-width:500px) {
-  .number-control { width:76px; grid-template-columns:1fr }
-  input[type=range] { display:none }
-  .model-summary { grid-template-columns:minmax(0,1fr) }
-  .model-summary div+div { border:0; border-top:1px solid var(--app-line) }
-  footer span { order:-1; flex-basis:100% }
-}
-
-.retrieval-head h2 { margin: 0 0 4px; font-size: var(--app-page-title); line-height: 1.3; }
-.model-heading > button { color: var(--app-focus-border); }
-.risk { padding: 8px 12px; margin-top: 8px; border-radius: var(--app-radius-md); background: var(--app-sidebar); }
-@container bank-settings (max-width: 540px) {
-  .bank-row.parameter-row { flex-direction: column; }
+@media(max-width:720px) {
+  .mode-row, .parameter-row { flex-direction:column; align-items:stretch; }
+  .number-control, .modes { width:100%; }
+  input[type=range], button { min-height:44px; }
+  .model-summary { grid-template-columns:minmax(0,1fr); }
+  .model-summary > div + div::before { inset:-8px 0 auto; width:auto; height:1px; }
 }
 </style>

@@ -4,7 +4,7 @@
 // 用两级选择器压过 TDesign 默认的 .t-popup__content，不需要 !important。
 .wk-popover .t-popup__content {
   padding: 0;
-  border-radius: var(--app-radius-lg);
+  border-radius: var(--app-radius-xl);
   background: var(--td-bg-color-container);
   border: 1px solid var(--td-component-stroke);
   box-shadow: var(--app-shadow-pop);
@@ -74,35 +74,80 @@
 }
 .t-select-option {
   min-block-size: var(--app-control-h);
+  padding-inline: var(--app-space-3);
   border-radius: var(--app-radius-sm);
 }
 
-// ── 暖白石色 · 组件手感（全站统一，不在页面里重复写）───────────────────────
-// 主按钮：近黑实心；按下轻微回弹。次按钮：细线框，悬停只换底色。
+// 手册 24。只处理常规、紧凑的矩形按钮，不改变图标、链接或特殊尺寸按钮。
 .t-button {
-  border-radius: var(--app-radius-sm);
+  border-radius: var(--app-radius-lg);
   font-weight: 500;
-  &:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; transition: none; }
+  transition: color var(--app-motion-instant) var(--kx-ease),
+              transform var(--app-motion-instant) var(--kx-ease),
+              background-color var(--app-motion-instant) var(--kx-ease);
+  &:focus-visible { outline: 2px solid var(--kx-key); outline-offset: 2px; transition: none; }
   &.t-button--variant-base.t-button--theme-primary { box-shadow: none; }
-  &.t-button--variant-outline.t-button--theme-default { border-color: var(--app-control-line); }
-  &.t-button--variant-outline.t-button--theme-default.t-is-disabled { border-color: var(--app-line-strong); }
+  &.t-button--variant-outline.t-button--theme-default { border-color: var(--kx-edge); }
+  &.t-button--variant-text.t-button--theme-primary { color: var(--kx-jade); }
+  &.t-is-disabled { opacity: .48; transition: none; }
 }
-@media (hover:hover) {
-  .t-button.t-button--variant-outline.t-button--theme-default:not(.t-is-disabled):hover { background: var(--app-hover); }
+.t-button:where(:not(.t-button--shape-square,.t-button--shape-circle,.t-button--variant-text,.t-button--variant-dashed,.t-size-l)) {
+  min-inline-size: 88px;
+  padding-inline: var(--app-space-4);
+  &.t-size-s {
+    min-inline-size: auto;
+    padding-inline: var(--app-space-3);
+    border-radius: var(--app-radius-sm);
+  }
 }
-.t-button.t-button--variant-text.t-button--theme-primary { color: var(--app-link); }
+@media (hover:hover) and (pointer:fine) {
+  .t-button:not(.t-is-disabled,.t-is-loading,.t-button--variant-text,.t-button--shape-square,.t-button--shape-circle) {
+    &:hover { transform: translateY(-1px); }
+    &:active { transform: translateY(1px) scale(.985); transition-duration: var(--app-motion-press); }
+  }
+  .t-button.t-button--variant-outline.t-button--theme-default:not(.t-is-disabled):hover { background: var(--kx-hover); }
+}
 .t-input:not(.t-is-disabled):not(.t-is-error):not(.t-is-warning):not(.t-is-success):not(.t-is-focused),
-.t-textarea__inner:not(:disabled):not(:focus) { border-color: var(--app-control-line); }
-.t-switch.t-is-checked:not(.t-is-disabled) { background-color: var(--app-switch-on); }
-:root[theme-mode="dark"] .t-switch.t-is-checked:not(.t-is-disabled) {
-  .t-switch__handle::before { background-color: var(--app-surface); }
-  .t-switch__content { color: var(--app-surface); }
+.t-textarea__inner:not(:disabled):not(:focus) {
+  border-color: var(--app-control-line, var(--kx-edge));
+  &:hover { border-color: var(--kx-sub); }
 }
-.t-switch,
-.t-switch .t-switch__handle,
-.t-switch .t-switch__handle::before,
-.t-switch .t-switch__content { transition-duration: var(--app-motion-fast); }
-.t-switch:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
+.t-input:not(.t-size-s) {
+  border-radius: var(--app-radius-lg);
+  padding-inline: var(--app-space-3);
+  transition: border-color var(--app-motion-instant) var(--kx-ease);
+}
+.t-switch[role=switch] {
+  min-width: 36px;
+  height: 20px;
+  background: var(--kx-sub);
+  transition: background-color var(--switch-time, var(--app-motion-base)) var(--kx-ease);
+  &::after { content: ''; position: absolute; inset: -12px -4px; }
+  &.t-is-checked:not(.t-is-disabled) { background: var(--app-switch-on); }
+  &.t-is-disabled { opacity: .48; transition: none; }
+  &:focus-visible { outline: 2px solid var(--kx-key); outline-offset: 2px; }
+  &, &.t-is-checked {
+    .t-switch__handle {
+      top: 2px; left: 2px; width: 16px; height: 16px; box-shadow: none;
+      transition: transform var(--switch-time, var(--app-motion-base)) var(--kx-ease);
+      &::before { background: var(--kx-paper); transition: transform var(--app-motion-press) var(--kx-ease); }
+    }
+  }
+  &.t-is-checked .t-switch__handle { transform: translateX(16px); }
+  &:active:not(.t-is-disabled):not(.t-is-loading) .t-switch__handle::before { inset: 0; transform: scaleX(1.125); }
+}
+.t-message {
+  box-sizing: border-box;
+  min-width: min(216px,calc(100vw - 32px));
+  max-width: min(384px,calc(100vw - 32px));
+  padding: var(--app-space-3) var(--app-space-4);
+  color: var(--kx-ink);
+  background: var(--kx-paper);
+  border: 1px solid var(--kx-line);
+  border-radius: var(--app-radius-xl);
+  box-shadow: var(--kx-shadow);
+  line-height: 22px;
+}
 
 // 弹窗与抽屉：保持静态内容，轻量遮罩区分层级。
 :root[theme-mode="dark"] .t-button.t-button--variant-base.t-button--theme-primary:not(.t-is-disabled) {
@@ -119,12 +164,59 @@
   > .t-dialog__header, > .t-dialog__footer { flex: none; }
   > .t-dialog__body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 }
-.t-dialog__ctx .t-dialog:where(:not(.t-dialog--fullscreen)) { max-width: calc(100vw - 24px); box-shadow: var(--app-elev-3); border: 1px solid var(--app-line); }
+.t-dialog__ctx .t-dialog:where(:not(.t-dialog--fullscreen)) { max-width: calc(100vw - 24px); border-radius: var(--app-radius-overlay); box-shadow: var(--kx-shadow); border: 1px solid var(--kx-line); }
 .t-dialog__ctx .t-dialog__mask { background: var(--app-overlay-mask); }
-// Keep dismiss, form fields and footer at their final positions from the first frame.
-@keyframes app-dialog-in { from { opacity: 0; } to { opacity: 1; } }
-.t-dialog-zoom__vertical-enter-active .t-dialog,
-.t-dialog-zoom__vertical-appear-active .t-dialog { animation: app-dialog-in var(--app-motion-fast) var(--app-ease-out) both; }
+// TDesign Vue applies its transition classes to the teleported context.
+// Children own only their chapter-specific travel and timing.
+@keyframes app-dialog-in {
+  from { opacity: 0; transform: translateY(var(--dialog-in-y, 8px)); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes app-dialog-out { to { opacity: 0; transform: translateY(var(--dialog-out-y, 4px)); } }
+.t-dialog:is(.group-create-dialog, .cx-dialog, .bank-directory-dialog) {
+  --dialog-in-y: 6px;
+  --dialog-out-y: 6px;
+  --dialog-out-time: var(--app-motion-instant);
+  .t-dialog__close {
+    box-sizing: border-box;
+    flex: none;
+    width: 32px;
+    height: 32px;
+    font-size: var(--app-text-dialog);
+  }
+}
+.profile-dialog, .embedding-switch-dialog, .rule-discard { --dialog-in-y: 4px; }
+.t-dialog__ctx.t-dialog-zoom__vue-leave-active .t-dialog:where(:not(.create-lib)) {
+  animation: app-dialog-out var(--dialog-out-time, var(--app-motion-fast)) var(--kx-ease) both;
+}
+.t-dialog__ctx.t-dialog-zoom__vue-enter-active .t-dialog:where(:not(.create-lib)) {
+  animation: app-dialog-in var(--app-motion-slow) var(--kx-ease) both;
+}
+.t-dialog__ctx:is(.t-dialog-zoom__vue-enter-active, .t-dialog-zoom__vue-leave-active) .t-dialog__mask {
+  animation-duration: var(--app-motion-base);
+}
+
+// Slide the inner panel, never the root: Popper owns its placement transform.
+.t-popup:is(.kb-source-menu, .kb-switcher-pop, .kb-access-pop, .cx-libraries-popup, .group-roster-popup,
+  .fp-select-popup, .kx-registration-options, .reg-options, .usage-slot-select-popup,
+  .library-actions-popup, .document-filter-popup, .document-sort-popup,
+  .upload-destination-popup, .card-more, .card-more-popup) {
+  &.t-popup--animation-enter-active, &.t-popup--animation-leave-active {
+    --popup-duration: var(--app-motion-base);
+    transition-duration: var(--popup-duration);
+    transition-timing-function: var(--kx-ease);
+    .t-popup__content { transition: transform var(--popup-duration) var(--kx-ease); }
+  }
+  &.t-popup--animation-leave-active { --popup-duration: var(--app-motion-instant); }
+  &.t-popup--animation-enter-from .t-popup__content, &.t-popup--animation-leave-to .t-popup__content {
+    transform: translateY(-4px);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    &.t-popup--animation-enter-active, &.t-popup--animation-leave-active {
+      &, .t-popup__content { transition: none; }
+    }
+  }
+}
 .t-drawer__content-wrapper { max-width: 100vw; box-shadow: var(--app-elev-3); }
 // One field boundary: TDesign draws it on the wrapper, native controls on
 // themselves. Composite searches and the document editor draw it on their host.
@@ -153,8 +245,8 @@
 }
 // 标签：圆角统一，字重略收。
 .t-tag { border-radius: var(--app-radius-pill); font-weight: 500; }
-// 页签：选中指示条用墨色，键盘和高频切换即时更新。
-.t-tabs__bar { background-color: var(--app-ink); transition: none; }
+// 页签：选中指示条用墨色，键盘焦点即时更新。
+.t-tabs__bar { background-color: var(--app-ink); transition: transform var(--app-motion-fast) var(--kx-ease); }
 // 分段控件：选中块用白底+细阴影，像实体按键。
 .t-radio-group.t-radio-group--filled { background: var(--app-hover); }
 .t-radio-group.t-radio-group--filled .t-radio-group__bg-block { background: var(--app-surface); box-shadow: var(--app-elev-1); }
@@ -162,8 +254,11 @@
 .t-badge--circle, .t-badge--round { background-color: var(--app-badge); color: var(--app-on-badge); }
 
 @media (prefers-reduced-motion: reduce) {
-  .t-dialog-zoom__vertical-enter-active .t-dialog,
-  .t-dialog-zoom__vertical-appear-active .t-dialog { animation: none; }
+  .t-button:not(.t-is-disabled,.t-is-loading,.t-button--variant-text,.t-button--shape-square,.t-button--shape-circle):is(:hover,:active),
+  .t-switch[role=switch]:active:not(.t-is-disabled):not(.t-is-loading) .t-switch__handle::before { transform: none; }
+  .t-dialog__ctx:is(.t-dialog-zoom__vue-enter-active, .t-dialog-zoom__vue-leave-active) {
+    .t-dialog, .t-dialog__mask { animation: none; }
+  }
   .t-popup__content, .t-button, .t-switch,
   .t-switch .t-switch__handle,
   .t-switch .t-switch__handle::before,

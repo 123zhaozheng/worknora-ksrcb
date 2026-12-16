@@ -53,17 +53,17 @@ withDefaults(
   inline-size: var(--app-space-10);
   block-size: var(--app-space-10);
   color: var(--app-ink-2);
-  font-size: calc(var(--app-space-8) + var(--app-space-2));
+  font-size: var(--app-text-4xl);
   img { width: 100%; height: 100%; object-fit: contain; }
 }
 .wk-empty-state__title {
   color: var(--app-ink);
-  font: 600 var(--app-text-label)/1.47 var(--app-font-family);
+  font: 600 var(--app-text-lg)/24px var(--app-font-family);
 }
 .wk-empty-state__desc {
   max-inline-size: 34ch;
   color: var(--app-ink-2);
-  font: 400 var(--app-text-sm)/1.54 var(--app-font-family);
+  font: 400 var(--app-text-sm)/20px var(--app-font-family);
 }
 .wk-empty-state__actions {
   display: flex;

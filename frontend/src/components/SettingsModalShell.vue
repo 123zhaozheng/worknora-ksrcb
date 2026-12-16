@@ -136,16 +136,24 @@ function returnFocus() {
   const previous = opener
   const session = focusSession
   opener = null
-  void nextTick(() => {
+  function restore() {
     if (session !== focusSession) return
-    // In the real settings route, closing also unmounts the shell and the
-    // account menu item that opened it. Wait for the route DOM to settle.
     const fallback = props.focusReturnFallback
     const options = [previous, ...(fallback ? document.querySelectorAll<HTMLElement>(fallback) : [])]
     options.some(element => {
-      if (!isFocusTarget(element)) return false
+      if (!isFocusTarget(element) || element.closest('.t-drawer:not(.t-drawer--open)')) return false
       element.focus({ preventScroll: true })
       return document.activeElement === element
+    })
+  }
+  // On deep links there is no opener. A newly mounted but closed TDesign
+  // drawer can claim focus after the route changes. Repair only lost focus:
+  // never interrupt an actual user action or an open nested dialog.
+  void nextTick(() => {
+    restore()
+    requestAnimationFrame(() => {
+      const active = document.activeElement
+      if (!active || active === document.body || active.closest('.t-drawer:not(.t-drawer--open)')) restore()
     })
   })
 }
@@ -551,32 +559,56 @@ function showBadge(item: SettingsModalNavItem): boolean {
 // One stable frame from first paint to the last tab. The content, not the
 // window, owns vertical scrolling; a one-screen staff profile stays compact.
 .bank-settings-overlay {
-  .settings-modal { max-width: 1320px; height: 820px; box-sizing: border-box; }
+  &.settings-overlay { background: rgba(23, 26, 22, .30); }
+  .settings-modal {
+    max-width: 1320px;
+    height: 820px;
+    box-sizing: border-box;
+    border-radius: var(--app-radius-overlay);
+    box-shadow: var(--kx-shadow);
+  }
   &.bank-settings-single {
     .settings-modal { max-width: 680px; height: 480px; }
     .settings-sidebar { display: none; }
   }
   .settings-modal:focus { outline: none; }
-  .settings-sidebar { width: 224px; background: var(--app-sidebar); }
-  .settings-content { background: var(--app-bg); }
+  .settings-sidebar { box-sizing: border-box; width: 204px; background: var(--kx-side); }
+  .settings-content { background: var(--kx-paper); }
   .settings-nav, .settings-body { overscroll-behavior: contain; }
-  .nav-group-title { color: var(--app-ink-2); font-size: var(--app-text-xs); font-weight: 500; }
-  .close-btn:focus-visible { outline-color: var(--app-focus-border); }
+  .sidebar-title { font-size: var(--kx-profile-name); line-height: 24px; }
+  .nav-group-title { color: var(--kx-sub); font: 500 var(--app-text-xs)/18px var(--kx-font); }
+  .close-btn { transition-duration: var(--app-motion-instant); }
+  .close-btn:focus-visible { outline-color: var(--kx-key); outline-offset: -2px; }
+}
+.bank-settings-overlay.settings-modal-shell-enter-active,
+.bank-settings-overlay.settings-modal-shell-leave-active {
+  transition: background-color var(--app-motion-base) var(--kx-ease);
+  .settings-modal {
+    transition: transform var(--app-motion-slow) var(--kx-ease), opacity var(--app-motion-slow) var(--kx-ease);
+  }
 }
 .bank-settings-overlay.settings-modal-shell-leave-active {
-  transition: opacity var(--app-motion-instant) var(--app-ease-out);
-  .settings-modal { transition: none; }
+  &, .settings-modal { transition-duration: var(--app-motion-fast); }
 }
-.bank-settings-overlay.settings-modal-shell-leave-to .settings-modal {
-  transform: none;
-  opacity: 1;
+.bank-settings-overlay.settings-modal-shell-enter-from,
+.bank-settings-overlay.settings-modal-shell-leave-to {
+  &.settings-overlay { background-color: transparent; opacity: 1; }
+  .settings-modal { transform: translateY(4px); opacity: 0; }
+}
+@media (min-width: 721px) {
+  .bank-settings-overlay .sidebar-header { min-height: 68px; padding: 24px 24px 16px; }
+}
+@media (max-width: 1024px) {
+  .bank-settings-overlay .settings-sidebar { width: 176px; }
 }
 @media (max-width: 720px) {
   .bank-settings-overlay {
     .settings-modal, &.bank-settings-single .settings-modal {
       max-width: none;
       height: 100%;
+      border-radius: 0;
     }
+    .close-btn { top: 8px; }
     .settings-sidebar { width: auto; }
     .settings-nav {
       display: grid;
@@ -590,6 +622,8 @@ function showBadge(item: SettingsModalNavItem): boolean {
 }
 @media (prefers-reduced-motion: reduce) {
   .settings-modal-shell-leave-active, .settings-modal-shell-leave-active .settings-modal,
-  .bank-settings-overlay.settings-modal-shell-leave-active { transition: none; }
+  .bank-settings-overlay:is(.settings-modal-shell-enter-active, .settings-modal-shell-leave-active) {
+    &, .settings-modal { transition: none; }
+  }
 }
 </style>

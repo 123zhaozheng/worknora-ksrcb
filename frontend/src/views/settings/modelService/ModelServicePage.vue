@@ -479,10 +479,6 @@ async function changeEnabled(connection: Connection, enabled: boolean) {
   }
 }
 
-function onListToggle(connection: Connection, enabled: boolean) {
-  void changeEnabled(connection, enabled)
-}
-
 function onDetailToggle(enabled: boolean) {
   const current = service.selected.value
   if (current) void changeEnabled(current, enabled)
@@ -692,8 +688,8 @@ useAssistantDataChange(() => {
     </div>
     <div v-else class="model-service__grid" :class="{ 'model-service__grid--first': !connections.length }" data-guide="settings-models">
       <ProviderList :connections="connections" :connection-labels="connectionLabels" :providers="providerOptions" :selected-id="selectedId"
-        :disabled="initialLoading || loading || isSaving || detailDirty || togglingIds.length > 0" :toggling-ids="togglingIds"
-        @select="selectConnection" @toggle="onListToggle" @add="openAddDialog()"
+        :disabled="initialLoading || loading || isSaving || detailDirty || togglingIds.length > 0"
+        @select="selectConnection" @add="openAddDialog()"
         @add-provider="provider => openAddDialog({ provider })" />
       <div ref="detailPanel" class="model-service__detail">
         <UsageSlotBar v-show="connections.length > 0 || (!initialLoading && !loadFailed)" ref="slotsBar"
@@ -750,7 +746,7 @@ useAssistantDataChange(() => {
 
     <t-dialog attach="body" placement="center" :z-index="2300" :visible="addOpen"
       :header="$t('bankAdmin.modelService.page.addProvider')"
-      :footer="false" width="min(var(--app-dialog-md), calc(100vw - 32px))" :close-on-overlay-click="!addSaving"
+      :footer="false" width="min(560px, calc(100vw - 32px))" dialog-class-name="bank-model-add" :close-on-overlay-click="!addSaving"
       :close-on-esc-keydown="!addSaving" @update:visible="setAddOpen" @closed="finishAddDialog">
       <form class="add-form" @submit.prevent="createConnection">
         <label class="field">
@@ -828,7 +824,7 @@ useAssistantDataChange(() => {
 
 .model-service__grid {
   display: grid;
-  grid-template-columns: clamp(200px, 22%, 264px) minmax(0, 1fr);
+  grid-template-columns: 248px minmax(0, 1fr);
   align-items: stretch;
   min-width: 0;
 }
@@ -836,12 +832,12 @@ useAssistantDataChange(() => {
   box-sizing: border-box;
   min-width: 0;
   /* Keep every scroll position clear of the shell's fixed close button. */
-  padding: var(--app-space-5) 56px var(--app-space-6) var(--app-space-6);
+  padding: 24px 56px 24px 24px;
   background: var(--app-surface);
   overflow-wrap: anywhere;
 }
 .model-service__detail > .usage-slots {
-  margin-bottom: var(--app-space-4);
+  margin-bottom: 24px;
 }
 .model-service__detail > .usage-slots:empty { margin: 0; }
 
@@ -861,38 +857,27 @@ useAssistantDataChange(() => {
   justify-content: space-between;
   gap: var(--app-space-3);
   margin-bottom: var(--app-space-3);
-  padding: var(--app-space-2) var(--app-space-3);
+  padding: 10px 12px;
   border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
   color: var(--app-status-danger);
   font-size: var(--app-text-sm);
 }
 
-.model-service__loading {
+.model-service__loading, .model-service__loading-grid {
   display: grid;
-  gap: var(--app-space-3);
+  gap: 40px;
 }
-
-.model-service__loading > span {
-  min-height: 64px;
+.model-service__loading .app-skeleton {
+  height: 14px;
+  border-radius: var(--app-radius-xs);
+  background: var(--kx-side);
+  animation: none;
 }
-
-.model-service__loading-grid {
-  display: grid;
-  grid-template-columns: minmax(208px, 26%) minmax(0, 1fr);
-  gap: var(--app-space-4);
-}
-
-.model-service__loading-grid span {
-  min-height: 180px;
-}
-
-.add-form { padding: var(--app-space-1); }
-
 .add-form,
 .conflict-dialog {
   display: grid;
-  gap: var(--app-space-3);
+  gap: 16px;
   color: var(--app-ink);
   font-size: var(--app-text-base);
 }
@@ -920,10 +905,10 @@ useAssistantDataChange(() => {
 .field select {
   box-sizing: border-box;
   width: 100%;
-  min-height: 32px;
+  min-height: 36px;
   padding: 0 var(--app-space-3);
   border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
   background: var(--app-surface);
   color: var(--app-ink);
   font: inherit;
@@ -940,7 +925,7 @@ useAssistantDataChange(() => {
   margin: 0;
   padding: var(--app-space-2) var(--app-space-3);
   border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
   background: var(--app-surface);
   font-size: var(--app-text-sm);
   line-height: 1.6;
@@ -973,7 +958,7 @@ useAssistantDataChange(() => {
   padding: 0;
   list-style: none;
   border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
   overflow: hidden;
 }
 
@@ -993,81 +978,32 @@ useAssistantDataChange(() => {
   color: var(--app-ink-2);
 }
 
-@container (max-width: 640px) {
-  .model-service__detail { padding-block: var(--app-space-4); }
-  .model-service__grid,
-  .model-service__loading-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 720px) {
-  .model-service__detail { padding-inline: var(--app-space-4); }
-  .dialog-actions .t-button {
-    min-height: 44px;
-  }
-
-  .field input,
-  .field select {
-    min-height: 44px;
-  }
-}
-
 .model-service__first {
-  display: grid;
-  justify-items: center;
-  align-content: center;
-  gap: var(--app-space-2);
-  min-height: 240px;
-  height: 100%;
-  padding: var(--app-space-6);
-  box-sizing: border-box;
-  text-align: center;
+  display:grid; justify-items:center; align-content:start; gap:8px;
+  padding-top:112px; box-sizing:border-box; text-align:center;
 }
-.model-service__first .first-icon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  margin-bottom: var(--app-space-2);
-  background: var(--app-sidebar);
-  border-radius: var(--app-radius-xl);
+.first-icon {
+  display:grid; place-items:center; width:48px; height:48px; margin-bottom:8px;
+  background:var(--kx-bg); border-radius:var(--app-radius-xl);
 }
-.model-service__first h3 {
-  font-size: var(--app-text-lg);
-  font-weight: 600;
-  margin: 0;
+.model-service__first h3 { font:600 20px/28px var(--kx-font); letter-spacing:-.25px; margin:0; }
+.model-service__first p { max-width:410px; color:var(--kx-sub); font:400 14px/22px var(--kx-font); margin:0 0 8px; }
+@media (min-width:966px) and (min-height:580px) {
+  .model-service { display:flex; flex-direction:column; flex:1; min-height:0; }
+  .model-service__grid { flex:1; min-height:0; grid-template-rows:minmax(0,1fr); }
+  .model-service__detail { min-height:0; overflow-y:auto; overscroll-behavior:contain; scroll-padding-block:16px; }
 }
-.model-service__first p {
-  font-size: var(--app-text-base);
-  color: var(--app-ink-2);
-  margin: 0 0 var(--app-space-2);
+@media (max-width:1160px) {
+  .model-service__grid { grid-template-columns:204px minmax(0,1fr); }
+  .model-service__detail { padding:56px 24px 24px; }
 }
-@media (min-width: 1060px) and (min-height: 690px) {
-  .model-service {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-height: 0;
-  }
-  .model-service__grid {
-    flex: 1;
-    min-height: 0;
-    grid-template-rows: minmax(0, 1fr);
-    align-items: stretch;
-  }
-  .model-service__detail {
-    min-height: 0;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-gutter: stable;
-    scroll-padding-block: var(--app-space-4);
-  }
+@media (max-width:965px) {
+  .model-service__grid { grid-template-columns:minmax(0,1fr); }
+  .model-service__detail { padding:24px; }
+  .model-service__first { padding-top:32px; }
 }
-@container (max-width: 640px) {
-  .model-service__grid--first .model-service__detail { order: -1; }
-}
-@media (max-width: 720px) {
-  .model-service__first .t-button { min-height: 44px; }
+@media (max-width:720px) {
+  .model-service__detail { padding:16px; }
+  .model-service__first .t-button, .dialog-actions .t-button, .field input, .field select { min-height:44px; }
 }
 </style>

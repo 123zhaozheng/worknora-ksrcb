@@ -21,9 +21,9 @@ defineProps<{ sourceType?: string; fileName: string }>();
 .document-source-icon {
   position: relative;
   display: inline-flex;
-  flex: 0 0 26px;
-  width: 26px;
-  height: 31px;
+  flex: 0 0 32px;
+  width: 32px;
+  height: 38px;
   color: var(--app-ink-3);
   &--url { color: var(--app-on-selected); }
   > svg { .artifact-file-icon-style(); color: inherit; }
@@ -41,4 +41,5 @@ defineProps<{ sourceType?: string; fileName: string }>();
     .t-icon { color: var(--app-surface); font-size: var(--app-text-2xs); }
   }
 }
+.artifact-file-icon { width: 32px; height: 38px; }
 </style>

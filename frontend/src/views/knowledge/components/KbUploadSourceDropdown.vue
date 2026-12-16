@@ -22,7 +22,7 @@
     <t-tooltip :content="tooltipText" :disabled="!!triggerLabel || menuOpen || urlDialogVisible" placement="top">
       <t-dropdown
         :options="dropdownOptions"
-        :popup-props="{ onVisibleChange: setMenuOpen }"
+        :popup-props="{ onVisibleChange: setMenuOpen, overlayClassName: 'kb-source-menu' }"
         trigger="click"
         :placement="placement"
         @click="handleActionSelect"
@@ -249,4 +249,17 @@ defineExpose({ openUrlDialog })
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+</style>
+
+<style>
+.kb-source-menu .t-popup__content {
+  min-width: 184px;
+  padding: 6px;
+  box-sizing: border-box;
+  border-radius: var(--app-radius-xl);
+  border: 1px solid var(--kx-line);
+  box-shadow: var(--kx-shadow);
+}
+.kb-source-menu .t-dropdown__menu { padding: 0; }
+.kb-source-menu .t-dropdown__item { min-height: 36px; margin: 0; }
 </style>

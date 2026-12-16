@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
+import { restoreDialogFocus } from '../../composables/useCompactViewport.ts'
 import * as vueI18n from 'vue-i18n'
 import { createI18n } from 'vue-i18n'
 import { renderToString } from 'vue/server-renderer'
@@ -59,6 +60,7 @@ function dialog(context: TestContext, department = false) {
     resolve: context.mock.fn((_route: unknown) => ({ href: '/platform/settings?section=models' })),
   }
   const mounted = host.component(new URL('./CreateLibraryDialog.vue', import.meta.url), {
+    '@/composables/useCompactViewport': { restoreDialogFocus },
     'vue-router': { useRouter: () => router },
     '@/stores/auth': { useAuthStore: () => auth },
     '@/utils/request': { get },

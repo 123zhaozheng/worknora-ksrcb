@@ -464,21 +464,21 @@ function cleanupTraceDrawerResize() {
 
 // ============== 主抽屉（文档详情）宽度可调 ==============
 const MAIN_DRAWER_WIDTH_KEY = 'weknora-doc-drawer-width';
-const MAIN_DRAWER_DEFAULT_WIDTH = 654;
+const MAIN_DRAWER_DEFAULT_WIDTH = 520;
 const MAIN_DRAWER_MIN_WIDTH = 480;
 
-const mainDrawerWidth = ref(MAIN_DRAWER_DEFAULT_WIDTH);
+const mainDrawerWidth = ref(clampMainDrawerWidth(MAIN_DRAWER_DEFAULT_WIDTH));
 const mainDrawerResizing = ref(false);
 
 let mainResizeStartX = 0;
 let mainResizeStartWidth = 0;
 
 function mainDrawerMaxWidth() {
-  return Math.min(1600, Math.max(MAIN_DRAWER_MIN_WIDTH, Math.floor(window.innerWidth * 0.95)));
+  return Math.min(1600, Math.max(0, window.innerWidth - 16));
 }
 
 function clampMainDrawerWidth(width: number) {
-  return Math.max(MAIN_DRAWER_MIN_WIDTH, Math.min(mainDrawerMaxWidth(), width));
+  return Math.min(mainDrawerMaxWidth(), Math.max(MAIN_DRAWER_MIN_WIDTH, width));
 }
 
 function loadMainDrawerWidth() {
@@ -3350,12 +3350,13 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
 <style lang="less">
 .t-drawer.doc-main-drawer {
   .t-drawer__header {
-    padding: 14px 18px;
+    min-height: 56px;
+    padding: 10px 24px;
     border-bottom: 1px solid var(--td-component-stroke);
   }
 
   .t-drawer__body {
-    padding: 16px 18px;
+    padding: 24px;
   }
 }
 
@@ -3365,8 +3366,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
   position: fixed;
   top: 0;
   bottom: 0;
-  width: 12px;
-  margin-left: -6px;
+  width: 6px;
+  margin-left: -3px;
   // Its inline right is the drawer width; a docked assistant panel adds to it.
   margin-right: var(--assistant-dock-width, 0px);
   cursor: col-resize;

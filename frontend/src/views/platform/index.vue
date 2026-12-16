@@ -1,7 +1,7 @@
 <template>
     <div class="main" :class="{ 'platform-compact-knowledge': compactKnowledge, 'library-workspace': libraryWorkspace }"
         ref="dropzone" :style="{ '--sidebar-width': `${uiStore.sidebarDisplayWidth}px` }">
-        <header v-if="compactKnowledge" class="library-mobile-bar">
+        <header v-if="compactKnowledge" class="library-mobile-bar" :inert="compactNavOpen">
             <button ref="compactNavTrigger" type="button" class="platform-nav-trigger"
                 :aria-label="t('menu.expandSidebar')" aria-haspopup="dialog" :aria-expanded="compactNavOpen"
                 aria-controls="platform-knowledge-navigation" @click="openCompactNav"><KxzIcon name="menu" size="20px" /></button>
@@ -278,6 +278,16 @@ onUnmounted(() => {
 });
 </script>
 <style lang="less">
+/* Chapters 02, 05 and 23 show effective access inline, without a status pill. */
+:is(.home, .plaza, .palette) .status-badge.access-level {
+    min-height: 22px;
+    padding: 0;
+    color: var(--kx-jade);
+    background: transparent;
+    font: 500 var(--app-text-xs)/18px var(--kx-font);
+    svg { width: 14px; height: 14px; }
+}
+
 .main {
     display: flex;
     align-items: stretch;
@@ -316,7 +326,7 @@ onUnmounted(() => {
     cursor: pointer;
 }
 .platform-nav-trigger:focus-visible, .platform-nav-heading button:focus-visible {
-    outline: 2px solid var(--td-brand-color);
+    outline: 2px solid var(--kx-key);
     outline-offset: 2px;
 }
 
@@ -331,7 +341,7 @@ onUnmounted(() => {
         margin:var(--app-space-1) var(--app-space-3) 0;
         padding:0 var(--app-space-2);
     }
-    .library-mobile-bar {display:flex;align-items:center;gap:var(--app-space-2);min-height:48px;padding:0 var(--app-space-3);box-sizing:border-box;
+    .library-mobile-bar {display:flex;align-items:center;gap:var(--app-space-2);min-height:56px;padding:0 var(--app-space-3);box-sizing:border-box;
         border-bottom:1px solid var(--library-line);background:var(--library-shelf);color:var(--library-ink);font-weight:600}
     .library-mobile-bar .platform-nav-trigger {align-self:center;min-width:44px;margin:0 0 0 calc(-1 * var(--app-space-2));padding:0;border:0;background:transparent;color:var(--app-ink-2)}
     .library-mobile-brand {display:inline-flex;align-items:center;gap:var(--app-space-2);font-size:var(--app-text-base)}
@@ -339,16 +349,16 @@ onUnmounted(() => {
         position: fixed;
         inset: 0;
         z-index: 1900;
-        background: var(--td-bg-color-mask);
+        background: #17191852;
     }
     .platform-compact-knowledge .platform-knowledge-navigation {
         position: fixed;
         inset: 0 auto 0 0;
         z-index: 1901;
-        width: min(18rem, 90vw);
+        width: min(328px, 100vw);
         display: flex;
         flex-direction: column;
-        background: var(--td-bg-color-sidebar);
+        background: var(--kx-side);
         transform: translateX(-105%);
         visibility: hidden;
         pointer-events: none;
@@ -384,7 +394,7 @@ onUnmounted(() => {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    background: var(--app-bg);
+    background: var(--kx-bg);
 }
 
 .upload-mask {

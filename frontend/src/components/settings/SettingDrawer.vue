@@ -566,6 +566,50 @@ const handleCancel = () => {
   }
 }
 
+/* The four admin surfaces share one frame. Native editors and wiki panels
+   use the original drawer dimensions and transitions. */
+.setting-drawer.bank-config-drawer {
+  --gutter: 24px;
+  font: 400 14px/22px var(--kx-font);
+  color: var(--kx-ink);
+
+  .t-drawer__content-wrapper {
+    box-sizing: border-box;
+    background: var(--kx-paper);
+    color: var(--kx-ink);
+    border-left: 1px solid var(--kx-line);
+    border-radius: 0;
+    box-shadow: var(--kx-shadow);
+    transform: translateX(16px);
+    opacity: 0;
+    transition: transform var(--app-motion-fast) var(--kx-ease), opacity var(--app-motion-fast) var(--kx-ease), visibility var(--app-motion-fast);
+  }
+  &.t-drawer--open .t-drawer__content-wrapper { transform: translateX(0); opacity: 1; transition-duration: var(--app-motion-slow); }
+  .t-drawer__mask { background: rgba(23,26,22,.32); transition: opacity var(--app-motion-base) var(--kx-ease); }
+  .t-drawer__header { padding: 20px var(--gutter) 16px; border-color: var(--kx-line); }
+  .t-drawer__body { padding: 20px var(--gutter); overscroll-behavior: contain; }
+  .t-drawer__footer {
+    padding: 16px var(--gutter);
+    border-color: var(--kx-line);
+    background: var(--kx-paper);
+    box-shadow: none;
+    .t-button { margin-left: 0; }
+  }
+  .setting-drawer__title, .setting-drawer__section-title { font: 600 16px/24px var(--kx-font); color: var(--kx-ink); }
+  .setting-drawer__subtitle { color: var(--kx-sub); font: 400 13px/20px var(--kx-font); overflow-wrap: anywhere; }
+  .setting-drawer__section { border-color: var(--kx-line); }
+  .setting-drawer__section-title::before { display: none; }
+  .setting-drawer__footer, .setting-drawer__footer-right { gap: 8px; flex-wrap: wrap; }
+  @media (max-width: 720px) {
+    --gutter: 16px;
+    .setting-drawer__footer-left:not(:empty) { flex-basis: 100%; }
+    .setting-drawer__footer-right { margin-left: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .t-drawer__content-wrapper, .t-drawer__mask { transition: none; }
+  }
+}
+
 /* Visible resize handle — teleported to body, aligned with drawer left edge. */
 .setting-drawer-resize-handle {
   position: fixed;

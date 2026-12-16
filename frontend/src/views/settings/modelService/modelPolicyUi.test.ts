@@ -282,7 +282,8 @@ test('实际 t-select 的 options 包含分组、禁选原因、图标与说明'
   assert.equal(popupProps?.zIndex, 2300)
   const overlay = popupProps?.overlayInnerStyle
   assert.ok(overlay && typeof overlay === 'object')
-  assert.match(String(overlay.width), /min\(360px/)
+  // 手册 17：单列面板 320，左右各留 16。
+  assert.equal(overlay.width, 'min(320px, calc(100vw - 32px))')
 
   const groups = optionsOf(textSelect)
   assert.deepEqual(Array.from(groups, group => group.group), [

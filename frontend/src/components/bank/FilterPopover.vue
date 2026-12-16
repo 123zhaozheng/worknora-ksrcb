@@ -13,6 +13,7 @@ export type FilterGroup = {
   /** single: pills, one at a time (tap again to clear unless `required`); multi: pills, any number; select: dropdown. */
   type?: 'single' | 'multi' | 'select'
   options: FilterOption[]
+  note?: string
   placeholder?: string
   /** Always has a value (e.g. sort): its pill cannot be cleared. */
   required?: boolean
@@ -23,6 +24,7 @@ export type FilterModel = Record<string, FilterValue | undefined>
 
 const props = withDefaults(defineProps<{
   groups: FilterGroup[]
+  variant?: 'library' | 'directory' | 'plaza'
   modelValue: FilterModel
   /** Value of each group when nothing is filtered; missing keys mean '' / []. */
   defaults?: FilterModel
@@ -61,14 +63,14 @@ const draft = ref<FilterModel>({})
 const trigger = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
 const pos = ref({ top: 0, left: 0, max: 480 })
-const WIDTH = 280
+const width = computed(() => props.variant === 'library' ? 294 : props.variant === 'directory' ? 320 : props.variant === 'plaza' ? 304 : 280)
 
 function place() {
   const el = trigger.value
   if (!el) return
   const r = el.getBoundingClientRect()
-  const left = Math.min(Math.max(8, r.right - WIDTH), window.innerWidth - WIDTH - 8)
-  const top = r.bottom + 8
+  const left = Math.min(Math.max(8, r.right - width.value), window.innerWidth - width.value - 8)
+  const top = r.bottom + (props.variant === 'library' ? 4 : 8)
   pos.value = { top, left, max: Math.max(220, window.innerHeight - top - 12) }
 }
 function show() {
@@ -145,28 +147,30 @@ defineExpose({ show, close, activeCount })
 </script>
 
 <template>
-  <span class="fp">
+  <span class="fp" :data-variant="variant">
     <button ref="trigger" type="button" class="fp-trigger" :class="{ 'is-open': open, 'is-active': activeCount > 0 }"
       :disabled="disabled" aria-haspopup="dialog" :aria-expanded="open" :aria-controls="open ? uid : undefined"
       :aria-label="triggerLabel" :title="triggerLabel" @click="toggle">
       <KxzIcon name="filter" size="16px" />
+      <span v-if="variant === 'directory'">{{ t('bankShare.filter.label') }}</span>
       <span v-if="activeCount > 0" class="fp-dot" aria-hidden="true" />
     </button>
     <Teleport to="body">
       <Transition name="fp-backdrop"><div v-if="open" class="fp-backdrop" aria-hidden="true" @click="close()" /></Transition>
       <Transition name="fp-pop">
-        <div v-if="open" :id="uid" ref="panel" class="fp-panel" role="dialog" :aria-label="label || t('bankShare.filter.label')"
-          :style="{ '--fp-top': pos.top + 'px', '--fp-left': pos.left + 'px', '--fp-max': pos.max + 'px' }" @keydown="onKey">
+        <div v-if="open" :id="uid" ref="panel" class="fp-panel" :data-variant="variant" role="dialog" :aria-label="label || t('bankShare.filter.label')"
+          :style="{ '--fp-width': width + 'px', '--fp-top': pos.top + 'px', '--fp-left': pos.left + 'px', '--fp-max': pos.max + 'px' }" @keydown="onKey">
           <span class="fp-grab" aria-hidden="true" />
           <div class="fp-body">
             <section v-for="g in shown" :key="g.key" class="fp-group" :aria-labelledby="`${uid}-${g.key}`">
+              <span v-if="g.note" class="fp-note">{{ g.note }}</span>
               <h3 :id="`${uid}-${g.key}`" class="fp-group__label">{{ g.label }}</h3>
               <t-select v-if="g.type === 'select'" class="fp-select" size="medium" :model-value="(draft[g.key] as string) || undefined"
                 :options="g.options.map(o => ({ value: o.value, label: o.count == null ? o.label : `${o.label}（${o.count}）`, disabled: o.disabled }))"
                 :placeholder="g.placeholder" :clearable="!g.required" :aria-label="g.label"
                 :popup-props="{ attach: selectAttach, overlayClassName: 'fp-select-popup' }"
                 @change="(v: unknown) => setSelect(g, v)" />
-              <div v-else class="fp-pills" role="group" :aria-labelledby="`${uid}-${g.key}`">
+              <div v-else class="fp-pills" :data-choice="g.type" role="group" :aria-labelledby="`${uid}-${g.key}`">
                 <button v-for="o in g.options" :key="o.value" type="button" class="fp-pill" :class="{ 'is-on': picked(g, o.value) }"
                   :aria-pressed="picked(g, o.value)" :disabled="o.disabled" @click="pick(g, o.value)">
                   <span>{{ o.label }}</span><span v-if="o.count != null" class="fp-pill__count">{{ o.count }}</span>
@@ -196,7 +200,7 @@ defineExpose({ show, close, activeCount })
 @keyframes fp-dot-in{from{transform:scale(0)}to{transform:scale(1)}}
 
 .fp-backdrop{display:none}
-.fp-panel{position:fixed;top:var(--fp-top);left:var(--fp-left);z-index:var(--z-popover);width:280px;max-height:var(--fp-max);display:flex;flex-direction:column;box-sizing:border-box;background:var(--app-surface);color:var(--app-ink);border:1px solid var(--app-line);border-radius:var(--app-radius-xl);box-shadow:var(--app-shadow-pop);transform-origin:top right}
+.fp-panel{position:fixed;top:var(--fp-top);left:var(--fp-left);z-index:var(--z-popover);width:var(--fp-width);max-height:var(--fp-max);display:flex;flex-direction:column;box-sizing:border-box;background:var(--app-surface);color:var(--app-ink);border:1px solid var(--app-line);border-radius:var(--app-radius-xl);box-shadow:var(--app-shadow-pop);transform-origin:top right}
 .fp-grab{display:none}
 .fp-body{display:grid;gap:var(--app-space-4);padding:var(--app-space-4) var(--app-space-4) var(--app-space-3);overflow:auto;min-height:0}
 .fp-group{display:grid;gap:var(--app-space-2);min-width:0}
@@ -219,6 +223,38 @@ defineExpose({ show, close, activeCount })
 .fp-pop-leave-active{transition:opacity var(--app-motion-instant) var(--app-ease-out),transform var(--app-motion-instant) var(--app-ease-out)}
 .fp-pop-enter-from,.fp-pop-leave-to{opacity:0;transform:translateY(-4px) scale(.97)}
 
+[data-variant] .fp-trigger{border-color:var(--kx-edge);border-radius:var(--app-radius-lg);width:36px;height:36px}
+[data-variant="directory"] .fp-trigger{display:inline-flex;align-items:center;gap:6px;width:auto;padding-inline:12px;font:500 var(--app-text-base)/22px var(--kx-font)}
+.fp-panel[data-variant]{border-radius:var(--app-radius-xl);box-shadow:var(--kx-shadow)}
+.fp-panel[data-variant] .fp-group__label{font:500 var(--app-text-sm)/20px var(--kx-font)}
+.fp-panel[data-variant] .fp-pill{gap:8px;min-height:32px;padding:0 8px;border:0;border-radius:var(--app-radius-sm);font:500 var(--app-text-sm)/20px var(--kx-font)}
+.fp-panel[data-variant] .fp-pill.is-on{color:var(--kx-jade);background:var(--kx-on)}
+.fp-note{border-top:1px solid var(--kx-line);padding-top:12px;color:var(--kx-note);font:400 var(--app-text-sm)/20px var(--kx-font)}
+.fp-panel[data-variant="directory"] .fp-group__label{font:550 var(--app-text-base)/22px var(--kx-font)}
+.fp-panel[data-variant="directory"] .fp-pills{gap:4px}
+.fp-panel[data-variant="library"] .fp-body{padding:6px;gap:12px}
+.fp-panel[data-variant="library"] .fp-group{gap:4px}
+.fp-panel[data-variant="library"] .fp-group__label{padding:4px 8px 0}
+.fp-panel[data-variant="library"] .fp-pills{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 4px}
+.fp-panel[data-variant="library"] .fp-pill::before{content:'';flex:none;box-sizing:border-box;width:16px;height:16px;border:1px solid var(--kx-edge);border-radius:var(--app-radius-xs);background:var(--kx-paper)}
+.fp-panel[data-variant="library"] .fp-pill.is-on::before{border:4px solid var(--kx-jade);background:var(--kx-jade);box-shadow:inset 0 0 0 2px var(--kx-paper)}
+.fp-panel[data-variant="library"] [data-choice="single"] .fp-pill::before{border-radius:50%}
+.fp-panel[data-variant="library"] [data-choice="single"] .fp-pill.is-on::before{border-width:5px;background:var(--kx-paper)}
+.fp-panel[data-variant="library"] .fp-pill__count{margin-left:auto}
+@media(min-width:481px){
+  .fp-panel[data-variant="directory"] .fp-apply,.fp-panel[data-variant="directory"] .fp-reset{min-height:32px}
+  .fp-panel[data-variant="plaza"]{max-height:min(var(--fp-max),460px,calc(100vh - 176px))}
+  .fp-panel[data-variant="plaza"] .fp-group__label{font-weight:600}
+  .fp-panel[data-variant="plaza"] .fp-body{padding:16px;gap:16px}
+  .fp-panel[data-variant].fp-pop-enter-active{transition:opacity var(--app-motion-base) var(--kx-ease),transform var(--app-motion-base) var(--kx-ease)}
+  .fp-panel[data-variant].fp-pop-leave-active{transition:opacity var(--app-motion-instant) var(--kx-ease),transform var(--app-motion-instant) var(--kx-ease)}
+  .fp-panel[data-variant].fp-pop-enter-from,.fp-panel[data-variant].fp-pop-leave-to{transform:translateY(-4px)}
+  .fp-panel[data-variant="plaza"].fp-pop-enter-from{transform:translateY(6px)}
+}
+@media(pointer:coarse){
+  [data-variant] .fp-trigger{min-width:44px;min-height:44px}
+  .fp-panel[data-variant] .fp-pill{min-height:44px}
+}
 @media (max-width:480px){
   .fp-backdrop{display:block;position:fixed;inset:0;z-index:var(--z-popover);background:rgba(var(--app-ink-rgb), 0.28)}
   .fp-backdrop-enter-active,.fp-backdrop-leave-active{transition:opacity var(--app-motion-base) var(--app-ease-out)}

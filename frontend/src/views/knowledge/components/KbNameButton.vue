@@ -5,7 +5,7 @@ defineProps<{ name: string; switchable?: boolean }>()
 <template>
   <button type="button" class="breadcrumb-link" :title="name">
     <span class="name-text">{{ name }}</span>
-    <KxzIcon v-if="switchable" name="chevron-down" size="16px" aria-hidden="true" />
+    <KxzIcon v-if="switchable" name="chevron-down" size="18px" aria-hidden="true" />
   </button>
 </template>
 

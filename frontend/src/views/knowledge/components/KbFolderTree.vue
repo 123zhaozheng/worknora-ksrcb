@@ -260,7 +260,8 @@ watch(
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  width: clamp(172px, 19cqi, 220px);
+  width: 208px;
+  box-sizing: border-box;
   min-height: 0;
   padding-inline: var(--app-space-2);
   border-inline-end: 1px solid var(--app-line);
@@ -353,7 +354,7 @@ watch(
   gap:var(--app-space-1);
   box-sizing: border-box;
   width: 100%;
-  height: 32px;
+  height: 36px;
   margin-bottom:2px;
   padding:0 4px 0 calc(4px + min(var(--kb-folder-depth, 0), var(--kb-folder-indent-max)) * var(--kb-folder-indent));
   border-radius: var(--app-radius-sm);
@@ -376,7 +377,7 @@ watch(
   }
 
   &.active {
-    min-height: 32px;
+    min-height: 36px;
     background: var(--app-selected);
     height: auto;
     padding-block: var(--app-space-1);

@@ -702,7 +702,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SettingDrawer :visible="true" :title="$t('modelSettings.service.fetch.title')" :description="connectionName"
+  <SettingDrawer class="bank-config-drawer" :visible="true" :title="$t('modelSettings.service.fetch.title')" :description="connectionName"
     width="680px" :resizable="false"
     :z-index="2300" :cancel-disabled="saving" :close-on-overlay-click="!saving" :close-on-esc-keydown="!saving"
     @update:visible="(value: boolean) => { if (!value) requestClose() }">
@@ -950,6 +950,7 @@ onBeforeUnmount(() => {
   font-size: var(--app-text-sm);
   line-height: 1.55;
 }
+.key-box { background: var(--kx-bg); border-radius: var(--app-radius-xl); padding: 16px; }
 .key-box,
 .tab-body {
   display: grid;
@@ -996,17 +997,17 @@ onBeforeUnmount(() => {
   display: flex;
   align-items: center;
   gap: var(--app-space-2);
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 var(--app-space-2);
   border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
-  background: var(--app-bg);
+  border-radius: var(--app-radius-lg);
+  background: var(--kx-paper);
   color: var(--app-ink-2);
 }
 
 .list-tools { flex-wrap: wrap; color: var(--app-ink-2); }
 .list-tools > span { margin-right: auto; }
-.field { display: grid; gap: var(--app-space-1); min-width: 0; color: var(--app-ink-2); }
+.field { display: grid; gap: 6px; min-width: 0; color: var(--app-ink-2); }
 .field > span { color: var(--app-ink); font-weight: 500; }
 .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--app-space-3); }
 input:not([type=checkbox]),
@@ -1015,11 +1016,11 @@ textarea {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 var(--app-space-3);
   border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
-  background: var(--app-bg);
+  border-radius: var(--app-radius-lg);
+  background: var(--kx-paper);
   color: var(--app-ink);
   font: inherit;
 }
@@ -1037,7 +1038,7 @@ textarea {
 select { cursor: pointer; }
 input:disabled,
 select:disabled,
-button:disabled { opacity: .55; cursor: default; }
+button:disabled { opacity: .46; cursor: default; }
 input[type=checkbox]:focus-visible,
 button:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
 .model-input {
@@ -1049,8 +1050,8 @@ button:focus-visible { outline: 2px solid var(--app-focus-border); outline-offse
   min-height: 36px;
   padding: var(--app-space-1) var(--app-space-2);
   border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
-  background: var(--app-bg);
+  border-radius: var(--app-radius-lg);
+  background: var(--kx-paper);
   color: var(--app-ink);
 }
 .model-input input:not([type=checkbox]) {
@@ -1062,7 +1063,7 @@ button:focus-visible { outline: 2px solid var(--app-focus-border); outline-offse
   font-weight: 400;
 }
 .model-input.disabled { cursor: default; }
-.model-input.disabled .model-mark { opacity: .55; }
+.model-input.disabled .model-mark { opacity: .46; }
 .purpose-select {
   position: relative;
   display: inline-flex;
@@ -1086,7 +1087,7 @@ button:focus-visible { outline: 2px solid var(--app-focus-border); outline-offse
   pointer-events: none;
   transform: translateY(-50%);
 }
-.purpose-select.disabled .purpose-icon { opacity: .55; }
+.purpose-select.disabled .purpose-icon { opacity: .46; }
 .field .purpose-select,
 .field .purpose-select select { width: 100%; }
 .primary-btn,
@@ -1097,8 +1098,8 @@ button:focus-visible { outline: 2px solid var(--app-focus-border); outline-offse
   min-height: 32px;
   padding: 0 var(--app-space-3);
   border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
-  background: var(--app-bg);
+  border-radius: var(--app-radius-lg);
+  background: var(--kx-paper);
   color: var(--app-ink);
   font: inherit;
   font-weight: 500;
@@ -1127,7 +1128,7 @@ button:focus-visible { outline: 2px solid var(--app-focus-border); outline-offse
 .warning,
 .error-box {
   padding: var(--app-space-2) var(--app-space-3);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
 }
 .warning {
   background: var(--app-status-pending-bg);
@@ -1160,7 +1161,7 @@ button:focus-visible { outline: 2px solid var(--app-focus-border); outline-offse
   box-sizing: border-box;
   min-width: 0;
   min-height: 56px;
-  padding: 3px var(--app-space-1);
+  padding: 14px 12px;
 }
 .candidate + .candidate { border-top: 1px solid var(--app-line); }
 .candidate.selected {
@@ -1261,7 +1262,7 @@ button:focus-visible { outline: 2px solid var(--app-focus-border); outline-offse
 .added-purpose .badge { padding-block: 0; line-height: 20px; }
 .empty-row,
 .empty-state { padding: var(--app-space-4); text-align: center; }
-.manual { gap: var(--app-space-3); }
+.manual { gap: 16px; }
 @container (max-width: 520px) {
   .field-grid { grid-template-columns: minmax(0, 1fr); }
   .candidate-head { flex-wrap: wrap; }

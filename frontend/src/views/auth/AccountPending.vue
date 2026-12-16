@@ -29,9 +29,9 @@ async function leave() {
 </script>
 <template>
   <main class="pending-account auth-screen">
+    <AuthBrandPanel />
     <section class="auth-stack" aria-labelledby="pending-title">
       <div class="auth-frame">
-        <AuthBrandPanel />
         <h1 id="pending-title">{{ t('bankAdmin.pending.title') }}</h1>
         <p>{{ t('bankAdmin.pending.desc') }}</p>
         <div class="pending-account__actions">

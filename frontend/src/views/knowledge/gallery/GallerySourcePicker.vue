@@ -281,7 +281,9 @@ function formatTime(raw: string): string {
 .gsp-panel {
   display: flex;
   flex-direction: column;
-  width: 360px;
+  width: 320px;
+  max-height: min(360px, calc(100vh - 16px));
+  overflow-y: auto;
   max-width: calc(100vw - 32px);
   padding: 16px;
   box-sizing: border-box;
@@ -378,7 +380,7 @@ function formatTime(raw: string): string {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
+  min-height: 36px;
   padding: 0 8px;
   border-radius: var(--app-radius-sm);
   cursor: pointer;

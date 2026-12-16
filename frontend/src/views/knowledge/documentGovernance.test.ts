@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import test, { type TestContext } from 'node:test'
 import { compileScript, parse } from '@vue/compiler-sfc'
 import * as vue from 'vue'
+import { restoreDialogFocus } from '../../composables/useCompactViewport.ts'
 import { renderToString } from 'vue/server-renderer'
 import type { Governance, GovernanceChange } from '../../api/bankGovernance.ts'
 import { fixture, flush } from '../../test-utils/vueFixture.ts'
@@ -51,6 +52,7 @@ for (const department of [false, true]) {
     }))
     const get = context.mock.fn(async (_url: string) => ({ success: true, data: modelUsage }))
     const { vm } = fixture(context).component(new URL('./CreateLibraryDialog.vue', import.meta.url), {
+      '@/composables/useCompactViewport': { restoreDialogFocus },
       'vue-router': { useRouter: () => ({ resolve: () => ({ href: '/platform/settings?section=models' }) }) },
       '@/stores/auth': { useAuthStore: () => ({ currentUserId: 'owner' }) },
       '@/utils/request': { get },

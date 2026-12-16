@@ -61,9 +61,9 @@ const desc = computed(() => app.value ? t(`bankAdmin.status.${app.value.status}D
 
 <template>
   <main class="status-page auth-screen">
+    <AuthBrandPanel />
     <section class="status-page__main auth-stack" aria-labelledby="status-title">
       <div class="status-card auth-frame">
-        <AuthBrandPanel />
         <div class="status-card__head">
           <div>
             <h1 id="status-title">{{ t('bankAdmin.status.title') }}</h1>
@@ -110,16 +110,16 @@ const desc = computed(() => app.value ? t(`bankAdmin.status.${app.value.status}D
 
 <style scoped src="./authFrame.css"></style>
 <style scoped>
-.status-card__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--app-space-2); }
+.status-card__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 12px; }
 .status-card__sub { margin: var(--app-space-1) 0 0; color: var(--app-ink-2); font-size: var(--app-text-sm); font-variant-numeric: tabular-nums; }
 .status-desc { margin: var(--app-space-4) 0; color: var(--app-ink-2); font-size: var(--app-text-base); line-height: 22px; }
 .status-steps { margin-bottom: var(--app-space-4); }
 .status-grid {
   display: grid;
   grid-template-columns: repeat(2,minmax(0,1fr));
-  gap: var(--app-space-3) var(--app-space-4);
+  gap: 10px;
   margin: 0;
-  padding: var(--app-space-4) 0 0;
+  padding: 14px 0 0;
   border-top: 1px solid var(--app-line);
 }
 .status-grid .wide { grid-column: 1 / -1; }
@@ -130,7 +130,7 @@ dd { margin: 2px 0 0; color: var(--app-ink); overflow-wrap: anywhere; line-heigh
 .status-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--app-space-2); margin-top: var(--app-space-4); }
 .status-actions__note { color: var(--app-ink-2); font-size: var(--app-text-sm); }
 .status-skeleton { display: grid; gap: var(--app-space-3); margin-top: var(--app-space-4); }
-.status-skeleton span { display: block; height: 14px; }
+.status-skeleton span { display: block; height: 12px; }
 .status-notice { display: flex; gap: var(--app-space-2); align-items: flex-start; margin-top: var(--app-space-4); padding: var(--app-space-3); border-radius: var(--app-radius-lg); background: var(--app-sidebar); color: var(--app-ink-2); }
 .status-notice p { margin: 0; line-height: 22px; }
 </style>

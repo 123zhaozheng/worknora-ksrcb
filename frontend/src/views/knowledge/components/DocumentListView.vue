@@ -395,7 +395,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
         </div>
 
         <div class="cell cell-status" role="cell">
-          <StatusBadge v-if="item.parse_status === 'completed' && documentStatus(item)" :label="documentStatus(item)" :title="item.valid_through ? '有效至 ' + item.valid_through : undefined" />
+          <StatusBadge v-if="item.parse_status === 'completed' && documentStatus(item)" :label="documentStatus(item)"
+            :icon="documentStatus(item) === '即将到期' ? 'error-circle' : documentStatus(item).startsWith('待') ? 'time' : undefined" :title="item.valid_through ? '有效至 ' + item.valid_through : undefined" />
           <template v-else-if="statusByRow.get(item.id) as StatusInfo | undefined">
             <StatusBadge v-if="statusByRow.get(item.id)!.label !== '--'"
               :label="statusByRow.get(item.id)!.label" :tone="parseBadgeTone(item, statusByRow.get(item.id)!)"
@@ -523,7 +524,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   display: flex;
   flex-direction: column;
   width: 100%;
-  --document-check-col: 24px;
+  --document-check-col: 20px;
   --document-action-col: 36px;
   min-width: 0;
   background: var(--app-surface);
@@ -534,10 +535,10 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 .doc-list-header,
 .doc-list-row {
   display: grid;
-  grid-template-columns: var(--document-check-col) minmax(0, 1fr) minmax(72px, 16%) minmax(92px, 14%) 112px var(--document-action-col);
+  grid-template-columns: var(--document-check-col) minmax(0, 1fr) 16% 14% 128px var(--document-action-col);
   align-items: center;
-  column-gap: var(--app-space-2);
-  padding-inline: var(--app-space-4);
+  column-gap: 8px;
+  padding-inline: 16px;
 }
 
 .doc-list-sticky-sentinel {
@@ -552,7 +553,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   position: sticky;
   top: 0;
   z-index: 3;
-  min-height: 36px;
+  min-height: 40px;
   font-size: var(--app-text-sm);
   font-weight: 500;
   font-family: var(--app-font-family);
@@ -653,8 +654,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 
 .doc-list-row {
   position: relative;
-  min-height: 56px;
-  padding-block: var(--app-space-2);
+  min-height: 64px;
+  padding-block: 8px;
   box-sizing: border-box;
   border-bottom: 1px solid var(--app-line);
   font-size: var(--app-text-base);
@@ -717,7 +718,9 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   }
 
   :deep(.t-checkbox__input) {
-    margin:0;
+    width: 16px;
+    height: 16px;
+    margin: 0;
   }
 
   :deep(.t-checkbox__input-wrapper) {
@@ -725,18 +728,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   }
 }
 
-.row-file-icon-wrap {
-  flex-shrink: 0;
-  width: 32px;
-  height: 38px;
-  border-radius: var(--app-radius-sm);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 26px;
-  background: transparent;
-  color: var(--td-text-color-secondary);
-}
+.cell-status :deep(.status-badge) { font: var(--app-text-sm)/20px var(--kx-font); gap: 6px; }
+.cell-status :deep(.status-badge svg) { width: 14px; height: 14px; }
 
 .row-file-text {
   flex: 1;
@@ -748,12 +741,9 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 
 .row-file-name {
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: var(--app-text-base);
-  font-weight: 500;
-  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font: 600 var(--app-text-label)/24px var(--kx-font);
   text-align: left;
   border: 0;
   padding:0;
@@ -772,8 +762,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  font-size: var(--app-text-sm);
-  color: var(--td-text-color-placeholder);
+  font: var(--app-text-sm)/20px var(--kx-font);
+  color: var(--kx-sub);
 }
 
 .row-file-folder {
@@ -819,14 +809,12 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   flex: 0 0 auto;
   max-width: min(180px, 100%);
   box-sizing: border-box;
-  padding:2px var(--app-space-2);
+  padding: 2px 6px;
   border: 0;
-  border-radius: var(--app-radius-xs);
-  background: var(--td-bg-color-secondarycontainer);
+  border-radius: var(--app-radius-segment);
+  background: var(--kx-hover);
   color: var(--td-text-color-secondary);
-  font: inherit;
-  font-size: var(--app-text-sm);
-  line-height: 18px;
+  font: var(--app-text-xs)/18px var(--kx-font);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -839,14 +827,12 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   display: inline-flex;
   align-items: center;
   gap:var(--app-space-1);
-  padding:2px var(--app-space-2);
+  padding: 2px 6px;
   border: 1px dashed var(--td-component-stroke);
   border-radius: var(--app-radius-xs);
   background: transparent;
   color: var(--td-text-color-placeholder);
-  font: inherit;
-  font-size: var(--app-text-sm);
-  line-height: 18px;
+  font: var(--app-text-xs)/18px var(--kx-font);
   white-space: nowrap;
   cursor: pointer;
   transition: color var(--app-motion-fast) ease, border-color var(--app-motion-fast) ease, background var(--app-motion-fast) ease;
@@ -862,8 +848,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   &:hover { background: var(--td-bg-color-container-hover); }
 }
 .row-more-btn {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -892,14 +878,14 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   gap:var(--app-space-1);
 }
 .meta-sep { opacity: 0.6; }
-.doc-list-row.selected { background: var(--app-selection-bg); }
+.doc-list-row.selected { background: var(--kx-on); }
 .row-file-name:focus-visible,
 .row-file-folder:focus-visible,
 .row-more-btn:focus-visible,
 .row-tag:focus-visible,
 .row-tag-add:focus-visible {
   outline: 2px solid var(--app-focus-border);
-  outline-offset: 3px;
+  outline-offset: 2px;
   border-radius: var(--app-radius-xs);
 }
 .doc-list-header,.doc-list-row { box-sizing: border-box; }
@@ -918,34 +904,31 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 .doc-list-row.selected .row-file-name { font-weight: 600; }
 .is-readonly { --document-action-col: 0px; }
 .no-selection { --document-check-col: 0px; }
-@container doc-card-area (max-width: 735px) {
+@media (max-width:1180px) {
+  .doc-list-header,.doc-list-row { grid-template-columns: var(--document-check-col) minmax(0,1fr) 16% minmax(92px,14%) var(--document-action-col); }
+  .cell-updated { display: none; }
+}
+@media (max-width:1000px) {
+  .doc-list-header,.doc-list-row { grid-template-columns: var(--document-check-col) minmax(0,1fr) minmax(92px,max-content) var(--document-action-col); }
+  .cell-tags { display: none; }
+}
+@container doc-card-area (max-width: 715px) {
   .doc-list-header,.doc-list-row {
     grid-template-columns: var(--document-check-col) minmax(0,1fr) minmax(92px,max-content) var(--document-action-col);
-    gap: var(--app-space-1) var(--app-space-2);
-    padding-inline: var(--app-space-3);
+    padding-inline: 8px;
   }
-  .doc-list-header .cell-tags, .doc-list-header .cell-updated { display: none; }
-  .doc-list-row .cell-check { grid-column: 1; grid-row: 1; }
-  .doc-list-row .cell-name { grid-column: 2; grid-row: 1; align-items: flex-start; }
-  .doc-list-row .cell-tags { grid-column: 2; grid-row: 2; }
-  .doc-list-row .cell-tags:empty { display: none; }
-  .cell-status { grid-column: 3; grid-row: 1; }
-  .doc-list-row .cell-updated { grid-column: 3; grid-row: 2; }
-  .cell-actions { grid-column: 4; grid-row: 1; }
+  .cell-tags,.cell-updated { display: none; }
   .row-file-meta { flex-wrap: wrap; white-space: normal; }
 }
-@container doc-card-area (max-width: 480px) {
+@media (max-width:860px) {
   .doc-list-header,.doc-list-row {
     grid-template-columns: var(--document-check-col) minmax(0, 1fr) var(--document-action-col);
-    padding-inline: var(--app-space-2);
+    padding-inline: 8px;
   }
   .doc-list-header .cell-status { display: none; }
   .doc-list-row .cell-status { grid-column: 2; grid-row: 2; }
-  .doc-list-row .cell-tags { grid-column: 2 / -1; grid-row: 3; }
-  .doc-list-row .cell-updated { grid-column: 2 / -1; grid-row: 4; justify-content: flex-start; }
-  .cell-actions { grid-column: 3; }
-  .row-file-name { white-space: normal; overflow-wrap: anywhere; }
-  .row-file-meta { gap: var(--app-space-1); }
+  .cell-actions { grid-column: 3; grid-row: 1; }
+  .row-file-meta { gap: 4px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .doc-folder-tile,.doc-folder-tile__icon,.row-file-folder,.row-tag-add { transition: none; }

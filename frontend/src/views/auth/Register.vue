@@ -106,9 +106,9 @@ async function onSubmit(ctx: SubmitContext) {
 
 <template>
   <main class="register-page auth-screen">
+    <AuthBrandPanel />
     <section class="register-page__main auth-stack" aria-labelledby="register-title">
       <div class="register-card auth-frame">
-        <AuthBrandPanel />
         <h1 id="register-title">{{ firstAdmin ? t('bankAdmin.register.titleFirstAdmin') : t('bankAdmin.register.title') }}</h1>
 
         <div v-if="checking && !options" class="register-state" role="status"><t-loading size="small" />{{ t('bankAdmin.register.checking') }}</div>
@@ -142,7 +142,7 @@ async function onSubmit(ctx: SubmitContext) {
               <t-input v-model="form.email" :placeholder="t('bankAdmin.register.emailPlaceholder')" autocomplete="email" :maxlength="255" />
             </t-form-item>
             <t-form-item v-if="employee" :label="t('bankAdmin.register.department')" name="department_id" class="register-form__dept">
-              <t-select v-model="form.department_id" :options="departmentOptions" filterable :aria-label="t('bankAdmin.register.department')" :placeholder="t('bankAdmin.register.departmentPlaceholder')" />
+              <t-select v-model="form.department_id" :options="departmentOptions" filterable :popup-props="{overlayClassName:'kx-registration-options'}" :aria-label="t('bankAdmin.register.department')" :placeholder="t('bankAdmin.register.departmentPlaceholder')" />
             </t-form-item>
             <p v-if="hint" class="register-hint" role="status"><KxzIcon :name="picked ? 'user-checked' : 'info-circle'" size="14px" aria-hidden="true" />{{ hint }}</p>
             <t-form-item :label="t('bankAdmin.register.password')" name="password" :help="complex ? t('bankAdmin.register.passwordRuleComplex') : t('bankAdmin.register.passwordRuleSimple')">
@@ -165,10 +165,13 @@ async function onSubmit(ctx: SubmitContext) {
 <style scoped src="./authFrame.css"></style>
 <style scoped>
 .register-card__sub { margin: var(--app-space-1) 0 0; color: var(--app-ink-2); font-size: var(--app-text-sm); line-height: 20px; }
-.register-form { margin-top: var(--app-space-4); }
-.register-form :deep(.t-form__item) { margin-bottom: var(--app-space-3); scroll-margin-block: var(--app-space-3); }
-.register-form :deep(.t-form__label) { font-weight: 500; color: var(--app-ink); padding-bottom: var(--app-space-1); }
-.register-form :deep(.t-input), .register-form :deep(.t-select .t-input) { height: 40px; }
+.register-form { --field-gap: 16px; margin-top: 24px; }
+@media (max-height:800px) and (min-width:1080px) {
+  .register-form { --field-gap: 10px; margin-top: 18px; }
+}
+.register-form :deep(.t-form__item) { margin-bottom: var(--field-gap); scroll-margin-block: var(--app-space-3); }
+.register-form :deep(.t-form__label) { font-weight: 500; color: var(--app-ink); height: auto; padding-bottom: 6px; line-height: 20px; }
+.register-form :deep(.t-input), .register-form :deep(.t-select .t-input) { height: 44px; }
 .register-form :deep(.t-form__controls > .t-input__extra) { position: static; white-space: normal; }
 .register-form :deep(.t-input__help), .register-form :deep(.t-form__help) { color: var(--app-ink-2); font-size: var(--app-text-sm); }
 .register-hint, .register-error, .register-state, .register-notice {
@@ -180,16 +183,22 @@ async function onSubmit(ctx: SubmitContext) {
   font-size: var(--app-text-sm);
   line-height: 20px;
 }
-.register-hint { margin-bottom: var(--app-space-3); }
+.register-hint { margin: calc(4px - var(--field-gap)) 0 var(--field-gap); }
 .register-hint .t-icon, .register-error .t-icon { flex: none; margin-top: 2px; }
 .register-error { color: var(--app-status-danger); }
-.register-submit { margin-top: var(--app-space-2); height: 40px; }
+.register-submit { margin-top: var(--app-space-2); height: 44px; }
 .register-state, .register-notice { margin-top: var(--app-space-4); }
 .register-state--block { flex-direction: column; }
 .register-notice { background: var(--app-sidebar); border-radius: var(--app-radius-lg); padding: var(--app-space-3); }
 .register-notice strong { color: var(--app-ink); }
 .register-notice p, .register-state p { margin: 0; }
-@media (max-width:480px) {
-  .register-form :deep(.t-input), .register-form :deep(.t-select .t-input), .register-submit { height: 44px; }
+.register-form :deep(.t-input__inner) { font-size: var(--app-text-lg); }
+:global(.kx-registration-options .t-popup__content) {
+  max-height: 226px;
+  overflow-y: auto;
+  padding: 4px;
+  border-radius: var(--app-radius-inset);
+  border: 1px solid var(--kx-line);
+  box-shadow: var(--kx-shadow);
 }
 </style>

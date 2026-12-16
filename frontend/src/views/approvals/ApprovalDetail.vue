@@ -136,10 +136,12 @@ defineExpose({ reload: load })
         <header class="approval-detail__head">
           <div class="approval-detail__eyebrow">
             <span class="approval-detail__kind"><KxzIcon :name="KIND_ICON[detail.kind]" size="14px" aria-hidden="true" />{{ heading }}</span>
-            <StatusPill :status="detail.status" />
-            <StatusPill v-if="detail.escalated && pending" status="pending" :label="t('bankAdmin.approvals.escalated')" />
+            <StatusPill inline :status="detail.status" />
+            <StatusPill inline v-if="detail.escalated && pending" status="pending" :label="t('bankAdmin.approvals.escalated')" />
           </div>
-          <h2 id="approval-detail-title">{{ title || heading }}</h2>
+          <h2 id="approval-detail-title">{{ title || heading }}
+            <span v-if="share" class="num">{{ t('bankAdmin.approvals.documentsValue', { count: share.kb.document_count }) }}</span>
+          </h2>
           <p v-if="pending || detail.decided_at" class="approval-detail__sub">
             <template v-if="pending">{{ t('bankAdmin.approvals.waitingFor', { names: approverNames }) }}</template>
             <template v-else-if="share?.decided_by_name && share.decided_at">{{ t('bankAdmin.approvals.decidedBy', { name: share.decided_by_name, at: formatDateTime(share.decided_at) }) }}</template>
@@ -153,12 +155,16 @@ defineExpose({ reload: load })
           <div><dt>{{ t('bankAdmin.approvals.email') }}</dt><dd>{{ reg.email }}</dd></div>
           <div><dt>{{ t('bankAdmin.approvals.createdAt') }}</dt><dd class="num">{{ formatDateTime(reg.created_at) }}</dd></div>
         </dl>
-        <dl v-else-if="share" class="approval-grid">
-          <div><dt>{{ t('bankAdmin.approvals.library') }}</dt><dd>{{ share.kb.name }}</dd></div>
-          <div><dt>{{ t('bankAdmin.approvals.documents') }}</dt><dd class="num">{{ t('bankAdmin.approvals.documentsValue', { count: share.kb.document_count }) }}</dd></div>
+        <div v-else-if="share" class="approval-target">
+          <span>{{ t('bankAdmin.approvals.target') }}</span>
+          <strong>{{ targetText }}</strong>
+          <div class="approval-target__level">
+            <span>{{ t('bankAdmin.approvals.level') }}</span>
+            <AccessLevelTag :level="share.level" exact hint />
+          </div>
+        </div>
+        <dl v-if="share" class="approval-grid">
           <div><dt>{{ t('bankAdmin.approvals.applicant') }}</dt><dd>{{ share.applicant.name }}<span v-if="share.applicant.department_name" class="muted"> · {{ share.applicant.department_name }}</span></dd></div>
-          <div><dt>{{ t('bankAdmin.approvals.target') }}</dt><dd>{{ targetText }}</dd></div>
-          <div><dt>{{ t('bankAdmin.approvals.level') }}</dt><dd><AccessLevelTag :level="share.level" exact hint /></dd></div>
           <div v-if="share.decided_level && share.decided_level !== share.level"><dt>{{ t('bankAdmin.approvals.decidedLevel') }}</dt><dd><AccessLevelTag :level="share.decided_level" exact hint /></dd></div>
           <div><dt>{{ t('bankAdmin.approvals.watermark') }}</dt><dd>{{ share.watermark ? t('bankAdmin.approvals.on') : t('bankAdmin.approvals.off') }}</dd></div>
           <div><dt>{{ t('bankAdmin.approvals.reshare') }}</dt><dd>{{ share.reshare ? t('bankAdmin.approvals.allowed') : t('bankAdmin.approvals.notAllowed') }}</dd></div>
@@ -174,7 +180,7 @@ defineExpose({ reload: load })
 
         <template v-if="steps.length">
           <h3 class="approval-detail__section">{{ t('bankAdmin.approvals.timeline') }}</h3>
-          <ApprovalTimeline :steps="steps" />
+          <ApprovalTimeline :steps="steps" horizontal />
         </template>
       </template>
     </div>
@@ -182,8 +188,8 @@ defineExpose({ reload: load })
     <form v-if="detail && decidable" class="approval-decide" @submit.prevent="approve">
       <div v-if="share" class="approval-adjust">
         <label class="approval-inline">
-          <span>{{ t('bankAdmin.approvals.adjustLevel') }}</span>
-          <t-select v-model="level" :options="levelOptions" :aria-label="t('bankAdmin.approvals.adjustLevel')" />
+          <span>{{ locale.startsWith('zh') ? '通过后权限' : t('bankAdmin.approvals.adjustLevel') }}</span>
+          <t-select v-model="level" :popup-props="{ overlayInnerStyle: { width: '160px' } }" :options="levelOptions" :aria-label="t('bankAdmin.approvals.adjustLevel')" />
         </label>
         <span v-if="share.watermark" class="approval-watermark-lock" :title="t('bankAdmin.approvals.forceWatermarkHint')">
           <KxzIcon name="lock-on" size="14px" aria-hidden="true" />{{ t('bankAdmin.approvals.forceWatermark') }} · {{ t('bankAdmin.approvals.on') }}
@@ -210,7 +216,7 @@ defineExpose({ reload: load })
       </div>
     </form>
     <div v-else-if="detail && withdrawable" class="approval-decide approval-decide--plain">
-      <t-popconfirm :content="t('bankAdmin.approvals.withdrawConfirm')" @confirm="withdraw">
+      <t-popconfirm :popup-props="{ overlayInnerStyle: { width:'280px', padding:'16px', borderRadius:'var(--app-radius-xl)' } }" :content="t('bankAdmin.approvals.withdrawConfirm')" @confirm="withdraw">
         <t-button variant="outline" :loading="busy === 'withdraw'"><template #icon><KxzIcon name="rollback" /></template>{{ t('bankAdmin.approvals.withdraw') }}</t-button>
       </t-popconfirm>
     </div>
@@ -219,34 +225,39 @@ defineExpose({ reload: load })
 
 <style scoped>
 .approval-detail{box-sizing:border-box;display:grid;grid-template-rows:minmax(0,1fr) auto;height:100%;min-width:0;color:var(--app-ink);container-type:inline-size}
-.approval-detail__content{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:20px 24px}
+.approval-detail__content{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:24px 28px}
 .approval-detail__back{display:none;margin-bottom:12px}
 .approval-detail__head{margin-bottom:16px}
 .approval-detail__eyebrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:8px}
-.approval-detail__kind{display:inline-flex;align-items:center;gap:4px;color:var(--app-ink-2);font-size:var(--app-text-sm);font-weight:500}
-h2{margin:0;font-size:var(--app-page-title);font-weight:600;line-height:28px;overflow-wrap:anywhere}
+.approval-detail__kind{display:inline-flex;align-items:center;gap:4px;color:var(--kx-sub);font:500 var(--app-text-sm)/20px var(--kx-font)}
+h2 { margin:0; font:600 var(--app-text-request)/32px var(--kx-font); letter-spacing:0; overflow-wrap:anywhere; }
+h2 .num { margin-left:8px; white-space:nowrap; color:var(--kx-sub); font:400 var(--app-text-sm)/20px var(--kx-font); letter-spacing:0; }
+.approval-target { display:flex; align-items:center; flex-wrap:wrap; gap:12px; box-sizing:border-box; min-height:52px; padding:8px 16px; border-radius:var(--app-radius-lg); background:var(--kx-side); color:var(--kx-sub); font:400 var(--app-text-sm)/20px var(--kx-font); }
+.approval-target strong { font:550 var(--app-text-label)/22px var(--kx-font); color:var(--kx-ink); overflow-wrap:anywhere; }
+.approval-target__level { display:flex; align-items:center; margin-left:auto; gap:12px; }
+.approval-target + .approval-grid { margin-top:8px; border-top:none; }
 .approval-detail__sub{margin:4px 0 0;color:var(--app-ink-2);font-size:var(--app-text-sm);line-height:20px;overflow-wrap:anywhere}
 .approval-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:16px;margin:0;border-top:1px solid var(--app-line)}
 .approval-grid--registration{grid-template-columns:minmax(0,1fr)}
-.approval-grid>div{display:grid;grid-template-columns:80px minmax(0,1fr);align-items:baseline;gap:8px;min-height:40px;padding:8px 0;box-sizing:border-box;border-bottom:1px solid var(--app-line)}
+.approval-grid>div{display:grid;grid-template-columns:64px minmax(0,1fr);align-items:baseline;gap:8px;min-height:40px;padding:8px 0;box-sizing:border-box;border-bottom:1px solid var(--app-line)}
 .approval-grid .wide{grid-column:1 / -1}
 dt{color:var(--app-ink-2);font-size:var(--app-text-sm);line-height:20px}
 dd{min-width:0;margin:0;font-size:var(--app-text-base);overflow-wrap:anywhere;line-height:22px}
 .num{font-variant-numeric:tabular-nums}
 .muted{color:var(--app-ink-2)}
 .pre{white-space:pre-wrap;overflow-wrap:anywhere}
-.approval-detail__note{display:inline-flex;align-items:baseline;gap:4px;margin:12px 0 0;padding:4px 8px;border-radius:var(--app-radius-xs);background:var(--app-sidebar);color:var(--app-ink-2);font-size:var(--app-text-sm);line-height:20px}
+.approval-detail__note{display:inline-flex;align-items:baseline;gap:4px;margin:16px 0 0;padding:4px 8px;border-radius:var(--app-radius-xs);background:var(--app-sidebar);color:var(--app-ink-2);font-size:var(--app-text-sm);line-height:20px}
 .approval-detail__note .t-icon{align-self:center;flex:none}
 .approval-comment{margin-top:16px;padding:8px 12px;border-left:2px solid var(--app-line-strong);background:var(--app-sidebar);border-radius:0 var(--app-radius-sm) var(--app-radius-sm) 0}
 .approval-comment span{color:var(--app-ink-2);font-size:var(--app-text-sm)}
 .approval-comment p{margin:4px 0 0;line-height:22px}
-.approval-detail__section{margin:20px 0 12px;font-size:var(--app-text-lg);font-weight:600;line-height:22px}
-.approval-decide{display:grid;gap:8px;padding:12px 16px;border-top:1px solid var(--app-line);background:var(--app-surface)}
+.approval-detail__section{margin:20px 0 12px;font:600 var(--app-text-lg)/24px var(--kx-font)}
+.approval-decide{display:grid;gap:12px;padding:16px 28px 20px;border-top:1px solid var(--app-line);background:var(--app-surface)}
 .approval-decide--plain{display:flex;justify-content:flex-end}
-.approval-decide__bar{display:flex;align-items:flex-end;gap:12px;min-width:0}
+.approval-decide__bar{display:flex;align-items:flex-end;gap:16px;min-width:0}
 .approval-field{display:grid;gap:4px;flex:1;min-width:0}
 .approval-field label{font-size:var(--app-text-sm);font-weight:500;line-height:20px}
-.approval-field textarea{box-sizing:border-box;min-height:54px;max-height:120px;width:100%;resize:none;padding:4px 8px;border:1px solid var(--app-line-strong);border-radius:var(--app-radius-sm);background:var(--app-surface);color:var(--app-ink);font:inherit;line-height:22px}
+.approval-field textarea{box-sizing:border-box;min-height:54px;max-height:120px;width:100%;resize:none;padding:6px 10px;border:1px solid var(--kx-edge);border-radius:var(--app-radius-lg);background:var(--kx-paper);color:var(--kx-ink);font:400 var(--app-text-base)/20px var(--kx-font)}
 .approval-field textarea[aria-invalid="true"]{border-color:var(--app-status-danger)}
 .approval-field small{display:flex;justify-content:space-between;gap:8px;color:var(--app-ink-2);font-size:var(--app-text-xs);line-height:18px}
 .approval-field small.is-error{color:var(--app-status-danger)}
@@ -256,13 +267,15 @@ dd{min-width:0;margin:0;font-size:var(--app-text-base);overflow-wrap:anywhere;li
 .approval-inline :deep(.t-switch.t-is-checked){background:var(--app-ink)}
 .approval-watermark-lock{padding:4px 8px;border-radius:var(--app-radius-xs);background:var(--app-sidebar)}
 .approval-actions{flex:none;display:flex;justify-content:flex-end;align-self:flex-end;gap:8px;padding-bottom:22px}
+.approval-actions :deep(.t-button) { min-width:72px; height:36px; border-radius:var(--app-radius-lg); }
+.approval-inline :deep(.t-input) { height:36px; }
 .approval-detail__skeleton{display:grid;gap:16px}
 .approval-detail__skeleton span{display:block}
 .approval-detail__state{display:grid;justify-items:center;gap:12px;padding:32px 16px;color:var(--app-ink-2);text-align:center}
 .approval-detail__state p{margin:0}
 .approval-detail__glyph{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--app-line);border-radius:var(--app-radius-lg);background:var(--app-sidebar);color:var(--app-ink-2)}
 @container (max-width:520px){.approval-grid{grid-template-columns:minmax(0,1fr)}}
-@container (max-width:360px){.approval-decide__bar{display:grid;gap:8px}.approval-actions{padding-bottom:0}}
+@container (max-width:480px){.approval-decide__bar{display:grid;gap:8px}.approval-actions{padding-bottom:0}}
 @media (max-width:960px){
   .approval-detail{display:flex;flex-direction:column;height:auto}
   .approval-detail__content{overflow:visible}

@@ -7,110 +7,54 @@
       </p>
     </header>
 
-    <div v-if="loading" class="loading-state">
-      <t-loading size="small" />
-      <span>{{ $t('settings.parser.loading') }}</span>
+    <div v-if="loading" class="loading-state" role="status" :aria-label="$t('settings.parser.loading')">
+      <span v-for="n in 4" :key="n" />
+    </div>
+    <div v-else-if="error" class="error-inline" role="alert">
+      {{ error }}
+      <t-button variant="text" @click="loadAll">{{ $t('settings.parser.retry') }}</t-button>
+    </div>
+    <div v-else-if="!engines.length" class="empty-state">
+      <span class="empty-icon"><KxzIcon name="file-search" size="26px" /></span>
+      <strong>{{ $t('settings.parser.noEngineDetected') }}</strong>
+      <t-button variant="outline" theme="default" @click="loadAll">{{ $t('settings.parser.retry') }}</t-button>
+    </div>
+    <div v-else class="engine-cards">
+      <button
+        v-for="engine in displayEngines" :key="engine.Name"
+        type="button" class="engine-card"
+        :class="{ 'engine-card--active': drawerVisible && currentEngine?.Name === engine.Name }"
+        :aria-describedby="!engine.Available && engine.UnavailableReason ? 'engine-reason-' + engine.Name : undefined"
+        @click="openDrawer(engine)"
+      >
+        <span class="engine-card__badge"><KxzIcon :name="engineIcon[engine.Name]" size="20px" /></span>
+        <span class="engine-card__body">
+          <strong>{{ getEngineDisplayName(engine.Name) }}</strong>
+          <span>{{ getEngineDisplayDesc(engine.Name, engine.Description) }}</span>
+        </span>
+        <span class="engine-card__status" :class="{ 'is-on': engine.Available }">
+          <template v-if="engine.Name === 'builtin' && !hasBuiltinEngine">
+            {{ engine.Available ? $t('settings.parser.connected') : $t('settings.parser.disconnected') }}
+          </template>
+          <template v-else>{{ engine.Available ? $t('settings.parser.available') : $t('settings.parser.unavailable') }}</template>
+        </span>
+        <KxzIcon name="chevron-right" class="engine-arrow" size="16px" />
+        <span v-if="!engine.Available && engine.UnavailableReason" :id="'engine-reason-' + engine.Name"
+          class="engine-reason" role="tooltip">{{ engine.UnavailableReason }}</span>
+      </button>
     </div>
 
-    <div v-else-if="error" class="error-inline">
-      <t-alert theme="error" :message="error">
-        <template #operation>
-          <t-button size="small" @click="loadAll">{{ $t('settings.parser.retry') }}</t-button>
-        </template>
-      </t-alert>
-    </div>
-
-    <template v-else>
-      <div v-if="engines.length === 0 && !hasBuiltinEngine" class="empty-state">
-        <p class="empty-text">{{ $t('settings.parser.noEngineDetected') }}</p>
-      </div>
-
-      <!-- 与其它 settings 列表同形：左侧 monogram 徽章 + 标题 + 状态徽 + 两行描述。
-           整张卡片可点击，打开抽屉配置；当前抽屉对应的卡片获得品牌色描边。 -->
-      <div v-else class="engine-cards">
-        <!-- 当后端未返回 builtin 引擎项时，仍展示 DocReader 状态卡片 -->
-        <button
-          v-if="!hasBuiltinEngine"
-          type="button"
-          class="engine-card engine-card--builtin"
-          :class="{ 'engine-card--active': drawerVisible && currentEngine?.Name === 'builtin' }"
-          @click="openDrawer({ Name: 'builtin' } as any)"
-        >
-          <div class="engine-card__badge">{{ engineInitial('builtin') }}</div>
-          <div class="engine-card__body">
-            <div class="engine-card__header">
-              <h3 class="engine-card__title">{{ getEngineDisplayName('builtin') }}</h3>
-              <span
-                class="engine-card__status"
-                :class="connected ? 'engine-card__status--on' : 'engine-card__status--err'"
-              >
-                <span class="engine-card__status-dot" />
-                {{ connected ? $t('settings.parser.connected') : $t('settings.parser.disconnected') }}
-              </span>
-            </div>
-            <p class="engine-card__desc">{{ $t('settings.parser.builtinDesc') }}</p>
-          </div>
-        </button>
-
-        <button
-          v-for="engine in sortedEngines"
-          :key="engine.Name"
-          type="button"
-          class="engine-card"
-          :class="[
-            `engine-card--${engine.Name}`,
-            { 'engine-card--active': drawerVisible && currentEngine?.Name === engine.Name }
-          ]"
-          @click="openDrawer(engine)"
-        >
-          <div class="engine-card__badge">{{ engineInitial(engine.Name) }}</div>
-          <div class="engine-card__body">
-            <div class="engine-card__header">
-              <h3 class="engine-card__title">{{ getEngineDisplayName(engine.Name) }}</h3>
-              <span v-if="engine.Available" class="engine-card__status engine-card__status--on">
-                <span class="engine-card__status-dot" />
-                {{ $t('settings.parser.available') }}
-              </span>
-              <t-tooltip
-                v-else-if="engine.UnavailableReason"
-                :content="engine.UnavailableReason"
-                placement="top"
-              >
-                <span class="engine-card__status engine-card__status--err engine-card__status--help">
-                  <span class="engine-card__status-dot" />
-                  {{ $t('settings.parser.unavailable') }}
-                </span>
-              </t-tooltip>
-              <span v-else class="engine-card__status engine-card__status--err">
-                <span class="engine-card__status-dot" />
-                {{ $t('settings.parser.unavailable') }}
-              </span>
-            </div>
-            <p class="engine-card__desc">{{ getEngineDisplayDesc(engine.Name, engine.Description) }}</p>
-          </div>
-        </button>
-      </div>
-
-    </template>
-
-    <!-- 配置抽屉 — 用 SettingDrawer 包装，保持与 ModelEditorDialog 同款视觉/交互 -->
     <SettingDrawer
       v-model:visible="drawerVisible"
       :title="drawerTitle"
-      :class="currentEngine ? `parser-engine-drawer parser-engine-drawer--${currentEngine.Name}` : 'parser-engine-drawer'"
-      :hide-footer="!authStore.hasRole('admin') && !needsTestButton"
+      class="bank-config-drawer parser-engine-drawer"
       :confirm-loading="saving"
       @confirm="onSave"
       @cancel="drawerVisible = false"
     >
-      <!-- Header icon 与列表共用中性首字母 monogram。 -->
       <template v-if="currentEngine" #headerIcon>
-        <span class="header-icon__text">{{ engineInitial(currentEngine.Name) }}</span>
+        <KxzIcon :name="engineIcon[currentEngine.Name]" size="20px" />
       </template>
-      <!--
-        Subtitle slot: 引擎描述 + 内联文档链接。我们把"参考资料"从一个
-        独立 section 收回到头部副标题里 — 一个外链不值得占一整个 section。
-      -->
       <template v-if="currentEngine" #subtitle>
         <span>{{ getEngineDisplayDesc(currentEngine.Name, currentEngine.Description) }}</span>
         <a
@@ -124,11 +68,12 @@
           <KxzIcon name="link" class="link-icon" />
         </a>
       </template>
-      <!--
-        Footer-left slot: 测试连接按钮 + 状态文案 — 主操作栏沿底边对齐，
-        与 ModelEditorDialog 远程模型抽屉保持一致。仅在引擎有可校验的
-        配置/状态时才挂载。
-      -->
+      <template v-if="saveMessage && !saveSuccess" #footer-extra>
+        <div class="error-inline" role="alert">{{ saveMessage }}</div>
+      </template>
+      <template v-if="!currentEngine || !hasConfigFields(currentEngine.Name) || !authStore.hasRole('admin')" #footer-right>
+        <t-button theme="default" variant="outline" @click="drawerVisible = false">{{ $t('common.close') }}</t-button>
+      </template>
       <template v-if="needsTestButton" #footer-left>
         <t-button variant="outline" :loading="checking" @click="onCheck">
           <template #icon>
@@ -144,11 +89,7 @@
         </span>
       </template>
 
-      <div v-if="currentEngine">
-        <!--
-          Section 1 — 支持文件类型。放在内容开头作为引擎"能干什么"的
-          一目了然概览，对所有引擎都有意义；与状态/配置区分开。
-        -->
+      <div v-if="currentEngine" class="engine-details">
         <section
           v-if="currentEngine.FileTypes && currentEngine.FileTypes.length"
           class="setting-drawer__section"
@@ -161,35 +102,18 @@
           </div>
         </section>
 
-        <!--
-          Section 2 — 状态信息（DocReader 连接 / WeKnoraCloud 凭证）
-          只有有内容时才渲染，避免空 section 空底部分隔线。
-        -->
-        <section
-          v-if="currentEngine.Name === 'builtin'"
-          class="setting-drawer__section"
-        >
+        <section v-if="currentEngine.Name === 'builtin'" class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('settings.parser.statusSection', '状态信息') }}</h4>
-
-          <!-- builtin: DocReader 连接信息 -->
-          <div v-if="currentEngine.Name === 'builtin'" class="docreader-block">
-            <div class="status-line">
-              <t-tag v-if="connected" theme="success" variant="light" size="small">
-                {{ $t('settings.parser.connected') }}
-              </t-tag>
-              <t-tag v-else theme="danger" variant="light" size="small">
-                {{ $t('settings.parser.disconnected') }}
-              </t-tag>
-              <t-tag theme="default" variant="light" size="small">
-                {{ docreaderTransport === 'http' ? 'HTTP' : 'gRPC' }}
-              </t-tag>
-              <span v-if="docreaderAddrEnv" class="env-hint">
-                {{ $t('settings.parser.currentAddr') }}: {{ docreaderAddrEnv }}
-              </span>
-            </div>
-            <p class="form-desc">{{ $t('settings.parser.envVarHint') }}</p>
-          </div>
-
+          <dl class="docreader-block">
+            <dt>{{ docreaderTransport === 'http' ? 'HTTP' : 'gRPC' }}</dt>
+            <dd class="engine-card__status" :class="{ 'is-on': connected }">
+              {{ connected ? $t('settings.parser.connected') : $t('settings.parser.disconnected') }}
+            </dd>
+            <template v-if="docreaderAddrEnv">
+              <dt>{{ $t('settings.parser.currentAddr') }}</dt><dd>{{ docreaderAddrEnv }}</dd>
+            </template>
+          </dl>
+          <p class="form-desc env-hint">{{ $t('settings.parser.envVarHint') }}</p>
         </section>
 
         <!-- Section 3 — mineru 自建配置 -->
@@ -219,7 +143,7 @@
           </div>
           <div class="form-item">
             <label class="form-label">{{ $t('settings.parser.mineruTierLabel') }}</label>
-            <t-select v-model="config.mineru_tier" :placeholder="$t('settings.parser.mineruTierDefault')" clearable>
+            <t-select :popup-props="parserPopup" v-model="config.mineru_tier" :placeholder="$t('settings.parser.mineruTierDefault')" clearable>
               <t-option value="flash" :label="$t('settings.parser.mineruTierFlash')" />
               <t-option value="basic" :label="$t('settings.parser.mineruTierBasic')" />
               <t-option value="standard" :label="$t('settings.parser.mineruTierStandard')" />
@@ -229,7 +153,7 @@
           </div>
           <div class="form-item">
             <label class="form-label">{{ $t('settings.parser.parseMethodLabel') }}</label>
-            <t-select v-model="config.mineru_parse_method">
+            <t-select :popup-props="parserPopup" v-model="config.mineru_parse_method">
               <t-option value="auto" :label="$t('settings.parser.parseMethodAuto')" />
               <t-option value="ocr" :label="$t('settings.parser.parseMethodOCR')" />
               <t-option value="txt" :label="$t('settings.parser.parseMethodText')" />
@@ -238,13 +162,13 @@
           </div>
         </section>
 
-        <section v-if="currentEngine.Name === 'mineru'" class="setting-drawer__section">
-          <h4 class="setting-drawer__section-title">{{ $t('settings.parser.mineruLegacySection') }}</h4>
+        <details v-if="currentEngine.Name === 'mineru'" class="setting-drawer__section legacy">
+          <summary>{{ $t('settings.parser.mineruLegacySection') }}</summary>
           <p class="form-desc">{{ $t('settings.parser.mineruLegacySectionHint') }}</p>
 
           <div class="form-item">
             <label class="form-label">Backend</label>
-            <t-select v-model="config.mineru_model" :placeholder="$t('settings.parser.defaultPipeline')" clearable>
+            <t-select :popup-props="parserPopup" v-model="config.mineru_model" :placeholder="$t('settings.parser.defaultPipeline')" clearable>
               <t-option value="pipeline" label="pipeline" />
               <t-option value="vlm-auto-engine" label="vlm-auto-engine" />
               <t-option value="vlm-http-client" label="vlm-http-client" />
@@ -254,7 +178,7 @@
           </div>
           <div class="form-item" v-if="config.mineru_model?.startsWith('hybrid-')">
             <label class="form-label">{{ $t('settings.parser.mineruEffortLabel') }}</label>
-            <t-select v-model="config.mineru_effort" :placeholder="$t('settings.parser.mineruEffortDefault')" clearable>
+            <t-select :popup-props="parserPopup" v-model="config.mineru_effort" :placeholder="$t('settings.parser.mineruEffortDefault')" clearable>
               <t-option value="medium" label="medium" />
               <t-option value="high" label="high" />
             </t-select>
@@ -284,10 +208,7 @@
               clearable
             />
           </div>
-        </section>
-
-
-        <!-- Section 3 — paddleocr_vl 自建配置 -->
+        </details>
         <section v-if="currentEngine.Name === 'paddleocr_vl'" class="setting-drawer__section">
           <h4 class="setting-drawer__section-title">{{ $t('settings.parser.configSection', '配置') }}</h4>
 
@@ -302,9 +223,15 @@
           </div>
           <div class="form-item">
             <label class="form-label">{{ $t('settings.parser.featuresLabel', '识别选项') }}</label>
-            <div class="form-toggles">
-              <t-checkbox v-model="config.paddleocr_vl_use_seal_recognition">{{ $t('settings.parser.sealRecognition') }}</t-checkbox>
-              <t-checkbox v-model="config.paddleocr_vl_use_chart_recognition">{{ $t('settings.parser.chartRecognition') }}</t-checkbox>
+            <div class="switch-list">
+              <label class="switch-line">
+                {{ $t('settings.parser.sealRecognition') }}
+                <input v-model="config.paddleocr_vl_use_seal_recognition" class="config-switch" type="checkbox" role="switch" />
+              </label>
+              <label class="switch-line">
+                {{ $t('settings.parser.chartRecognition') }}
+                <input v-model="config.paddleocr_vl_use_chart_recognition" class="config-switch" type="checkbox" role="switch" />
+              </label>
             </div>
           </div>
         </section>
@@ -394,7 +321,11 @@ const drawerTitle = computed(() => {
   return currentEngine.value ? getEngineDisplayName(currentEngine.value.Name) : ''
 })
 
-// 头部图标使用首字母 monogram，样式见非 scoped 块。
+const parserPopup = { overlayClassName: 'parser-options' }
+const engineIcon: Record<string, string> = {
+  builtin: 'document', simple: 'view-list', anydoc: 'view-module',
+  markitdown: 'swap', mineru: 'layers', paddleocr_vl: 'file-search',
+}
 
 // Whether the footer test-connection button should appear. Engines without
 // configurable fields and that aren't the builtin DocReader (whose connection
@@ -436,12 +367,11 @@ function engineDocLabel(_name: string): string {
   return t('settings.parser.docs')
 }
 
-// 卡片徽章首字母。优先用本地化名称的首字符（覆盖如「内置/简易」等中文场景），
-// 兜底回到 engine name；保证英文/中文都能显示一个稳定的可读 monogram。
-function engineInitial(engineName: string): string {
-  const display = getEngineDisplayName(engineName)
-  return (display.trim().charAt(0) || engineName.charAt(0) || '?').toUpperCase()
-}
+// 没有独立 builtin 条目时沿用 DocReader 的连接状态，不代填支持格式。
+const displayEngines = computed<ParserEngineInfo[]>(() => hasBuiltinEngine.value ? sortedEngines.value : [
+  { Name: 'builtin', FileTypes: [], Available: connected.value, Description: t('settings.parser.builtinDesc') },
+  ...sortedEngines.value,
+])
 
 function getEngineDisplayName(engineName: string): string {
   const key = `kbSettings.parser.engines.${engineName}.name`
@@ -593,7 +523,10 @@ async function onCheck() {
       saveSuccess.value = true
     }
 
-    setTimeout(() => { checkMessage.value = '' }, 3000)
+    if (saveSuccess.value) {
+      const message = checkMessage.value
+      setTimeout(() => { if (checkMessage.value === message && saveSuccess.value) checkMessage.value = '' }, 3000)
+    }
   } catch (e: any) {
     checkMessage.value = e?.message || t('settings.parser.checkFailed', '测试连接失败')
     saveSuccess.value = false
@@ -622,437 +555,81 @@ async function onSave() {
 onMounted(loadAll)
 </script>
 
-<style lang="less" scoped>
-@import (reference) '@/components/css/provider-card.less';
-
-@import (reference) '@/components/css/settings-section.less';
-
-.parser-engine-settings {
-  width: 100%;
-}
-
-.section-header {
-  .settings-section-header();
-}
-
-.loading-state {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 48px 0;
-  color: var(--td-text-color-placeholder);
-  font-size: var(--app-text-base);
-}
-
-.error-inline {
-  padding: 16px 0;
-}
-
-.empty-state {
-  padding: 48px 0;
-  text-align: center;
-
-  .empty-text {
-    font-size: var(--app-text-base);
-    color: var(--td-text-color-placeholder);
-    margin: 0;
-  }
-}
-
-// 与 ModelSettings / WebSearchSettings / McpSettings 同形的提供者卡片。
-// 这里整张卡是一个 button —— 单击即打开配置抽屉；active 状态用品牌色描边。
+<style scoped src="./bank/configSwitch.css"></style>
+<style scoped>
+.parser-engine-settings, .engine-details { color:var(--kx-ink); font:400 14px/22px var(--kx-font); }
+.section-header { margin-bottom:24px; }
+.section-header h2 { margin:0 0 4px; font:600 20px/28px var(--kx-font); letter-spacing:-.25px; }
+.section-description { margin:0; color:var(--kx-sub); }
+.engine-cards { background:var(--kx-paper); border:1px solid var(--kx-line); border-radius:var(--app-radius-xl); }
 .engine-card {
-  .provider-card();
-  .provider-card-interactive();
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-
-  &--active {
-    border-color: var(--td-brand-color);
-    background: var(--td-brand-color-1);
-  }
+  display:grid; grid-template-columns:36px minmax(0,1fr) minmax(72px,auto) 16px; gap:16px; align-items:center;
+  position:relative; width:100%; min-height:72px; box-sizing:border-box; padding:12px 16px;
+  border:0; background:transparent; color:inherit; font:inherit; text-align:left;
+  cursor:pointer; transition:background-color var(--app-motion-instant) var(--kx-ease);
 }
-
-.engine-card__badge {
-  .provider-card-badge();
-  .provider-card-badge-color(#0052d9);
+.engine-card:first-child { border-top-left-radius:calc(var(--app-radius-xl) - 1px); border-top-right-radius:calc(var(--app-radius-xl) - 1px); }
+.engine-card:last-child { border-bottom-left-radius:calc(var(--app-radius-xl) - 1px); border-bottom-right-radius:calc(var(--app-radius-xl) - 1px); }
+.engine-card + .engine-card { box-shadow:inset 0 1px var(--kx-line); }
+.engine-card:is(:hover,:focus-visible,.engine-card--active) { background:var(--kx-hover); }
+.engine-card:focus-visible { outline:2px solid var(--kx-key); outline-offset:-4px; }
+.engine-card__badge, .empty-icon { display:grid; place-items:center; width:36px; height:36px; border-radius:var(--app-radius-lg); background:var(--kx-bg); }
+.engine-card__badge :deep(svg) { stroke-width:1.6; }
+.engine-card__body { display:grid; gap:2px; overflow-wrap:anywhere; }
+.engine-card__body strong { font-weight:500; }
+.engine-card__body > span, .form-desc, dt { color:var(--kx-sub); font:400 13px/20px var(--kx-font); margin:0; }
+.engine-card__status { display:flex; align-items:center; gap:6px; color:var(--kx-bad); font:500 12px/18px var(--kx-font); }
+.engine-card__status::before { content:''; width:6px; height:6px; border-radius:50%; background:currentColor; }
+.engine-card__status.is-on, .available, .success { color:var(--kx-ok); }
+.engine-arrow { color:var(--kx-note); transition:transform var(--app-motion-instant) var(--kx-ease); }
+.engine-card:hover .engine-arrow { transform:translateX(3px); }
+.engine-reason {
+  position:absolute; z-index:1; right:48px; bottom:calc(100% - 6px); pointer-events:none; visibility:hidden; opacity:0;
+  max-width:min(320px,calc(100% - 48px)); box-sizing:border-box; padding:8px 12px; border-radius:var(--app-radius-lg); overflow-wrap:anywhere;
+  font:400 13px/20px var(--kx-font); color:var(--kx-paper); background:var(--kx-ink); transition:opacity var(--app-motion-instant) var(--kx-ease);
 }
-
-// 解析引擎徽章配色 —— 内置/官方系绿，外部工具按性质各取一色。
-.engine-card--builtin .engine-card__badge,
-.engine-card--weknoracloud .engine-card__badge {
-  .provider-card-badge-color(#07c05f);
+.engine-card:first-child .engine-reason { top:calc(100% - 6px); bottom:auto; }
+.engine-card:is(:hover,:focus-visible) .engine-reason { visibility:visible; opacity:1; }
+.empty-state { display:grid; justify-items:start; align-content:center; gap:12px; min-height:240px; padding:32px; background:var(--kx-bg); border-radius:var(--app-radius-xl); }
+.empty-icon { width:48px; height:48px; background:var(--kx-paper); border-radius:var(--app-radius-xl); }
+.loading-state { display:grid; gap:40px; }
+.loading-state span { height:14px; background:var(--kx-side); border-radius:var(--app-radius-xs); }
+.error-inline { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:10px 12px; border-radius:var(--app-radius-lg); background:#fff0ec; color:var(--kx-bad); overflow-wrap:anywhere; }
+[theme-mode=dark] .error-inline { background:#432b2b; }
+.unavailable, .error, .required::after { color:var(--kx-bad); }
+.required::after { content:' *'; }
+.doc-link { display:inline-flex; align-items:center; gap:4px; margin-left:8px; color:var(--kx-key); }
+.footer-test-message { font:400 13px/20px var(--kx-font); overflow-wrap:anywhere; }
+.engine-details .setting-drawer__section { padding:16px 0 20px; gap:16px; }
+.engine-details .setting-drawer__section:first-child { padding-top:0; gap:8px; }
+.engine-details .setting-drawer__section-title { margin:0; padding:0; }
+.file-types, .form-toggles { display:flex; flex-wrap:wrap; gap:8px; }
+.file-type-chip { display:flex; align-items:center; padding:0 8px; background:var(--kx-side); height:22px; border-radius:var(--app-radius-xs); font:500 12px/18px var(--kx-font); }
+.docreader-block { display:grid; grid-template-columns:104px minmax(0,1fr); gap:14px 16px; align-items:baseline; margin:0; }
+dd { margin:0; overflow-wrap:anywhere; }
+.env-hint { padding:10px 12px; background:var(--kx-bg); border-radius:var(--app-radius-lg); }
+.form-item { display:grid; gap:6px; min-width:0; grid-template-columns:minmax(0,1fr); }
+.form-label, .legacy summary { font-weight:500; }
+.form-item :deep(.t-input) { height:36px; border-radius:var(--app-radius-lg); padding-inline:12px; }
+.legacy summary { cursor:pointer; }
+.legacy > :not(summary) { margin-top:16px; }
+.legacy summary + p { margin-top:6px; }
+.switch-line { display:flex; min-height:36px; align-items:center; justify-content:space-between; gap:16px; cursor:pointer; }
+@media(max-width:720px) {
+  .engine-card { grid-template-columns:32px minmax(0,1fr) 16px; gap:6px 12px; padding:12px; }
+  .engine-card__badge { width:32px; height:32px; }
+  .engine-card__body, .engine-arrow { grid-row:1/3; }
+  .engine-card__body { grid-column:2; }
+  .engine-arrow { grid-column:3; }
+  .engine-card .engine-card__status { grid-column:1; font-size:calc(var(--app-text-xs) - 1px); text-align:center; }
+  .engine-card .engine-card__status::before { display:none; }
+  .switch-line { min-height:44px; }
+  .docreader-block { grid-template-columns:minmax(0,1fr); gap:4px; }
 }
-.engine-card--simple .engine-card__badge {
-  .provider-card-badge-color(#464646);
-}
-.engine-card--markitdown .engine-card__badge {
-  .provider-card-badge-color(#0089ff);
-}
-.engine-card--mineru .engine-card__badge,
-.engine-card--mineru_cloud .engine-card__badge,
-.engine-card--paddleocr_vl .engine-card__badge,
-.engine-card--paddleocr_vl_cloud .engine-card__badge {
-  .provider-card-badge-color(#6235bb);
-}
-
-.engine-card__body {
-  .provider-card-body();
-}
-
-.engine-card__header {
-  .provider-card-header();
-}
-
-.engine-card__title {
-  .provider-card-title();
-}
-
-// 与 McpSettings 一致的 dot+文字状态徽章。on=绿、err=红、help 用 cursor:help 提示。
-.engine-card__status {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 1px 8px 1px 6px;
-  font-size: var(--app-text-xs);
-  font-weight: 500;
-  line-height: 16px;
-  border-radius: var(--app-radius-lg);
-  background: var(--td-bg-color-secondarycontainer);
-
-  &--on {
-    color: var(--app-status-ok);
-    background: var(--app-status-ok-bg);
-
-    .engine-card__status-dot { background: currentColor; }
-  }
-
-  &--err {
-    color: var(--app-status-danger);
-    background: var(--app-status-danger-bg);
-
-    .engine-card__status-dot { background: currentColor; }
-  }
-
-  &--help {
-    cursor: help;
-  }
-}
-
-.engine-card__status-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-}
-
-.engine-card__desc {
-  font-size: var(--app-text-sm);
-  color: var(--td-text-color-secondary);
-  margin: 0;
-  line-height: 1.5;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-// ---- 抽屉内容 — 与 ModelEditorDialog 同款约定 ----
-// .form-item / .form-label / .form-desc / .weknoracloud-hint / .api-test
-// 参照 frontend/src/components/ModelEditorDialog.vue 的命名与字号/间距
-.form-item {
-  margin-bottom: 0;
-}
-
-.form-label {
-  display: block;
-  margin-bottom: 6px;
-  font-size: var(--app-text-md);
-  font-weight: 500;
-  color: var(--td-text-color-primary);
-  line-height: 1.4;
-
-  // 与 ModelEditorDialog 一致：必填星号前置
-  &.required::before {
-    content: '*';
-    color: var(--td-error-color);
-    margin-right: 4px;
-    font-weight: 500;
-    line-height: 1;
-  }
-}
-
-.form-desc {
-  margin: 4px 0 0 0;
-  font-size: var(--app-text-sm);
-  line-height: 1.5;
-  color: var(--td-text-color-placeholder);
-}
-
-// 输入框统一字号
-:deep(.t-input),
-:deep(.t-select),
-:deep(.t-textarea),
-:deep(.t-input-number) {
-  width: 100%;
-  font-size: var(--app-text-md);
-}
-
-:deep(.t-checkbox) {
-  font-size: var(--app-text-md);
-
-  .t-checkbox__label {
-    font-size: var(--app-text-md);
-    color: var(--td-text-color-primary);
-  }
-}
-
-// ---- DocReader 连接信息（builtin 引擎） ----
-.docreader-block {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 12px 14px;
-  background: var(--td-bg-color-container-hover);
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-
-  .form-desc {
-    margin-top: 0;
-  }
-}
-
-.status-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.env-hint {
-  font-size: var(--app-text-sm);
-  color: var(--td-text-color-placeholder);
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-}
-
-// ---- 文件类型 chip ----
-.file-types {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.file-type-chip {
-  display: inline-flex;
-  align-items: center;
-  height: 22px;
-  padding: 0 8px;
-  font-size: var(--app-text-xs);
-  font-weight: 500;
-  color: var(--td-text-color-secondary);
-  background: var(--td-bg-color-component);
-  border-radius: var(--app-radius-xs);
-  font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
-  letter-spacing: 0.02em;
-}
-
-// ---- Inline alert（替代之前的 .weknoracloud-hint 卡片） ----
-// 一行内表达 "状态信号 + 一句话 + 跳转 link"，无外框/无 3px 左边，
-// 视觉重量与一行文字相当，section 内不会再被一个独立卡片打断。
-.inline-alert {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--app-text-md);
-  line-height: 1.5;
-  color: var(--td-text-color-secondary);
-  flex-wrap: wrap;
-}
-
-.inline-alert__icon {
-  font-size: var(--app-text-lg);
-  flex-shrink: 0;
-  color: var(--td-text-color-placeholder);
-}
-
-.inline-alert--ok .inline-alert__icon {
-  color: var(--td-success-color);
-}
-
-.inline-alert--warn {
-  color: var(--td-text-color-primary);
-
-  .inline-alert__icon {
-    color: var(--td-warning-color);
-  }
-}
-
-.inline-alert__text {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-// 行尾 link：跟普通 doc-link 一致的主题色，但更紧凑，行内排版
-.inline-alert__action {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  font-size: var(--app-text-md);
-  font-weight: 500;
-  color: var(--td-brand-color);
-  cursor: pointer;
-  white-space: nowrap;
-  transition: color var(--app-motion-fast) ease;
-
-  &:hover {
-    color: var(--td-brand-color-active);
-  }
-
-  .t-icon {
-    font-size: var(--app-text-base);
-  }
-}
-
-.spinning {
-  animation: wk-spin 1s linear infinite;
-}
-
-// ---- 表单切换组（公式/表格/OCR） ----
-.form-toggles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-  padding: 8px 0 0;
-}
-
-// ---- footer-left 测试连接消息（与 ModelEditorDialog 同款） ----
-.footer-test-message {
-  font-size: var(--app-text-sm);
-  line-height: 1.4;
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-  &.success {
-    color: var(--td-brand-color-active);
-  }
-
-  &.error {
-    color: var(--td-error-color);
-  }
-}
-
-.status-icon {
-  font-size: var(--app-text-xl);
-  flex-shrink: 0;
-
-  &.available {
-    color: var(--td-brand-color);
-  }
-
-  &.unavailable {
-    color: var(--td-error-color);
-  }
-}
-
-// ---- 文档外链 ----
-.doc-link {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: var(--app-text-md);
-  font-weight: 500;
-  color: var(--td-brand-color);
-  text-decoration: none;
-  transition: color var(--app-motion-fast) ease;
-
-  &:hover {
-    color: var(--td-brand-color-active);
-  }
-
-  .link-icon {
-    font-size: var(--app-text-base);
-  }
-
-  // 副标题里的 inline 文档链接：与描述文字平铺一行，体量等同小字
-  &--inline {
-    margin-left: 6px;
-    font-size: var(--app-text-sm);
-    font-weight: 500;
-    vertical-align: baseline;
-
-    .link-icon {
-      font-size: var(--app-text-sm);
-    }
-  }
-}
-
-// Header 图标首字母 monogram（配色见非 scoped 块）
-.header-icon__text {
-  font-size: var(--app-text-lg);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-}
-
-// ── 列表化：解析引擎是一组同类记录，放在一块平面上逐行展示；
-//    字母徽标统一为中性色，可用 / 不可用靠状态点和文字表达。
-.engine-cards {
-  margin-top: var(--app-space-4);
-  display: flex;
-  flex-direction: column;
-  gap: 0;
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface);
-  overflow: hidden;
-}
-
-.engine-cards .engine-card {
-  min-height: 60px;
-  padding: var(--app-space-3) var(--app-space-4);
-  gap: var(--app-space-3);
-  border: 0;
-  border-bottom: 1px solid var(--app-line);
-  border-radius: 0;
-  box-shadow: none;
-  background: transparent;
-
-  &:last-child { border-bottom: 0; }
-  &:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: -4px; }
-
-  &:hover,
-  &:focus-visible,
-  &.engine-card--active {
-    border-color: var(--app-line);
-    box-shadow: none;
-    background: var(--app-hover);
-  }
-}
-
-.engine-cards .engine-card .engine-card__badge {
-  width: 28px;
-  height: 28px;
-  background: var(--app-sidebar);
-  color: var(--app-ink-2);
-  font-size: var(--app-text-md);
-}
-
-.engine-cards .engine-card__title { font-size: var(--app-text-base); font-weight: 500; }
-.engine-cards .engine-card__desc { color: var(--app-ink-3); }
 </style>
 
-<!-- TDesign 抽屉传送到 body，用公共类统一中性图标。 -->
-<style lang="less">
-.parser-engine-drawer.setting-drawer .setting-drawer__header-icon,
-.parser-engine-settings .engine-card__badge {
-  background: var(--app-sidebar);
-  color: var(--app-ink);
-}
-.parser-engine-settings .engine-card__header { flex-wrap: wrap; }
-.parser-engine-settings .section-header h2 { font-size: var(--app-page-title); }
+<style>
+.parser-options .t-popup__content { border-radius:var(--app-radius-lg); }
+.parser-options .t-select__list { max-height:240px; }
+.parser-options .t-select-option { min-height:36px; }
 </style>

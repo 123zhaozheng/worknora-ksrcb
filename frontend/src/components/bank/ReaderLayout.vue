@@ -122,7 +122,7 @@ onBeforeUnmount(() => {
         </p>
         <button :aria-current="row.id === details.id ? 'page' : undefined" :title="row.file_name || row.title"
           @click="row.id !== details.id && $emit('select', row)">
-          <KxzIcon name="file" size="14px" /> <span>{{ row.file_name || row.title }}</span>
+          <KxzIcon name="file" size="15px" /> <span>{{ row.file_name || row.title }}</span>
         </button>
       </template>
     </nav>
@@ -152,30 +152,28 @@ onBeforeUnmount(() => {
 <style scoped>
 .reader-layout {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-columns: 240px minmax(0, 1fr);
   height: 100%;
   min-width: 0;
   font-size: var(--app-text-base);
   line-height: 1.55;
 }
-.reader-layout.has-outline { grid-template-columns: 260px minmax(0, 1fr) 200px; }
+.reader-layout.has-outline { grid-template-columns: 240px minmax(0, 1fr) 192px; }
 .reading-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .paper { position: relative; min-height: 0; flex: 1; }
 nav {
   min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
-  padding: var(--app-space-3);
-  background: var(--app-bg);
+  padding: 20px 12px;
+  background: var(--kx-paper);
 }
 .directory { border-inline-end: 1px solid var(--app-line); }
 .outline { border-inline-start: 1px solid var(--app-line); }
 nav h3 {
   margin: 0 0 8px;
   padding: 4px 8px;
-  font-size: var(--app-text-sm);
-  line-height: 1.5;
-  font-weight: 600;
+  font: 600 var(--app-text-base)/22px var(--kx-font);
   color: var(--app-ink);
   overflow-wrap: anywhere;
 }
@@ -191,21 +189,30 @@ nav button {
   align-items: center;
   gap: 8px;
   width: 100%;
-  min-height: 32px;
-  padding: 4px 8px;
+  min-height: 36px;
+  padding: 8px;
   border: 0;
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-sm);
   background: transparent;
   color: var(--app-ink-2);
-  font: inherit;
-  font-size: var(--app-text-sm);
-  line-height: 1.55;
+  font: var(--app-text-sm)/20px var(--kx-font);
+  transition: background var(--app-motion-instant) var(--kx-ease), color var(--app-motion-instant) var(--kx-ease);
   text-align: start;
   cursor: pointer;
 }
 nav button :deep(.t-icon) { flex: none; }
 nav button span { min-width: 0; overflow-wrap: anywhere; }
-nav button[aria-current] { background: var(--app-selected); color: var(--app-ink); font-weight: 600; }
+.directory button[aria-current] { background: var(--kx-on); color: var(--kx-ink); font-weight: 600; }
+.outline button[aria-current] { color: var(--kx-jade); font-weight: 600; }
+.outline button[aria-current]::before {
+  position: absolute;
+  content: "";
+  left: -4px;
+  top: calc(50% - 10px);
+  width: 2px;
+  height: 20px;
+  background: var(--kx-jade);
+}
 nav button:focus-visible { outline:2px solid var(--app-focus-border); outline-offset:-2px; }
 @media (hover: hover) { nav button:hover { background: var(--app-hover); } }
 /* An empty notices component may stay mounted for late governance updates. */
@@ -215,7 +222,7 @@ nav button:focus-visible { outline:2px solid var(--app-focus-border); outline-of
   flex-wrap: wrap;
   align-items: center;
   gap: 4px 16px;
-  padding: 8px 16px;
+  padding: 12px 24px;
   border-bottom: 1px solid var(--app-line);
   background: var(--app-surface);
   color: var(--app-ink-2);
@@ -229,12 +236,16 @@ nav button:focus-visible { outline:2px solid var(--app-focus-border); outline-of
 b,code { color: var(--app-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
 code { font-family: var(--app-font-family-mono); }
 :global(::highlight(knowledge-source)) { background:var(--app-source-highlight-bg); color:var(--app-ink); }
-@media(max-width:1150px) {
+@media(min-width:1251px) {
+  .facts > span:not([role]) { flex: 1 1 282px; min-width: 0; }
+  .facts :deep(.status-badge) { flex: 0 0 100px; }
+}
+@media(max-width:1180px) {
   .reader-layout.has-outline { grid-template-columns: 220px minmax(0,1fr); }
   .reader-layout { grid-template-columns: 220px minmax(0,1fr); }
   .outline { display:none; }
 }
-@media(max-width:900px) {
+@media(max-width:860px) {
   .reader-layout,.reader-layout.has-outline { grid-template-columns: minmax(0,1fr); }
   .directory { display:none; }
   .facts { padding:8px;column-gap:8px; }

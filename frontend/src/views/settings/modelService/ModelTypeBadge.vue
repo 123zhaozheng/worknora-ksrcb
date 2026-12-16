@@ -31,11 +31,11 @@ const types = {
   gap: var(--app-space-1);
   flex: none;
   width: fit-content;
-  height: 20px;
+  height: 22px;
   box-sizing: border-box;
   padding: 0 6px;
   border: 1px solid transparent;
-  border-radius: var(--app-radius-sm);
+  border-radius: var(--app-radius-xs);
   color: var(--app-ink-2);
   background: var(--app-sidebar);
   font-size: var(--app-text-xs);

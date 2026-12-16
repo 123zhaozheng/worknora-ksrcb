@@ -1,11 +1,12 @@
 <template>
-  <!-- 双桥成卷：两岸分别落在画幅外三分之一，中央留给登录表单。 -->
+  <!-- 双桥成卷：左右两岸由同一份线描裁切成 512 × 540，水面接缝留给船影。 -->
   <svg
-    viewBox="0 0 1440 540" width="100%"
-    fill="none" stroke="currentColor" stroke-width="1"
+    viewBox="0 0 1024 540" width="100%"
+    fill="none" stroke="currentColor" stroke-width="1.15"
     stroke-linecap="round" stroke-linejoin="round"
     aria-hidden="true" focusable="false" pointer-events="none"
   >
+    <defs><g id="kxz-canals">
     <!-- 玉峰山低鞍、远汀与雁 -->
     <g opacity=".14">
       <path d="M251 162c14-5 18-14 27-15 23-11 32-38 53-37 16 0 23 16 42 16 27 1 30-28 53-21 16 5 19 26 49 37l21 8" />
@@ -98,5 +99,10 @@
       <path d="M-6 355q103 9 156 1m-142 11 98 2m118 8 131-9m-38 8 19 1m52-26q59-6 94-4m-29 9 88-1m-87 30 141-9m343-11 71-3m-157 19 105 1m-145 1 19 1m225-5 158-8m-46 9 39-2m37-9 62 4m-101-18 60 2m-155-29 69 3m-95 14 79 2m-158 8 99 1m-14 6 32 1m73 31 96 7m-49 5 77 4" />
     </g>
     <path opacity=".12" d="m-11 397 107 6m-13-11 81 1m14 19 120 2m-93-8 38-1m-111 29 30 2m64 20 96-4m-22 11 64-1m-55-42 205-11m-27-9 128 3m-10 17 184-5m-83-11 43-1m49 30 95 4m-110 3 35-1m108-24 88-2m-27 10 44 1m-49 34 141-9m-70 12 65-3m-24-49 192 3m-147 22 37-2m50-11 84 4m30 19 172 9m-116 15 64-2" />
+    </g></defs>
+    <svg width="512" height="540" viewBox="0 0 512 540"><use href="#kxz-canals" /></svg>
+    <svg x="512" width="512" height="540" viewBox="928 0 512 540"><use href="#kxz-canals" /></svg>
+    <path d="M423 300q103-12 191-2m-266 24q129-7 213 0m-93 16q88-3 111-1m-163 36 113 2m-12 18 57-2M314 408l106 3m-72-3 108 4m10-7 111 2M466 209q49 3 87-2m-100 11 53-1" opacity=".24" />
+    <circle cx="548" cy="115" r="38" stroke="none" fill="currentColor" fill-opacity=".08" />
   </svg>
 </template>

@@ -8,7 +8,11 @@ test('login page is sign-in only and links to the separate registration route', 
   assert.match(login, /name: 'register'/)
   assert.doesNotMatch(login, /signUp|isRegistration|department_id/)
   assert.doesNotMatch(login, /swiper|showcase-section|href="https?:/i)
-  assert.match(login, /width:min\(100%,400px\)/)
+  const frame = readFileSync(new URL('./authFrame.css', import.meta.url), 'utf8')
+  assert.match(frame, /minmax\(0, 1.18fr\) minmax\(520px, 1fr\)/)
+  assert.match(frame, /width: min\(100%, 488px\)/)
+  assert.match(frame, /padding: 48px 56px/)
+  assert.match(frame, /@media \(max-width: 720px\)/)
 })
 test('registration submits department_id through the native register call and routes pending applications to their status page', () => {
   assert.match(register, /register\(\{/)

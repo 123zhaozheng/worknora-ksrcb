@@ -51,10 +51,7 @@ const sortOrder = ref<'asc' | 'desc'>('desc')
 const filterPanelVisible = ref(false)
 const sortPanelVisible = ref(false)
 const scrollEl = ref<HTMLElement | null>(null)
-const gridEl = ref<HTMLElement | null>(null)
 const loadMoreEl = ref<HTMLElement | null>(null)
-const imageRatios = ref<Record<string, number>>({})
-let cardObserver: ResizeObserver | undefined
 let scrollObserver: ResizeObserver | undefined
 
 // Source-document restriction (the "filter by document" picker). An empty
@@ -176,29 +173,6 @@ async function resolveThumbnails(imgs: ImageAsset[], token: number) {
     thumbUrls.value[img.id] = url
   }))
   if (token === listToken) releaseBlobs(new Set(items.value.map((img) => img.url)))
-}
-
-function onThumbLoad(id: string, event: Event) {
-  const image = event.target as HTMLImageElement
-  if (image.naturalWidth && image.naturalHeight) {
-    imageRatios.value[id] = image.naturalWidth / image.naturalHeight
-  }
-}
-
-// Keep DOM order (and keyboard/viewer order) while cards span only the rows
-// their natural image height needs. Existing cards stay put when appending.
-function sizeCards(cards: HTMLElement[]) {
-  const spans = cards.map((card) => Math.ceil((card.getBoundingClientRect().height + 12) / 13))
-  cards.forEach((card, index) => {
-    card.style.gridRowEnd = `span ${spans[index]}`
-  })
-}
-
-function observeCards() {
-  cardObserver?.disconnect()
-  const cards = Array.from(gridEl.value?.querySelectorAll<HTMLElement>('.ig-card') ?? [])
-  sizeCards(cards)
-  cards.forEach((card) => cardObserver?.observe(card))
 }
 
 function checkLoadMore() {
@@ -508,7 +482,6 @@ async function fetchNextPage(): Promise<boolean> {
     exhausted.value = res.items.length === 0
     void resolveThumbnails(incoming, token)
     await nextTick()
-    observeCards()
     return true
   } catch (e) {
     if (token === listToken) error.value = e instanceof Error ? e.message : String(e)
@@ -537,7 +510,6 @@ function resetResults() {
   exhausted.value = false
   thumbUrls.value = {}
   thumbBroken.value = {}
-  imageRatios.value = {}
   scrollEl.value?.scrollTo({ top: 0 })
 }
 
@@ -577,9 +549,9 @@ function closeViewer() {
   // the card it stopped on into view so the grid picks up where it left off.
   const index = viewerIndex.value
   void nextTick(() => {
-    scrollEl.value
-      ?.querySelectorAll<HTMLElement>('.ig-card')
-      [index]?.scrollIntoView({ block: 'nearest' })
+    const card = scrollEl.value?.querySelectorAll<HTMLElement>('.ig-card')[index]
+    card?.scrollIntoView({ block: 'nearest' })
+    card?.focus({ preventScroll: true })
   })
 }
 
@@ -627,7 +599,6 @@ onBeforeUnmount(() => {
   listToken++
   initToken++
   abortImageRequests()
-  cardObserver?.disconnect()
   scrollObserver?.disconnect()
   releaseBlobs()
 })
@@ -681,10 +652,6 @@ async function initGallery() {
 }
 
 onMounted(() => {
-  cardObserver = new ResizeObserver((entries) => {
-    sizeCards(entries.map((entry) => entry.target as HTMLElement))
-    void nextTick(checkLoadMore)
-  })
   scrollObserver = new ResizeObserver(checkLoadMore)
   if (scrollEl.value) scrollObserver.observe(scrollEl.value)
   void initGallery()
@@ -910,7 +877,7 @@ watch(
           <t-button v-if="isNarrowed" variant="outline" @click="clearAll">{{ t(`${NS}.clearFilters`) }}</t-button>
         </EmptyState>
 
-        <div v-else ref="gridEl" class="ig-grid">
+        <div v-else class="ig-grid">
           <button
             v-for="(img, idx) in items"
             :key="img.id"
@@ -919,23 +886,19 @@ watch(
             :class="{ 'is-disabled': !img.is_enabled }"
             @click="openViewer(idx)"
           >
-            <div class="ig-card__thumb" :style="{ aspectRatio: imageRatios[img.id] || 4 / 3 }">
+            <div class="ig-card__thumb">
               <img
                 v-if="thumbUrls[img.id] && !thumbBroken[img.id]"
                 :src="thumbUrls[img.id]"
                 :alt="img.caption"
                 loading="lazy"
                 draggable="false"
-                @load="onThumbLoad(img.id, $event)"
                 @error="onThumbError(img.id)"
               />
               <div v-else-if="thumbBroken[img.id]" class="ig-card__broken">
                 <KxzIcon name="image-error" size="20px" />
                 <span>{{ t(`${NS}.imageLoadError`) }}</span>
               </div>
-              <span v-if="imagePage(img) !== null" class="ig-card__page">
-                {{ t(`${NS}.sourcePage`, { page: imagePage(img) }) }}
-              </span>
               <span v-if="!img.is_enabled" class="ig-card__badge">
                 {{ t(`${NS}.attr.builtin_is_enabled_value_false`) }}
               </span>
@@ -947,6 +910,9 @@ watch(
               <div class="ig-card__source" :title="sourceLabel(img)">
                 <KxzIcon name="file" size="14px" />
                 <span>{{ sourceLabel(img) }}</span>
+                <span v-if="imagePage(img) !== null" class="ig-card__page">
+                  {{ t(`${NS}.sourcePage`, { page: imagePage(img) }) }}
+                </span>
               </div>
             </div>
           </button>
@@ -1023,10 +989,10 @@ watch(
   &__summary {
     display: flex;
     align-items: baseline;
-    gap: 12px;
+    gap: 8px;
     min-width: 0;
-    min-height: 32px;
-    line-height: 32px;
+    min-height: 36px;
+    line-height: 36px;
   }
 
   &__title {
@@ -1037,8 +1003,8 @@ watch(
   }
 
   &__count {
-    color: var(--td-text-color-placeholder);
-    font-size: var(--app-text-sm);
+    color: var(--kx-sub);
+    font: var(--app-text-sm)/20px var(--kx-font);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -1052,10 +1018,11 @@ watch(
 }
 
 .ig-search {
-  width: 220px;
+  width: 232px;
   min-width: 100px;
 
   :deep(.t-input) {
+    height: 36px;
     background: transparent;
     border-color: var(--td-component-stroke);
     border-radius: var(--app-radius-md);
@@ -1296,9 +1263,8 @@ watch(
 
 .ig-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
-  grid-auto-rows: 1px;
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr));
+  gap: 16px;
   align-items: start;
   align-content: start;
 }
@@ -1309,21 +1275,17 @@ watch(
   min-width: 0;
   padding: 0;
   overflow: hidden;
-  border: 1px solid var(--td-component-border);
-  border-radius: var(--app-radius-md);
-  background: var(--td-bg-color-container);
-  box-shadow: 0 1px 2px rgb(0 0 0 / 6%);
+  border: 1px solid var(--kx-line);
+  border-radius: var(--app-radius-xl);
+  background: var(--kx-paper);
   color: inherit;
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: border-color var(--app-motion-base) ease, box-shadow var(--app-motion-base) ease;
-
-  &:hover {
-    border-color: var(--app-line-strong);
-    box-shadow: 0 4px 14px rgb(0 0 0 / 7%);
-
-    .ig-card__thumb img { transform: scale(1.03); }
+  transition: border-color var(--app-motion-instant) var(--kx-ease), transform var(--app-motion-instant) var(--kx-ease);
+  &:hover { border-color: var(--kx-edge); }
+  @media (hover:hover) and (prefers-reduced-motion:no-preference) {
+    &:hover { transform: translateY(-2px); }
   }
 
   &:focus-visible {
@@ -1334,6 +1296,7 @@ watch(
   &.is-disabled .ig-card__thumb img { opacity: 0.55; }
 
   &__thumb {
+    aspect-ratio: 3 / 2;
     position: relative;
     width: 100%;
     display: flex;
@@ -1346,7 +1309,6 @@ watch(
       width: 100%;
       height: 100%;
       object-fit: contain;
-      transition: transform var(--app-motion-slow) ease;
     }
   }
 
@@ -1362,15 +1324,10 @@ watch(
   }
 
   &__page {
-    position: absolute;
-    left: 8px;
-    bottom: 8px;
-    padding: 2px 6px;
-    border-radius: var(--app-radius-xs);
-    color: #fff;
-    background: rgba(0, 0, 0, 0.6);
-    font-size: var(--app-text-sm);
-    pointer-events: none;
+    flex: none;
+    margin-inline-start: auto;
+    color: var(--kx-note);
+    font: var(--app-text-xs)/18px var(--kx-font);
   }
 
   &__badge {
@@ -1388,21 +1345,22 @@ watch(
   &__meta {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 10px 12px 12px;
+    gap: 4px;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 12px 16px;
   }
 
   &__caption {
     display: -webkit-box;
-    min-height: calc(2 * 1.5em);
+    min-height: 44px;
     overflow: hidden;
-    color: var(--td-text-color-primary);
-    font-size: var(--app-text-md);
-    line-height: 1.5;
+    color: var(--kx-ink);
+    font: 600 var(--app-text-base)/22px var(--kx-font);
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
 
-    &.is-empty { color: var(--td-text-color-placeholder); }
+    &.is-empty { color: var(--kx-note); font-weight: 400; }
   }
 
   &__source {
@@ -1410,8 +1368,8 @@ watch(
     align-items: center;
     gap: 4px;
     min-width: 0;
-    color: var(--td-text-color-placeholder);
-    font-size: var(--app-text-sm);
+    color: var(--kx-sub);
+    font: var(--app-text-sm)/20px var(--kx-font);
 
     .t-icon { flex-shrink: 0; }
 

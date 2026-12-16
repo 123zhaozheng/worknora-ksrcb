@@ -1,0 +1,36 @@
+/* Department and member directories: one paper surface, fixed reference columns. */
+.directory { --switch-time: 180ms; color: var(--kx-ink); font: 400 var(--app-text-base)/22px var(--kx-font); font-variant-numeric: tabular-nums; }
+.directory .bank-settings__head { margin-bottom: 24px; }
+.directory .bank-settings__title { letter-spacing:0; font-size: var(--app-text-2xl); line-height: 28px; }
+.directory .bank-settings__count { font-size: var(--app-text-lg); line-height: 20px; color: var(--kx-note); }
+.directory .bank-toolbar__search :deep(.t-input) { height: 36px; border-radius: var(--app-radius-lg); padding-inline: 10px; }
+.directory .bank-toolbar__search :deep(.t-input__prefix .t-icon) { font-size: var(--app-text-lg); }
+.directory .bank-table { border-inline: none; border-radius: 0; box-shadow: none; background: var(--kx-paper); }
+.directory .bank-tbl { border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.directory .bank-tbl th { box-sizing: border-box; background: var(--kx-bg); height: 40px; color: var(--kx-sub); font: 500 var(--app-text-sm)/20px var(--kx-font); }
+.directory .bank-tbl td { transition: background-color var(--app-motion-instant) var(--kx-ease); }
+.directory .bank-tbl :deep(.person-avatar) { background: var(--kx-on); color: var(--kx-jade); }
+.directory .bank-chips .bank-role { box-sizing:border-box; height:22px; background:var(--kx-side); color:var(--kx-sub); border:0; font: 500 var(--app-text-xs)/18px var(--kx-font); border-radius: var(--app-radius-xs); padding: 2px 8px; }
+.directory .bank-muted { color: var(--kx-sub); font: 400 var(--app-text-sm)/20px var(--kx-font); }
+.directory-status { display: inline-flex; gap: 6px; align-items: center; font: 500 var(--app-text-xs)/18px var(--kx-font); }
+.directory-status::before { content: ''; border-radius: 50%; flex: 0 0 6px; height: 6px; background: currentColor; }
+.directory-status.is-pending { color: var(--kx-warn); }
+.directory .bank-state--block { gap: 8px; padding: 32px 16px; min-height: 208px; align-content: center; }
+.directory .bank-state--block p, .directory .bank-state--block strong { color: var(--kx-ink); font: 600 var(--app-text-lg)/24px var(--kx-font); }
+.directory .bank-glyph { background: transparent; border: none; color: var(--kx-ink); }
+.directory .bank-state--block :deep(.t-button) { margin-top: 8px; }
+@container bank-settings (min-width: 661px) {
+  .directory .bank-tbl td { padding: 8px 16px; }
+  .directory.dept .bank-tbl td { height: 56px; }
+  .directory .bank-tbl .narrow { width: auto; }
+}
+@container bank-settings (max-width: 660px) {
+  .directory colgroup { display: none; }
+  .directory .bank-settings__tools { flex-wrap: wrap; }
+  .directory .bank-settings__tools .bank-toolbar__search { flex: 1 1 140px; }
+  .directory .bank-tbl td[colspan] { width: 100%; }
+}
+
+/* TDesign teleports directory dialogs outside the settings panel. */
+:global(.t-dialog.bank-directory-dialog) { box-sizing: border-box; padding: 24px; }
+:global(.bank-directory-dialog .t-dialog__header) { font: 600 var(--app-text-dialog)/26px var(--kx-font); }

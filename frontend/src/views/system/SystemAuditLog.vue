@@ -8,13 +8,13 @@
       <button
         type="button"
         class="rq-refresh"
-        :disabled="auditLoading"
+        :disabled="auditLoading" :aria-busy="auditLoading"
         :title="t('system.globalSettings.audit.refresh')"
         :aria-label="t('system.globalSettings.audit.refresh')"
         @click="reloadAuditLog"
       >
         <KxzIcon
-          :name="auditLoading ? 'loading' : 'refresh'"
+          size="16px" :name="auditLoading ? 'loading' : 'refresh'"
           :class="{ 'rq-refresh-spin': auditLoading }"
         />
       </button>
@@ -32,53 +32,48 @@
       </div>
 
       <div v-else-if="!auditEntries.length" class="audit-page-branch audit-page-branch--empty" role="status">
-        <t-loading v-if="auditLoading" :text="t('system.globalSettings.audit.loading')" />
+        <div v-if="auditLoading" class="audit-skeleton" :aria-label="t('system.globalSettings.audit.loading')">
+          <span v-for="line in 4" :key="line" aria-hidden="true" />
+        </div>
         <EmptyState v-else icon="file-paste" :title="t('system.globalSettings.audit.empty')" />
       </div>
 
       <div v-else class="audit-scroll-area narrow-scrollbar" ref="auditScrollRoot">
         <div class="data-table-shell audit-table-shell">
-          <t-table
-            row-key="id"
-            :data="auditEntries"
-            :columns="auditColumns"
-            size="medium"
-            hover
-            @row-click="openAuditDetail"
-          >
-            <template #created_at="{ row }">
-              <button type="button" class="audit-time" @click.stop="openAuditDetail({ row })">
-                <span class="audit-time-date">{{ formatAuditDatePart(row.created_at) }}</span>
-                <span class="audit-time-clock">{{ formatAuditTimePart(row.created_at) }}</span>
-              </button>
-            </template>
-            <template #actor="{ row }">
-              <div class="audit-actor">
-                <span class="audit-actor-name" :title="row.actor_user_id ? auditActorLabel(row.actor_user_id) : undefined">
-                  {{ row.actor_user_id ? auditActorLabel(row.actor_user_id) :
-                    t('system.globalSettings.audit.systemActor') }}
-                </span>
-                <span v-if="row.actor_role" class="audit-actor-role">
-                  {{ auditActorRoleLabel(row.actor_role) }}
-                </span>
-              </div>
-            </template>
-            <template #action="{ row }">
-              <span class="audit-action">{{ formatAuditAction(row.action) }}</span>
-            </template>
-            <template #target="{ row }">
-              <div class="audit-target">
-                <span v-if="auditTargetKey(row)" class="audit-target-key" :title="auditTargetKey(row)">{{ auditTargetKey(row) }}</span>
-                <span v-if="auditTargetDiff(row)" class="audit-target-diff" :title="auditTargetDiff(row)">{{ auditTargetDiff(row) }}</span>
-                <span v-else-if="!auditTargetKey(row)" class="audit-target-empty">—</span>
-              </div>
-            </template>
-            <template #outcome="{ row }">
-              <span class="audit-outcome" :data-tone="auditOutcomeTheme(row.outcome)">
-                {{ auditOutcomeLabel(row.outcome) }}
-              </span>
-            </template>
-          </t-table>
+          <table :aria-label="t('system.globalSettings.audit.tabLabel')">
+            <thead>
+              <tr><th v-for="column in auditColumns" :key="column" scope="col">{{ column }}</th></tr>
+            </thead>
+            <tbody v-for="group in auditDays" :key="group.rows[0].id">
+              <tr class="audit-day"><th scope="rowgroup" colspan="5">{{ group.day }}</th></tr>
+              <tr v-for="row in group.rows" :key="row.id" class="event-row" @click="openAuditDetail({ row }, $event)">
+                <td :data-label="auditColumns[0]">
+                  <button type="button" class="audit-time" :aria-label="formatAuditDateTime(row.created_at)"
+                    @click.stop="openAuditDetail({ row })">
+                    {{ formatAuditTimePart(row.created_at) || '—' }}
+                    <KxzIcon name="arrow-right" size="12px" />
+                  </button>
+                </td>
+                <td :data-label="auditColumns[1]">
+                  <div class="audit-actor">
+                    <span>{{ row.actor_user_id ? auditActorLabel(row.actor_user_id) : t('system.globalSettings.audit.systemActor') }}</span>
+                    <span v-if="row.actor_role" class="audit-actor-role">{{ auditActorRoleLabel(row.actor_role) }}</span>
+                  </div>
+                </td>
+                <td :data-label="auditColumns[2]">{{ formatAuditAction(row.action) }}</td>
+                <td :data-label="auditColumns[3]">
+                  <div class="audit-target">
+                    <span v-if="auditTargetKey(row)">{{ auditTargetKey(row) }}</span>
+                    <span v-if="auditTargetDiff(row)" class="audit-target-diff">{{ auditTargetDiff(row) }}</span>
+                    <span v-else-if="!auditTargetKey(row)">—</span>
+                  </div>
+                </td>
+                <td :data-label="auditColumns[4]">
+                  <span class="audit-outcome" :data-tone="auditOutcomeTheme(row.outcome)">{{ auditOutcomeLabel(row.outcome) }}</span>
+                </td>
+              </tr>
+            </tbody>
+          </table>
         </div>
 
         <div ref="auditLoadSentinelEl" class="audit-load-sentinel" aria-hidden="true" />
@@ -96,7 +91,7 @@
 
     <SettingDrawer
       v-model:visible="auditDetailVisible"
-      class="audit-detail-drawer"
+      class="audit-detail-drawer bank-config-drawer"
       :title="auditDetailTitle"
       :description="auditDetailDescription"
       icon="file-paste"
@@ -202,28 +197,27 @@ let auditScrollObserver: IntersectionObserver | null = null
 const auditDetailVisible = ref(false)
 const selectedAuditEntry = ref<AuditLog | null>(null)
 
-const auditColumns = computed(() => [
-  { colKey: 'created_at', title: t('system.globalSettings.audit.columns.time'), width: '16%' },
-  { colKey: 'actor', title: t('system.globalSettings.audit.columns.actor'), width: '20%' },
-  { colKey: 'action', title: t('system.globalSettings.audit.columns.action'), width: '19%' },
-  {
-    colKey: 'target',
-    title: t('system.globalSettings.audit.columns.target'),
-  },
-  { colKey: 'outcome', title: t('system.globalSettings.audit.columns.outcome'), width: 112, minWidth: 96, align: 'center' as const },
-])
+const auditColumns = computed(() => ['time', 'actor', 'action', 'target', 'outcome']
+  .map(key => t(`system.globalSettings.audit.columns.${key}`)))
+
+// Group adjacent records only. A cursor boundary is not a day boundary.
+const auditDays = computed(() => {
+  const groups: { day: string; rows: AuditLog[] }[] = []
+  for (const row of auditEntries.value) {
+    const day = formatAuditDatePart(row.created_at)
+    const previous = groups[groups.length - 1]
+    if (previous?.day === day) previous.rows.push(row)
+    else groups.push({ day, rows: [row] })
+  }
+  return groups
+})
 
 function formatAuditDatePart(s: string | undefined): string {
-  if (!s) return '-'
-  try {
-    return new Intl.DateTimeFormat(locale.value || 'zh-CN', {
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-    }).format(new Date(s))
-  } catch {
-    return s
-  }
+  if (!s) return '—'
+  const date = new Date(s)
+  if (Number.isNaN(date.getTime())) return s
+  const pad = (number: number) => String(number).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`
 }
 
 function formatAuditTimePart(s: string | undefined): string {
@@ -517,7 +511,9 @@ const auditDetailDescription = computed(() =>
   selectedAuditEntry.value ? formatAuditDateTime(selectedAuditEntry.value.created_at) : '',
 )
 
-function openAuditDetail(context: { row: AuditLog }) {
+function openAuditDetail(context: { row: AuditLog }, event?: MouseEvent) {
+  // A pointer click on a non-button cell also needs a visible return target.
+  if (event?.currentTarget instanceof HTMLElement) event.currentTarget.querySelector('button')?.focus({ preventScroll: true })
   selectedAuditEntry.value = context.row
   auditDetailVisible.value = true
 }
@@ -615,361 +611,76 @@ onUnmounted(() => {
 })
 </script>
 
-<style lang="less" scoped>
-@import (reference) '@/components/css/settings-section.less';
-
+<style scoped>
 .system-audit-log {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
+  display: flex; flex-direction: column; min-height: 0; min-width: 0;
+  font: 400 14px/22px var(--kx-font); color: var(--kx-ink); font-variant-numeric: tabular-nums;
 }
-
-.section-header {
-  .settings-section-header();
-}
-
-.audit-page-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.audit-page-header h2 {
-  margin: 0 0 8px;
-  font-size: var(--app-page-title);
-  font-weight: 600;
-  color: var(--td-text-color-primary);
-}
-
+.audit-page-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
+.audit-page-header h2 { margin: 0 0 8px; font: 600 20px/28px var(--kx-font); letter-spacing: -.25px; }
+.section-description { margin: 0; color: var(--kx-sub); }
+button { border: 0; background: none; font: inherit; cursor: pointer; padding: 0; color: inherit; }
+button:focus-visible, summary:focus-visible { outline: 2px solid var(--kx-key); outline-offset: 2px; }
 .rq-refresh {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  padding: 0;
-  border: none;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-  transition: color var(--app-motion-base) cubic-bezier(0.16, 1, 0.3, 1), background var(--app-motion-base) cubic-bezier(0.16, 1, 0.3, 1);
-
-  :deep(.t-icon) {
-    font-size: var(--app-text-sm);
+  flex: none; width: 36px; height: 36px; border-radius: var(--app-radius-lg);
+  color: var(--kx-sub); transition: background var(--app-motion-instant) var(--kx-ease);
+}
+.rq-refresh:enabled:hover { background: var(--kx-hover); }
+.rq-refresh:disabled { opacity: .46; cursor: default; }
+.audit-page-body { min-height: 0; }
+.audit-page-branch--empty { display: grid; min-height: 240px; align-items: center; }
+.audit-skeleton { display: grid; gap: 40px; }
+.audit-skeleton span { height: 14px; border-radius: var(--app-radius-xs); background: var(--kx-side); }
+.audit-scroll-area { max-height: min(640px, calc(100vh - 204px)); overflow-y: auto; overscroll-behavior: contain; }
+.audit-load-sentinel { height: 1px; pointer-events: none; }
+.audit-loading-more, .audit-end-hint { text-align: center; margin: 12px 0 0; color: var(--kx-note); font: 400 13px/20px var(--kx-font); }
+.audit-table-shell { border: 1px solid var(--kx-line); border-radius: var(--app-radius-xl); overflow: clip; }
+table { width: 100%; table-layout: fixed; border-spacing: 0; border-collapse: separate; text-align: left; }
+th, td { box-sizing: border-box; overflow-wrap: anywhere; padding: 10px 16px; }
+th { height: 36px; padding-block: 8px; text-align: left; font: 500 13px/20px var(--kx-font); color: var(--kx-sub); }
+thead th { position: sticky; top: 0; z-index: 1; background: var(--kx-bg); }
+thead th:first-child { width: 15%; }
+thead th:nth-child(2) { width: 19%; }
+thead th:nth-child(3) { width: 25%; }
+thead th:last-child, td:last-child { width: 112px; text-align: center; }
+td, .audit-day th { box-shadow: inset 0 1px var(--kx-line); }
+td { height: 60px; line-height: 20px; transition: background var(--app-motion-fast) var(--kx-ease); }
+.event-row { cursor: pointer; }
+.event-row:is(:hover, :focus-within) td { background: var(--kx-hover); }
+.audit-time { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; line-height: 22px; font-variant-numeric: tabular-nums; }
+.audit-time .t-icon { opacity: 0; color: var(--kx-note); transition: opacity var(--app-motion-instant) var(--kx-ease); }
+.event-row:is(:hover, :focus-within) .t-icon { opacity: 1; }
+.audit-actor, .audit-target { display: grid; min-width: 0; }
+.audit-actor-role { color: var(--kx-sub); font-size: var(--app-text-sm); }
+.audit-target { font-size: var(--app-text-sm); }
+.audit-target-diff { color: var(--kx-note); }
+.audit-outcome { display: inline-flex; align-items: center; gap: 6px; min-height: 22px; font: 500 12px/18px var(--kx-font); color: var(--kx-sub); }
+.audit-outcome::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.audit-outcome[data-tone=success] { color: var(--kx-ok); }
+.audit-outcome[data-tone=danger] { color: var(--kx-bad); }
+.audit-outcome[data-tone=warning] { color: var(--kx-warn); }
+.audit-detail-fields { display: grid; gap: 14px; margin: 0; }
+.audit-detail-field { display: grid; grid-template-columns: 104px minmax(0,1fr); gap: 16px; align-items: baseline; }
+dt, .audit-raw-summary { color: var(--kx-sub); font: 400 13px/20px var(--kx-font); }
+dd { margin: 0; overflow-wrap: anywhere; font-size: var(--app-text-base); line-height: 22px; }
+.audit-raw-summary { cursor: pointer; padding-block: 8px; }
+.audit-detail-json { margin: 0; padding: 12px; font-size: var(--app-text-xs); line-height: 18px; background: var(--kx-bg); border-radius: var(--app-radius-lg); white-space: pre-wrap; overflow-wrap: anywhere; }
+.mono { font-family: var(--td-font-family-mono); }
+@media (max-width: 1024px) {
+  table, tbody, .audit-day, .audit-day th { display: block; }
+  thead { display: none; }
+  .audit-day th { background: var(--kx-bg); }
+  .event-row { display: grid; padding: 12px 16px; gap: 4px; border-top: 1px solid var(--kx-line); }
+  .event-row:is(:hover, :focus-within) { background: var(--kx-hover); }
+  td, td:last-child {
+    display: grid; grid-template-columns: 72px minmax(0,1fr); gap: 8px; align-items: center;
+    width: auto; height: auto; padding: 0; text-align: left; box-shadow: none; justify-items: start;
   }
-
-  &:hover:not(:disabled) {
-    color: var(--td-brand-color);
-    background: var(--td-bg-color-secondarycontainer);
-  }
-
-  &:focus-visible {
-    outline: 2px solid var(--app-focus-border);
-    outline-offset: 2px;
-  }
-  &:active:not(:disabled) {
-    background: var(--td-bg-color-secondarycontainer);
-  }
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.7;
-  }
+  td::before { content: attr(data-label); color: var(--kx-note); font-size: var(--app-text-sm); }
 }
-
-.rq-refresh-spin {
-  animation: wk-spin 0.8s linear infinite;
-}
-
-.audit-page-body {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.audit-page-branch {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.audit-page-branch--error {
-  justify-content: flex-start;
-}
-
-.audit-page-branch--empty {
-  justify-content: center;
-  align-items: center;
-  flex: none;
-  padding-top: var(--app-space-6);
-  min-height: 140px;
-}
-
-.audit-scroll-area {
-  flex: 1 1 auto;
-  min-height: 0;
-  max-height: calc(100vh - 260px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-}
-
-.audit-load-sentinel {
-  height: 1px;
-  width: 100%;
-  pointer-events: none;
-}
-
-.audit-loading-more {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-  padding: 12px;
-  font-size: var(--app-text-sm);
-  color: var(--td-text-color-secondary);
-}
-
-.audit-end-hint {
-  text-align: center;
-  font-size: var(--app-text-sm);
-  color: var(--td-text-color-disabled);
-  padding: 8px 0 14px;
-  margin: 0;
-}
-
-.audit-time {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  line-height: 1.3;
-  text-align: start;
-  cursor: pointer;
-
-  &:focus-visible {
-    outline: 2px solid var(--app-focus-border);
-    outline-offset: 2px;
-  }
-  .audit-time-date {
-    font-size: var(--app-text-sm);
-    color: var(--td-text-color-secondary);
-  }
-
-  .audit-time-clock {
-    font-size: var(--app-text-md);
-    font-weight: 500;
-    color: var(--td-text-color-primary);
-    font-variant-numeric: tabular-nums;
-  }
-}
-
-.audit-actor {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  line-height: 1.3;
-  min-width: 0;
-
-  .audit-actor-name {
-    font-size: var(--app-text-md);
-    font-weight: 500;
-    color: var(--td-text-color-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-
-  .audit-actor-role {
-    font-size: var(--app-text-sm);
-    color: var(--td-text-color-secondary);
-  }
-}
-
-.audit-target {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  line-height: 1.35;
-  min-width: 0;
-  padding: 2px 0;
-
-  .audit-target-key {
-    font-size: var(--app-text-md);
-    font-weight: 500;
-    color: var(--td-text-color-primary);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-family: var(--td-font-family-mono);
-  }
-
-  .audit-target-diff {
-    font-size: var(--app-text-sm);
-    color: var(--td-text-color-secondary);
-    font-family: var(--td-font-family-mono);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    line-height: 1.4;
-  }
-
-  .audit-target-empty {
-    color: var(--td-text-color-placeholder);
-  }
-}
-
-.audit-detail-fields {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin: 0;
-}
-
-.audit-detail-field {
-  display: grid;
-  grid-template-columns: 88px minmax(0, 1fr);
-  gap: 12px;
-  align-items: baseline;
-  margin: 0;
-
-  dt {
-    margin: 0;
-    color: var(--td-text-color-placeholder);
-    font-size: var(--app-text-sm);
-    line-height: 1.45;
-    white-space: nowrap;
-  }
-
-  dd {
-    margin: 0;
-    color: var(--td-text-color-primary);
-    font-size: var(--app-text-md);
-    line-height: 1.55;
-    word-break: break-all;
-  }
-}
-
-.audit-raw-summary {
-  color: var(--app-ink-2);
-  padding-block: var(--app-space-2);
-  cursor: pointer;
-  font-size: var(--app-text-sm);
-  &:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
-}
-
-.audit-detail-json {
-  margin: 0;
-  padding: 12px 14px;
-  font-size: var(--app-text-sm);
-  line-height: 1.55;
-  color: var(--td-text-color-primary);
-  background: var(--td-bg-color-container);
-  border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-  white-space: pre-wrap;
-  word-break: break-all;
-  max-height: min(420px, 50vh);
-  overflow: auto;
-}
-
-.mono {
-  font-family: var(--td-font-family-mono);
-}
-
-.data-table-shell {
-  overflow-x: auto;
-  border-radius: var(--app-radius-lg);
-  border: 1px solid var(--td-component-stroke);
-  background-color: var(--td-bg-color-container);
-
-  &:deep(thead th) {
-    font-weight: 600;
-    font-size: var(--app-text-md);
-    background-color: var(--td-bg-color-secondarycontainer) !important;
-  }
-
-  &:deep(.t-table td),
-  &:deep(.t-table th) {
-    padding: 8px 12px;
-    height: 40px;
-    box-sizing: border-box;
-    overflow-wrap: anywhere;
-    vertical-align: middle;
-  }
-}
-
-.audit-table-shell {
-  &:deep(thead th) {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    box-shadow: inset 0 -1px 0 var(--td-component-stroke);
-  }
-
-  &:deep(.t-table tbody tr) {
-    cursor: pointer;
-  }
-
-  &:deep(.t-table tbody tr:hover > td) {
-    background-color: var(--td-bg-color-container-hover);
-  }
-}
-
-.audit-action {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: var(--app-radius-xs);
-  background: var(--app-sidebar);
-  color: var(--app-ink-2);
-  font-size: var(--app-text-xs);
-}
-.audit-outcome {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  min-height: 22px;
-  padding: 0 8px;
-  border-radius: var(--app-radius-pill);
-  background: var(--app-sidebar);
-  color: var(--app-ink-2);
-  font-size: var(--app-text-xs);
-  line-height: 1.5;
-  max-width: 100%;
-  box-sizing: border-box;
-  overflow-wrap: anywhere;
-}
-.audit-outcome::before { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ""; }
-.audit-outcome[data-tone="success"] { color: var(--app-ink); background: var(--app-sidebar); }
-.audit-outcome[data-tone="danger"] { color: var(--app-status-danger); background: var(--app-status-danger-bg); }
-.audit-outcome[data-tone="warning"] { color: var(--app-status-pending); background: var(--app-status-pending-bg); }
-.audit-table-shell :deep(table) { width: 100%; table-layout: fixed; }
-.system-audit-log { container: audit-log / inline-size; }
-@container audit-log (max-width: 640px) {
-  .audit-table-shell :deep(thead), .audit-table-shell :deep(colgroup) { display: none; }
-  .audit-table-shell :deep(table), .audit-table-shell :deep(tbody) { display: block; }
-  .audit-table-shell :deep(tbody tr) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(96px, auto);
-    align-items: center;
-    gap: 8px;
-    padding: 12px;
-    border-bottom: 1px solid var(--app-line);
-  }
-  .audit-table-shell :deep(.t-table td) { min-width: 0; height: auto; padding: 0; border-bottom: 0; text-align: left; }
-  .audit-table-shell :deep(td:nth-child(2)) { text-align: end; }
-  .audit-table-shell :deep(td:nth-child(4)) { grid-column: 1 / -1; grid-row: 3; }
-  .audit-table-shell :deep(td:nth-child(5)) { grid-column: 2; grid-row: 2; text-align: end; }
-  .audit-time { min-height: 44px; justify-content: center; }
-  .rq-refresh { width: 44px; height: 44px; }
+@media (max-width: 720px) {
+  .audit-time, .rq-refresh { min-height: 44px; }
+  .rq-refresh { width: 44px; }
+  .audit-detail-field { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 }
 </style>

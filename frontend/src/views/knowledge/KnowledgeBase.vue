@@ -2946,9 +2946,9 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   height: 100%;
   min-width: 0;
   box-sizing: border-box;
-  padding: var(--app-page-pad) var(--app-page-pad) var(--app-space-4);
-  gap: var(--app-space-4);
-  background: var(--app-bg);
+  padding: 24px 32px 16px;
+  gap: 16px;
+  background: var(--kx-paper);
   container: kb-page / inline-size;
 }
 
@@ -2984,25 +2984,23 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--app-space-3) var(--app-space-5);
-  margin-block: var(--app-space-2) var(--app-space-3);
+  margin-block: 8px 16px;
 }
 .library-document-heading { flex: 1 1 min(320px, 100%); min-width: 0; }
 .document-breadcrumb {
   max-width: 100%;
   margin: 0;
-  font-size: var(--app-text-4xl);
-  font-weight: 600;
-  line-height: 1.35;
+  font: 600 var(--app-text-4xl)/32px var(--kx-font);
 }
 .document-subtitle {
-  margin: var(--app-space-1) 0 0;
-  font-size: var(--app-text-sm);
-  line-height: 20px;
+  margin: 4px 0 0;
+  font: var(--app-text-sm)/20px var(--kx-font);
   color: var(--app-ink-2);
   white-space: normal;
   overflow-wrap: anywhere;
 }
 .kb-title-actions {
+  --app-icon-button: 36px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -3012,16 +3010,15 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 .kb-share-text {
   display: inline-flex;
   align-items: center;
-  gap: var(--app-space-1);
-  min-height: 32px;
+  gap: 8px;
+  min-height: 36px;
   max-width: 100%;
-  padding: 0 var(--app-space-2);
-  border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
-  background: var(--app-surface);
-  color: var(--app-ink);
-  font: inherit;
-  font-size: var(--app-text-sm);
+  padding: 0 12px;
+  border: 1px solid var(--kx-edge);
+  border-radius: var(--app-radius-lg);
+  background: var(--kx-paper);
+  color: var(--kx-ink);
+  font: 500 var(--app-text-base)/22px var(--kx-font);
   text-align: start;
   cursor: pointer;
   &:hover:enabled { background: var(--app-hover); }
@@ -3030,9 +3027,10 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 }
 .doc-upload-action :deep(.t-button.content-bar-icon-btn),
 .doc-empty-state :deep(.t-button.content-bar-icon-btn) {
-  min-height: 32px;
-  padding-inline: var(--app-space-3);
-  border-radius: var(--app-radius-md);
+  min-height: 36px;
+  padding-inline: 16px;
+  border-radius: var(--app-radius-lg);
+  font-size: var(--app-text-base);
   background: var(--app-ink);
   color: var(--app-surface);
   font-weight: 500;
@@ -3044,6 +3042,8 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   &:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
   @media (max-width: 720px) { min-height: 44px; }
 }
+.kb-view-tabs :deep(.app-tabs__marker) { color: var(--kx-jade); }
+.kb-view-tabs :deep(.app-tabs__item) { gap: 8px; }
 .kb-view-panel {
   display: flex;
   flex: 1;
@@ -3093,9 +3093,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   display: flex;
   flex: 1;
   min-height: 0;
-  background: var(--app-surface);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
+  background: var(--kx-paper);
   overflow: hidden;
 }
 
@@ -3149,15 +3147,14 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 
 // Wrap by content as well as pane width: long paths must not squeeze out actions.
 .doc-filter-bar {
-  --app-icon-button: 34px;
+  --app-icon-button: 36px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--app-space-2) var(--app-space-4);
   flex-shrink: 0;
-  padding: var(--app-space-2) var(--app-space-4);
-  border-bottom: 1px solid var(--td-component-stroke);
+  padding-bottom: 12px;
   &__trailing {
     display: flex;
     flex: 0 1 auto;
@@ -3170,7 +3167,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
     margin-left:auto;
     > :not(.doc-search-input) { flex-shrink: 0; }
   }
-  .doc-search-input { width: 220px; min-width: 100px; }
+  .doc-search-input { width: 232px; height: 36px; min-width: 100px; }
   :deep(.doc-search-input .t-input) {
     background: transparent;
     border-color: var(--td-component-stroke);
@@ -3245,21 +3242,21 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   font-size: var(--app-text-2xs);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-  line-height: 16px;
+  line-height: 18px;
 }
 .doc-view-toggle {
   --app-icon-button-width: 32px;
-  --app-icon-button-height: 28px;
+  --app-icon-button-height: 30px;
   display: inline-flex;
   align-items: center;
   background: var(--app-sidebar);
-  border-radius: var(--app-radius-pill);
+  border-radius: var(--app-radius-lg);
   padding: 3px;
 }
 .doc-filter-panel {
-  width: 340px;
+  width: 336px;
   max-width: calc(100vw - 32px);
-  max-height: min(600px, 60dvh);
+  max-height: min(600px, calc(100vh - 16px));
   overflow-y: auto;
   padding:var(--app-space-4);
   box-sizing: border-box;
@@ -3503,8 +3500,7 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
-  padding: var(--app-space-4);
-  min-height: min(40vh, 320px);
+  min-height: clamp(272px, 50vh, 480px);
 }
 
 .knowledge-card {
@@ -3557,17 +3553,18 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   background: var(--td-bg-color-container-hover);
 }
 
-.library-doc-search {display:inline-flex;box-sizing:border-box;align-items:center;gap:var(--app-space-2);padding:0 var(--app-space-3);border:1px solid var(--library-line);background:var(--library-paper);border-radius:var(--app-radius-sm);color:var(--library-muted)}
+.library-doc-search {display:inline-flex;box-sizing:border-box;align-items:center;gap:var(--app-space-2);padding:0 var(--app-space-3);border:1px solid var(--kx-edge);background:var(--kx-paper);border-radius:var(--app-radius-lg);color:var(--kx-sub)}
 .library-doc-search input {font:inherit;min-width:0;width:100%;height:32px;background:transparent;color:var(--library-ink);border:0;outline:0}
 .library-doc-search input::placeholder{color:var(--library-muted)}
 .library-doc-search:focus-within {border-color:var(--app-focus-border);box-shadow:var(--app-field-focus)}
 /* Let AppTabs own its focus ring, including nested wiki and processing tabs. */
 .knowledge-layout :is(button,a):where(:not([role="tab"])):focus-visible {
-  outline: 2px solid var(--library-on-active);
-  outline-offset: -2px;
+  outline: 2px solid var(--kx-key);
+  outline-offset: 2px;
 }
 @media(max-width:720px) {
- .knowledge-layout{padding:var(--app-space-3) var(--app-space-4) 0;gap:var(--app-space-3)}
+ .knowledge-layout{padding:16px;gap:12px}
+ .doc-filter-bar .doc-search-input{height:44px}
  .doc-filter-bar { --app-icon-button: 44px; }
  .doc-view-toggle { --app-icon-button-width: 44px; --app-icon-button-height: 44px; }
  .doc-folder-path__tree-toggle {min-width:44px;min-height:44px}

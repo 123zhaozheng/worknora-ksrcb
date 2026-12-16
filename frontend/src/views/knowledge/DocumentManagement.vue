@@ -5,7 +5,7 @@ import { provideNotices } from '@/components/bank/documentNotices'
 import DocumentNotices from '@/components/bank/DocumentNotices.vue'
 import { governanceSaved } from '@/api/bankGovernance'
 import { useUIStore } from '@/stores/ui'
-import { describePolicy, documentStatus, features } from './documentPolicy'
+import { policySummary, documentStatus, features } from './documentPolicy'
 import StatusBadge from '@/components/bank/StatusBadge.vue'
 import DocumentReview from './DocumentReview.vue'
 
@@ -91,9 +91,10 @@ function changed() {
     <div v-if="failed" class="notice" role="alert">无法加载文档管理信息。<t-button variant="outline" @click="load">重试</t-button></div>
     <template v-else-if="results">
       <header v-if="!noRulesOrRecords" class="policy-head">
-        <div>
+        <KxzIcon name="secured" size="22px" aria-hidden="true" />
+        <div class="policy-facts">
           <h3>{{ enabled || '暂未开启入库规则' }}</h3>
-          <p>{{ enabled ? describePolicy(results.policy) : '按需开启有效期、版本管理或入库复核。已管理的文档保留原有规则。' }}</p>
+          <p>{{ enabled ? policySummary(results.policy).scope : '按需开启有效期、版本管理或入库复核。已管理的文档保留原有规则。' }}</p>
         </div>
         <t-button v-if="manager && access?.can_govern" variant="outline" theme="default" @click="configure">
           <template #icon><KxzIcon name="setting"/></template>管理设置
@@ -126,6 +127,9 @@ function changed() {
         <t-button v-if="filter==='all' && enabled && !q" theme="default" variant="outline" @click="filter='ordinary'">选择已有文件</t-button>
       </div>
       <div v-else class="records" :aria-busy="loading">
+        <div class="record-head" aria-hidden="true">
+          <span></span><span>文档名称</span><span class="term">有效期</span><span>今日状态</span><span></span>
+        </div>
         <button v-for="file in results.items" :key="file.id" type="button" @click="selected=file">
           <KxzIcon name="file" size="18px" />
           <div class="file-name"><strong>{{ file.title }}</strong>
@@ -141,7 +145,7 @@ function changed() {
             <small v-else-if="file.details.term">{{file.details.term==='long'?'长期有效':'有效期未明确'}}</small>
           </div>
           <span class="state"><StatusBadge :label="file.parse_status==='completed' ? documentStatus(file,results.today) || '普通文件' : file.parse_status==='failed' ? '解析失败' : '未完成解析'" /></span>
-          <KxzIcon name="chevron-right" />
+          <KxzIcon name="chevron-right" size="16px" />
         </button>
       </div>
       <button v-if="notices.failed.value" type="button" @click="notices.refresh()">治理提示加载失败，重试</button>
@@ -155,32 +159,42 @@ function changed() {
 
 <style scoped>
 .management{flex:1;min-height:0;overflow:auto;padding-bottom:var(--app-space-8);color:var(--app-ink)}
-.policy-head,.toolbar,.records button,.state{display:flex;gap:var(--app-space-3);align-items:center}
-.policy-head{justify-content:space-between;background:var(--app-bg);border:1px solid var(--app-line);border-radius:var(--app-radius-xl);padding:var(--app-space-4) var(--app-space-5);flex-wrap:wrap}
-.policy-head :deep(.t-button--theme-primary) { color:var(--app-surface) }
-h3{font-size:var(--app-text-lg);font-weight:600;margin:0}
-p,small{display:block;color:var(--app-ink-2);font-size:var(--app-text-md);margin:var(--app-space-1) 0 0;line-height:1.6}
-.toolbar{margin:var(--app-space-5) 0 var(--app-space-3);flex-wrap:wrap;gap:var(--app-space-2)}
-.toolbar>:first-child{width:180px}
-.total{margin:0 0 0 auto;font-variant-numeric:tabular-nums}
-.toolbar :deep(.t-input__wrap){max-width:238px}
-.records button{width:100%;font:inherit;color:inherit;text-align:left;border:0;border-top:1px solid var(--app-line);padding:var(--app-space-3);background:transparent;cursor:pointer}
-.records button:hover{background:var(--app-hover)}
-.file-name{flex:1;min-width:0;overflow-wrap:anywhere}
-.file-name strong{font-size:var(--app-text-base);font-weight:500}
-.term{width:190px;font-size:var(--app-text-md);font-variant-numeric:tabular-nums}
-.state{font-size:var(--app-text-md);min-width:84px;gap:var(--app-space-2)}
-.notice{display:flex;flex-direction:column;align-items:center;text-align:center;gap:var(--app-space-3);padding:var(--app-space-10) 0;color:var(--app-ink-2)}
-@container kb-page (max-width: 670px) {
-  .term, .records button > .t-icon:first-child { display:none }
-  .records button { padding-inline:0; gap:var(--app-space-2) }
-  .state { min-width:auto }
-  .policy-head { padding:var(--app-space-3) }
-  .toolbar > :first-child { width:min(45%, 160px) }
-  .toolbar :deep(.t-input__wrap) { max-width:100%; flex:1; min-width:120px }
-  .toolbar :deep(.t-button) { width:44px; height:44px }
+.policy-head,.toolbar,.state { display:flex; gap:12px; align-items:center; }
+.policy-head { min-height:69px; box-sizing:border-box; border-bottom:1px solid var(--kx-line); padding:12px 16px; flex-wrap:wrap; }
+.policy-facts { display:flex; align-items:baseline; gap:4px 12px; flex:1 1 240px; flex-wrap:wrap; }
+h3 { font:600 var(--app-text-base)/22px var(--kx-font); margin:0; }
+p,small { display:block; color:var(--kx-sub); font:var(--app-text-sm)/20px var(--kx-font); margin:0; }
+.management > p { margin-top:8px; }
+.toolbar { margin:16px 0 12px; flex-wrap:wrap; gap:8px; }
+.toolbar > :first-child { width:180px; }
+.toolbar > :deep(.t-date-picker) { width:148px; }
+.toolbar > :deep(.t-input__wrap) { width:232px; }
+.management :deep(.t-button), .toolbar :deep(.t-input) { min-height:36px; border-radius:var(--app-radius-lg); }
+.total { margin:0 0 0 auto; font-variant-numeric:tabular-nums; }
+.records button,.record-head {
+  display:grid;
+  grid-template-columns:20px minmax(0,1fr) 190px 100px 20px;
+  align-items:center;
+  gap:12px;
+  padding-inline:16px;
 }
-@container kb-page (max-width: 330px) {
-  .toolbar > :first-child { width:100% }
+.record-head { min-height:40px; color:var(--kx-sub); background:var(--kx-side); font:500 var(--app-text-sm)/20px var(--kx-font); }
+.records button { min-height:64px; width:100%; font:inherit; color:inherit; text-align:left; border:0; border-bottom:1px solid var(--kx-line); padding-block:8px; background:transparent; cursor:pointer; }
+.records button:hover { background:var(--kx-hover); }
+.file-name { min-width:0; overflow-wrap:anywhere; }
+.file-name strong { font:600 var(--app-text-label)/24px var(--kx-font); }
+.file-name small { margin-top:2px; }
+.term,.state { font:var(--app-text-sm)/20px var(--kx-font); font-variant-numeric:tabular-nums; }
+.notice { display:flex; flex-direction:column; align-items:center; text-align:center; gap:12px; padding:40px 0; color:var(--kx-sub); }
+@container kb-page (max-width:670px) {
+  .term, .records button > :first-child, .record-head > :first-child { display:none; }
+  .records button,.record-head { grid-template-columns:minmax(0,1fr) 88px 16px; padding-inline:0; gap:8px; }
+  .policy-head { padding:12px; }
+  .toolbar > :first-child { width:min(45%,160px); }
+  .toolbar > :deep(.t-input__wrap) { max-width:100%; flex:1; min-width:120px; }
+  .toolbar :deep(.t-button) { width:44px; height:44px; }
+}
+@container kb-page (max-width:330px) {
+  .toolbar > :first-child { width:100%; }
 }
 </style>

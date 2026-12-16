@@ -36,7 +36,7 @@ async function setup(t: TestContext) {
     'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
     '@/stores/auth': { useAuthStore: () => ({ currentUserId: 'self' }) },
     '@/api/bankSpace': { bankSpace: { admin } },
-    'tdesign-vue-next': { MessagePlugin: {}, DialogPlugin: {} },
+    'tdesign-vue-next': { MessagePlugin: { success: t.mock.fn() }, DialogPlugin: {} },
   })
   const runtime = { ...vue, resolveComponent: (name: string) => name }
   const render = host.evaluate(template.code, { vue: runtime }).render
@@ -108,4 +108,36 @@ test('a successful zero-result query offers clear filters', async t => {
   assert.match(result, /bankAdmin\.settings\.members\.empty/)
   assert.match(result, /bankAdmin\.approvals\.clearFilters/)
   assert.doesNotMatch(result, /林宁|member-pager|role="alert"|app-skeleton/)
+})
+
+test('the directory commits a department change once, only after explicit confirmation', async t => {
+  const { vm, updateMember } = await setup(t)
+  vm.departments = [{ id: 'd1', name: '渠道运营部', enabled: true }, { id: 'd2', name: '旧部门', enabled: false }]
+  vm.move(members[0], 'd2')
+  assert.equal(vm.transfer, null)
+  vm.move(members[0], 'd1')
+  assert.equal(vm.transfer.target.name, '渠道运营部')
+  vm.transfer = null
+  vm.confirmMove()
+  assert.equal(updateMember.mock.callCount(), 0)
+  vm.move(members[0], 'd1')
+  vm.confirmMove()
+  vm.confirmMove()
+  assert.equal(updateMember.mock.callCount(), 1)
+  const [id, body] = updateMember.mock.calls[0].arguments
+  assert.equal(id, '0')
+  assert.deepEqual({ ...body }, { department_id: 'd1' })
+  await flush()
+})
+
+test('page-local role filters report the page count and retain pagination', async t => {
+  const { vm, html, calls } = await setup(t)
+  vm.roles = ['department']
+  const result = await html()
+  assert.match(result, /本页筛选 0 \/ 2/)
+  assert.match(result, /本页没有匹配成员/)
+  assert.match(result, /member-pager/)
+  vm.clearFilters()
+  assert.equal(vm.visibleRows.length, 2)
+  assert.equal(calls.length, 1)
 })

@@ -1,62 +1,51 @@
 .auth-screen {
   display: grid;
-  place-items: center;
+  grid-template-columns: minmax(0, 1.18fr) minmax(520px, 1fr);
   min-height: 100vh;
-  padding: 24px 16px;
-  box-sizing: border-box;
-  background: var(--app-bg);
-  color: var(--app-ink);
+  color: var(--kx-ink);
+  background: var(--kx-paper);
+  font: 400 14px/22px var(--kx-font);
 }
 .auth-stack {
-  width: min(100%, 400px);
-  min-width: 0;
   display: grid;
-  justify-items: stretch;
-  gap: 16px;
-}
-.auth-frame {
-  min-width: 0;
+  width: min(100%, 488px);
+  align-self: center;
+  justify-self: center;
   box-sizing: border-box;
-  background: var(--app-surface);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-xl);
-  padding: 24px;
+  min-width: 0;
+  padding: 48px 56px;
+  gap: 28px;
 }
-.auth-frame h1 {
-  color: var(--app-ink);
-  font-size: var(--app-text-4xl);
-  font-weight: 600;
-  line-height: 1.35;
-  margin: var(--app-space-3) 0 0;
+@media (prefers-reduced-motion:no-preference) {
+  .auth-stack { animation: auth-open var(--app-motion-slow) var(--kx-ease); }
 }
-.auth-help-text {
-  width: 100%;
-  margin: 0;
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
-  line-height: 20px;
-  text-align: center;
-}
+@keyframes auth-open { from { opacity: .6; transform: translateY(4px); } }
+.auth-frame { min-width: 0; }
+.auth-stack h1 { margin: 0; font-size: var(--kx-title-auth); line-height: 40px; letter-spacing: -.01em; font-weight: 600; }
+.auth-help-text { margin: 0; color: var(--kx-note); font-size: var(--app-text-sm); line-height: 20px; }
 .auth-secondary-text {
-  border-top: 1px solid var(--app-line);
-  padding-top: 16px;
-  margin: 20px 0 0;
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
-  line-height: 20px;
+  border-top: 1px solid var(--kx-line);
+  padding-top: 18px;
+  margin: 24px 0 0;
+  color: var(--kx-sub);
   text-align: center;
 }
-.auth-secondary-text a {
-  color: var(--app-ink);
-  font-weight: 500;
-  text-decoration-line: underline;
-  text-decoration-thickness: 1px;
-  text-underline-offset: 2px;
+.auth-frame a:not(.primary) {
+  color: var(--kx-jade);
+  font-weight: 600;
+  text-decoration: none;
+  transition: color var(--app-motion-instant) var(--kx-ease);
 }
-.auth-frame :where(a,button):focus-visible {
-  outline: 2px solid var(--app-focus-border);
-  outline-offset: 2px;
+.auth-frame a:not(.primary):hover { text-decoration: underline; text-underline-offset: 3px; }
+.auth-frame :where(a,button):focus-visible { outline: 2px solid var(--kx-key); outline-offset: 2px; }
+@media (max-height: 800px) and (min-width: 1080px) {
+  .auth-stack { padding-block: 24px; gap: 20px; }
 }
-@media (max-width: 480px) {
-  .auth-frame { padding: 20px; }
+@media (max-width: 960px) {
+  .auth-screen { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .auth-stack { width: min(100%,424px); padding: 32px 24px; }
+}
+@media (max-width: 720px) {
+  .auth-stack { width: min(100%,416px); padding: 28px 20px; gap: 20px; }
+  .auth-stack h1 { font-size: var(--kx-title-auth-mobile); line-height: 36px; }
 }

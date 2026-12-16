@@ -84,8 +84,8 @@ function choose(value: string) {
 </script>
 
 <template>
-  <t-popup attach="body" trigger="click" placement="bottom-right" destroy-on-close
-    :visible="visible" :overlay-inner-style="{ padding: 'var(--app-space-1)' }" @visible-change="popupChanged">
+  <t-popup attach="body" trigger="click" placement="bottom-right" overlay-class-name="library-actions-popup" destroy-on-close
+    :visible="visible" :overlay-inner-style="{ marginBlock: '4px', padding: '6px', borderRadius: '12px', border: '1px solid var(--kx-line)', boxShadow: 'var(--kx-shadow)' }" @visible-change="popupChanged">
     <span ref="anchor" class="library-actions-menu__trigger" @keydown="onTriggerKey">
       <AppIconButton icon="ellipsis" :label="label" aria-haspopup="menu" :aria-expanded="visible" :aria-controls="visible ? menuId : undefined" />
     </span>
@@ -100,8 +100,8 @@ function choose(value: string) {
 
 <style scoped>
 .library-actions-menu__trigger{display:inline-flex;vertical-align:middle}
-.library-actions-menu{display:grid;min-width:136px}
-.library-actions-menu button{display:block;width:100%;min-height:var(--app-control-h);padding:0 var(--app-space-2);border:0;border-radius:var(--app-radius-sm);background:transparent;text-align:left;color:var(--app-ink);font:inherit;cursor:pointer}
+.library-actions-menu{display:grid;min-width:170px}
+.library-actions-menu button{display:block;width:100%;min-height:36px;padding:0 12px;border:0;border-radius:var(--app-radius-sm);background:transparent;text-align:left;color:var(--app-ink);font:inherit;cursor:pointer}
 .library-actions-menu button:hover{background:var(--app-hover)}
 .library-actions-menu button:focus-visible{background:var(--app-selected);outline:2px solid var(--app-focus-border);outline-offset:-2px}
 </style>

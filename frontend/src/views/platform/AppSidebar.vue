@@ -78,14 +78,14 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   <aside class="app-sidebar" :class="{ 'app-sidebar--folded': folded, 'app-sidebar--compact': props.compact }" :aria-label="t('bankHome.nav.label')">
     <header class="app-sidebar__brand">
       <RouterLink class="brand-link" :to="{ name: 'home' }" :title="`${t('bankHome.brand')} · ${t('bankHome.brandCaption')}`" :aria-label="`${t('bankHome.brand')} · ${t('bankHome.brandCaption')}`" @click="emit('navigate')">
-        <BrandMark />
+        <BrandMark width="26" height="26" />
         <span v-if="!folded" class="brand-text"><strong>{{ t('bankHome.brand') }}</strong><small>{{ t('bankHome.brandCaption') }}</small></span>
       </RouterLink>
       <AppTopBar v-if="!props.compact" :folded="folded" />
       <button v-if="!props.compact" type="button" class="icon-btn fold-btn"
         :aria-label="t(folded ? 'bankHome.nav.expand' : 'bankHome.nav.collapse')" :title="t(folded ? 'bankHome.nav.expand' : 'bankHome.nav.collapse')"
         :aria-expanded="!folded" @click="ui.toggleSidebar()">
-        <KxzIcon :name="folded ? 'chevron-right-double' : 'chevron-left-double'" size="16px" />
+        <KxzIcon :name="folded ? 'chevron-right-double' : 'chevron-left-double'" size="18px" />
       </button>
     </header>
 
@@ -114,19 +114,19 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
     <nav class="app-sidebar__nav">
       <RouterLink v-for="item in primary.slice(0, 1)" :key="item.key" class="nav-item" :class="{ 'nav-item--active': item.active }"
         :to="item.to" :aria-current="item.active ? 'page' : undefined" :title="folded ? item.label : undefined" :aria-label="folded ? item.label : undefined" @click="emit('navigate')">
-        <KxzIcon :name="item.icon" :active="item.active" size="20px" /><span v-if="!folded" class="nav-label">{{ item.label }}</span>
+        <KxzIcon :name="item.icon" :active="item.active" size="18px" /><span v-if="!folded" class="nav-label">{{ item.label }}</span>
       </RouterLink>
       <p v-if="!folded" class="nav-section">{{ t('bankHome.nav.sectionSpaces') }}</p>
       <hr v-else class="nav-divider" />
       <RouterLink v-for="item in primary.slice(1)" :key="item.key" class="nav-item" :data-space="item.key" :class="{ 'nav-item--active': item.active }"
         :to="item.to" :aria-current="item.active ? 'page' : undefined" :title="folded ? item.label : undefined" :aria-label="folded ? item.label : undefined" @click="emit('navigate')">
-        <KxzIcon :name="item.icon" :active="item.active" size="20px" /><span v-if="!folded" class="nav-label">{{ item.label }}</span>
+        <KxzIcon :name="item.icon" :active="item.active" size="18px" /><span v-if="!folded" class="nav-label">{{ item.label }}</span>
       </RouterLink>
       <p v-if="!folded" class="nav-section">{{ t('bankHome.nav.sectionWork') }}</p>
       <hr v-else class="nav-divider" />
       <RouterLink v-for="item in secondary" :key="item.key" class="nav-item" :class="{ 'nav-item--active': item.active }"
         :to="item.to" :aria-current="item.active ? 'page' : undefined" :title="folded ? item.label : undefined" :aria-label="folded ? item.label : undefined" @click="emit('navigate')">
-        <KxzIcon :name="item.icon" :active="item.active" size="20px" /><span v-if="!folded" class="nav-label">{{ item.label }}</span>
+        <KxzIcon :name="item.icon" :active="item.active" size="18px" /><span v-if="!folded" class="nav-label">{{ item.label }}</span>
       </RouterLink>
     </nav>
 
@@ -142,13 +142,13 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   flex-direction: column;
   flex: none;
   box-sizing: border-box;
-  width: 248px;
+  width: 224px;
   height: 100%;
   min-height: 0;
   padding: var(--app-space-3) var(--app-space-3) var(--app-space-2);
-  border-inline-end: 1px solid var(--app-line);
-  background: var(--app-sidebar);
-  color: var(--app-ink);
+  border-inline-end: 1px solid var(--kx-line);
+  background: var(--kx-side);
+  color: var(--kx-ink);
   /* The nav owns its scroll. The account popover must be able to open from a collapsed rail. */
 }
 .app-sidebar--folded { width: 64px; padding-inline: var(--app-space-2); }
@@ -157,26 +157,26 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   align-items: center;
   justify-content: space-between;
   gap: var(--app-space-1);
-  min-height: 40px;
+  min-height: 48px;
   margin-block-end: var(--app-space-3);
 }
 .app-sidebar--folded .app-sidebar__brand { flex-direction: column; flex: none; }
-.app-sidebar__brand .topbar { gap: var(--app-space-1); }
+.app-sidebar__brand .topbar { gap: 0; }
 .brand-link {
   display: flex;
   align-items: center;
   gap: var(--app-space-2);
   min-width: 0;
-  padding: var(--app-space-1);
-  border-radius: var(--app-radius-md);
-  color: var(--app-ink);
+  padding: 4px 0;
+  border-radius: var(--app-radius-lg);
+  color: var(--kx-ink);
   text-decoration: none;
 }
-.brand-link:hover { background: var(--app-hover); }
+.brand-link:hover { background: var(--kx-hover); }
 .brand-text { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; line-height: 1.35; }
 .brand-text strong, .brand-text small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.brand-text strong { font-size: var(--app-text-base); font-weight: 600; }
-.brand-text small { color: var(--app-ink-2); font-size: var(--app-text-xs); }
+.brand-text strong { font-size: var(--app-text-label); line-height: 20px; font-weight: 600; }
+.brand-text small { color: var(--kx-note); font-size: var(--app-text-xs); line-height: 16px; }
 .icon-btn {
   display: grid;
   place-items: center;
@@ -187,10 +187,10 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   border: 0;
   border-radius: var(--app-radius-sm);
   background: transparent;
-  color: var(--app-ink-2);
+  color: var(--kx-sub);
   cursor: pointer;
 }
-.icon-btn:hover { background: var(--app-hover); color: var(--app-ink); }
+.icon-btn:hover { background: var(--kx-hover); color: var(--kx-ink); }
 .app-sidebar__create { margin-block-end: var(--app-space-3); }
 .app-sidebar__create :deep(.t-dropdown) { display: block; }
 .app-sidebar--folded .app-sidebar__create { display: flex; justify-content: center; }
@@ -199,73 +199,70 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
   align-items: center;
   gap: var(--app-space-2);
   width: 100%;
-  min-height: 32px;
+  min-height: 36px;
   box-sizing: border-box;
-  padding: 0 var(--app-space-2);
-  border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
-  background: var(--app-surface);
-  color: var(--app-ink);
-  font: 500 var(--app-text-base)/1.4 var(--app-font-family);
+  padding: 0 12px;
+  border: 1px solid var(--kx-edge);
+  border-radius: var(--app-radius-lg);
+  background: var(--kx-paper);
+  color: var(--kx-ink);
+  font: 500 var(--app-text-base)/22px var(--kx-font);
   text-align: start;
   cursor: pointer;
 }
-.create-btn:hover { background: var(--app-hover); }
+.create-btn:hover { background: var(--kx-hover); }
 .create-btn .t-icon { flex: none; }
-.app-sidebar--folded .create-btn { justify-content: center; width: 32px; padding: 0; }
+.app-sidebar--folded .create-btn { justify-content: center; width: 36px; padding: 0; }
 .create-btn__label { flex: 1; min-width: 0; white-space: nowrap; }
-.create-btn__more { color: var(--app-ink-2); }
+.create-btn__more { color: var(--kx-sub); }
 .context-create {
   display: flex;
   overflow: hidden;
-  border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
+  border: 1px solid var(--kx-edge);
+  border-radius: var(--app-radius-lg);
 }
-.context-create .create-btn { border: 0; border-radius: 0; }
+.context-create .create-btn { border: 0; border-radius: 0; min-height: 34px; }
 .context-create .context-create__menu {
   justify-content: center;
   width: 32px;
   padding: 0;
-  border-inline-start: 1px solid var(--app-line);
+  border-inline-start: 1px solid var(--kx-line);
 }
 .app-sidebar__nav {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 1px;
+  gap: 4px;
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
 }
 .nav-section {
-  margin: var(--app-space-4) 0 var(--app-space-1);
+  margin: 12px 0 0;
   padding-inline: var(--app-space-2);
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
+  color: var(--kx-sub);
+  font: 500 var(--app-text-xs)/20px var(--kx-font);
   white-space: nowrap;
 }
 .nav-item {
   display: flex;
   align-items: center;
   flex: none;
-  gap: var(--app-space-2);
+  gap: 12px;
   min-height: 36px;
   box-sizing: border-box;
-  padding-inline: var(--app-space-2);
-  border: 1px solid transparent;
-  border-radius: var(--app-radius-md);
-  color: var(--app-ink-2);
-  font-size: var(--app-text-base);
-  line-height: 1.4;
+  padding-inline: 12px;
+  border-radius: var(--app-radius-lg);
+  color: var(--kx-sub);
+  font: 500 var(--app-text-base)/22px var(--kx-font);
   text-decoration: none;
-  transition: background-color var(--app-motion-fast) var(--app-ease-out);
+  transition: background-color var(--app-motion-instant) var(--kx-ease);
 }
 .nav-item .t-icon { flex: none; }
-.nav-item:hover { background: var(--app-hover); color: var(--app-ink); }
+.nav-item:hover { background: var(--kx-hover); color: var(--kx-ink); }
 .nav-item--active, .nav-item--active:hover {
-  border-color: var(--app-line);
-  background: var(--app-surface);
-  color: var(--app-ink);
+  background: var(--kx-on);
+  color: var(--kx-jade);
   font-weight: 600;
 }
 .app-sidebar--folded .nav-item { justify-content: center; padding: 0; }
@@ -273,16 +270,17 @@ onBeforeUnmount(() => document.removeEventListener('visibilitychange', onVisible
 .nav-divider {
   flex: none;
   width: 24px;
-  height: 1px;
-  margin: var(--app-space-2) auto;
+  height: 8px;
+  margin: 0;
   border: 0;
-  background: var(--app-line-strong);
 }
-.app-sidebar__foot { padding-top: var(--app-space-2); border-top: 1px solid var(--app-line); }
+.app-sidebar__foot { padding-top: var(--app-space-2); border-top: 1px solid var(--kx-line); }
 .app-sidebar__account { position: relative; }
-.app-sidebar :is(a, button):focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: -2px; }
-.app-sidebar__brand :is(.brand-link, .fold-btn):focus-visible { outline-color: var(--app-ink); outline-offset: 2px; }
+.app-sidebar :is(a, button):focus-visible { outline: 2px solid var(--kx-key); outline-offset: 2px; }
+/* Scroll rows and split controls clip the outside ring. */
+.app-sidebar .nav-item:focus-visible, .app-sidebar .context-create button:focus-visible { outline-offset: -2px; }
 .app-sidebar--compact { width: 100%; height: auto; flex: 1; border-inline-end: 0; padding-top: 0; }
 .app-sidebar--compact .nav-item, .app-sidebar--compact .create-btn { min-height: 44px; }
-@media (prefers-reduced-motion: reduce) { .nav-item { transition: none; } }
+.icon-btn, .create-btn, .brand-link { transition: background-color var(--app-motion-instant) var(--kx-ease); }
+@media (prefers-reduced-motion: reduce) { .nav-item, .icon-btn, .create-btn, .brand-link { transition: none; } }
 </style>

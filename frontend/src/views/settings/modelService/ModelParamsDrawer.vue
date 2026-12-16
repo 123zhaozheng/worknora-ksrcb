@@ -538,7 +538,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SettingDrawer :visible="true" :title="$t('modelSettings.service.params.title')" :description="description"
+  <SettingDrawer class="bank-config-drawer" :visible="true" :title="$t('modelSettings.service.params.title')" :description="description"
     width="620px" :resizable="false"
     :z-index="2300" :confirm-text="$t('modelSettings.service.params.save')"
     :cancel-text="$t('modelSettings.service.common.cancel')" :confirm-loading="saving"
@@ -788,7 +788,7 @@ onBeforeUnmount(() => {
   display: grid;
   gap: var(--app-space-3);
   padding: var(--app-space-3) var(--app-space-4);
-  background: var(--app-bg);
+  background: var(--kx-paper);
   border: 1px solid var(--app-line);
   border-radius: var(--app-radius-xl);
 }
@@ -805,11 +805,11 @@ onBeforeUnmount(() => {
 .field-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--app-space-3);
+  gap: 16px;
 }
 .field {
   display: grid;
-  gap: var(--app-space-1);
+  gap: 6px;
   min-width: 0;
   color: var(--app-ink-2);
 }
@@ -828,23 +828,25 @@ select {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 var(--app-space-3);
   border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
-  background: var(--app-bg);
+  border-radius: var(--app-radius-lg);
+  background: var(--kx-paper);
   color: var(--app-ink);
   font: inherit;
 }
 textarea {
-  padding-block: var(--app-space-2);
+  padding: 12px;
+  font-size: var(--app-text-sm);
+  line-height: 20px;
   resize: vertical;
   font-family: var(--app-font-family-mono);
 }
 input:disabled,
 textarea:disabled,
 button:disabled {
-  opacity: .55;
+  opacity: .46;
   cursor: default;
 }
 input:focus-visible,
@@ -854,24 +856,24 @@ textarea:focus-visible {
   outline: none;
 }
 button:focus-visible {
-  outline: 1px solid var(--app-focus-border);
+  outline: 2px solid var(--kx-key);
   outline-offset: 2px;
 }
 .readonly {
   display: flex;
   align-items: center;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 var(--app-space-3);
   background: var(--app-surface);
   border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
   color: var(--app-ink);
 }
 .check-line {
   display: flex;
   align-items: center;
   gap: var(--app-space-2);
-  min-height: 34px;
+  min-height: 36px;
   color: var(--app-ink);
   cursor: pointer;
 }
@@ -899,7 +901,7 @@ button:focus-visible {
 .ok-note {
   margin: 0;
   padding: var(--app-space-2) var(--app-space-3);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
   overflow-wrap: anywhere;
 }
 .notice { background: var(--app-surface); color: var(--app-ink-2); }
@@ -933,10 +935,10 @@ button:focus-visible {
   align-items: center;
   gap: var(--app-space-2);
   justify-self: start;
-  min-height: 34px;
+  min-height: 36px;
   padding: 0 var(--app-space-2);
   border: 0;
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
   background: none;
   color: var(--app-ink);
   font: inherit;
@@ -955,7 +957,7 @@ button:focus-visible {
 .secondary-btn {
   min-height: 30px;
   padding: var(--app-space-1) var(--app-space-2);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
   color: var(--app-ink);
   font: inherit;
   font-weight: 500;
@@ -968,10 +970,10 @@ button:focus-visible {
 .add-btn { justify-self: start; }
 .secondary-btn {
   justify-self: start;
-  min-height: 34px;
+  min-height: 36px;
   padding-inline: var(--app-space-3);
   border: 1px solid var(--app-line-strong);
-  background: var(--app-bg);
+  background: var(--kx-paper);
 }
 .credential-block {
   display: grid;
@@ -979,6 +981,7 @@ button:focus-visible {
   padding-top: var(--app-space-3);
   border-top: 1px solid var(--app-line);
 }
+@media (max-width: 720px) { .field-grid { grid-template-columns: minmax(0, 1fr); } }
 @container (max-width: 520px) {
   .field-grid { grid-template-columns: minmax(0, 1fr); }
   .kv-row { grid-template-columns: minmax(0, 1fr) auto; }

@@ -202,7 +202,7 @@ onBeforeUnmount(() => {
     :visible="visible"
     :header="title"
     :footer="false"
-    width="min(var(--app-dialog-lg), calc(100vw - 32px))"
+    width="min(720px, calc(100vw - 32px))"
     :z-index="2300"
     dialog-class-name="embedding-switch-dialog"
     destroy-on-close
@@ -350,34 +350,17 @@ onBeforeUnmount(() => {
 
 <style>
 .t-dialog.embedding-switch-dialog {
-  display: flex;
-  flex-direction: column;
-  max-height: calc(100dvh - 24px);
-  padding: 0;
-  overflow: hidden;
-  border-radius: var(--app-radius-overlay);
-  background: var(--app-bg);
-  color: var(--app-ink);
+  --gutter:24px;
+  display:flex; flex-direction:column; max-height:calc(100dvh - 32px); padding:0;
+  overflow:hidden; border-radius:var(--app-radius-overlay); border:1px solid var(--kx-line); color:var(--kx-ink); background:var(--kx-paper);
 }
 .t-dialog.embedding-switch-dialog .t-dialog__header {
-  flex: none;
-  padding: var(--app-space-4) var(--app-space-5) 0;
+  flex:none; padding:20px var(--gutter) 16px; border-bottom:1px solid var(--kx-line);
 }
 .t-dialog.embedding-switch-dialog .t-dialog__body {
-  display: flex;
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  padding: var(--app-space-3) var(--app-space-5) var(--app-space-4);
+  display:flex; flex:1 1 auto; min-height:0; overflow:hidden; padding:0;
 }
-@media (max-width: 560px) {
-  .t-dialog.embedding-switch-dialog .t-dialog__header {
-    padding: var(--app-space-4) var(--app-space-4) 0;
-  }
-  .t-dialog.embedding-switch-dialog .t-dialog__body {
-    padding: var(--app-space-3) var(--app-space-4) var(--app-space-4);
-  }
-}
+@media (max-width:720px) { .t-dialog.embedding-switch-dialog { --gutter:16px; } }
 </style>
 
 <style scoped>
@@ -398,36 +381,17 @@ onBeforeUnmount(() => {
   outline: none;
 }
 .switch-form {
-  gap: var(--app-space-3);
   min-height: 0;
-  max-height: calc(100dvh - 132px);
+  max-height: calc(100dvh - 104px);
 }
-.switch-scroll {
-  display: grid;
-  gap: var(--app-space-3);
-  min-height: 0;
-  overflow: auto;
-  padding: 2px;
-}
+.switch-scroll { display:grid; gap:12px; min-height:0; overflow:auto; padding:20px var(--gutter); }
 .compare-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
-  align-items: center;
-  gap: var(--app-space-2);
+  display:grid; grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr);
+  align-items:center; gap:12px; padding:16px; border-radius:var(--app-radius-xl);
+  border:1px solid var(--kx-line); background:var(--kx-bg);
 }
-.compare-card {
-  display: grid;
-  gap: var(--app-space-1);
-  min-width: 0;
-  padding: var(--app-space-2) var(--app-space-3);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface);
-}
-.compare-card.is-empty {
-  border-style: dashed;
-  background: var(--app-bg);
-}
+.compare-card { display:grid; gap:4px; min-width:0; }
+.compare-card:last-child strong { color:var(--kx-jade); }
 .compare-label,
 .compare-card p,
 .compare-card small,
@@ -446,9 +410,7 @@ onBeforeUnmount(() => {
 }
 .compare-name strong,
 .compare-empty {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
   color: var(--app-ink);
   font-weight: 600;
 }
@@ -457,9 +419,7 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 .compare-card small {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .check-note {
   color: var(--app-status-ok);
@@ -473,14 +433,15 @@ onBeforeUnmount(() => {
   font-weight: 500;
   color: var(--app-ink);
 }
+.field-label + .field-control { margin-top: -6px; }
 .field-control {
   box-sizing: border-box;
   width: 100%;
-  min-height: 38px;
-  padding: var(--app-space-2) var(--app-space-3);
+  height: 36px;
+  padding: 0 12px;
   border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
-  background: var(--app-bg);
+  border-radius: var(--app-radius-lg);
+  background: var(--kx-paper);
   color: var(--app-ink);
   font: inherit;
 }
@@ -492,15 +453,15 @@ onBeforeUnmount(() => {
 .field-control:disabled,
 .check-row.is-disabled {
   cursor: default;
-  opacity: .6;
+  opacity: .46;
 }
 .usage-panel {
   display: grid;
   gap: var(--app-space-2);
   min-width: 0;
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
+  padding: 12px 16px;
+  border: 1px solid var(--kx-line);
+  border-radius: var(--app-radius-xl);
   background: var(--app-surface);
 }
 .usage-panel header {
@@ -523,9 +484,8 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: var(--app-space-3);
-  padding: var(--app-space-1) var(--app-space-2);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-bg);
+  padding: 8px 0;
+  font: 400 14px/22px var(--kx-font);
 }
 .library-name {
   display: flex;
@@ -552,8 +512,12 @@ onBeforeUnmount(() => {
 .error-note {
   margin: 0;
 }
+[theme-mode=dark] .error-note { background:#432b2b; }
 .error-note {
-  color: var(--app-status-danger);
+  padding:10px 12px;
+  color:var(--kx-bad);
+  border-radius:var(--app-radius-lg);
+  background:#fff0ec;
   font-size: var(--app-text-sm);
 }
 .hint-note button,
@@ -572,7 +536,7 @@ onBeforeUnmount(() => {
   display: grid;
   flex: none;
   gap: var(--app-space-2);
-  padding-top: var(--app-space-3);
+  padding: 16px var(--gutter);
   border-top: 1px solid var(--app-line);
 }
 .check-row {
@@ -601,7 +565,7 @@ onBeforeUnmount(() => {
 .check-row input:focus-visible,
 .hint-note button:focus-visible,
 .error-note button:focus-visible {
-  outline: 1px solid var(--app-focus-border);
+  outline: 2px solid var(--kx-key);
   outline-offset: 2px;
 }
 @media (max-width: 560px) {
@@ -609,7 +573,7 @@ onBeforeUnmount(() => {
     grid-template-columns: minmax(0, 1fr);
   }
   .compare-arrow {
-    display: none;
+    justify-self:center; transform:rotate(90deg);
   }
   .usage-list li {
     align-items: flex-start;

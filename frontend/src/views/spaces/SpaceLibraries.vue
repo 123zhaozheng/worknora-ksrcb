@@ -12,6 +12,7 @@ import ListSearch from '@/components/bank/ListSearch.vue'
 import FilterPopover, { type FilterGroup, type FilterModel } from '@/components/bank/FilterPopover.vue'
 import { formatUpdated, shareStateOf, visibleLibrary } from './libraryDisplay'
 import { useLibraryActions } from '@/views/platform/libraryActions'
+import LibraryBridge from '@/components/bank/LibraryBridge.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LibraryViewSwitch from './LibraryViewSwitch.vue'
 import LibraryActionsMenu from './LibraryActionsMenu.vue'
@@ -104,10 +105,10 @@ const quietStart = computed(() => !loading.value && !failed.value && !q.value &&
 const counted = computed(() => items.value.length >= total.value)
 const filterGroups = computed<FilterGroup[]>(() => {
   const n = (pick: (kb: LibrarySummary) => string[], k: string) => counted.value ? items.value.filter(kb => pick(kb).includes(k)).length : undefined
-  const groups: FilterGroup[] = [{ key: 'level', label: t('bankShare.filter.level'), type: 'multi',
+  const groups: FilterGroup[] = [{ key: 'level', label: t('bankShare.filter.level') + '（本页）', type: 'multi',
     options: LEVELS.filter(l => !counted.value || items.value.some(kb => kb.my_level === l) || levels.value.includes(l))
       .map(l => ({ value: l, label: t(`bankSpace.level.${l}`), count: n(kb => [kb.my_level], l) })) }]
-  if (items.value.some(canShare)) groups.push({ key: 'state', label: t('bankShare.filter.shareState'), type: 'multi',
+  if (items.value.some(canShare)) groups.push({ key: 'state', label: t('bankShare.filter.shareState') + '（本页）', type: 'multi',
     options: SHARE_KEYS.map(k => ({ value: k, label: t(`bankShare.filter.state.${k}`), count: n(shareKeysOf, k) })) })
   groups.push({ key: 'sort', label: t('bankShare.filter.sort'), type: 'single', required: true, neutral: true,
     options: (['updated', 'name'] as Sort[]).map(v => ({ value: v, label: t(`bankHome.spaces.sort.${v}`) })) })
@@ -137,7 +138,7 @@ const rowMenu = (kb: LibrarySummary) => [
 async function onRowMenu(kb: LibrarySummary, value: string) {
   if (value === 'access') { void share(kb); return }
   const href = new URL(router.resolve({ name: 'knowledgeBaseDetail', params: { kbId: kb.kb_id } }).href, window.location.href).href
-  try { await navigator.clipboard.writeText(href); MessagePlugin.success(t('bankHome.spaces.copied')) }
+  try { await navigator.clipboard.writeText(href); MessagePlugin.success(t('bankHome.spaces.copied'), 2000) }
   catch { MessagePlugin.warning(t('bankHome.spaces.copyFailed')) }
 }
 function clearSearch() { q.value = ''; onSearch() }
@@ -149,10 +150,18 @@ const owner = (kb: LibrarySummary) => kb.owner?.department_name ||
   <main class="spaces" :data-space="space" aria-labelledby="spaces-title">
     <div class="spaces__inner">
       <header class="spaces__head">
-        <h1 id="spaces-title" class="spaces__title">{{ title }}<span v-if="!loading && !failed && !noDepartment && !quietStart" class="spaces__count" :aria-label="t('bankHome.spaces.total', { count: filtering ? visible.length : total })">{{ filtering ? visible.length : total }}</span></h1>
+        <h1 id="spaces-title" class="spaces__title">
+          {{ title }}
+          <span v-if="isDept && meReady && me?.department?.name" class="spaces__department">
+            <KxzIcon name="building" size="16px" />{{ me.department.name }}
+          </span>
+          <span v-if="!loading && !failed && !noDepartment && !quietStart" class="spaces__count">
+            {{ filtering ? '本页 ' : '' }}{{ filtering ? visible.length : total }} 个
+          </span>
+        </h1>
         <div v-if="!noDepartment && !quietStart" class="spaces__actions">
           <ListSearch v-model="q" class="spaces__search" :placeholder="t(isDept ? 'bankHome.spaces.searchDepartment' : 'bankHome.spaces.searchPersonal')" @update:model-value="onSearch" />
-          <FilterPopover v-model="filterModel" :groups="filterGroups" :defaults="{ sort: 'updated' }" />
+          <FilterPopover v-model="filterModel" variant="library" label="筛选与排序" :groups="filterGroups" :defaults="{ sort: 'updated' }" />
           <LibraryViewSwitch v-model="view" />
           <t-button v-if="canCreate && items.length" class="spaces__new" theme="primary" :aria-label="isDept ? t('bankHome.spaces.createDepartment') : t('bankHome.spaces.createPersonal')" @click="create">
             <template #icon><KxzIcon name="add" /></template>
@@ -162,6 +171,7 @@ const owner = (kb: LibrarySummary) => kb.owner?.department_name ||
       </header>
 
       <EmptyState v-if="noDepartment" class="empty first-use" icon="building" :title="t('bankShare.list.noDepartment')" :description="t('bankHome.spaces.noDepartmentAction')">
+        <template #icon><LibraryBridge /></template>
         <t-button variant="outline" @click="router.push({name:'plaza'})">浏览共享广场</t-button>
       </EmptyState>
       <template v-else>
@@ -182,7 +192,9 @@ const owner = (kb: LibrarySummary) => kb.owner?.department_name ||
         <EmptyState v-else-if="items.length && !visible.length" class="empty" icon="filter" :title="t('bankShare.filter.empty')">
           <t-button variant="outline" @click="clearFilters">{{ t('bankShare.filter.clear') }}</t-button>
         </EmptyState>
-        <EmptyState v-else-if="!items.length" class="empty" :class="{ 'first-use': quietStart }" :icon="q.trim() ? 'search' : isDept ? 'building' : 'folder-open'" :title="emptyText">
+        <EmptyState v-else-if="!items.length" class="empty" :class="{ 'first-use': quietStart }" :icon="q.trim() ? 'search' : isDept ? 'building' : 'folder-open'" :title="emptyText"
+          :description="quietStart && canCreate ? isDept ? '部门创建的库和审批通过的共享库会出现在这里。' : '创建后仅自己可见。' : undefined">
+          <template v-if="quietStart" #icon><LibraryBridge /></template>
           <t-button v-if="q.trim()" variant="outline" @click="clearSearch">{{ t('bankHome.spaces.clearSearch') }}</t-button>
           <t-button v-else-if="filtering" variant="outline" @click="clearFilters">{{ t('bankShare.filter.clear') }}</t-button>
           <t-button v-else-if="canCreate" theme="primary" @click="create">
@@ -195,7 +207,8 @@ const owner = (kb: LibrarySummary) => kb.owner?.department_name ||
           <div class="lrow lrow--head" role="row">
             <span role="columnheader">{{ t('bankHome.spaces.columns.name') }}</span>
             <span role="columnheader" class="c-owner">所属部门</span>
-            <span role="columnheader" class="c-status">{{ t('bankHome.spaces.columns.status') }}</span>
+            <span role="columnheader" class="c-status">我的权限</span>
+            <span role="columnheader" class="c-share">共享状态</span>
             <span role="columnheader" class="c-num">{{ t('bankHome.spaces.columns.documents') }}</span>
             <span role="columnheader" class="c-num c-time">{{ t('bankHome.spaces.columns.updated') }}</span>
             <span role="columnheader" class="c-act"><span class="sr-only">{{ t('bankHome.spaces.columns.actions') }}</span></span>
@@ -203,7 +216,7 @@ const owner = (kb: LibrarySummary) => kb.owner?.department_name ||
           <div class="lrows" role="rowgroup">
             <div v-for="{ kb, state, showShareState } in rows" :key="kb.kb_id" class="lrow" role="row" @click="open(kb)">
               <span role="cell" class="c-name">
-                <span class="glyph" aria-hidden="true"><KxzIcon :name="kb.type === 'faq' ? 'chat-bubble-help' : 'book'" size="16px" /></span>
+                <span class="glyph" aria-hidden="true"><KxzIcon :name="kb.type === 'faq' ? 'chat-bubble-help' : 'book'" size="22px" /></span>
                 <span class="c-text">
                   <RouterLink class="c-title" :to="{ name: 'knowledgeBaseDetail', params: { kbId: kb.kb_id } }" @click.stop>{{ kb.name }}</RouterLink>
                   <small v-if="kb.description" class="description" :title="kb.description">{{ kb.description }}</small>
@@ -213,8 +226,11 @@ const owner = (kb: LibrarySummary) => kb.owner?.department_name ||
               </span>
               <span role="cell" class="c-owner"><span class="ellipsis" :title="owner(kb)">{{ owner(kb) }}</span></span>
               <span role="cell" class="c-status">
-                <AccessLevelTag :level="kb.my_level" hint />
+                <AccessLevelTag :level="kb.my_level" exact hint />
+              </span>
+              <span role="cell" class="c-share">
                 <ShareStateDot v-if="showShareState" v-bind="state" />
+                <span v-else class="withheld" aria-label="未显示共享状态" title="未显示共享状态">—</span>
               </span>
               <span role="cell" class="c-num">{{ kb.document_count ?? 0 }}</span>
               <span role="cell" class="c-num c-time">{{ formatUpdated(kb.updated_at, t) }}</span>
@@ -232,14 +248,14 @@ const owner = (kb: LibrarySummary) => kb.owner?.department_name ||
             <RouterLink class="card__main" :to="{ name: 'knowledgeBaseDetail', params: { kbId: kb.kb_id } }">
               <span class="card__top">
                 <span class="glyph glyph--lg" aria-hidden="true"><KxzIcon :name="kb.type === 'faq' ? 'chat-bubble-help' : 'book'" size="18px" /></span>
-                <KxzIcon class="card__open" name="arrow-right" size="14px" aria-hidden="true" />
+                <KxzIcon class="card__open" name="arrow-right" size="16px" aria-hidden="true" />
               </span>
               <strong class="card__title" :title="kb.name">{{ kb.name }}</strong>
               <span v-if="kb.description" class="card__desc">{{ kb.description }}</span>
               <span class="card__meta">{{ owner(kb) }} · {{ t('bankHome.spaces.documents', { count: kb.document_count ?? 0 }) }} · {{ formatUpdated(kb.updated_at, t) }}</span>
             </RouterLink>
             <div class="card__foot">
-              <AccessLevelTag :level="kb.my_level" hint />
+              <AccessLevelTag :level="kb.my_level" exact hint />
               <ShareStateDot v-if="showShareState" v-bind="state" />
               <span class="card__actions">
                 <LibraryActionsMenu :options="rowMenu(kb)" :label="t('bankHome.spaces.more')" @select="onRowMenu(kb, $event)" />
@@ -256,72 +272,95 @@ const owner = (kb: LibrarySummary) => kb.owner?.department_name ||
 </template>
 
 <style scoped>
-.spaces{box-sizing:border-box;flex:1;min-height:0;min-width:0;overflow:auto;padding:24px var(--app-page-pad);background:var(--app-bg);color:var(--app-ink)}
-.spaces__inner{max-width:1200px;margin:0 auto;container:library-space / inline-size}
-.spaces__head{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin-bottom:16px}
-.spaces__title{display:flex;align-items:baseline;gap:8px;min-width:0;margin:0;font-size:var(--app-page-title);font-weight:600;line-height:28px}
-.spaces__count{color:var(--app-ink-2);font-size:var(--app-text-sm);font-weight:500;font-variant-numeric:tabular-nums}
+.spaces{flex:1;min-height:0;min-width:0;overflow:auto;background:var(--kx-paper);color:var(--kx-ink)}
+.spaces__inner{max-width:1320px;box-sizing:border-box;margin-inline:auto;padding:32px}
+.spaces__head{display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin-bottom:24px}
+.spaces__title{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px;min-width:0;margin:0;font:600 var(--app-text-4xl)/32px var(--kx-font)}
+.spaces__department{display:flex;align-items:center;gap:6px;margin-inline:4px;padding-left:16px;border-left:1px solid var(--kx-line);font:500 var(--app-text-base)/20px var(--kx-font);color:var(--kx-sub);overflow-wrap:anywhere}
+.spaces__count{color:var(--kx-note);font:500 var(--app-text-sm)/20px var(--kx-font);font-variant-numeric:tabular-nums}
 .spaces__actions{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}
+.spaces__search{box-sizing:border-box;height:36px;border-color:var(--kx-edge);border-radius:var(--app-radius-lg)}
 @media(min-width:721px){.spaces__new{display:none}}
-.surface{background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-lg)}
-.lrow{--cols:minmax(0,1fr) minmax(104px,14%) minmax(152px,20%) 56px 96px 36px;display:grid;grid-template-columns:var(--cols);align-items:center;gap:12px;min-height:56px;padding:8px 12px;box-sizing:border-box;border-top:1px solid var(--app-line);cursor:pointer;transition:background-color var(--app-motion-fast) ease-out}
-.lrow:not(.lrow--head):hover{background:var(--app-hover)}
-.lrows>.lrow:first-child{border-top:0}
-.lrow--head{position:sticky;top:0;z-index:1;min-height:36px;padding-block:0;border-top:0;border-bottom:1px solid var(--app-line);border-radius:var(--app-radius-lg) var(--app-radius-lg) 0 0;cursor:default;color:var(--app-ink-2);background:var(--app-sidebar);font-size:var(--app-text-sm);font-weight:500}
-.c-name{display:flex;align-items:center;gap:8px;min-width:0}
-.glyph{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:var(--app-radius-sm);background:var(--app-sidebar);color:var(--app-ink-2)}
-.glyph--lg{width:36px;height:36px;border-radius:var(--app-radius-lg)}
-.c-text{display:grid;gap:4px;min-width:0}
-.c-title{justify-self:start;max-width:100%;color:var(--app-ink);font-size:var(--app-text-base);font-weight:500;line-height:22px;text-decoration:none;overflow-wrap:anywhere}
+.lrow{--cols:minmax(0,1fr) minmax(104px,14%) 104px 128px 56px 96px 36px;display:grid;grid-template-columns:var(--cols);align-items:center;gap:12px;min-height:64px;padding:10px 12px;box-sizing:border-box;border-bottom:1px solid var(--kx-line);cursor:pointer;font:400 var(--app-text-sm)/20px var(--kx-font);color:var(--kx-sub);transition:background-color var(--app-motion-instant) var(--kx-ease)}
+.lrow:not(.lrow--head):hover{background:var(--kx-hover)}
+.lrow--head{position:sticky;top:0;z-index:1;min-height:40px;padding-block:0;cursor:default;background:var(--kx-paper);font-weight:500;color:var(--kx-note)}
+.lrow--head>:first-child{padding-left:40px}
+.c-name{display:flex;align-items:center;gap:12px;min-width:0}
+.glyph{display:grid;place-items:center;flex:none;width:28px;height:28px;color:var(--kx-ink)}
+.glyph--lg{width:22px;height:22px}
+.c-text{display:grid;min-width:0}
+.c-title{justify-self:start;max-width:100%;color:var(--kx-ink);font:600 var(--app-text-label)/24px var(--kx-font);text-decoration:none;overflow-wrap:anywhere}
 .c-title:hover{text-decoration:underline;text-underline-offset:3px}
-.c-text small{color:var(--app-ink-2);font-size:var(--app-text-sm);line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.c-owner{min-width:0;color:var(--app-ink-2);font-size:var(--app-text-sm);overflow-wrap:anywhere}
-.c-status{display:flex;align-items:center;gap:4px;min-width:0;flex-wrap:wrap}
-.c-num{justify-self:end;color:var(--app-ink-2);font-size:var(--app-text-sm);white-space:nowrap;font-variant-numeric:tabular-nums}
+.c-text small{font-size:var(--app-text-sm);line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-owner{min-width:0;overflow-wrap:anywhere}
+.c-status,.c-share{display:flex;min-width:0;align-items:center}
+.spaces :deep(.status-badge){min-block-size:20px;padding:0;gap:6px;font:500 var(--app-text-sm)/20px var(--kx-font);background:none}
+.spaces :deep(.access-level){color:var(--kx-ink)}
+.spaces :deep(.access-level .t-icon){font-size:var(--app-text-label)!important}
+.spaces :deep(.share-state-dot .t-icon),.spaces :deep(.share-state-dot .status-badge__dot){display:none}
+.spaces :deep(.share-state-dot)::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor;flex:none}
+.spaces :deep(.share-state-dot[data-tone="ok"]){color:var(--kx-ok)}
+.spaces :deep(.share-state-dot[data-tone="pending"]){color:var(--kx-warn)}
+.spaces :deep(.share-state-dot[data-tone="idle"]),.withheld{color:var(--kx-note)}
+.c-num{justify-self:end;white-space:nowrap;font-variant-numeric:tabular-nums}
 .c-act{display:flex;justify-content:flex-end}
-.c-act__inner,.card__actions{--app-icon-button:32px;display:inline-flex;align-items:center}
+.c-act__inner,.card__actions{--app-icon-button:36px;display:inline-flex;align-items:center}
 .compact-meta{display:none}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
-.sk-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 12px;border-top:1px solid var(--app-line)}
+.sk-row{display:flex;align-items:center;gap:12px;min-height:64px;padding:0 12px;border-top:1px solid var(--app-line)}
 .sk-row:first-child{border-top:0}
 .sk-glyph{flex:none;display:block;width:28px;height:28px;border-radius:var(--app-radius-sm)}
 .sk-text{flex:1;display:grid;gap:4px}
 .sk-line{display:block;width:36%;height:12px}
 .sk-line--short{width:56%;height:8px}
 .sk-chip{display:block;width:72px;height:20px;border-radius:var(--app-radius-pill)}
-.empty{border-block-start:1px solid var(--app-line);padding-block:clamp(48px,8vh,72px)}
-.empty :deep(.wk-empty-state__icon){font-size:var(--app-space-8)}
-.empty :deep(.wk-empty-state__title){font-size:var(--app-text-lg)}
-.first-use{margin-block-start:var(--app-space-6)}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:12px;margin:0;padding:0;list-style:none}
-.card{display:flex;flex-direction:column;min-width:0;background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-lg)}
-.card:hover,.card:focus-within{border-color:var(--app-line-strong)}
-.card--skeleton{display:grid;gap:12px;padding:16px;min-height:152px;align-content:start}
-.card__main{display:grid;gap:8px;flex:1;padding:16px 16px 4px;color:inherit;text-decoration:none;border-radius:var(--app-radius-lg) var(--app-radius-lg) 0 0}
+.empty.first-use{box-sizing:border-box;min-height:clamp(272px,50vh,480px);padding-block:32px}
+.first-use :deep(.wk-empty-state__icon){width:124px;height:76px;margin-bottom:8px}
+.first-use :deep(.wk-empty-state__title){font-size:var(--kx-profile-name);line-height:26px}
+.first-use :deep(.wk-empty-state__actions){margin-top:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:16px;margin:0;padding:0;list-style:none}
+.card{display:flex;flex-direction:column;box-sizing:border-box;min-width:0;min-height:152px;background:var(--kx-paper);border:1px solid var(--kx-line);border-radius:var(--app-radius-xl);transition:transform var(--app-motion-instant) var(--kx-ease),border-color var(--app-motion-instant) var(--kx-ease)}
+.card:not(.card--skeleton):is(:hover,:focus-within){border-color:var(--kx-edge)}
+@media(hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .card:not(.card--skeleton):hover{transform:translateY(-2px)}
+  .card:not(.card--skeleton):active{transform:none;transition-duration:var(--app-motion-press)}
+}
+.card--skeleton{display:grid;gap:12px;padding:16px;align-content:start}
+.card__main{display:grid;gap:8px;align-content:start;flex:1;padding:16px;color:inherit;text-decoration:none;border-radius:var(--app-radius-xl) 12px 0 0}
 .card__top{display:flex;align-items:center;justify-content:space-between}
-.card__open{color:var(--app-ink-2)}
-.card__title{min-width:0;font-size:var(--app-text-label, 15px);font-weight:600;line-height:22px;overflow-wrap:anywhere}
-.card__desc{min-width:0;color:var(--app-ink-2);font-size:var(--app-text-sm);line-height:20px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.card__meta{color:var(--app-ink-2);font-size:var(--app-text-xs);line-height:18px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.card__foot{display:flex;align-items:center;gap:4px;flex-wrap:wrap;min-height:40px;padding:4px 12px 8px 16px;box-sizing:border-box}
+.card__open{color:var(--kx-sub)}
+.card__title{min-width:0;font:600 var(--app-text-lg)/24px var(--kx-font);overflow-wrap:anywhere}
+.card__desc,.card__meta{min-width:0;color:var(--kx-sub);font:400 var(--app-text-sm)/20px var(--kx-font);overflow-wrap:anywhere}
+.card__desc{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card__meta{font-variant-numeric:tabular-nums}
+.card__foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-inline:16px;border-top:1px solid var(--kx-line);padding-block:8px}
 .card__actions{margin-left:auto}
 .spaces__pager{margin-top:16px}
 .spaces :is(a,button):focus-visible{outline:2px solid var(--app-focus-border);outline-offset:2px;transition:none}
-@container library-space (max-width:732px){
-  .lrow{--cols:minmax(0,1fr) 128px 36px;gap:8px}
+@media(max-width:1180px){
+  .lrow{--cols:minmax(0,1fr) 104px 128px 36px}
   .lrow .c-owner,.lrow .c-num,.description{display:none}
-  .compact-meta{display:block}
+  .c-text .compact-meta{display:block;font-size:var(--app-text-xs);line-height:18px}
+}
+@media(max-width:1000px){
+  .lrow{--cols:auto minmax(0,1fr) 36px;gap:4px 12px}
+  .lrow--head{display:none}
+  .c-name{grid-column:1/3}
+  .c-status{grid-row:2;grid-column:1;padding-left:40px}
+  .c-share{grid-row:2;grid-column:2}
+  .c-act{grid-row:1/3;grid-column:3}
 }
 @media(max-width:720px){
-  .spaces{padding:16px}
+  .spaces__inner{padding:16px}
   .spaces__actions{flex:1 1 100%;--app-control-h:44px;flex-wrap:wrap;gap:8px}
-  .spaces__search{flex:1 1 100%;width:auto}
+  .spaces__search{flex:1 1 100%;width:auto;height:44px}
   .spaces__new,.empty :deep(.t-button){min-height:44px}
+}
+@media(max-width:720px),(pointer:coarse){
   .c-act__inner,.card__actions{--app-icon-button:44px}
-  .lrow{--cols:minmax(0,1fr) 44px}
-  .lrow--head{display:none}
-  .c-status{grid-row:2;grid-column:1;padding-left:36px}
-  .c-act{grid-row:1/3;grid-column:2}
+}
+@media(max-width:1000px){
+  .lrow{padding-inline:4px;--cols:auto minmax(0,1fr) 44px;column-gap:8px}
 }
 @media(prefers-reduced-motion:reduce){.lrow{transition:none}}
 </style>

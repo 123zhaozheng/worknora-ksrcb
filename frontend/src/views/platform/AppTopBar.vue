@@ -23,10 +23,10 @@ const { t } = useI18n()
 <style scoped>
 .topbar{display:flex;align-items:center;flex:none;margin-left:auto}
 .topbar--folded{margin-left:0;flex-direction:column}
-.topbar__btn{display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:var(--app-radius-md);background:transparent;color:var(--app-ink-2);cursor:pointer;transition:background-color var(--app-motion-fast) var(--app-ease-out),color var(--app-motion-fast) var(--app-ease-out)}
+.topbar__btn{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:var(--app-radius-sm);background:transparent;color:var(--app-ink-2);cursor:pointer;transition:background-color var(--app-motion-instant) var(--kx-ease),color var(--app-motion-instant) var(--kx-ease)}
 .topbar__btn:hover{background:var(--app-hover);color:var(--app-ink)}
 .topbar__btn:active{background:var(--app-active)}
-.topbar__btn:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:2px}
+.topbar__btn:focus-visible{outline:2px solid var(--kx-key);outline-offset:2px}
 .topbar--compact .topbar__btn{width:44px;height:44px}
 @media (prefers-reduced-motion:reduce){.topbar__btn{transition:none}}
 </style>

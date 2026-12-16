@@ -14,7 +14,7 @@ import { trapDialogTab } from '@/composables/useCompactViewport'
 
 type Tab = 'todo' | 'all'
 type Row = ApprovalItem & { box: 'todo' | 'mine'; key: string }
-type RowState = 'busy' | 'approved' | 'rejected' | 'error'
+type RowState = 'busy' | 'approved' | 'rejected'
 
 const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: false })
 const { t } = useI18n()
@@ -22,13 +22,12 @@ const route = useRoute()
 const bankMe = useBankMe(), me = bankMe.me
 const reduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-// ---- badge: pops when the number changes, a single ink fade when the count grows ----
+// Badge: a single ink fade only when the pending count grows.
 const count = computed(() => Math.max(0, me.value?.pending_approvals ?? 0))
 const countText = computed(() => (count.value > 99 ? '99+' : String(count.value)))
-const bump = ref(0), ringing = ref(false)
+const ringing = ref(false)
 watch(() => me.value?.pending_approvals, (now, before) => {
   if (typeof now !== 'number' || typeof before !== 'number' || now === before) return
-  bump.value++
   if (now > before && !reduced()) { ringing.value = false; requestAnimationFrame(() => { ringing.value = true }) }
 })
 const bellLabel = computed(() => (count.value ? t('bankHome.bell.labelCount', { count: count.value }) : t('bankHome.bell.label')))
@@ -36,13 +35,13 @@ const bellLabel = computed(() => (count.value ? t('bankHome.bell.labelCount', { 
 // ---- popover ----
 const open = ref(false), tab = ref<Tab>('todo')
 const trigger = ref<HTMLButtonElement | null>(null), panel = ref<HTMLElement | null>(null)
-const pos = ref({ top: 0, right: 0 })
+const pos = ref({ top: 0, left: 0 })
 const narrow = ref(false)
 let mq: MediaQueryList | undefined
 const syncNarrow = () => { narrow.value = !!mq?.matches }
 function place() {
   const r = trigger.value?.getBoundingClientRect()
-  if (r) pos.value = { top: Math.round(r.bottom + 8), right: Math.max(8, Math.min(window.innerWidth - 388, Math.round(window.innerWidth - r.right))) }
+  if (r) pos.value = { top: Math.round(r.bottom + 8), left: Math.max(12, Math.min(window.innerWidth - 428, Math.round(r.left))) }
 }
 function show() {
   place(); tab.value = count.value > 0 ? 'todo' : 'all'; open.value = true
@@ -51,12 +50,16 @@ function show() {
 }
 function close(restore = false) {
   if (!open.value) return
-  open.value = false; rejecting.value = ''
+  open.value = false; discardEditor()
   if (restore) void nextTick(() => trigger.value?.focus({ preventScroll: true }))
 }
 const toggle = () => (open.value ? close(true) : show())
 function onKey(e: KeyboardEvent) {
-  if (e.key === 'Escape' && !e.defaultPrevented) { e.preventDefault(); e.stopPropagation(); close(true) }
+  if (e.key === 'Escape' && !e.defaultPrevented && !e.isComposing) {
+    e.preventDefault(); e.stopPropagation()
+    if (editing.value) cancelEditor()
+    else close(true)
+  }
   else if (e.key === 'Tab' && panel.value) trapDialogTab(e, panel.value, panel.value)
 }
 function onOutside(e: PointerEvent) {
@@ -72,26 +75,30 @@ watch(() => route.fullPath, () => close())
 function pick(next: Tab) {
   if (tab.value === next) return
   tab.value = next
-  rejecting.value = ''
+  discardEditor()
 }
 
 // ---- data ----
 const todo = ref<ApprovalItem[]>([]), mine = ref<ApprovalItem[]>([])
-const loading = ref(false), failed = ref(false), loaded = ref(false)
+const loading = ref(false), loaded = ref(false)
+const todoFailed = ref(false), mineFailed = ref(false)
+const failed = computed(() => tab.value === 'todo' ? todoFailed.value : todoFailed.value && mineFailed.value)
+const partial = computed(() => tab.value === 'all' && todoFailed.value !== mineFailed.value)
 let call: AbortController | undefined
 async function load() {
   call?.abort()
   const c = call = new AbortController()
-  loading.value = !loaded.value; failed.value = false
+  loading.value = !loaded.value || todoFailed.value || mineFailed.value
   const [a, b] = await Promise.allSettled([bankSpace.approvals({ box: 'todo' }, c.signal), bankSpace.approvals({ box: 'mine' }, c.signal)])
   if (c.signal.aborted) return
   if (a.status === 'fulfilled') {
     todo.value = a.value.items || []
     const pending = a.value.counts?.todo
     if (me.value && typeof pending === 'number' && pending !== me.value.pending_approvals) me.value.pending_approvals = pending
-  }
-  if (b.status === 'fulfilled') mine.value = b.value.items || []
-  failed.value = a.status === 'rejected' && b.status === 'rejected'
+  } else todo.value = []
+  mine.value = b.status === 'fulfilled' ? b.value.items || [] : []
+  todoFailed.value = a.status === 'rejected'
+  mineFailed.value = b.status === 'rejected'
   loaded.value = true; loading.value = false
 }
 // The 待审批 label changes width with its count: keep the highlight under it.
@@ -114,90 +121,115 @@ const timeOf = (r: Row) => relativeTime(r.created_at, t)
 
 // ---- inline decisions ----
 const state = reactive<Record<string, RowState>>({})
-const shaking = reactive<Record<string, boolean>>({})
-const drafts = reactive<Record<string, string>>({})
-const invalid = reactive<Record<string, boolean>>({})
-const rejecting = ref('')
 const live = ref('')
+const editing = ref<Row>()
+const reason = ref('')
+const invalid = ref(false)
+const checking = ref(false)
+const confirming = ref(false)
+const preview = ref<ShareRequest>()
+let detailCall: AbortController | undefined
+function discardEditor() {
+  detailCall?.abort()
+  editing.value = preview.value = undefined
+  checking.value = confirming.value = invalid.value = false
+  reason.value = ''
+}
+function cancelEditor() {
+  if (!editing.value || state[editing.value.key] === 'busy') return
+  const row = panel.value?.querySelector('.row__reject, .row__preview')?.closest('.row')
+  const action = confirming.value ? '.act--ink' : '.act--text'
+  discardEditor()
+  void nextTick(() => row?.querySelector<HTMLButtonElement>(action)?.focus({ preventScroll: true }))
+}
 function startReject(r: Row) {
-  rejecting.value = rejecting.value === r.key ? '' : r.key
-  if (rejecting.value) void nextTick(() => panel.value?.querySelector<HTMLInputElement>(`[data-reject="${r.key}"] input`)?.focus())
+  discardEditor()
+  editing.value = r
+  void nextTick(() => panel.value?.querySelector<HTMLInputElement>('.row__reject input')?.focus())
 }
-function cancelReject(e?: KeyboardEvent) {
-  e?.stopPropagation()
-  const opener = panel.value?.querySelector<HTMLButtonElement>('.row__actions button[aria-expanded="true"]')
-  rejecting.value = ''
-  void nextTick(() => opener?.focus({ preventScroll: true }))
+// Preserve the requested level, watermark and download binding. For shares,
+// show the detail already required by approval before confirmation.
+async function startApprove(r: Row) {
+  if (r.kind === 'registration') return decide(r, 'approve')
+  discardEditor()
+  editing.value = r
+  confirming.value = checking.value = true
+  const controller = detailCall = new AbortController()
+  try {
+    const detail = await bankSpace.approval(r.kind, r.id, controller.signal)
+    if (controller.signal.aborted) return
+    if (detail.kind !== 'registration' && detail.kind === r.kind && detail.id === r.id && detail.status === 'pending') preview.value = detail
+  } catch {
+    // No fallback permissions. The reviewer must visit the approval detail.
+  } finally {
+    if (!controller.signal.aborted) {
+      checking.value = false
+      void nextTick(() => panel.value?.querySelector<HTMLElement>('.row__preview')?.focus())
+    }
+  }
 }
-// Restart the shake even when it is already showing.
-function nudge(key: string) { shaking[key] = false; requestAnimationFrame(() => { shaking[key] = true }) }
-const stopShake = (key: string, e: AnimationEvent) => { if (e.animationName.includes('shake')) shaking[key] = false }
 async function decide(r: Row, action: 'approve' | 'reject') {
-  if (state[r.key] === 'busy' || state[r.key] === 'approved' || state[r.key] === 'rejected') return
-  const comment = (drafts[r.key] || '').trim()
+  if (state[r.key]) return
+  const comment = reason.value.trim()
   if (action === 'reject' && !comment) {
-    nudge(r.key + ':input'); invalid[r.key] = true
-    panel.value?.querySelector<HTMLInputElement>(`[data-reject="${r.key}"] input`)?.focus()
+    invalid.value = true
+    panel.value?.querySelector<HTMLInputElement>('.row__reject input')?.focus()
     return
+  }
+  const body: ApproveInput = {}
+  if (action === 'approve' && r.kind !== 'registration') {
+    const d = preview.value
+    if (!d || editing.value?.key !== r.key || d.kind !== r.kind || d.id !== r.id) return
+    body.level = d.level
+    body.watermark = d.watermark
+    body.allow_download = atLeast(d.level, 'download')
   }
   state[r.key] = 'busy'
   try {
-    if (action === 'approve') {
-      let body: ApproveInput = {}
-      // Share requests are approved at the level and watermark that were requested.
-      if (r.kind !== 'registration') {
-        const d = await bankSpace.approval(r.kind, r.id) as ShareRequest
-        body = { level: d.level, watermark: d.watermark, allow_download: atLeast(d.level, 'download') }
-      }
-      await bankSpace.approve(r.kind, r.id, body)
-    } else await bankSpace.reject(r.kind, r.id, comment)
-    state[r.key] = action === 'approve' ? 'approved' : 'rejected'
-    live.value = `${titleOf(r)} · ${t(action === 'approve' ? 'bankHome.bell.approved' : 'bankHome.bell.rejected')}`
-    rejecting.value = ''
-    // Let the check settle, then the row collapses (the leave hook) and the badge counts down.
+    if (action === 'approve') await bankSpace.approve(r.kind, r.id, body)
+    else await bankSpace.reject(r.kind, r.id, comment)
+    const result = action === 'approve' ? 'approved' : 'rejected'
+    state[r.key] = result
+    live.value = titleOf(r) + ' · ' + t('bankHome.bell.' + result)
+    if (editing.value?.key === r.key) discardEditor()
+    // The last row may unmount with its panel. Refresh independently of the
+    // animation and let the server determine the actual new badge count.
     setTimeout(() => {
-      todo.value = todo.value.map(i => (i.kind === r.kind && i.id === r.id ? { ...i, status: action === 'approve' ? 'approved' : 'rejected' } : i))
+      todo.value = todo.value.map(i => i.kind === r.kind && i.id === r.id ? { ...i, status: result } : i)
+      void bankMe.refresh()
     }, reduced() ? 0 : 620)
   } catch (e) {
     delete state[r.key]
-    nudge(r.key)
     const s = httpStatus(e)
     if (s === 409 || s === 404) { MessagePlugin.warning(t('bankHome.bell.conflict')); void load(); void bankMe.refresh() }
     else if (s === 403) MessagePlugin.error(t('bankHome.bell.denied'))
     else MessagePlugin.error(errorText(e, t('bankHome.bell.failed')))
   }
 }
-// Row collapse: measured height → 0, then the count decrements.
+// Keep the body in place as a successful row leaves.
 function onLeave(el: Element, done: () => void) {
   const node = el as HTMLElement
-  const finish = () => {
-    done()
-    if (!node.dataset.decided) return
-    if (me.value && me.value.pending_approvals > 0) me.value.pending_approvals -= 1
-    // Then confirm against the server (another approver may have acted meanwhile).
-    setTimeout(() => { void bankMe.refresh() }, 4000)
-  }
-  if (reduced()) { finish(); return }
+  if (reduced() || !node.dataset.decided) { done(); return }
   node.style.height = `${node.offsetHeight}px`
   void node.offsetHeight
   node.classList.add('row--leaving')
   node.style.height = '0px'
   let ended = false
-  const end = () => { if (!ended) { ended = true; finish() } }
+  const end = () => { if (!ended) { ended = true; done() } }
   node.addEventListener('transitionend', (ev) => { if ((ev as TransitionEvent).propertyName === 'height') end() })
-  setTimeout(end, 600)
+  setTimeout(end, 340)
 }
 
 // ---- keep the count fresh while the app is open ----
 let poll: ReturnType<typeof setInterval> | undefined
 onMounted(() => {
-  mq = window.matchMedia('(max-width: 480px)'); syncNarrow(); mq.addEventListener?.('change', syncNarrow)
+  mq = window.matchMedia('(max-width: 720px)'); syncNarrow(); mq.addEventListener?.('change', syncNarrow)
   document.addEventListener('pointerdown', onOutside, true)
   window.addEventListener('resize', place)
   poll = setInterval(() => { if (document.visibilityState === 'visible' && me.value) void bankMe.refresh() }, 60000)
 })
 onBeforeUnmount(() => {
-  call?.abort(); if (poll) clearInterval(poll)
+  call?.abort(); detailCall?.abort(); if (poll) clearInterval(poll)
   mq?.removeEventListener?.('change', syncNarrow)
   document.removeEventListener('pointerdown', onOutside, true)
   window.removeEventListener('resize', place)
@@ -208,8 +240,8 @@ onBeforeUnmount(() => {
   <div class="bell" :class="{ 'bell--compact': props.compact }">
     <button ref="trigger" type="button" class="bell__btn" :class="{ 'is-open': open }" :aria-label="bellLabel" :title="t('bankHome.bell.label')"
       aria-haspopup="dialog" :aria-expanded="open" @click="toggle" @pointerenter="!loaded && me && load()">
-      <span class="bell__icon" :class="{ 'is-ringing': ringing }" @animationend="ringing = false"><KxzIcon name="notification" :active="open" size="20px" /></span>
-      <span v-if="count" :key="bump" class="bell__badge" :class="{ 'app-count-bump': bump > 0 }" aria-hidden="true">{{ countText }}</span>
+      <span class="bell__icon" :class="{ 'is-ringing': ringing }" @animationend="ringing = false"><KxzIcon name="notification" :active="open" size="18px" /></span>
+      <span v-if="count" class="bell__badge" aria-hidden="true">{{ countText }}</span>
     </button>
     <span class="bell__live" role="status" aria-live="polite">{{ live }}</span>
 
@@ -217,67 +249,93 @@ onBeforeUnmount(() => {
       <Transition name="bell-mask"><div v-if="open && narrow" class="bell-mask" aria-hidden="true" @click="close(true)" /></Transition>
       <Transition name="bell-pop">
         <section v-if="open" ref="panel" class="bell-panel" :class="{ 'bell-panel--sheet': narrow }" role="dialog" :aria-label="t('bankHome.bell.title')"
-          :style="narrow ? undefined : { top: `${pos.top}px`, right: `${pos.right}px` }" @keydown="onKey">
+          :style="narrow ? undefined : { top: `${pos.top}px`, left: `${pos.left}px` }" @keydown="onKey">
           <header class="bell-panel__head">
             <h2>{{ t('bankHome.bell.title') }}</h2>
-            <AppTabs automatic panel-id="bell-messages" :label="t('bankHome.bell.title')"
-              :value="tab" @change="pick" :items="[
-                { value: 'todo' as const, label: t('bankHome.bell.todo'), count: count ? countText : undefined, pending: true },
-                { value: 'all' as const, label: t('bankHome.bell.all') }
-              ]" />
-            <button v-if="narrow" type="button" class="bell-panel__close" :aria-label="t('bankHome.bell.cancel')" @click="close(true)"><KxzIcon name="close" size="18px" /></button>
+            <button type="button" class="bell-panel__close" aria-label="关闭通知" @click="close(true)">
+              <KxzIcon name="close" size="16px" />
+            </button>
           </header>
+          <AppTabs automatic panel-id="bell-messages" :label="t('bankHome.bell.title')"
+            :value="tab" @change="pick" :items="[
+              { value: 'todo' as const, label: t('bankHome.bell.todo'), count: count ? countText : undefined, pending: true },
+              { value: 'all' as const, label: t('bankHome.bell.all') }
+            ]" />
 
           <div class="bell-panel__body" id="bell-messages" role="tabpanel" :aria-labelledby="'bell-messages-tab-' + tab">
             <ul v-if="loading" class="rows" aria-hidden="true">
               <li v-for="n in 3" :key="n" class="row row--skeleton"><span class="app-skeleton sk-avatar" /><span class="sk-lines"><span class="app-skeleton sk-line" /><span class="app-skeleton sk-line sk-line--short" /></span></li>
             </ul>
-            <p v-else-if="failed" class="bell-panel__empty"><KxzIcon name="error-circle" size="16px" />{{ t('bankHome.bell.loadFailed') }}<t-button variant="text" size="small" @click="load">{{ t('bankHome.bell.retry') }}</t-button></p>
-            <p v-else-if="!rows.length" class="bell-panel__empty"><KxzIcon :name="tab === 'todo' ? 'check-circle' : 'notification'" size="16px" />{{ t(tab === 'todo' ? 'bankHome.bell.emptyTodo' : 'bankHome.bell.emptyAll') }}</p>
-            <TransitionGroup v-else :key="tab" tag="ul" class="rows" :css="false" @leave="onLeave">
-              <li v-for="(r, i) in rows" :key="r.key" class="row" :style="{ '--i': Math.min(i, 8) }" :data-decided="state[r.key] === 'approved' || state[r.key] === 'rejected' ? '1' : undefined"
-                :class="{ 'row--done': state[r.key] === 'approved' || state[r.key] === 'rejected', 'row--rejecting': rejecting === r.key }">
-                <div class="row__main" :class="{ 'is-shaking': shaking[r.key] }" @animationend.self="stopShake(r.key, $event)">
-                  <PersonAvatar :name="r.applicant?.name || r.title" :size="32" />
-                  <div class="row__text">
-                    <RouterLink class="row__title" :to="linkOf(r)" :title="titleOf(r)" @click="close()">{{ titleOf(r) }}</RouterLink>
-                    <span class="row__meta">
-                      <span>{{ timeOf(r) }}</span>
-                      <span class="row__kind">{{ t(`bankSpace.kind.${r.kind}`) }}</span>
-                      <span v-if="tab === 'all'" class="row__status" :class="`row__status--${r.status}`">{{ t(`bankSpace.status.${r.status}`) }}</span>
-                    </span>
-                  </div>
-                  <div v-if="tab === 'todo'" class="row__actions">
-                    <template v-if="state[r.key] === 'approved' || state[r.key] === 'rejected'">
-                      <span class="row__check" :class="`row__check--${state[r.key]}`" role="img" :aria-label="t(`bankHome.bell.${state[r.key]}`)">
-                        <KxzIcon :name="state[r.key] === 'approved' ? 'check' : 'close'" size="16px" active />
+            <p v-else-if="failed" class="bell-panel__empty" role="alert">
+              <KxzIcon name="error-circle" size="24px" />{{ t('bankHome.bell.loadFailed') }}
+              <t-button variant="text" size="small" @click="load">{{ t('bankHome.bell.retry') }}</t-button>
+            </p>
+            <template v-else>
+              <p v-if="partial" class="bell-panel__partial" role="alert">
+                部分通知暂时无法加载
+                <t-button variant="text" size="small" @click="load">{{ t('bankHome.bell.retry') }}</t-button>
+              </p>
+              <p v-else-if="!rows.length" class="bell-panel__empty">
+                <KxzIcon :name="tab === 'todo' ? 'check-circle' : 'notification'" size="24px" />
+                {{ t(tab === 'todo' ? 'bankHome.bell.emptyTodo' : 'bankHome.bell.emptyAll') }}
+              </p>
+              <TransitionGroup :key="tab" tag="ul" class="rows" :css="false" @leave="onLeave">
+                <li v-for="r in rows" :key="r.key" class="row"
+                  :data-decided="state[r.key] === 'approved' || state[r.key] === 'rejected' ? '1' : undefined">
+                  <div class="row__main">
+                    <PersonAvatar :name="r.applicant?.name || r.title" :size="32" />
+                    <div class="row__text">
+                      <RouterLink class="row__title" :to="linkOf(r)" :title="titleOf(r)" @click="close()">{{ titleOf(r) }}</RouterLink>
+                      <span class="row__meta">
+                        <span>{{ timeOf(r) }}</span>
+                        <span>{{ t('bankSpace.kind.' + r.kind) }}</span>
                       </span>
-                    </template>
-                    <template v-else>
-                      <button type="button" class="act act--text" :aria-expanded="rejecting === r.key" :disabled="state[r.key] === 'busy'" @click="startReject(r)">{{ t('bankHome.bell.reject') }}</button>
-                      <button type="button" class="act act--ink" :class="{ 'is-busy': state[r.key] === 'busy' && rejecting !== r.key }" :disabled="state[r.key] === 'busy'" @click="decide(r, 'approve')">
-                        <span class="act__label">{{ t('bankHome.bell.approve') }}</span><span class="act__spin" aria-hidden="true" />
-                      </button>
-                    </template>
-                  </div>
-                </div>
-                <div v-if="tab === 'todo'" class="row__reject" :class="{ 'is-open': rejecting === r.key }">
-                  <form class="row__reject-inner" :data-reject="r.key" :inert="rejecting !== r.key"
-                    @keydown.esc.prevent="cancelReject($event)" @submit.prevent="decide(r, 'reject')">
-                    <div class="row__reject-field" :class="{ 'is-shaking': shaking[r.key + ':input'] }" @animationend.self="stopShake(r.key + ':input', $event)">
-                      <t-input v-model="drafts[r.key]" size="small" :maxlength="200" :placeholder="t('bankHome.bell.rejectPlaceholder')" :aria-label="t('bankHome.bell.rejectPlaceholder')"
-                        :status="invalid[r.key] && !(drafts[r.key] || '').trim() ? 'error' : 'default'" @enter="decide(r, 'reject')" />
                     </div>
-                    <button type="submit" class="act act--ink" :class="{ 'is-busy': state[r.key] === 'busy' }" :disabled="state[r.key] === 'busy'"><span class="act__label">{{ t('bankHome.bell.confirm') }}</span><span class="act__spin" aria-hidden="true" /></button>
-                    <button type="button" class="act act--text" @click="cancelReject()">{{ t('bankHome.bell.cancel') }}</button>
-                  </form>
-                </div>
-              </li>
-            </TransitionGroup>
+                    <span v-if="tab === 'all'" class="row__status">{{ t('bankSpace.status.' + r.status) }}</span>
+                  </div>
+                  <template v-if="tab === 'todo'">
+                    <div v-if="state[r.key] === 'approved' || state[r.key] === 'rejected'" class="row__actions">
+                      <span class="row__check">
+                        <KxzIcon :name="state[r.key] === 'approved' ? 'check' : 'close'" size="16px" active />
+                        {{ t('bankHome.bell.' + state[r.key]) }}
+                      </span>
+                    </div>
+                    <div v-else-if="editing?.key === r.key && confirming" class="row__preview" tabindex="-1">
+                      <p v-if="checking" role="status">正在核对申请权限…</p>
+                      <p v-else-if="preview">
+                        申请权限：{{ t('bankSpace.level.' + preview.level) }} · {{ preview.watermark ? '预览加水印' : '不加水印' }} ·
+                        {{ atLeast(preview.level, 'download') ? '允许下载' : '不允许下载' }}
+                      </p>
+                      <RouterLink v-else :to="linkOf(r)" @click="close()">无法核对权限，请前往审批中心查看</RouterLink>
+                      <div class="row__actions">
+                        <button type="button" class="act act--text" :disabled="state[r.key] === 'busy'" @click="cancelEditor">{{ t('bankHome.bell.cancel') }}</button>
+                        <button v-if="preview" type="button" class="act act--ink" :disabled="state[r.key] === 'busy'" @click="decide(r, 'approve')">确认通过</button>
+                      </div>
+                    </div>
+                    <form v-else-if="editing?.key === r.key" class="row__reject is-open" novalidate @submit.prevent="decide(r, 'reject')">
+                      <label for="bell-reason">驳回理由</label>
+                      <input id="bell-reason" v-model="reason" required maxlength="200" :placeholder="t('bankHome.bell.rejectPlaceholder')"
+                        :disabled="state[r.key] === 'busy'" :aria-invalid="invalid" :aria-describedby="invalid ? 'bell-reason-error' : undefined"
+                        @input="invalid = false" />
+                      <span v-if="invalid" id="bell-reason-error" class="row__error" role="alert">{{ t('bankHome.bell.rejectNeeded') }}</span>
+                      <div class="row__actions">
+                        <button type="button" class="act act--text" :disabled="state[r.key] === 'busy'" @click="cancelEditor">{{ t('bankHome.bell.cancel') }}</button>
+                        <button type="submit" class="act act--ink" :disabled="state[r.key] === 'busy'">{{ t('bankHome.bell.confirm') }}</button>
+                      </div>
+                    </form>
+                    <div v-else class="row__actions">
+                      <button type="button" class="act act--text" :disabled="state[r.key] === 'busy'" @click="startReject(r)">{{ t('bankHome.bell.reject') }}</button>
+                      <button type="button" class="act act--ink" :disabled="state[r.key] === 'busy'" @click="startApprove(r)">{{ t('bankHome.bell.approve') }}</button>
+                    </div>
+                    <span v-if="state[r.key] === 'busy'" class="row__busy" role="status">处理中</span>
+                  </template>
+                </li>
+              </TransitionGroup>
+            </template>
           </div>
 
           <footer class="bell-panel__foot">
-            <RouterLink :to="{ name: 'approvals' }" class="bell-panel__center" @click="close()">{{ t('bankHome.bell.openCenter') }}<KxzIcon name="arrow-right" size="14px" /></RouterLink>
+            <RouterLink :to="{ name: 'approvals' }" class="bell-panel__center" @click="close()">{{ t('bankHome.bell.openCenter') }}<KxzIcon name="arrow-right" size="16px" /></RouterLink>
           </footer>
         </section>
       </Transition>
@@ -286,93 +344,167 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.bell{position:relative;display:inline-flex}
-.bell__btn{position:relative;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:var(--app-radius-md);background:transparent;color:var(--app-ink-2);cursor:pointer;transition:background-color var(--app-motion-fast) var(--app-ease-out),color var(--app-motion-fast) var(--app-ease-out)}
-.bell__btn:hover,.bell__btn.is-open{background:var(--app-hover);color:var(--app-ink)}
-.bell__btn:active{background:var(--app-active)}
-.bell__btn:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:2px}
-.bell--compact .bell__btn{width:44px;height:44px}
-.bell__icon{display:grid;transform-origin:50% 3px}
-.bell__icon.is-ringing{animation:bell-ink var(--app-motion-base) var(--app-ease-out) 1}
-@keyframes bell-ink{from{opacity:.6}to{opacity:1}}
-.bell__badge{position:absolute;top:3px;right:1px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:var(--app-radius-pill);background:var(--app-status-pending);color:var(--app-on-badge);font-size:var(--app-text-2xs);font-weight:600;line-height:16px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--app-bg);pointer-events:none}
-.bell--compact .bell__badge{top:7px;right:6px}
-.bell__live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-
-.bell-panel{position:fixed;z-index:var(--z-popover);display:flex;flex-direction:column;box-sizing:border-box;width:380px;max-width:calc(100vw - 16px);height:min(340px,calc(100vh - 80px));background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-xl);box-shadow:var(--app-elev-3);color:var(--app-ink);transform-origin:top left;overflow:hidden}
-.bell-panel--sheet{inset:0 0 auto 0;width:auto;max-width:none;height:min(440px,86vh);border-top:0;border-radius:0 0 var(--app-radius-xl) var(--app-radius-xl);transform-origin:top center}
-.bell-pop-enter-active{transition:opacity var(--app-motion-base) var(--app-ease-out),transform var(--app-motion-slow) var(--app-ease-spring)}
-.bell-pop-leave-active{transition:opacity var(--app-motion-fast) var(--app-ease-out),transform var(--app-motion-fast) var(--app-ease-out)}
-.bell-pop-enter-from{opacity:0}
-.bell-pop-leave-to{opacity:0}
-.bell-panel--sheet.bell-pop-enter-from,.bell-panel--sheet.bell-pop-leave-to{opacity:1;transform:translateY(-100%)}
-.bell-panel--sheet.bell-pop-enter-active{transition:transform var(--app-motion-slow) var(--app-ease-out)}
-.bell-mask{position:fixed;inset:0;z-index:calc(var(--z-popover) - 1);background:rgba(var(--app-ink-rgb), 0.3)}
-.bell-mask-enter-active,.bell-mask-leave-active{transition:opacity var(--app-motion-base) var(--app-ease-out)}
-.bell-mask-enter-from,.bell-mask-leave-to{opacity:0}
-
-.bell-panel__head{display:flex;align-items:center;gap:var(--app-space-3);padding:var(--app-space-2) var(--app-space-4) 0;box-shadow:inset 0 -1px var(--app-line)}
-.bell-panel__head h2{flex:1;margin:0;font-size:var(--app-text-lg);font-weight:600;line-height:1.4}
-.bell-panel__close{display:grid;place-items:center;width:44px;height:44px;margin:calc(-1 * var(--app-space-2)) calc(-1 * var(--app-space-1)) calc(-1 * var(--app-space-2)) 0;padding:0;border:0;border-radius:var(--app-radius-md);background:transparent;color:var(--app-ink-2);cursor:pointer}
-.bell-panel__body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
-.rows{margin:0;padding:0;list-style:none}
-.row{position:relative;overflow:hidden;animation:bell-row-in var(--app-motion-slow) var(--app-ease-out) backwards;animation-delay:calc(var(--i,0) * var(--app-stagger-step) + var(--app-motion-instant))}
-.row+.row{border-top:1px solid var(--app-line)}
-.row--leaving{opacity:0;border-color:transparent;transition:height var(--app-motion-slow) var(--app-ease-in-out),opacity var(--app-motion-base) var(--app-ease-out)}
-@keyframes bell-row-in{from{opacity:0;transform:translateY(6px)}}
-.row__main{display:flex;align-items:center;gap:var(--app-space-3);min-height:64px;padding:var(--app-space-3) var(--app-space-3) var(--app-space-3) var(--app-space-4);box-sizing:border-box;transition:background-color var(--app-motion-fast) var(--app-ease-out)}
-.row__main:hover{background:var(--app-hover)}
-.row--done .row__main{animation:app-flash calc(var(--app-motion-slow) * 3) var(--app-ease-out) 1}
-.row__text{flex:1;min-width:0;display:grid;gap:2px}
-.row__title{min-width:0;overflow:hidden;color:var(--app-ink);font-size:var(--app-text-base);font-weight:600;line-height:1.45;text-decoration:none;text-overflow:ellipsis;white-space:nowrap}
-.row__title:hover{text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--app-line-strong)}
-.row__title:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:1px;border-radius:var(--app-radius-xs)}
-.row__meta{display:flex;align-items:center;gap:var(--app-space-2);min-width:0;overflow:hidden;color:var(--app-ink-3);font-size:var(--app-text-sm);white-space:nowrap}
-.row__kind{padding:0 6px;border:1px solid var(--app-line-strong);border-radius:var(--app-radius-xs);color:var(--app-ink-2);font-size:var(--app-text-xs);line-height:16px}
-.row__status{color:var(--app-ink-2);font-weight:500}
-.row__status--pending{color:var(--app-status-pending)}
-.row__status--rejected{color:var(--app-status-danger)}
-.row__status--withdrawn{color:var(--app-ink-3)}
-.row__actions{flex:none;display:flex;align-items:center;gap:2px}
-.act{position:relative;display:inline-flex;align-items:center;justify-content:center;flex:none;height:28px;min-width:48px;padding:0 var(--app-space-3);box-sizing:border-box;border:0;border-radius:var(--app-radius-md);font:inherit;font-size:var(--app-text-md);font-weight:500;cursor:pointer;transition:background-color var(--app-motion-fast) var(--app-ease-out),color var(--app-motion-fast) var(--app-ease-out),transform var(--app-motion-instant) var(--app-ease-out)}
-.act:active:not(:disabled){transform:scale(.95)}
-.act:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:2px}
-.act:disabled{cursor:default}
-.act--ink{background:var(--app-ink);color:var(--app-surface)}
-.act--ink:hover:not(:disabled){background:var(--app-action-hover)}
-.act--text{background:transparent;color:var(--app-ink-2)}
-.act--text:hover:not(:disabled),.act--text[aria-expanded="true"]{background:var(--app-hover);color:var(--app-ink)}
-.act__label{transition:opacity var(--app-motion-fast) var(--app-ease-out)}
-.act__spin{position:absolute;width:12px;height:12px;box-sizing:border-box;border:2px solid rgba(var(--app-surface-rgb), 0.3);border-top-color:var(--app-surface);border-radius:var(--app-radius-pill);opacity:0}
-.act.is-busy .act__label{opacity:0}
-.act.is-busy .act__spin{opacity:1;animation:bell-spin calc(var(--app-motion-slow) * 2.4) linear infinite}
-@keyframes bell-spin{to{transform:rotate(360deg)}}
-.row__check{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--app-radius-pill);background:var(--app-ink);color:var(--app-surface);animation:bell-ink var(--app-motion-base) var(--app-ease-out) backwards}
-.row__check--rejected{background:var(--app-hover);color:var(--app-ink-2);box-shadow:inset 0 0 0 1px var(--app-line-strong)}
-.row__reject{display:grid;grid-template-rows:0fr;transition:grid-template-rows var(--app-motion-base) var(--app-ease-out)}
-.row__reject.is-open{grid-template-rows:1fr}
-.row__reject-inner{display:flex;align-items:center;gap:var(--app-space-1);min-height:0;overflow:hidden;padding:0 var(--app-space-3) 0 calc(var(--app-space-4) + 32px + var(--app-space-3));opacity:0;transition:opacity var(--app-motion-base) var(--app-ease-out)}
-.row__reject.is-open .row__reject-inner{opacity:1}
-.row__reject-inner::after{content:"";flex:0 0 100%;order:9;height:var(--app-space-3)}
-.row__reject-inner{flex-wrap:wrap}
-.row__reject-field{flex:1;min-width:0;margin-right:var(--app-space-1)}
-.is-shaking{animation:bell-shake calc(var(--app-motion-slow) * 1.3) var(--app-ease-out) 1}
-@keyframes bell-shake{0%,100%{transform:none}18%{transform:translateX(-6px)}36%{transform:translateX(5px)}54%{transform:translateX(-3px)}72%{transform:translateX(2px)}}
-
-.bell-panel__empty{box-sizing:border-box;min-height:100%;display:flex;align-items:center;justify-content:center;gap:var(--app-space-2);margin:0;padding:var(--app-space-10) var(--app-space-4);color:var(--app-ink-2);font-size:var(--app-text-md)}
-.row--skeleton{display:flex;align-items:center;gap:var(--app-space-3);min-height:64px;padding:var(--app-space-3) var(--app-space-4);box-sizing:border-box;animation:none}
-.sk-avatar{flex:none;width:32px;height:32px;border-radius:var(--app-radius-pill)}
-.sk-lines{flex:1;display:grid;gap:var(--app-space-2)}
-.sk-line{display:block;width:72%;height:12px}
-.sk-line--short{width:38%}
-.bell-panel__foot{border-top:1px solid var(--app-line)}
-.bell-panel__center{display:flex;align-items:center;justify-content:center;gap:var(--app-space-1);min-height:44px;color:var(--app-ink);font-size:var(--app-text-md);font-weight:500;text-decoration:none;transition:background-color var(--app-motion-fast) var(--app-ease-out)}
-.bell-panel__center:hover{background:var(--app-hover)}
-.bell-panel__center:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:-2px}
-.bell-panel--sheet .act{height:44px;min-width:56px}
-.bell-panel--sheet .row__main{min-height:72px}
-@media (prefers-reduced-motion:reduce){
-  .bell__icon.is-ringing,.row,.row__check,.act.is-busy .act__spin,.is-shaking,.row--done .row__main{animation:none}
-  .bell-pop-enter-active,.bell-pop-leave-active,.bell-mask-enter-active,.bell-mask-leave-active,.row__reject,.row__reject-inner,.row--leaving,.bell__btn,.act{transition:none}
+.bell { position: relative; display: inline-flex; }
+.bell__btn, .bell-panel__close {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--app-radius-sm);
+  background: transparent;
+  color: var(--kx-sub);
+  cursor: pointer;
+  transition: background var(--app-motion-instant) var(--kx-ease), color var(--app-motion-instant) var(--kx-ease);
+}
+.bell__btn:hover, .bell__btn.is-open, .bell-panel__close:hover { background: var(--kx-hover); color: var(--kx-ink); }
+.bell__btn:focus-visible, .bell-panel :is(button,a):focus-visible { outline: 2px solid var(--kx-key); outline-offset: 2px; }
+.bell--compact .bell__btn { width: 44px; height: 44px; }
+.bell__icon { display: grid; }
+.bell__icon.is-ringing { animation: bell-ink var(--app-motion-fast) var(--kx-ease); }
+@keyframes bell-ink { from { opacity: .6; } }
+.bell__badge {
+  position: absolute;
+  top: -1px;
+  right: -1px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  box-sizing: border-box;
+  border-radius: var(--app-radius-counter);
+  background: var(--kx-warn);
+  color: var(--kx-paper);
+  font: 600 var(--app-text-xs)/16px var(--kx-font);
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 0 0 2px var(--kx-paper);
+  pointer-events: none;
+}
+.bell__live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.bell-panel {
+  position: fixed;
+  z-index: var(--z-popover);
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(416px, 100vw - 24px);
+  max-height: min(508px, 100vh - 88px);
+  background: var(--kx-paper);
+  border: 1px solid var(--kx-line);
+  border-radius: var(--app-radius-xl);
+  box-shadow: var(--kx-shadow);
+  color: var(--kx-ink);
+  font: 400 var(--app-text-base)/20px var(--kx-font);
+  overflow: hidden;
+}
+.bell-panel--sheet { top: 64px; left: 12px; max-height: calc(100vh - 76px); }
+.bell-mask { position: fixed; inset: 0; z-index: var(--z-popover); background: #17191452; }
+.bell-pop-enter-active, .bell-mask-enter-active { transition: opacity var(--app-motion-base) var(--kx-ease), transform var(--app-motion-base) var(--kx-ease); }
+.bell-pop-leave-active, .bell-mask-leave-active { transition: opacity var(--app-motion-instant) var(--kx-ease), transform var(--app-motion-instant) var(--kx-ease); }
+.bell-pop-enter-from { transform: translateY(6px); }
+.bell-pop-leave-to { transform: translateY(4px); }
+.bell-pop-enter-from, .bell-pop-leave-to, .bell-mask-enter-from, .bell-mask-leave-to { opacity: 0; }
+.bell-panel__head { display: flex; flex: none; align-items: center; justify-content: space-between; padding: 12px 16px 4px; }
+.bell-panel h2 { margin: 0; font: 600 var(--app-text-lg)/24px var(--kx-font); }
+.bell-panel :deep(.app-tabs) { column-gap: 24px; padding-inline: 16px; }
+.bell-panel :deep(.app-tabs__item) { min-height: 36px; font-size: var(--app-text-sm); line-height: 20px; }
+.bell-panel :deep(.app-tabs__item[aria-selected=true]) { color: var(--kx-jade); }
+.bell-panel :deep(.app-tabs__marker) { background: var(--kx-jade); }
+.bell-panel__body { min-height: 0; overflow: auto; overscroll-behavior: contain; }
+.bell-panel__empty {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 168px;
+  margin: 0;
+  padding: 24px 16px;
+  gap: 8px;
+  color: var(--kx-sub);
+}
+.bell-panel__partial { margin: 8px 16px; color: var(--kx-warn); }
+.rows { margin: 0; padding: 0; list-style: none; }
+.row { position: relative; box-sizing: border-box; padding: 16px; }
+.row + .row { border-top: 1px solid var(--kx-line); }
+.row--leaving {
+  overflow: hidden;
+  opacity: 0;
+  padding-block: 0;
+  transition: opacity var(--app-motion-fast) var(--kx-ease), height var(--app-motion-base) var(--kx-ease) var(--app-motion-fast), padding var(--app-motion-base) var(--kx-ease) var(--app-motion-fast);
+}
+.row__main, .row--skeleton { display: flex; align-items: flex-start; gap: 12px; }
+.row__text { flex: 1; min-width: 0; }
+.row__title { color: inherit; font-weight: 500; overflow-wrap: anywhere; text-decoration: none; }
+.row__title:hover, .bell-panel__center:hover { text-decoration: underline; text-underline-offset: 3px; }
+.row__meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; color: var(--kx-note); font: 400 var(--app-text-xs)/18px var(--kx-font); }
+.row__status { flex: none; color: var(--kx-sub); font: 500 var(--app-text-xs)/18px var(--kx-font); }
+.row__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+.act, .row__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--kx-edge);
+  border-radius: var(--app-radius-sm);
+  background: var(--kx-paper);
+  color: var(--kx-ink);
+  font: 500 var(--app-text-sm)/20px var(--kx-font);
+}
+.act { cursor: pointer; transition: background-color var(--app-motion-instant) var(--kx-ease), transform var(--app-motion-instant) var(--kx-ease); }
+.act--text:enabled:hover { background: var(--kx-hover); }
+.act--ink { background: var(--kx-ink); color: var(--kx-paper); border-color: var(--kx-ink); }
+.act:enabled:active { transform: translateY(1px) scale(.985); transition-duration: var(--app-motion-press); }
+.act:disabled { opacity: .45; cursor: default; }
+.row__check { gap: 4px; border: 0; color: var(--kx-jade); }
+.row__reject, .row__preview {
+  margin: 12px 0 0 44px;
+  color: var(--kx-sub);
+  font: 400 var(--app-text-sm)/20px var(--kx-font);
+  animation: reveal var(--app-motion-base) var(--kx-ease);
+}
+@keyframes reveal { from { opacity: 0; transform: translateY(4px); } }
+.row__preview p { margin: 0; }
+.row__preview a { color: var(--kx-key); }
+.row__reject input {
+  display: block;
+  box-sizing: border-box;
+  margin-top: 4px;
+  padding: 0 12px;
+  width: 100%;
+  height: 36px;
+  border: 1px solid var(--kx-edge);
+  border-radius: var(--app-radius-lg);
+  background: var(--kx-paper);
+  color: var(--kx-ink);
+  font: 400 var(--app-text-base)/22px var(--kx-font);
+}
+.row__reject input:focus { border-color: var(--kx-key); outline: none; box-shadow: var(--app-field-focus); }
+.row__reject input[aria-invalid=true] { border-color: var(--kx-bad); }
+.row__error { display: block; color: var(--kx-bad); margin-top: 4px; font: 400 var(--app-text-xs)/18px var(--kx-font); }
+.row__busy { position: absolute; left: 16px; bottom: 22px; color: var(--kx-note); font: 400 var(--app-text-xs)/18px var(--kx-font); }
+.sk-avatar { width: 32px; height: 32px; border-radius: 50%; }
+.sk-lines { display: grid; flex: 1; gap: 8px; }
+.sk-line { width: 88%; height: 12px; border-radius: var(--app-radius-sm); }
+.sk-line--short { width: 56%; }
+.bell-panel__foot { display: grid; flex: none; box-sizing: border-box; height: 48px; border-top: 1px solid var(--kx-line); }
+.bell-panel__center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: var(--kx-sub);
+  font: 500 var(--app-text-sm)/20px var(--kx-font);
+  text-decoration: none;
+}
+.bell-panel .bell-panel__center:focus-visible { outline-offset: -3px; }
+@media (max-width: 720px) {
+  .row__reject, .row__preview { margin-left: 0; }
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .act, .bell-panel__close, .bell-panel :deep(.app-tabs__item), .row__reject input { min-height: 44px; }
+  .bell-panel__close { width: 44px; }
 }
 </style>

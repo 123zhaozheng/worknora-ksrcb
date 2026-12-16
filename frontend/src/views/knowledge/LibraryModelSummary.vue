@@ -94,7 +94,7 @@ watch(() => props.models.usage, usage => {
         <dd>
           <BankModelIcon
             v-if="!row.unavailable && row.name !== $t('bankAdmin.modelService.librarySummary.sortOrder')"
-            family :provider="row.provider" :model="row.name" :size="15" />
+            family :provider="row.provider" :model="row.name" :size="16" />
           <span :title="row.name">{{ row.name }}</span>
           <small v-if="row.dimension && row.key !== 'embedding'">{{ row.dimension }}</small>
           <span v-else-if="row.dimension" class="embedding-dimension">· {{ row.dimension }}</span>
@@ -120,18 +120,16 @@ watch(() => props.models.usage, usage => {
 <style scoped>
 .model-summary {
   min-width: 0;
-  padding: var(--app-space-2) var(--app-space-3);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-bg);
-  font-size: var(--app-text-sm);
-  line-height: 1.6;
+  padding-top: 12px;
+  border-top: 1px solid var(--kx-line);
+  font: 400 var(--app-text-sm)/20px var(--kx-font);
   color: var(--app-ink-2);
 }
 header,
 dd {
   display: flex;
   align-items: center;
-  gap: var(--app-space-2);
+  gap: 6px;
 }
 header {
   justify-content: space-between;
@@ -171,13 +169,13 @@ dd {
 }
 dl > div {
   display: grid;
-  grid-template-columns: 5em minmax(0, 1fr) auto;
-  gap: var(--app-space-2);
+  grid-template-columns: 96px minmax(0, 1fr) auto;
+  gap: 6px;
   align-items: center;
-  padding-block: 2px;
+  min-height: 26px;
 }
 dl > div.is-grouped {
-  grid-template-columns: 5em minmax(0, 1fr);
+  grid-template-columns: 96px minmax(0, 1fr);
 }
 .is-grouped dt,
 .is-unavailable {
@@ -189,6 +187,7 @@ dl > div.is-grouped {
   font-size: var(--app-text-xs);
   font-weight: 500;
 }
+dd + dd { font-size: var(--app-text-xs); }
 dd {
   min-width: 0;
 }
@@ -218,19 +217,18 @@ p {
   overflow-wrap: anywhere;
 }
 .embedding-compare,
-p[role="status"],
-p[role="alert"] {
+p[role="status"] {
   color: var(--app-ink-2);
 }
+p[role="alert"] { margin-top: 8px; color: var(--kx-bad); }
 .embedding-compare button:focus-visible,
 header button:focus-visible {
   outline: 2px solid var(--app-focus-border);
   outline-offset: 2px;
 }
 @media (max-width: 400px) {
-  .model-summary {
-    padding-inline: var(--app-space-2);
-  }
+  dl > div { grid-template-columns: 76px minmax(0, 1fr); }
+  dd + dd { grid-column: 2; }
   dl > div,
   dd {
     gap: var(--app-space-1);

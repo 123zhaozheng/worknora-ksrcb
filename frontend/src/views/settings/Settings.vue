@@ -12,6 +12,7 @@
     </template>
     <div v-if="checking" class="bank-panel" role="status">正在加载…</div>
     <div v-else class="bank-panel" @keydown="onSwitchKey" :class="{
+        'bank-panel--account': section === 'userprofile',
         'bank-panel--registration': section === 'bank-registration',
         'bank-panel--models': section === 'models',
         'bank-panel--audit': section === 'system-audit-log',
@@ -133,23 +134,25 @@ const shell=useModalShell({visible:()=>visible.value && !editable.value?.saving,
 .bank-nav {
   display: flex;
   align-items: center;
-  gap: var(--app-space-2);
+  gap: 10px;
   width: 100%;
-  min-height: var(--app-nav-row-h);
+  min-height: 40px;
   margin-bottom: 2px;
   padding: 0 var(--app-space-3);
   border: 0;
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
   background: transparent;
   color: var(--app-ink-2);
   font: inherit;
   font-size: var(--app-text-base);
+  line-height: 22px;
+  transition: color var(--app-motion-instant) var(--kx-ease), background-color var(--app-motion-instant) var(--kx-ease);
   text-align: left;
   cursor: pointer;
 }
 .bank-nav__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bank-nav:hover { background: var(--app-hover); color: var(--app-ink); }
-.bank-nav[aria-current] { background: var(--app-selected); color: var(--app-ink); font-weight: 500; }
+.bank-nav:hover { background: var(--kx-bg); color: var(--app-ink); }
+.bank-nav[aria-current] { background: var(--kx-on); color: var(--kx-jade); font-weight: 600; }
 .bank-nav:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: -2px; }
 .bank-panel :deep(.t-switch[role="switch"]:focus-visible) {
   outline: 2px solid var(--app-focus-border);
@@ -159,20 +162,21 @@ const shell=useModalShell({visible:()=>visible.value && !editable.value?.saving,
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  max-width: 1000px;
-  padding: var(--app-space-6) 56px var(--app-space-6) var(--app-space-6);
+  padding: 32px 56px 28px 32px;
 }
 .bank-panel[role="status"] { color: var(--app-ink-2); }
 .bank-panel>section>:deep(h2), .bank-panel>section>h2 {
   margin: 0 0 var(--app-space-1);
-  font-size: var(--app-page-title);
+  font-size: var(--app-text-2xl);
+  letter-spacing: 0;
   font-weight: 600;
-  line-height: 1.3;
+  line-height: 28px;
   color: var(--app-ink);
 }
 .bank-panel>section>p { margin: 0 0 var(--app-space-6); color: var(--app-ink-2); line-height: 22px; }
-.bank-panel--audit { max-width: none; }
+.bank-panel--account { max-width: 808px; }
 .bank-panel--registration {
+  max-width: 1060px;
   flex: 1;
   min-height: 0;
   padding-bottom: 0;
@@ -185,11 +189,17 @@ const shell=useModalShell({visible:()=>visible.value && !editable.value?.saving,
     flex-direction: column;
   }
 }
+@media (max-width: 1140px) {
+  .bank-panel--registration { padding-inline: 24px 48px; }
+}
+@media (max-height: 800px) and (min-width: 1080px) {
+  .bank-panel--registration { padding-top: 24px; }
+}
 @media (max-width: 720px) {
-  .bank-panel { padding: 20px 16px 24px; }
+  .bank-panel { padding: 18px 16px 24px; }
   .bank-nav { width: 100%; min-height: 44px; padding-inline: 8px; }
   .bank-panel--registration { padding-bottom: 0; }
-  .bank-settings-single .bank-panel { padding-top: var(--app-space-4); }
+
 }
 /* Let the provider rail meet the settings rail, not float inside a padded panel. */
 .bank-panel--models { max-width: none; padding: 0; }

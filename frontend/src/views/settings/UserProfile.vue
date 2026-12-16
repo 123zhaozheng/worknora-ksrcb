@@ -21,92 +21,80 @@
 
     <!-- Content -->
     <div v-else class="settings-group">
-      <!-- 用户名 -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('tenant.api.usernameLabel') }}</label>
-        </div>
-        <div class="setting-control">
-          <span class="info-value">{{ userInfo?.username || '-' }}</span>
+      <div class="setting-row profile-id">
+        <div class="profile-initial" aria-hidden="true">{{ Array.from(userInfo?.username?.trim() || '·')[0] }}</div>
+        <div>
+          <strong>{{ userInfo?.username || '-' }}</strong>
+          <span>{{ userInfo?.email || '-' }}</span>
         </div>
       </div>
-
-      <!-- 邮箱 -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('tenant.api.emailLabel') }}</label>
+      <dl class="setting-row profile-dept">
+        <dt>所属部门</dt>
+        <dd>
+          <KxzIcon name="usergroup" size="18px" aria-hidden="true" />
+          {{ departmentName || (userInfo?.is_system_admin ? '系统管理员（不隶属部门）' : '未分配') }}
+        </dd>
+      </dl>
+      <section class="profile-security">
+        <div class="setting-row">
+          <h3>登录密码</h3>
+          <t-button v-if="!oidcOnlyLogin" ref="changeButton" aria-describedby="password-impact"
+            variant="outline" @click="passwordDialogVisible = true">{{ $t('userProfile.changePassword.label') }}</t-button>
         </div>
-        <div class="setting-control">
-          <span class="info-value">{{ userInfo?.email || '-' }}</span>
-        </div>
-      </div>
-
-      <div class="setting-row">
-        <div class="setting-info"><label>所属部门</label></div>
-        <div class="setting-control"><span class="info-value">{{departmentName || (userInfo?.is_system_admin?'系统管理员（不隶属部门）':'未分配')}}</span></div>
-      </div>
-
-      <!-- 修改密码 -->
-      <div class="setting-row">
-        <div class="setting-info">
-          <label>{{ $t('bankAdmin.login.password') }}</label>
-        </div>
-        <div class="setting-control setting-password">
-          <p id="password-impact" class="desc">
-            {{ oidcOnlyLogin
-              ? $t('userProfile.changePassword.oidcOnlyDescription')
-              : $t('userProfile.changePassword.description') }}
-          </p>
-          <template v-if="!oidcOnlyLogin">
-            <t-button aria-describedby="password-impact" variant="outline" @click="passwordDialogVisible = true">{{ $t('userProfile.changePassword.label') }}</t-button>
-            <t-dialog attach="body" placement="center" :visible="passwordDialogVisible" destroy-on-close
-              :header="$t('userProfile.changePassword.label')" width="min(var(--app-dialog-sm), calc(100vw - 32px))"
-              :close-on-overlay-click="!passwordSubmitting" :close-on-esc-keydown="!passwordSubmitting"
-              :cancel-btn="{ content: $t('common.cancel'), disabled: passwordSubmitting }"
-              :confirm-btn="{ content: $t('userProfile.changePassword.submit'), loading: passwordSubmitting }"
-              @close="closePasswordDialog" @confirm="submitPasswordChange">
-              <p class="password-dialog-hint">{{ $t('userProfile.changePassword.description') }}</p>
-              <t-form
-                ref="passwordFormRef"
-                :data="passwordForm"
-                :rules="passwordRules"
-                label-align="top"
-                class="password-dialog-form"
-                @submit.prevent
-              >
-                <t-form-item :label="$t('userProfile.changePassword.currentLabel')" name="oldPassword">
-                  <t-input
-                    v-model="passwordForm.oldPassword"
-                    type="password"
-                    autocomplete="current-password"
-                    :disabled="passwordSubmitting"
-                    :placeholder="$t('userProfile.changePassword.currentPlaceholder')"
-                  />
-                </t-form-item>
-                <t-form-item :label="$t('userProfile.changePassword.newLabel')" name="newPassword">
-                  <t-input
-                    v-model="passwordForm.newPassword"
-                    type="password"
-                    autocomplete="new-password"
-                    :disabled="passwordSubmitting"
-                    :placeholder="$t('userProfile.changePassword.newPlaceholder')"
-                  />
-                </t-form-item>
-                <t-form-item :label="$t('userProfile.changePassword.confirmLabel')" name="confirmPassword">
-                  <t-input
-                    v-model="passwordForm.confirmPassword"
-                    type="password"
-                    autocomplete="new-password"
-                    :disabled="passwordSubmitting"
-                    :placeholder="$t('userProfile.changePassword.confirmPlaceholder')"
-                    @enter="submitPasswordChange"
-                  />
-                </t-form-item>
-              </t-form>
-            </t-dialog>
-          </template>
-        </div>
-      </div>
+        <p id="password-impact">
+          {{ oidcOnlyLogin
+            ? $t('userProfile.changePassword.oidcOnlyDescription')
+            : $t('userProfile.changePassword.description') }}
+        </p>
+        <template v-if="!oidcOnlyLogin">
+          <t-dialog attach="body" placement="center" :visible="passwordDialogVisible" destroy-on-close
+            :header="$t('userProfile.changePassword.label')" width="min(432px, calc(100vw - 32px))"
+            class="profile-dialog" @opened="focusPassword" @closed="returnToSecurity"
+            :close-on-overlay-click="!passwordSubmitting" :close-on-esc-keydown="!passwordSubmitting"
+            :cancel-btn="{ content: $t('common.cancel'), disabled: passwordSubmitting }"
+            :confirm-btn="{ content: $t('userProfile.changePassword.submit'), loading: passwordSubmitting }"
+            @close="closePasswordDialog" @confirm="submitPasswordChange">
+            <p class="password-dialog-hint">{{ $t('userProfile.changePassword.description') }}</p>
+            <t-form
+              ref="passwordFormRef"
+              :data="passwordForm"
+              :rules="passwordRules"
+              label-align="top"
+              class="password-dialog-form"
+              @submit.prevent
+            >
+              <t-form-item :label="$t('userProfile.changePassword.currentLabel')" name="oldPassword">
+                <t-input
+                  v-model="passwordForm.oldPassword"
+                  type="password"
+                  autocomplete="current-password"
+                  :disabled="passwordSubmitting"
+                  :placeholder="$t('userProfile.changePassword.currentPlaceholder')"
+                />
+              </t-form-item>
+              <t-form-item :label="$t('userProfile.changePassword.newLabel')" name="newPassword">
+                <t-input
+                  v-model="passwordForm.newPassword"
+                  type="password"
+                  autocomplete="new-password"
+                  :disabled="passwordSubmitting"
+                  :placeholder="$t('userProfile.changePassword.newPlaceholder')"
+                />
+              </t-form-item>
+              <t-form-item :label="$t('userProfile.changePassword.confirmLabel')" name="confirmPassword">
+                <t-input
+                  v-model="passwordForm.confirmPassword"
+                  type="password"
+                  autocomplete="new-password"
+                  :disabled="passwordSubmitting"
+                  :placeholder="$t('userProfile.changePassword.confirmPlaceholder')"
+                  @enter="submitPasswordChange"
+                />
+              </t-form-item>
+            </t-form>
+          </t-dialog>
+        </template>
+      </section>
     </div>
   </div>
 </template>
@@ -138,6 +126,14 @@ const complexPasswordEnabled = ref(false)
 const loading = ref(true)
 const error = ref('')
 
+const changeButton = ref<{ $el: HTMLButtonElement }>()
+function returnToSecurity() {
+  changeButton.value?.$el.focus({ preventScroll: true })
+}
+function focusPassword() {
+  document.querySelector<HTMLInputElement>('.password-dialog-form input')?.focus()
+}
+
 const passwordDialogVisible = ref(false)
 const passwordFormRef = ref<FormInstanceFunctions | null>(null)
 const passwordSubmitting = ref(false)
@@ -160,10 +156,17 @@ const oidcOnlyLogin = computed(
   () => userInfo.value?.preferences?.oidc_only_login === true,
 )
 
-watch(passwordDialogVisible, (open) => {
+watch(passwordDialogVisible, (open, _, onCleanup) => {
   if (!open) {
     resetPasswordForm()
     return
+  }
+  // The password form is teleported to <body>. Keep navigation and the
+  // parent close button out of both the Tab order and the accessibility tree.
+  const frame = changeButton.value?.$el.closest<HTMLElement>('.settings-modal')
+  if (frame && !frame.inert) {
+    frame.inert = true
+    onCleanup(() => { frame.inert = false })
   }
   resetPasswordForm()
   void loadPasswordPolicy()
@@ -264,100 +267,83 @@ const submitPasswordChange = async () => {
 onMounted(loadInfo)
 </script>
 
-<style lang="less" scoped>
-@import (reference) '@/components/css/settings-section.less';
-
+<style scoped>
 .user-profile {
-  width: 100%;
-  max-width: var(--app-settings-max);
-}
-
-.section-header {
-  .settings-section-header();
-}
-
-.loading-inline {
-  display: flex;
-  align-items: center;
-  gap:var(--app-space-3);
-  padding:var(--app-space-10) 0;
-  justify-content: center;
-  color: var(--td-text-color-secondary);
+  overflow-wrap: anywhere;
   font-size: var(--app-text-base);
+  line-height: 22px;
+  color: var(--kx-ink);
 }
-
-.error-inline {
-  padding:var(--app-space-5) 0;
+.section-header h2 {
+  margin: 0 0 32px;
+  font-size: var(--app-text-2xl);
+  line-height: 28px;
+  letter-spacing: 0;
+  font-weight: 600;
 }
-
-.settings-group {
-  .settings-group();
+.loading-inline, .setting-row, .profile-dept dd { display: flex; align-items: center; gap: 8px; }
+.profile-id { gap: 16px; padding-bottom: 24px; border-bottom: 1px solid var(--kx-line); }
+.profile-initial {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  flex: none;
+  color: var(--kx-jade);
+  background: var(--kx-on);
+  border-radius: 50%;
+  font-size: var(--kx-initial);
+  font-weight: 500;
 }
+.profile-id strong { font-size: var(--kx-profile-name); line-height: 26px; font-weight: 600; }
+.profile-id span { display: block; margin-top: 3px; color: var(--kx-sub); }
+.profile-dept { margin: 0; min-height: 72px; gap: 24px; border-bottom: 1px solid var(--kx-line); }
+.profile-dept dt { color: var(--kx-sub); flex: 0 0 88px; }
+.profile-dept dd { margin: 0; font-weight: 500; }
+.profile-dept dd :deep(svg) { flex: none; color: var(--kx-jade); }
+.profile-security { padding-top: 28px; }
+.profile-security .setting-row { justify-content: space-between; }
+.profile-security h3 { margin: 0; font: 600 var(--app-text-lg)/24px var(--kx-font); }
+.profile-security p { margin: 8px 0 0; color: var(--kx-sub); }
+.profile-security .t-button { height: 36px; padding-inline: 12px; border-color: var(--kx-edge); }
 
-.setting-row {
-  .setting-row();
-}
-
-.setting-info {
-  .setting-info();
-}
-
-.setting-control {
-  .setting-control();
-
-  .info-value {
-    font-size: var(--app-text-base);
-    color: var(--td-text-color-primary);
-    text-align: left;
-    overflow-wrap: anywhere;
-  }
-
-  .info-value--muted {
-    color: var(--td-text-color-placeholder);
-  }
-
-}
-
+.password-dialog-hint { margin: 0; color: var(--kx-sub); font-size: var(--app-text-sm); line-height: 20px; }
+.password-dialog-form { margin-top: 14px; }
+.password-dialog-form :deep(.t-form__item:not(:last-of-type)) { margin-bottom: 14px; }
+.password-dialog-form :deep(.t-form__label) { height: auto; line-height: 20px; padding-bottom: 8px; }
+.password-dialog-form :deep(.t-input) { height: 40px; }
+.password-dialog-form :deep(.t-input__tips) { margin-top: 8px; font-size: var(--app-text-sm); line-height: 20px; }
 @media (max-width: 720px) {
-  .setting-row { gap: var(--app-space-3); }
-  .setting-control { max-width: 75%; }
+  .section-header h2 { margin-bottom: 20px; }
+  .profile-initial { width: 44px; height: 44px; font-size: var(--kx-profile-name); }
+  .profile-dept { gap: 12px; }
+  .profile-dept dt { flex-basis: 65px; }
 }
-
-.password-dialog-hint {
-  margin:0 0 var(--app-space-3);
-  font-size: var(--app-text-md);
-  line-height: 1.55;
-  color: var(--td-text-color-secondary);
+@media (max-width: 720px), (pointer: coarse) {
+  .profile-security .t-button { height: 44px; }
 }
-
-.password-dialog-form {
-  :deep(.t-form__controls > .t-input__extra) { position: static; white-space: normal; }
-  :deep(.t-form__item) {
-    margin-bottom:var(--app-space-4);
-
-    &:last-child {
-      margin-bottom:var(--app-space-1);
-    }
-  }
+</style>
+<style>
+.profile-dialog .t-dialog__modal-default {
+  padding: 24px;
+  max-height: calc(100vh - 32px);
 }
-
-.section-header :deep(h2) {
-  font-size: var(--app-page-title);
-  line-height: 1.3;
-  color: var(--app-ink);
+.profile-dialog .t-dialog__mask { background: #181a174d; }
+.profile-dialog .t-dialog__close {
+  flex: none;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  margin: -4px;
+  font-size: var(--app-text-dialog);
 }
-.settings-group {
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface);
-  box-shadow: none;
-}
-.setting-row { display: grid; grid-template-columns: minmax(80px, 20%) minmax(0, 1fr); }
-.setting-info, .setting-control { max-width: none; }
-.setting-control { justify-content: flex-start; }
-.setting-password { align-items: center; flex-wrap: wrap; gap: var(--app-space-3); }
-.setting-password .desc { margin: 0; color: var(--app-ink-2); font-size: var(--app-text-sm); }
-@media (max-width: 480px) {
-  .setting-row { grid-template-columns: minmax(0, 1fr); gap: var(--app-space-1); }
+.profile-dialog .t-dialog__footer .t-button:first-child { border: 1px solid var(--kx-line); background: transparent; }
+.profile-dialog .t-dialog__footer .t-button:first-child:is(:hover, :focus-visible) { background: var(--kx-hover); }
+.profile-dialog .t-dialog__header { font-size: var(--app-text-lg); line-height: 24px; }
+.profile-dialog .t-dialog__body { padding-block: 14px 0; }
+.profile-dialog .t-dialog__footer { margin: 24px 0 0; padding: 0; }
+.profile-dialog .t-dialog__footer .t-button + .t-button { margin-left: 10px; }
+@media (max-width: 720px), (pointer: coarse) {
+  .profile-dialog .t-dialog__footer .t-button { min-height: 44px; }
 }
 </style>

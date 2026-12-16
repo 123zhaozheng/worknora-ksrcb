@@ -3,8 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { bankSpace, useBankMe, type LibrarySummary, type Overview, type DocumentTasks } from '@/api/bankSpace'
 import AccessLevelTag from '@/components/bank/AccessLevelTag.vue'
-import ShareStateDot from '@/components/bank/ShareStateDot.vue'
-import StatusBadge from '@/components/bank/StatusBadge.vue'
+import ShelfIllustration from '@/components/bank/ShelfIllustration.vue'
 import { searchModeIcons } from './searchControls'
 import { useAuthStore } from '@/stores/auth'
 import { useLibraryActions } from '@/views/platform/libraryActions'
@@ -39,6 +38,7 @@ const approves = computed(() => (me.value ? me.value.is_system_admin : auth.isSy
 const noTasks = computed(() => !!me.value && !me.value.pending_approvals &&
   !tasksLoading.value && !tasksFailed.value && !tasks.value.length)
 const questions = computed(() => {
+  if (homeMode.value !== 'ask') return []
   const items = homeScope.value === 'all' ? recent.value : overview.value?.[homeScope.value]?.items ?? []
   // FAQ entries are chunks, not documents. Don't promise an answer when the
   // overview lacks an entry count, or make extra calls just for a suggestion.
@@ -86,28 +86,26 @@ onBeforeUnmount(() => {
     <div class="home-inner">
       <div class="launcher" :class="{ 'launcher--empty': emptyOverview }">
         <div class="search-box">
-          <div class="launcher-heading">
-            <h1 id="home-heading">知识工作台</h1>
-            <div v-if="!emptyOverview" class="modes" role="group" :aria-label="t('bankHome.search.modeLabel')">
+          <h1 id="home-heading">知识工作台</h1>
+          <div v-if="!emptyOverview" class="launcher-controls">
+            <div class="modes" role="group" :aria-label="t('bankHome.search.modeLabel')">
               <button v-for="mode in searchModes" :key="mode" type="button" :aria-pressed="homeMode === mode" @click="homeMode = mode">
                 <KxzIcon :name="searchModeIcons[mode]" size="16px" aria-hidden="true" />
                 {{ t(`bankHome.search.mode.${mode}`) }}
               </button>
             </div>
-          </div>
-          <div class="search-body">
-            <button id="home-search" type="button" class="ask" aria-haspopup="dialog" aria-controls="knowledge-search"
-              @click="requestSearch('', homeScope, '', homeMode)">
-              <KxzIcon name="search" size="20px" aria-hidden="true" />
-              <span>{{ emptyOverview ? t('bankHome.topbar.search') : homePlaceholder }}</span>
-              <kbd aria-hidden="true">{{ shortcutKey }}</kbd>
-            </button>
-            <div v-if="!emptyOverview" class="scope" role="group" :aria-label="t('bankHome.search.scopeLabel')">
+            <div class="scope" role="group" :aria-label="t('bankHome.search.scopeLabel')">
               <button v-for="space in scopes" :key="space" type="button" :aria-pressed="space === homeScope" @click="homeScope = space">
                 {{ t(`bankHome.search.scope.${space}`) }}
               </button>
             </div>
           </div>
+          <button id="home-search" type="button" class="ask" aria-haspopup="dialog" aria-controls="knowledge-search"
+            @click="requestSearch('', homeScope, '', homeMode)">
+            <KxzIcon name="search" :size="emptyOverview ? '16px' : '20px'" aria-hidden="true" />
+            <span>{{ emptyOverview ? t('bankHome.topbar.search') : homePlaceholder }}</span>
+            <kbd aria-hidden="true">{{ shortcutKey }}</kbd>
+          </button>
         </div>
         <div v-if="questions.length" class="suggestions" aria-label="推荐问题">
           <span>试试问</span>
@@ -119,8 +117,9 @@ onBeforeUnmount(() => {
       </div>
 
       <section v-if="emptyOverview" class="empty first-use" aria-labelledby="empty-heading">
-        <KxzIcon name="folder-open" size="32px" aria-hidden="true" />
+        <ShelfIllustration />
         <h2 id="empty-heading">还没有可查的资料</h2>
+        <p v-if="canCreatePersonal">新建个人知识库，放入第一份业务资料。</p>
         <button v-if="canCreatePersonal" type="button" class="browse" @click="createPersonal">{{ t('bankHome.nav.newPersonal') }}</button>
         <RouterLink v-else class="browse" :to="{ name: 'spaceLibraries', params: { space: 'personal' } }">{{ t('bankHome.nav.personal') }}</RouterLink>
       </section>
@@ -136,33 +135,33 @@ onBeforeUnmount(() => {
         <div v-if="loading" class="panel loading" role="status" aria-label="正在加载最近更新">
           <div v-for="index in 4" :key="index" class="app-skeleton" aria-hidden="true" />
         </div>
-        <div v-else-if="failed" class="panel empty" role="alert">
+        <div v-else-if="failed" class="empty" role="alert">
           <KxzIcon name="error-circle" size="24px" aria-hidden="true" />
           <strong>最近更新暂时无法加载</strong>
           <button type="button" class="text-link" @click="load">重试</button>
         </div>
-        <div v-else-if="!recent.length" class="panel empty">
+        <div v-else-if="!recent.length" class="empty">
           <KxzIcon name="folder" size="32px" aria-hidden="true" />
           <strong>暂无可查看的知识库</strong>
           <RouterLink class="text-link" :to="{ name: 'plaza' }">浏览共享广场</RouterLink>
         </div>
         <div v-else class="panel updates">
           <div class="line captions" aria-hidden="true">
-            <span>知识库</span><span class="document-count">文档</span><span>空间 / 所属部门</span>
+            <span>知识库</span><span class="document-count">文档</span><span>空间与归属</span>
             <span>共享状态</span><span>更新时间</span><span>我的权限</span>
           </div>
           <ul id="home-recent-items" class="update-list">
             <li v-for="item in expanded ? recent : recent.slice(0, 6)" :key="item.kb_id">
-              <RouterLink :to="detail(item)" class="line entry">
+              <RouterLink :to="detail(item)" class="line entry" :title="item.name">
                 <span class="name">
                   <KxzIcon :name="item.type === 'faq' ? 'chat' : 'folder'" size="18px" aria-hidden="true" />
                   <strong>{{ item.name }}</strong>
                 </span>
                 <span class="document-count">{{ item.document_count }} 篇</span>
                 <span class="owner">{{ t(`bankHome.search.scope.${item.space}`) }}<template v-if="department(item)"> · {{ department(item) }}</template></span>
-                <ShareStateDot v-bind="shareStateOf(item, t)" />
+                <span>{{ shareStateOf(item, t).label }}</span>
                 <time :datetime="item.updated_at || undefined" :title="item.updated_at">{{ formatUpdated(item.updated_at, t) || '—' }}</time>
-                <span class="access"><AccessLevelTag :level="item.my_level" hint /></span>
+                <span class="access"><AccessLevelTag :level="item.my_level" exact hint /></span>
               </RouterLink>
             </li>
           </ul>
@@ -175,14 +174,14 @@ onBeforeUnmount(() => {
         <span class="go">{{ approves ? '审批中心' : '我的申请' }} <KxzIcon name="chevron-right" size="16px" aria-hidden="true" /></span>
       </RouterLink>
       <section v-else aria-labelledby="todo-heading" :aria-busy="tasksLoading">
-        <header class="section-head"><h2 id="todo-heading">待我处理</h2></header>
+        <header class="section-head todo-heading"><h2 id="todo-heading">待我处理</h2></header>
         <div class="panel todo-list">
-          <RouterLink class="todo" :to="{ name: 'approvals' }">
+          <RouterLink v-if="me?.pending_approvals" class="todo" :to="{ name: 'approvals' }">
             <span class="todo-icon"><KxzIcon name="task-checked" size="18px" aria-hidden="true" /></span>
             <div class="todo-title">
               <strong>{{ approves ? '待我审批' : '我的申请' }}</strong>
             </div>
-            <StatusBadge v-if="approves && me?.pending_approvals" :label="`${me.pending_approvals} 项`" tone="pending" />
+            <span v-if="approves" class="pending">{{ me.pending_approvals }} 项</span>
             <span class="go">审批中心 <KxzIcon name="chevron-right" size="16px" aria-hidden="true" /></span>
           </RouterLink>
           <div v-if="tasksLoading" class="task-loading" role="status" aria-label="正在加载文档待办">
@@ -217,313 +216,183 @@ onBeforeUnmount(() => {
   min-width: 0;
   min-height: 0;
   overflow: auto;
-  padding: var(--app-space-6);
-  background: var(--app-bg);
-  color: var(--app-ink);
+  background: var(--kx-bg);
+  color: var(--kx-ink);
+  font: 400 var(--app-text-base)/22px var(--kx-font);
+  letter-spacing: 0;
 }
 .home-inner {
-  width: 100%;
-  max-width: 1040px;
+  box-sizing: border-box;
+  max-width: 1184px;
+  padding: 32px;
   margin-inline: auto;
   container-type: inline-size;
 }
-h1 {
-  margin: 0;
-  font-size: var(--app-page-title);
-  line-height: 1.4;
-  font-weight: 600;
-}
+h1, h2, p, ul { margin: 0; padding: 0; }
+h1 { font: 600 var(--app-text-4xl)/32px var(--kx-font); }
+h2, .empty strong { font: 600 var(--app-text-lg)/24px var(--kx-font); }
 .home :where(button, a) { color: inherit; font: inherit; text-decoration: none; }
-.home :where(button) { cursor: pointer; }
-.home :is(button, a):focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
-.launcher { margin-block-end: var(--app-space-6); }
-.search-box, .launcher-heading { display: grid; justify-items: start; gap: var(--app-space-3); }
-.launcher-heading { gap: var(--app-space-4); }
-.launcher .search-body, .suggestions { width: 100%; max-width: 760px; }
-.launcher--empty .search-box { grid-template-columns: 1fr auto; align-items: center; }
-.home .launcher--empty .ask {
-  min-height: 36px;
-  gap: var(--app-space-2);
-  padding: 0 var(--app-space-2);
-  color: var(--app-ink-2);
-  font-size: var(--app-text-base);
-  border-radius: var(--app-radius-md);
-  border-color: var(--app-line);
-}
-.search-body { display: grid; gap: var(--app-space-2); justify-items: start; }
-.home .ask {
+.home :where(button) { border: 0; background: transparent; cursor: pointer; }
+.home :is(button, a):focus-visible { outline: 2px solid var(--kx-key); outline-offset: 2px; }
+.launcher-controls, .launcher--empty .search-box, .section-head {
   display: flex;
   align-items: center;
-  gap: var(--app-space-3);
-  width: 100%;
-  min-height: 48px;
-  padding: var(--app-space-2) var(--app-space-4);
-  border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-xl);
-  background: var(--app-surface);
-  color: var(--app-ink);
-  font-size: var(--app-text-lg);
-  text-align: start;
-  transition: background-color var(--app-motion-fast) var(--app-ease-out);
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
 }
-.home .ask:hover { background: var(--app-hover); }
-.ask .t-icon { flex: none; color: var(--app-ink-2); }
-.ask span { min-width: 0; overflow-wrap: anywhere; }
-.ask kbd {
-  flex: none;
-  margin-inline-start: auto;
-  padding-inline: var(--app-space-2);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-sidebar);
-  color: var(--app-ink-2);
-  font: 500 var(--app-text-sm)/22px var(--app-font-family);
+.launcher-controls { margin-top: 24px; }
+.ask {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  height: 56px;
+  margin-top: 12px;
+  padding: 0 16px;
+  gap: 12px;
+  border: 1px solid var(--kx-edge);
+  border-radius: var(--app-radius-xl);
+  background: var(--kx-paper);
+  color: var(--kx-note);
+  text-align: left;
+  font-size: var(--app-text-label);
+  transition: border-color var(--app-motion-instant) var(--kx-ease);
+}
+.ask:hover { border-color: var(--kx-sub); }
+.ask :deep(svg) { flex: none; color: var(--kx-jade); }
+.ask span, .name strong, .line > span, .suggestions button, .todo-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
+}
+kbd {
+  margin-left: auto;
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--kx-line);
+  border-radius: var(--app-radius-xs);
+  font: 400 var(--app-text-xs)/18px var(--kx-font);
+}
+.launcher--empty .ask, .browse, .text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  height: 36px;
+  margin-top: 0;
+  padding: 0 12px;
+  border-radius: var(--app-radius-lg);
+  border: 1px solid var(--kx-edge);
+  background: var(--kx-paper);
+  color: var(--kx-ink);
+  font: 500 var(--app-text-base)/22px var(--kx-font);
 }
 .suggestions {
   display: flex;
   align-items: center;
+  gap: 4px 16px;
   flex-wrap: wrap;
-  gap: var(--app-space-2);
-  margin-block-start: var(--app-space-2);
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
+  margin-top: 12px;
+  font: 400 var(--app-text-sm)/20px var(--kx-font);
+  color: var(--kx-note);
 }
-.suggestions > span { white-space: nowrap; }
-.suggestions button {
-  max-width: 100%;
-  min-height: 28px;
-  padding: 0 var(--app-space-2);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  font-size: var(--app-text-sm);
-  text-align: start;
-  overflow-wrap: anywhere;
-}
-.suggestions button:hover { background: var(--app-hover); }
-
-.home section + section { margin-block-start: var(--app-space-6); }
-.section-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--app-space-2);
-  min-height: 32px;
-  margin-block-end: var(--app-space-2);
-}
-.section-head h2 { margin: 0; color: var(--app-ink); font-size: var(--app-text-lg); line-height: 1.5; font-weight: 600; }
-.home .quiet-button {
+.suggestions span { margin-right: -8px; }
+.suggestions button { max-width: 100%; padding: 0 4px; min-height: 28px; color: var(--kx-sub); }
+.suggestions button:hover { color: var(--kx-jade); text-decoration: underline; text-underline-offset: 4px; }
+.section-head { min-height: 32px; margin: 24px 0 8px; }
+.quiet-button, .todo-actions a, .go {
   display: inline-flex;
   align-items: center;
-  gap: var(--app-space-1);
+  gap: 4px;
+  padding: 0 8px;
   min-height: 32px;
-  padding: 0 var(--app-space-2);
-  border: 0;
   border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
-  white-space: nowrap;
+  color: var(--kx-sub);
+  font: 400 var(--app-text-sm)/20px var(--kx-font);
 }
-.home .quiet-button:hover { background: var(--app-hover); color: var(--app-ink); }
-.panel {
-  min-width: 0;
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface);
+.panel, .no-tasks {
+  background: var(--kx-paper);
+  border: 1px solid var(--kx-line);
+  border-radius: var(--app-radius-xl);
+  overflow: hidden;
 }
+.update-list { list-style: none; }
 .line {
   display: grid;
-  grid-template-columns: minmax(0, 1.7fr) minmax(64px, .56fr) minmax(0, 1.55fr) minmax(116px, 1fr) minmax(88px, .75fr) minmax(84px, .6fr);
+  grid-template-columns: minmax(0,1.7fr) minmax(64px,.56fr) minmax(0,1.55fr) minmax(116px,1fr) minmax(88px,.75fr) minmax(84px,.6fr);
   align-items: center;
-  gap: var(--app-space-4);
-  min-height: 48px;
-  padding: var(--app-space-1) var(--app-space-4);
-  box-sizing: border-box;
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
+  padding: 0 16px;
+  gap: 16px;
+  color: var(--kx-sub);
+  font: 400 var(--app-text-sm)/20px var(--kx-font);
+  font-variant-numeric: tabular-nums;
 }
-.line > * { min-width: 0; }
-.line .document-count { text-align: end; font-variant-numeric: tabular-nums; }
-.captions {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  min-height: 36px;
-  border-bottom: 1px solid var(--app-line);
-  border-start-start-radius: var(--app-radius-lg);
-  border-start-end-radius: var(--app-radius-lg);
-  background: var(--app-sidebar);
-}
-.update-list { list-style: none; padding: 0; margin: 0; }
-.update-list li + li { border-block-start: 1px solid var(--app-line); }
-.home .entry {
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
-  line-height: 1.42;
-  transition: background-color var(--app-motion-fast) var(--app-ease-out);
-}
-.update-list li:last-child .entry {
-  border-end-start-radius: var(--app-radius-lg);
-  border-end-end-radius: var(--app-radius-lg);
-}
-.home .entry:focus-visible { outline-offset: -2px; }
-.home .entry > :deep(.share-state-dot) { justify-self: start; }
-.entry:hover, .home a.todo:hover { background: var(--app-hover); }
-.name { display: flex; align-items: center; gap: var(--app-space-2); }
-.name .t-icon { flex: none; color: var(--app-ink-2); }
-.name strong, .todo-title strong {
-  min-width: 0;
-  color: var(--app-ink);
-  font-size: var(--app-text-base);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-.owner, .entry time { overflow-wrap: anywhere; }
-
-.home .todo {
-  display: flex;
-  align-items: center;
-  gap: var(--app-space-3);
-  min-height: 48px;
-  padding: var(--app-space-2) var(--app-space-4);
-  box-sizing: border-box;
-  font-size: var(--app-text-sm);
-  line-height: 1.5;
-}
-.todo:first-child {
-  border-start-start-radius: var(--app-radius-lg);
-  border-start-end-radius: var(--app-radius-lg);
-}
-.todo:last-child {
-  border-end-start-radius: var(--app-radius-lg);
-  border-end-end-radius: var(--app-radius-lg);
-}
-.home a.todo:focus-visible { outline-offset: -2px; }
-.todo-list > * + * { border-block-start: 1px solid var(--app-line); }
-.todo-icon {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: var(--app-radius-sm);
-  background: var(--app-sidebar);
-  color: var(--app-ink-2);
-}
-.todo-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--app-space-2); min-width: 0; }
-.home .no-tasks {
-  margin-top: var(--app-space-5);
-  border-top: 1px solid var(--app-line);
-  color: var(--app-ink-2);
-  padding-inline: 0;
-}
-.home .no-tasks:hover { background: transparent; }
-.no-tasks:hover .go { color: var(--app-ink); text-decoration: underline; text-underline-offset: 3px; }
-.go {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--app-space-1);
-  margin-inline-start: auto;
-  color: var(--app-ink-2);
-  white-space: nowrap;
-}
-.todo-actions {
-  display: flex;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: var(--app-space-1) var(--app-space-2);
-  margin-inline-start: auto;
-}
-.home .todo-actions a {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--app-space-1);
-  min-height: 28px;
-  padding: 0 var(--app-space-2);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-sm);
-  color: var(--app-ink-2);
-  white-space: nowrap;
-}
-.home .todo-actions a:hover { background: var(--app-hover); color: var(--app-ink); }
-.todo-actions a span { font-variant-numeric: tabular-nums; }
+.captions { height: 36px; color: var(--kx-note); font-size: var(--app-text-xs); line-height: 18px; }
+.entry { box-sizing: border-box; min-height: 48px; }
+.entry, .todo + .todo, .todo + .task-loading, .todo + .todo-error { border-top: 1px solid var(--kx-line); }
+.entry, .todo, .todo-actions a, .quiet-button { transition: background var(--app-motion-instant) var(--kx-ease); }
+.entry:hover, a.todo:hover, .todo-actions a:hover, .quiet-button:hover, .text-link:hover { background: var(--kx-hover); }
+.home :is(.entry, .todo):focus-visible { outline-offset: -2px; }
+.entry:focus-visible .name strong { overflow-wrap: anywhere; white-space: normal; }
+.name, .go, .todo, .todo-actions { display: flex; align-items: center; gap: 8px; }
+.name, .todo-icon { color: var(--kx-jade); }
+.name :deep(svg), .go { flex: none; }
+.name strong, .todo-title strong { color: var(--kx-ink); font: 500 var(--app-text-base)/22px var(--kx-font); }
+.todo { box-sizing: border-box; padding: 8px 16px; min-height: 48px; }
+.go, .todo-actions { margin-left: auto; }
+.go { gap: 4px; }
+.todo-icon { display: inline-flex; }
+.todo-actions { flex-wrap: wrap; }
+.pending, .todo-actions span { font: 500 var(--app-text-xs)/18px var(--kx-font); color: var(--kx-warn); font-variant-numeric: tabular-nums; }
+.no-tasks { margin-top: 24px; color: var(--kx-note); }
 .empty {
   display: flex;
   flex-direction: column;
+  gap: 8px;
   align-items: center;
   justify-content: center;
-  gap: var(--app-space-2);
-  min-height: 132px;
-  padding: var(--app-space-4);
-  color: var(--app-ink-2);
-  text-align: center;
+  min-height: 168px;
+  color: var(--kx-sub);
 }
-.empty strong { font-size: var(--app-text-base); color: var(--app-ink); }
-.first-use {
-  margin-top: var(--app-space-6);
-  padding-block: clamp(64px, 13vh, 128px);
-  border-block-start: 1px solid var(--app-line);
+.first-use { min-height: min(62vh, 560px); }
+.first-use h2 { margin-top: 8px; color: var(--kx-ink); }
+.browse {
+  box-sizing: border-box;
+  margin-top: 12px;
+  color: var(--kx-paper);
+  background: var(--kx-ink);
+  border-color: var(--kx-ink);
+  transition: transform var(--app-motion-instant) var(--kx-ease);
 }
-.first-use h2 { color: var(--app-ink); font-size: var(--app-text-lg); font-weight: 600; margin: 0; }
-.home .browse {
-  cursor: pointer;
-  margin-top: var(--app-space-2);
-  padding: 0 var(--app-space-4);
-  border: 0;
-  border-radius: var(--app-radius-md);
-  background: var(--app-ink);
-  color: var(--app-surface);
-  font: 500 var(--app-text-base)/36px var(--app-font-family);
+.browse:hover { transform: translateY(-1px); }
+.browse:active { transform: translateY(1px) scale(.985); transition-duration: var(--app-motion-press); }
+.todo-error { min-height: 64px; flex-direction: row; }
+.loading, .task-loading { display: grid; gap: 8px; padding: 16px; }
+.app-skeleton { height: 12px; border-radius: var(--app-radius-sm); }
+@media (max-height: 800px) {
+  .launcher-controls, .no-tasks, .todo-heading { margin-top: 16px; }
+  .ask { height: 48px; }
+  .suggestions { margin-top: 8px; }
+  .entry { min-height: 44px; }
 }
-.home .browse:hover { background: var(--td-brand-color-hover); }
-.home .text-link {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--app-ink);
-  font-size: var(--app-text-sm);
-  text-decoration: underline;
-  text-underline-offset: 3px;
+@media (max-width: 1180px) { .home-inner { padding: 24px; } }
+@media (max-width: 1023px) { .home-inner { padding-inline: 16px; } }
+@container (max-width: 800px) {
+  .captions, kbd { display: none; }
+  .entry {
+    grid-template-columns: minmax(0,1fr) auto;
+    gap: 4px 12px;
+    padding: 12px 16px;
+  }
+  li:first-child .entry { border-top: 0; }
+  .access { grid-column: 2; grid-row: 1; }
+  .owner { grid-column: 1; grid-row: 2; }
+  .document-task { flex-wrap: wrap; }
+  .todo-actions { flex-basis: 100%; }
 }
-.todo-error { min-height: 48px; flex-direction: row; flex-wrap: wrap; }
-.loading { display: grid; gap: var(--app-space-2); padding: var(--app-space-3) var(--app-space-4); }
-.loading .app-skeleton, .task-loading .app-skeleton { height: 28px; }
-.task-loading { padding: var(--app-space-2) var(--app-space-4); }
-
-@container (max-width: 780px) {
-  .updates .captions { display: none; }
-  .home .entry { display: flex; flex-wrap: wrap; gap: var(--app-space-1) var(--app-space-3); padding: var(--app-space-2) var(--app-space-3); }
-  .entry .name { flex-basis: 100%; }
-  .entry .owner { max-width: 100%; }
-}
-@media (min-width: 721px) and (max-height: 800px) {
-  .home { padding-block: var(--app-space-5); }
-  .launcher { margin-block-end: var(--app-space-5); }
-  .home section + section { margin-block-start: var(--app-space-5); }
-}
-@media (max-width: 720px) {
-  .home { padding: var(--app-space-4); }
-  h1 { font-size: var(--app-text-2xl); }
-  .launcher { margin-block-end: var(--app-space-4); }
-  .home .ask { padding-inline: var(--app-space-3); font-size: var(--app-text-base); }
-  .ask kbd { display: none; }
-  .home .browse { line-height: 44px; }
-  .home .launcher--empty .ask, .home .suggestions button, .home .todo-actions a, .home .quiet-button { min-height: 44px; }
-  .home .todo { flex-wrap: wrap; padding-inline: var(--app-space-3); gap: var(--app-space-2); }
-  .home .no-tasks { padding-inline: 0; }
-  .document-task .todo-title { flex: 1; }
-  .todo-actions { flex-basis: 100%; justify-content: flex-start; margin-inline-start: 0; }
-}
-@media (max-width: 360px) {
-  .todo-list .go { margin-inline-start: 40px; }
-  .scope button { padding-inline: var(--app-space-2); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .home .ask, .home .entry { transition: none; }
+@media (pointer: coarse), (max-width: 720px) {
+  .launcher--empty .ask, .browse, .text-link, .suggestions button, .quiet-button, .todo-actions a { min-height: 44px; }
 }
 </style>

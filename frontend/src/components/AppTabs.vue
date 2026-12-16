@@ -1,5 +1,5 @@
 <script setup lang="ts" generic="T extends string | number">
-import { computed, shallowRef } from 'vue'
+import { computed, shallowRef, watch, nextTick } from 'vue'
 
 interface TabItem<V> {
   value: V
@@ -24,6 +24,27 @@ const emit = defineEmits<{ change: [value: T] }>()
 
 // Focus alone must not fetch a document or discard a form. Enter/Space use
 // native button clicks. The notification panel can switch immediately.
+const rail = shallowRef<HTMLDivElement>()
+// Animate the marker, not the button: labels keep their origin on keyboard changes.
+watch(() => props.value, async () => {
+  const root = rail.value
+  if (!root || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+  const selected = () => root.querySelector<HTMLElement>('[aria-selected="true"]')
+  const previous = selected()?.getBoundingClientRect()
+  if (!previous) return
+  await nextTick()
+  const marker = selected()?.querySelector<HTMLElement>('.app-tabs__marker')
+  if (!marker) return
+  const target = marker.getBoundingClientRect()
+  if (!target.width || Math.abs(previous.bottom - target.bottom) > 1) return
+  const motion = { duration: 140, easing: 'cubic-bezier(.2,.75,.2,1)' }
+  marker.animate([
+    { transform: `translateX(${previous.left - target.left}px) scaleX(${previous.width / target.width})` },
+    { transform: 'none' },
+  ], motion)
+  document.getElementById(props.panelId)?.animate([{ opacity: 0 }, { opacity: 1 }], motion)
+})
+
 const focused = shallowRef<T>()
 const enabled = computed(() => props.disabled ? [] : props.items.filter(item => !item.disabled))
 const tabStop = computed(() => {
@@ -61,7 +82,7 @@ function navigate(event: KeyboardEvent, value: T) {
 </script>
 
 <template>
-  <div class="app-tabs" role="tablist" :aria-label="label" @focusout="focused = undefined">
+  <div ref="rail" class="app-tabs" role="tablist" :aria-label="label" @focusout="focused = undefined">
     <button v-for="item in items" :id="panelId + '-tab-' + item.value" :key="item.value"
       class="app-tabs__item" type="button" role="tab" :aria-controls="panelId"
       :aria-selected="item.value === value" :tabindex="item.value === tabStop ? 0 : -1"
@@ -71,6 +92,7 @@ function navigate(event: KeyboardEvent, value: T) {
       <span class="app-tabs__label" :data-text="item.label"><span>{{ item.label }}</span></span>
       <span v-if="item.count != null" class="app-tabs__count" :class="{ 'is-pending': item.pending }">{{ item.count }}</span>
       <slot name="suffix" :item="item" />
+      <span v-if="item.value === value" aria-hidden="true" class="app-tabs__marker" />
     </button>
   </div>
 </template>
@@ -106,8 +128,9 @@ function navigate(event: KeyboardEvent, value: T) {
 }
 .app-tabs__item[aria-selected=true], .app-tabs__item:enabled:hover { color: var(--app-ink); }
 .app-tabs__item[aria-selected=true] { font-weight: 600; }
-.app-tabs__item[aria-selected=true]::after {
-  content: '';
+.app-tabs__marker {
+  transform-origin: left center;
+  pointer-events: none;
   position: absolute;
   inset-inline: 0;
   inset-block-end: 0;
@@ -115,10 +138,9 @@ function navigate(event: KeyboardEvent, value: T) {
 }
 .app-tabs__item:disabled { cursor: not-allowed; opacity: .6; }
 .app-tabs__item:focus-visible {
-  outline: 1px solid var(--app-focus-border);
+  outline: 2px solid var(--kx-key);
   outline-offset: 2px;
   border-radius: var(--app-radius-xs);
-  box-shadow: var(--app-field-focus);
 }
 /* Reserve the heavier label's width; changing panels never nudges its neighbour. */
 .app-tabs__label { display: grid; }
@@ -143,6 +165,6 @@ function navigate(event: KeyboardEvent, value: T) {
   font-weight: 600;
 }
 @media (forced-colors: active) {
-  .app-tabs__item[aria-selected=true]::after { border-color: Highlight; }
+  .app-tabs__marker { border-color: Highlight; }
 }
 </style>

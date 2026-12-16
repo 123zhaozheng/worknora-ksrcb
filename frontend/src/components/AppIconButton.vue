@@ -7,8 +7,9 @@ withDefaults(defineProps<{
   icon: string
   size?: string
   tip?: string
+  delay?: number
   placement?: 'top' | 'bottom' | 'bottom-right'
-}>(), { size: '18px', placement: 'bottom' })
+}>(), { size: '18px', placement: 'bottom', delay: 150 })
 
 const visible = ref(false)
 // A click or Escape can arrive before TDesign's delayed hover event.
@@ -27,7 +28,7 @@ function onFocus(event: FocusEvent) {
 
 <template>
   <t-tooltip :visible="visible" :content="tip || label" :placement="placement"
-    :overlay-inner-style="{ whiteSpace: 'pre-line' }" :delay="150" @visible-change="visible = $event && !dismissed">
+    :overlay-inner-style="{ whiteSpace: 'pre-line' }" :delay="delay" @visible-change="visible = $event && !dismissed">
     <button type="button" class="app-icon-button" :aria-label="label" v-bind="$attrs"
       @mouseenter="dismissed = false" @focus="onFocus" @blur="dismiss" @keydown.esc="dismiss" @click="dismiss">
       <KxzIcon :name="icon" :size="size" aria-hidden="true" />
@@ -48,19 +49,21 @@ function onFocus(event: FocusEvent) {
   height: var(--app-icon-button-height, var(--app-icon-button, var(--app-control-h)));
   padding: 0;
   border: 0;
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-sm);
   font: inherit;
   color: var(--app-ink-2);
   background: transparent;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
+  transition: color var(--app-motion-instant) var(--kx-ease), background-color var(--app-motion-instant) var(--kx-ease);
+  @media (pointer: coarse) { min-width: 44px; min-height: 44px; }
 
   @media (hover:hover) {
     &:where(:hover:enabled) { color: var(--app-ink); background: var(--app-hover); }
   }
   &:active:enabled { background: var(--app-active); }
   &:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: -2px; }
-  &:disabled { opacity: .5; cursor: not-allowed; }
+  &:disabled { opacity: .48; cursor: not-allowed; }
   &.active, &[aria-current]:not([aria-current="false"]) { color: var(--app-ink); background: var(--app-selected); }
   &[aria-pressed="true"] {
     color: var(--app-ink);

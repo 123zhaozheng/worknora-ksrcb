@@ -28,7 +28,7 @@ const fontSize = computed(() => {
 
 <template>
   <svg v-if="glyph" viewBox="0 0 24 24" width="1em" height="1em" fill="none"
-    stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"
+    stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"
     class="t-icon kxz-icon" :class="['t-icon-' + name, sizeClass]" :style="{ fontSize }"
     :data-icon="name" :data-active="active || undefined" :data-motion="glyph.motion || 'draw'"
     focusable="false" aria-hidden="true">

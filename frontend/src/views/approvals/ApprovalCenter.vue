@@ -13,7 +13,7 @@ import FilterPopover, { type FilterGroup, type FilterModel } from '@/components/
 import ApprovalDetail from './ApprovalDetail.vue'
 import PersonAvatar from './PersonAvatar.vue'
 import StatusPill from './StatusPill.vue'
-import { relativeTime } from './format'
+import { formatDateTime, relativeTime } from './format'
 
 const KINDS: readonly ApprovalKind[] = ['registration', 'department_share', 'plaza_publish']
 const DESKTOP = '(min-width: 961px)'
@@ -108,7 +108,11 @@ function autoSelect(syncSelection = false) {
 }
 function onMedia() { desktop.value = !!mq?.matches; autoSelect() }
 watch(query, v => { clearTimeout(timer); timer = setTimeout(() => { debounced.value = v.trim() }, 300) })
-watch(box, () => { status.value = ''; if (kind.value && !chipKinds.value.includes(kind.value)) kind.value = '' })
+watch(box, () => {
+  clearTimeout(timer)
+  query.value = debounced.value = ''
+  kind.value = status.value = ''
+})
 watch([box, kind, debounced], () => { void loadList(true) })
 watch(status, () => { if (!loading.value) autoSelect(true) })
 onMounted(async () => {
@@ -141,7 +145,7 @@ function itemMeta(item: ApprovalItem) {
   const namedInTitle = item.kind === 'registration' && item.title.endsWith('：' + name)
   return [namedInTitle ? '' : name, department_name].filter(Boolean).join(' · ')
 }
-const isEmpty = computed(() => !!list.value && !loading.value && !failed.value && !items.value.length && !selectedKey.value)
+const isEmpty = computed(() => !loading.value && !selectedKey.value && (failed.value || (!!list.value && !items.value.length)))
 const filtering = computed(() => !!(debounced.value || kind.value || status.value))
 function clearFilters() { query.value = ''; kind.value = ''; status.value = '' }
 const emptyText = computed(() => filtering.value ? t('bankAdmin.approvals.emptyFiltered')
@@ -152,10 +156,10 @@ const emptyText = computed(() => filtering.value ? t('bankAdmin.approvals.emptyF
   <div class="approval-center" :class="{ 'has-selection': !!selectedKey }">
     <header class="approval-center__head">
       <h1>{{ t('bankAdmin.approvals.title') }}</h1>
-      <span v-if="roleText" class="role-tag" :title="roleText">{{ roleText }}</span>
+      <span v-if="roleText" class="role-tag" tabindex="0" :title="roleText">{{ roleText }}</span>
       <div class="approval-center__tools">
         <ListSearch v-model="query" class="search" :placeholder="t('bankAdmin.approvals.searchPlaceholder')" />
-        <FilterPopover v-model="filterModel" :groups="filterGroups" :defaults="{ kind: '', status: '' }" />
+        <FilterPopover variant="directory" v-model="filterModel" :groups="filterGroups" :defaults="{ kind: '', status: '' }" />
       </div>
     </header>
 
@@ -169,12 +173,12 @@ const emptyText = computed(() => filtering.value ? t('bankAdmin.approvals.emptyF
           <div v-for="n in 5" :key="n" class="skeleton-row"><span class="app-skeleton skeleton-row__avatar" /><span class="skeleton-row__lines"><span class="app-skeleton" style="width:72%" /><span class="app-skeleton" style="width:46%" /></span></div>
         </div>
         <div v-else-if="failed" class="approval-list__state" role="alert">
-          <span class="empty-glyph" aria-hidden="true"><KxzIcon name="error-circle" size="20px" /></span>
+          <span class="empty-glyph" aria-hidden="true"><KxzIcon name="error-circle" size="24px" /></span>
           <p>{{ t('bankAdmin.common.loadFailed') }}</p>
           <t-button variant="outline" @click="loadList(true)"><template #icon><KxzIcon name="refresh" /></template>{{ t('bankAdmin.common.retry') }}</t-button>
         </div>
         <div v-else-if="!items.length" class="approval-list__state">
-          <span class="empty-glyph" aria-hidden="true"><KxzIcon name="task-checked" size="20px" /></span>
+          <span class="empty-glyph" aria-hidden="true"><KxzIcon name="task-checked" size="24px" /></span>
           <p class="approval-list__title">{{ emptyText }}</p>
           <t-button v-if="filtering" variant="outline" @click="clearFilters">{{ t('bankAdmin.approvals.clearFilters') }}</t-button>
           <t-button v-else-if="box !== 'todo' && boxes.includes('todo') && todoCount" variant="outline" @click="selectBox('todo')">{{ t('bankAdmin.approvals.goTodo', { n: todoCount }) }}</t-button>
@@ -186,14 +190,14 @@ const emptyText = computed(() => filtering.value ? t('bankAdmin.approvals.emptyF
               <span class="approval-row__body">
                 <span class="approval-row__line">
                   <span class="approval-row__title">{{ item.title }}</span>
-                  <time class="approval-row__time" :datetime="item.created_at">{{ relativeTime(item.created_at, t) }}</time>
+                  <time class="approval-row__time" :datetime="item.created_at" :title="formatDateTime(item.created_at)">{{ relativeTime(item.created_at, t) }}</time>
                 </span>
                 <span class="approval-row__line approval-row__line--meta">
                   <span class="approval-row__meta">{{ itemMeta(item) }}</span>
-                  <StatusPill v-if="box !== 'todo' || item.status !== 'pending' || item.escalated || decided?.key === keyOf(item)"
+                  <StatusPill inline v-if="box !== 'todo' || item.status !== 'pending' || item.escalated || decided?.key === keyOf(item)"
                     :status="decided?.key === keyOf(item) && decided.status ? decided.status : item.status"
                     :label="item.escalated && item.status === 'pending' && decided?.key !== keyOf(item) ? t('bankAdmin.approvals.escalated') : undefined" />
-                  <AccessLevelTag v-if="item.level" :level="item.level" />
+                  <AccessLevelTag v-if="item.level" :level="item.level" exact />
                 </span>
               </span>
             </button>
@@ -205,7 +209,7 @@ const emptyText = computed(() => filtering.value ? t('bankAdmin.approvals.emptyF
         <ApprovalDetail v-if="routeKind && routeId" ref="detailRef" :key="selectedKey" :kind="routeKind" :id="routeId"
           :can-decide="box === 'todo' && isApprover" :me-id="me?.user_id" @changed="onChanged" @back="go({ item: null })" />
         <div v-else class="approval-pane__empty">
-          <span class="empty-glyph" aria-hidden="true"><KxzIcon name="file-search" size="20px" /></span>
+          <span class="empty-glyph" aria-hidden="true"><KxzIcon name="file-search" size="24px" /></span>
           <p>{{ items.length ? t('bankAdmin.approvals.pickShort') : emptyText }}</p>
         </div>
       </div>
@@ -214,42 +218,52 @@ const emptyText = computed(() => filtering.value ? t('bankAdmin.approvals.emptyF
 </template>
 
 <style scoped>
-.approval-center{box-sizing:border-box;flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;width:100%;max-width:calc(1200px + 2 * var(--app-page-pad));margin:0 auto;padding:24px var(--app-page-pad);color:var(--app-ink);overflow:auto}
-.approval-center__head{display:flex;align-items:center;gap:12px;min-width:0}
-.approval-center__head h1{margin:0;font-size:var(--app-page-title);font-weight:600;line-height:28px;white-space:nowrap}
-.role-tag{min-width:0;flex:0 1 auto;padding:0 8px;border-radius:var(--app-radius-xs);background:var(--app-sidebar);color:var(--app-ink-2);font-size:var(--app-text-xs);line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.approval-center__tools{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0}
-.approval-center__tools .search{width:208px}
-.approval-center__bar{margin-block:var(--app-space-3) var(--app-space-4)}
-.approval-center__body{flex:1;display:grid;grid-template-columns:minmax(304px,38%) minmax(0,1fr);gap:16px;min-height:0}
-.approval-list,.approval-pane{min-width:0;min-height:0;border:1px solid var(--app-line);border-radius:var(--app-radius-lg);background:var(--app-surface)}
-.approval-list{align-self:start;min-height:min(100%,200px);max-height:100%;overflow:auto;scrollbar-gutter:stable}
-.approval-list ul{list-style:none;margin:0;padding:4px 0 4px 4px}
-.approval-list li+li{border-top:1px solid var(--app-line)}
-.approval-row{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:64px;box-sizing:border-box;padding:8px 12px;border:0;border-radius:var(--app-radius-sm);background:transparent;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:background-color var(--app-motion-fast) ease-out}
-.approval-row:hover{background:var(--app-hover)}
-.approval-row[aria-current]{background:var(--app-selected)}
-.approval-row[aria-current] .approval-row__title{font-weight:600}
-.approval-row:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:-2px;transition:none}
-.approval-row__body{flex:1;min-width:0;display:grid;gap:4px}
-.approval-row__line{display:flex;align-items:center;gap:8px;min-width:0}
-.approval-row__title{flex:1;min-width:0;font-size:var(--app-text-base);font-weight:500;line-height:22px;overflow-wrap:anywhere}
-.approval-row__time{flex:none;color:var(--app-ink-2);font-size:var(--app-text-xs);font-variant-numeric:tabular-nums}
-.approval-row__line--meta{flex-wrap:wrap;gap:4px;color:var(--app-ink-2);font-size:var(--app-text-sm);line-height:20px}
+.approval-center { box-sizing:border-box; display:flex; flex:1; flex-direction:column; min-width:0; min-height:0; width:100%; max-width:1264px; margin-inline:auto; padding:32px; color:var(--kx-ink); overflow:auto; }
+.approval-center__head { display:flex; align-items:center; gap:12px; min-width:0; }
+.approval-center__head h1 { margin:0; font:600 var(--app-text-4xl)/32px var(--kx-font); letter-spacing:0; white-space:nowrap; }
+.role-tag { min-width:0; flex:0 1 auto; padding:2px 8px; border-radius:var(--app-radius-xs); background:var(--kx-side); color:var(--kx-sub); font:500 var(--app-text-xs)/18px var(--kx-font); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.approval-center__tools { margin-left:auto; display:flex; align-items:center; gap:8px; min-width:0; }
+.approval-center__tools .search { width:248px; height:36px; border-radius:var(--app-radius-lg); border-color:var(--kx-edge); }
+.approval-center__bar { margin-block:12px 16px; column-gap:24px; }
+.approval-center__bar :deep(.app-tabs__item) { min-height:44px; gap:8px; }
+.approval-center__bar :deep(.app-tabs__count) { min-width:18px; min-height:18px; border-radius:var(--app-radius-xs); }
+.approval-center__body { flex:1; display:grid; grid-template-columns:minmax(308px,34%) minmax(0,1fr); min-height:0; border:1px solid var(--kx-line); border-radius:var(--app-radius-xl); overflow:hidden; background:var(--kx-paper); }
+.approval-list,.approval-pane { min-width:0; min-height:0; }
+.approval-list { overflow:auto; }
+.approval-list ul { list-style:none; margin:0; padding:8px; }
+.approval-list li+li { margin-top:4px; }
+.approval-row { position:relative; display:flex; align-items:center; gap:12px; width:100%; min-height:72px; box-sizing:border-box; padding:12px; border:0; border-radius:var(--app-radius-lg); background:transparent; text-align:left; font:inherit; color:inherit; cursor:pointer; transition:background-color var(--app-motion-instant) var(--kx-ease); }
+.approval-row:hover { background:var(--kx-hover); }
+.approval-row[aria-current] { background:var(--kx-on); }
+.approval-row[aria-current] .approval-row__title { font-weight:600; }
+.approval-row:focus-visible { outline:2px solid var(--kx-key); outline-offset:2px; transition:none; }
+.approval-row__body { flex:1; min-width:0; display:grid; gap:4px; }
+.approval-row__line { display:flex; align-items:center; gap:8px; min-width:0; }
+.approval-row__title { flex:1; min-width:0; font:500 var(--app-text-base)/22px var(--kx-font); overflow-wrap:anywhere; }
+.approval-row__time { flex:none; color:var(--kx-note); font:400 var(--app-text-xs)/18px var(--kx-font); font-variant-numeric:tabular-nums; }
+.approval-row__line--meta { flex-wrap:wrap; gap:4px; color:var(--kx-sub); font:400 var(--app-text-sm)/20px var(--kx-font); }
 .approval-row__meta{flex:1 1 116px;min-width:0;overflow-wrap:anywhere}
 .approval-list__skeleton{padding:8px 16px}
-.skeleton-row{display:flex;gap:12px;align-items:flex-start;height:64px;box-sizing:border-box;padding:12px 0}
-.skeleton-row__avatar{flex:none;width:28px;height:28px;border-radius:var(--app-radius-pill)}
+.skeleton-row{display:flex;gap:12px;align-items:flex-start;height:72px;box-sizing:border-box;padding:12px 0}
+.skeleton-row__avatar{flex:none;width:32px;height:32px;border-radius:var(--app-radius-pill)}
 .skeleton-row__lines{flex:1;display:grid;gap:8px}
 .skeleton-row__lines span{display:block;height:12px}
-.approval-list__state,.approval-pane__empty{display:grid;justify-items:center;align-content:center;gap:12px;padding:32px 16px;color:var(--app-ink-2);text-align:center}
+.approval-list__state,.approval-pane__empty{display:grid;justify-items:center;align-content:center;gap:8px;padding:32px 16px;min-height:300px;box-sizing:border-box;color:var(--app-ink-2);text-align:center}
 .approval-list__state p,.approval-pane__empty p{margin:0}
-.approval-list__title{color:var(--app-ink);font-weight:600}
+.approval-list__title { color:var(--kx-ink); font:600 var(--app-text-lg)/24px var(--kx-font); }
+.approval-list__state :deep(.t-button) { margin-top:8px; }
+.approval-center__body.is-empty .approval-list__state { height:100%; }
+@media (min-width:961px) {
+  .approval-center__body:not(.is-empty) .approval-list { border-right:1px solid var(--kx-line); }
+  .approval-center__body.is-empty { flex:none; min-height:300px; box-sizing:border-box; }
+  .approval-center__body.is-empty .approval-list__state { min-height:298px; }
+  .approval-center__body.is-empty .empty-glyph { width:44px; height:44px; }
+}
 .approval-center__body.is-empty{grid-template-columns:minmax(0,1fr)}
 .approval-center__body.is-empty .approval-pane{display:none}
 .approval-pane{overflow:hidden}
 .approval-pane__empty{height:100%;box-sizing:border-box}
-.empty-glyph{display:grid;place-items:center;width:40px;height:40px;border:1px solid var(--app-line);border-radius:var(--app-radius-lg);background:var(--app-sidebar);color:var(--app-ink-2)}
+.empty-glyph { display:grid; place-items:center; width:40px; height:40px; color:var(--kx-sub); }
 @media (prefers-reduced-motion:reduce){.approval-row{transition:none}}
 @media (max-width:960px){
   .approval-center__body{flex:none;grid-template-columns:minmax(0,1fr);gap:0}
@@ -263,7 +277,6 @@ const emptyText = computed(() => filtering.value ? t('bankAdmin.approvals.emptyF
   .approval-center{padding:16px}
   .approval-center__head{flex-wrap:wrap}
   .approval-center__tools{margin-left:0;width:100%}
-  .approval-center__tools .search{flex:1 1 0;width:auto;min-width:0}
-  .approval-row{min-height:64px}
+  .approval-center__tools .search{flex:1 1 0;width:auto;min-width:0;height:44px}
 }
 </style>

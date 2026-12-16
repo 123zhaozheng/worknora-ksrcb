@@ -584,12 +584,15 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   background: var(--igv-stage-bg);
+  animation: viewer-in var(--app-motion-slow) var(--kx-ease);
   color: var(--igv-chrome-fg);
 
   &.has-info {
-    grid-template-columns: minmax(0, 1fr) 360px;
+    grid-template-columns: minmax(0, 1fr) 296px;
   }
 }
+
+@keyframes viewer-in { from { opacity: 0; transform: translateY(8px); } }
 
 .igv-main {
   display: flex;
@@ -648,8 +651,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 32px;
-  height: 32px;
+  min-width: 36px;
+  height: 36px;
   padding: 0 6px;
   border: 0;
   border-radius: var(--app-radius-sm);
@@ -690,7 +693,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  padding: 16px 72px;
+  padding: 24px;
   user-select: none;
   touch-action: none;
 
@@ -1025,9 +1028,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
   &:hover span { text-decoration: underline; }
 }
 
-@media (max-width: 900px) {
-  .igv.has-info { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) 40%; }
-  .igv-info { border-left: 0; border-top: 1px solid var(--td-component-stroke); }
+@media (max-width: 1000px) {
+  .igv.has-info { grid-template-columns: minmax(0, 1fr); }
+  .igv-info { position: absolute; inset: 52px 0 0 auto; width: min(296px,100%); z-index: 1; }
   .igv-stage { padding: 12px 56px; }
 }
 </style>

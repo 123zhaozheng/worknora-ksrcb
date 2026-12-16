@@ -65,3 +65,19 @@ test('mobile filters keep the list visible until a user opens an approval', asyn
   await flush()
   assert.equal(vm.selectedKey, 'plaza_publish:p1')
 })
+
+test('switching inboxes drops the old search and type before selecting a new detail', async t => {
+  const vm = await setup(t)
+  vm.kind = 'plaza_publish'
+  vm.query = '旧关键词'
+  await flush()
+  vm.selectBox('done')
+  await flush()
+  t.mock.timers.tick(300)
+  await flush()
+  assert.equal(vm.query, '')
+  assert.equal(vm.debounced, '')
+  assert.equal(vm.kind, '')
+  assert.equal(vm.status, '')
+  assert.equal(vm.selectedKey, 'registration:r1')
+})

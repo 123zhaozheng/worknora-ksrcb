@@ -69,6 +69,8 @@ function confirmLeave() {
   if (pendingLeave) return pendingLeave
   pendingLeave = new Promise<boolean>(resolve => {
     const dialog = DialogPlugin.confirm({
+      width: 'min(432px, calc(100vw - 32px))',
+      dialogClassName: 'rule-discard',
       header: t('common.unsavedChanges.title'), body: t('common.unsavedChanges.body'), theme: 'warning',
       confirmBtn: { content: t('common.unsavedChanges.discard'), theme: 'danger' },
       cancelBtn: t('common.unsavedChanges.keepEditing'),
@@ -101,65 +103,71 @@ defineExpose({ dirty, saving, save, reset, load, confirmLeave })
     </div>
 
     <div v-else-if="original" class="reg-body">
-      <h3 class="bank-group-title">{{ t('bankAdmin.settings.registration.panelRegistration') }}</h3>
-      <div class="bank-group">
-        <div class="bank-row bank-row--inline">
-          <span class="bank-row__text"><span id="rs-approval" class="bank-row__title">{{ t('bankAdmin.settings.registration.requireApproval') }}</span><span class="bank-row__desc">{{ t('bankAdmin.settings.registration.requireApprovalDesc') }}</span></span>
-          <span class="bank-row__control"><t-switch v-model="draft.registration_requires_approval" role="switch"
-            :aria-checked="draft.registration_requires_approval" :disabled="saving" :aria-disabled="saving"
-            :tabindex="saving ? -1 : 0" aria-labelledby="rs-approval" /></span>
+      <section class="rule-group">
+        <h3 class="bank-group-title">{{ t('bankAdmin.settings.registration.panelRegistration') }}</h3>
+        <div class="bank-group">
+          <div class="bank-row bank-row--inline">
+            <span class="bank-row__text"><span id="rs-approval" class="bank-row__title">{{ t('bankAdmin.settings.registration.requireApproval') }}</span><span class="bank-row__desc">{{ t('bankAdmin.settings.registration.requireApprovalDesc') }}</span></span>
+            <span class="bank-row__control"><t-switch v-model="draft.registration_requires_approval" role="switch"
+              :aria-checked="draft.registration_requires_approval" :disabled="saving" :aria-disabled="saving"
+              :tabindex="saving ? -1 : 0" aria-labelledby="rs-approval" /></span>
+          </div>
+          <div class="bank-row">
+            <span class="bank-row__text"><span id="rs-rule" class="bank-row__title">{{ t('bankAdmin.settings.registration.approverRule') }}</span></span>
+            <span class="bank-row__control"><t-select v-model="draft.approver_rule" :options="ruleOptions" :disabled="saving" class="reg-select-wide" :popup-props="{ overlayClassName: 'reg-options' }" aria-labelledby="rs-rule" /></span>
+          </div>
+          <div class="bank-row">
+            <span class="bank-row__text"><span id="rs-escalate" class="bank-row__title">{{ t('bankAdmin.settings.registration.escalate') }}</span><span class="bank-row__desc">{{ t('bankAdmin.settings.registration.escalateDesc') }}</span></span>
+            <span class="bank-row__control"><t-select v-model="draft.escalate_after_days" :options="escalateOptions" :disabled="saving || draft.approver_rule === 'system_admin_only'" class="reg-select-wide" :popup-props="{ overlayClassName: 'reg-options' }" aria-labelledby="rs-escalate" /></span>
+          </div>
+          <div v-if="departments && draft.approver_rule === 'department_first'" class="bank-row">
+            <span class="bank-row__text"><span class="bank-row__title">{{ t('bankAdmin.settings.registration.admins') }}</span>
+              <span class="bank-row__desc">{{ departmentAdminSummary }}</span></span>
+            <span class="bank-row__control">
+              <span v-if="withoutAdmin.length" class="bank-warn">{{ t('bankAdmin.settings.departments.noAdmin') }}</span>
+              <t-button class="reg-departments-link" variant="outline" size="small" :disabled="saving" @click="openDepartments">{{ departmentAdminAction }}<template #suffix><KxzIcon name="chevron-right" /></template></t-button>
+            </span>
+          </div>
         </div>
-        <div class="bank-row">
-          <span class="bank-row__text"><span id="rs-rule" class="bank-row__title">{{ t('bankAdmin.settings.registration.approverRule') }}</span></span>
-          <span class="bank-row__control"><t-select v-model="draft.approver_rule" :options="ruleOptions" :disabled="saving" class="reg-select-wide" aria-labelledby="rs-rule" /></span>
-        </div>
-        <div class="bank-row">
-          <span class="bank-row__text"><span id="rs-escalate" class="bank-row__title">{{ t('bankAdmin.settings.registration.escalate') }}</span><span class="bank-row__desc">{{ t('bankAdmin.settings.registration.escalateDesc') }}</span></span>
-          <span class="bank-row__control"><t-select v-model="draft.escalate_after_days" :options="escalateOptions" :disabled="saving || draft.approver_rule === 'system_admin_only'" class="reg-select-wide" aria-labelledby="rs-escalate" /></span>
-        </div>
-        <div v-if="departments && draft.approver_rule === 'department_first'" class="bank-row">
-          <span class="bank-row__text"><span class="bank-row__title">{{ t('bankAdmin.settings.registration.admins') }}</span>
-            <span class="bank-row__desc">{{ departmentAdminSummary }}</span></span>
-          <span class="bank-row__control">
-            <span v-if="withoutAdmin.length" class="bank-warn">{{ t('bankAdmin.settings.departments.noAdmin') }}</span>
-            <t-button class="reg-departments-link" variant="outline" size="small" :disabled="saving" @click="openDepartments">{{ departmentAdminAction }}<template #suffix><KxzIcon name="chevron-right" /></template></t-button>
-          </span>
-        </div>
-      </div>
+      </section>
 
-      <h3 class="bank-group-title">{{ t('bankAdmin.settings.registration.panelSharing') }}</h3>
-      <div class="bank-group">
-        <div class="bank-row">
-          <span class="bank-row__text"><span class="bank-row__title">{{ t('bankAdmin.settings.registration.shareDepartment') }}</span></span>
-          <span class="bank-row__control bank-row__value"><KxzIcon name="usergroup" size="14px" aria-hidden="true" />{{ t('bankAdmin.settings.registration.shareDepartmentValue') }}</span>
+      <section class="rule-group">
+        <h3 class="bank-group-title">{{ t('bankAdmin.settings.registration.panelSharing') }}</h3>
+        <div class="bank-group">
+          <div class="rule-fixed">
+            <div class="bank-row">
+              <span class="bank-row__text"><span class="bank-row__title">{{ t('bankAdmin.settings.registration.shareDepartment') }}</span></span>
+              <span class="bank-row__control bank-row__value"><KxzIcon name="usergroup" size="14px" aria-hidden="true" />{{ t('bankAdmin.settings.registration.shareDepartmentValue') }}</span>
+            </div>
+            <div class="bank-row">
+              <span class="bank-row__text"><span class="bank-row__title">{{ t('bankAdmin.settings.registration.sharePlaza') }}</span></span>
+              <span class="bank-row__control bank-row__value"><KxzIcon name="user-safety" size="14px" aria-hidden="true" />{{ t('bankAdmin.settings.registration.sharePlazaValue') }}</span>
+            </div>
+          </div>
+          <div class="bank-row">
+            <span class="bank-row__text"><span id="rs-plaza-max" class="bank-row__title">{{ t('bankAdmin.settings.registration.plazaMax') }}</span></span>
+            <span class="bank-row__control">
+              <t-radio-group v-model="draft.plaza_max_level" :disabled="saving" variant="default-filled" class="reg-seg" aria-labelledby="rs-plaza-max">
+                <t-radio-button v-for="l in LEVELS" :key="l" :value="l">{{ t(`bankSpace.level.${l}`) }}</t-radio-button>
+              </t-radio-group>
+            </span>
+          </div>
+          <div class="bank-row bank-row--inline">
+            <span class="bank-row__text"><span id="rs-plaza-wm" class="bank-row__title">{{ t('bankAdmin.settings.registration.plazaWatermark') }}</span></span>
+            <span class="bank-row__control"><t-switch v-model="draft.plaza_watermark" role="switch"
+              :aria-checked="draft.plaza_watermark" :disabled="saving" :aria-disabled="saving"
+              :tabindex="saving ? -1 : 0" aria-labelledby="rs-plaza-wm" /></span>
+          </div>
+          <div class="bank-row">
+            <span class="bank-row__text"><span id="rs-dept-level" class="bank-row__title">{{ t('bankAdmin.settings.registration.departmentDefault') }}</span><span class="bank-row__desc">{{ t('bankAdmin.settings.registration.departmentDefaultDesc') }}</span></span>
+            <span class="bank-row__control">
+              <t-radio-group v-model="draft.department_default_level" :disabled="saving" variant="default-filled" class="reg-seg" aria-labelledby="rs-dept-level">
+                <t-radio-button v-for="l in LEVELS" :key="l" :value="l">{{ t(`bankSpace.level.${l}`) }}</t-radio-button>
+              </t-radio-group>
+            </span>
+          </div>
         </div>
-        <div class="bank-row">
-          <span class="bank-row__text"><span class="bank-row__title">{{ t('bankAdmin.settings.registration.sharePlaza') }}</span></span>
-          <span class="bank-row__control bank-row__value"><KxzIcon name="user-safety" size="14px" aria-hidden="true" />{{ t('bankAdmin.settings.registration.sharePlazaValue') }}</span>
-        </div>
-        <div class="bank-row">
-          <span class="bank-row__text"><span id="rs-plaza-max" class="bank-row__title">{{ t('bankAdmin.settings.registration.plazaMax') }}</span></span>
-          <span class="bank-row__control">
-            <t-radio-group v-model="draft.plaza_max_level" :disabled="saving" variant="default-filled" class="reg-seg" aria-labelledby="rs-plaza-max">
-              <t-radio-button v-for="l in LEVELS" :key="l" :value="l">{{ t(`bankSpace.level.${l}`) }}</t-radio-button>
-            </t-radio-group>
-          </span>
-        </div>
-        <div class="bank-row bank-row--inline">
-          <span class="bank-row__text"><span id="rs-plaza-wm" class="bank-row__title">{{ t('bankAdmin.settings.registration.plazaWatermark') }}</span></span>
-          <span class="bank-row__control"><t-switch v-model="draft.plaza_watermark" role="switch"
-            :aria-checked="draft.plaza_watermark" :disabled="saving" :aria-disabled="saving"
-            :tabindex="saving ? -1 : 0" aria-labelledby="rs-plaza-wm" /></span>
-        </div>
-        <div class="bank-row">
-          <span class="bank-row__text"><span id="rs-dept-level" class="bank-row__title">{{ t('bankAdmin.settings.registration.departmentDefault') }}</span><span class="bank-row__desc">{{ t('bankAdmin.settings.registration.departmentDefaultDesc') }}</span></span>
-          <span class="bank-row__control">
-            <t-radio-group v-model="draft.department_default_level" :disabled="saving" variant="default-filled" class="reg-seg" aria-labelledby="rs-dept-level">
-              <t-radio-button v-for="l in LEVELS" :key="l" :value="l">{{ t(`bankSpace.level.${l}`) }}</t-radio-button>
-            </t-radio-group>
-          </span>
-        </div>
-      </div>
+      </section>
 
     </div>
     <div v-if="original && dirty" class="bank-savebar" role="region" :aria-label="t('bankAdmin.settings.registration.unsaved')">
@@ -185,14 +193,83 @@ defineExpose({ dirty, saving, save, reset, load, confirmLeave })
   padding: 0 2px var(--app-space-3);
   scroll-padding-block: var(--app-space-3);
 }
-.reg-body .bank-group-title:not(:first-of-type) { margin-top: var(--app-space-5); }
-.reg-body .bank-row { padding-block: var(--app-space-2); }
-.reg-select-wide{width:280px}
-/* Selects and segmented controls share one 280px column so their right and left edges line up. */
-.reg-seg{display:flex;width:280px;max-width:100%;border-radius:var(--app-radius-md);background:var(--app-sidebar)}
-.reg-seg :deep(.t-radio-group__bg-block){border-radius:var(--app-radius-md);background:var(--app-surface)}
-.reg-seg :deep(.t-radio-button){flex:1;justify-content:center;border-radius:var(--app-radius-md)}
-.reg-seg :deep(.t-radio-button.t-is-checked){color:var(--app-ink);font-weight:500}
+.settings-registration .bank-settings__head { margin-bottom: 24px; }
+.reg-body::-webkit-scrollbar { width: 5px; }
+.reg-body::-webkit-scrollbar-thumb { background: var(--kx-edge); border-radius: var(--app-radius-segment); }
+.rule-group {
+  display: grid;
+  grid-template-columns: 144px minmax(0, 1fr);
+  gap: 16px;
+  border-top: 1px solid var(--kx-line);
+  padding-top: 6px;
+}
+.rule-group + .rule-group { margin-top: 16px; }
+.rule-group h3 {
+  margin: 0;
+  padding-top: 14px;
+  font: 600 var(--app-text-label)/24px var(--kx-font);
+  color: var(--kx-jade);
+}
+.rule-group .bank-group { border: none; border-radius: 0; }
+.rule-group .bank-row { padding: 8px 0; gap: 16px; min-height: 52px; }
+.rule-group .bank-row__desc { line-height: 20px; }
+.rule-group :deep(.t-switch[role=switch]) { --switch-time: var(--app-motion-fast); }
+.rule-group :deep(.t-switch[role=switch]:not(.t-is-checked)) { background: var(--kx-edge); }
+.rule-group :deep(.t-switch[role=switch]::after) { inset: -8px -2px -8px -4px; }
+.reg-departments-link { min-height: 36px; font-size: var(--app-text-sm); }
+.rule-fixed {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  padding: 8px 0;
+}
+.rule-fixed .bank-row {
+  display: grid;
+  gap: 6px;
+  justify-content: start;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: var(--app-radius-inset);
+  background: var(--kx-bg);
+}
+.rule-fixed .bank-row__value {
+  background: none;
+  padding: 0;
+  gap: 8px;
+  font-size: var(--app-text-sm);
+  line-height: 20px;
+  max-width: 100%;
+  justify-content: flex-start;
+}
+.reg-select-wide, .reg-seg { width: 280px; max-width: 100%; }
+.reg-select-wide :deep(.t-input) { padding-inline: 10px; height: 36px; }
+.reg-seg {
+  display: flex;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--app-radius-lg);
+  background: var(--kx-side);
+}
+.reg-seg :deep(.t-radio-group__bg-block) { display: none; }
+.reg-seg :deep(.t-radio-button) {
+  min-width: 0;
+  flex: 1;
+  justify-content: center;
+  height: 100%;
+  margin: 0;
+  border-radius: var(--app-radius-segment);
+  color: var(--kx-sub);
+  transition: background-color var(--app-motion-fast) var(--kx-ease), color var(--app-motion-instant) var(--kx-ease);
+}
+.reg-seg :deep(.t-radio-button:hover) { color: var(--kx-ink); }
+.reg-seg :deep(.t-radio-button.t-is-checked) {
+  color: var(--kx-ink);
+  font-weight: 500;
+  background: var(--kx-paper);
+  box-shadow: 0 1px 2px #1619160d;
+}
 .bank-savebar {
   box-sizing: border-box;
   display: flex;
@@ -217,14 +294,32 @@ defineExpose({ dirty, saving, save, reset, load, confirmLeave })
   border-radius: var(--app-radius-pill);
   background: var(--app-status-pending);
 }
-@container bank-settings (max-width: 660px) {
+@media (min-width: 1080px) and (max-height: 800px) {
+  .settings-registration .bank-settings__head { margin-bottom: 16px; }
+  .rule-group { padding-top: 4px; }
+  .rule-group + .rule-group { margin-top: 12px; }
+}
+@media (max-width: 1140px) {
+  .rule-group { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+}
+@media (max-width: 960px) {
+  .rule-group .bank-row:not(.bank-row--inline) { flex-direction: column; align-items: stretch; gap: 6px; }
+  .rule-group .bank-row__control { max-width: 100%; justify-content: flex-start; }
   .reg-select-wide, .reg-seg { width: 100%; }
   .bank-savebar__text { flex: 1; }
 }
 @media (max-width: 720px), (pointer: coarse) {
   .reg-departments-link { min-width: 44px; min-height: 44px; }
-  .bank-savebar :deep(.t-button) { min-height: 44px; }
+  .rule-group :deep(.t-switch[role=switch]::after) { inset: -12px -2px -12px -6px; }
+  .reg-select-wide :deep(.t-input), .reg-seg, .bank-savebar :deep(.t-button) { min-height: 44px; }
+  .bank-savebar { padding-block: 10px; }
 }
-.reg-seg :deep(.t-radio-button) { min-width: 0; }
-.reg-seg :deep(.t-radio-group__bg-block) { transition: none; }
+@media (max-width: 720px) {
+  .rule-fixed { grid-template-columns: 1fr; gap: 8px; }
+}
+</style>
+<style>
+.reg-options .t-popup__content { border: 1px solid var(--kx-line); padding: 4px; border-radius: var(--app-radius-inset); }
+.reg-options .t-select__list { padding: 0; }
+.reg-options .t-select-option { height: 36px; margin: 0; }
 </style>

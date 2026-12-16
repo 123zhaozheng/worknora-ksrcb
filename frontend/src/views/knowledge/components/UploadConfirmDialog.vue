@@ -1,18 +1,21 @@
 <template>
   <Teleport to="body">
-    <Transition name="modal">
+    <Transition name="modal" @after-leave="restoreFocus">
       <div v-if="dialogVisible" v-show="!uiStore.showSettingsModal" class="upload-confirm-overlay">
         <div ref="modal" class="upload-confirm-modal" role="dialog" aria-modal="true" tabindex="-1"
-          :aria-label="dialogTitle" @keydown.esc="onEscape">
-          <button class="close-btn" type="button" :aria-label="t('general.close')" @click="handleCancel">
-            <KxzIcon name="close" size="20px" />
-          </button>
+          :aria-label="dialogTitle" @keydown.esc="onEscape" @keydown.tab="modal && trapDialogTab($event, modal, modal)">
+          <header class="modal-header">
+            <h2>{{ dialogTitle }}</h2>
+            <button class="close-btn" type="button" :aria-label="t('general.close')" @click="handleCancel">
+              <KxzIcon name="close" size="18px" />
+            </button>
+          </header>
 
           <div class="upload-confirm-container">
             <aside class="files-panel">
               <div class="sidebar-header">
                 <div class="sidebar-header-row">
-                  <h2 class="sidebar-title">{{ dialogTitle }}</h2>
+                  <h2 class="sidebar-title">{{ mode === 'file' ? '本批文件' : '来源' }}</h2>
                   <div v-if="mode === 'file'" class="sidebar-header-actions">
                     <span class="files-count">{{ batchItemCount }}</span>
                     <KbUploadSourceDropdown
@@ -40,7 +43,7 @@
                     <button
                       type="button"
                       class="destination-crumb"
-                      :title="destinationFullLabel"
+                      :title="destinationBreadcrumb"
                       :aria-label="t('uploadConfirm.destinationChange')"
                       :aria-expanded="destinationPickerVisible"
                     >
@@ -76,10 +79,10 @@
                   </p>
                   <p class="manual-source-meta">{{ t('uploadConfirm.reparseHint') }}</p>
                 </div>
-                <ul v-else-if="mode === 'file' && batchItemCount > 0" class="files-list">
+                <TransitionGroup v-else-if="mode === 'file' && batchItemCount > 0" tag="ul" class="files-list" name="file">
                   <li v-for="(url, index) in localUrls" :key="`url-${url}-${index}`" class="file-item">
                     <span class="file-icon-wrap">
-                      <KxzIcon name="link" class="file-icon" />
+                      <KxzIcon name="link" size="24px" />
                     </span>
                     <div class="file-meta">
                       <span class="file-name" :title="url">{{ url }}</span>
@@ -96,7 +99,7 @@
                   </li>
                   <li v-for="(file, index) in localFiles" :key="`${file.name}-${index}`" class="file-item">
                     <span class="file-icon-wrap">
-                      <KxzIcon :name="getFileIcon(file.name)" class="file-icon" />
+                      <DocumentFileIcon :file-name="file.name" />
                     </span>
                     <div class="file-meta">
                       <span class="file-name" :title="fileDisplayTitle(file)">{{ file.name }}</span>
@@ -117,8 +120,13 @@
                       <KxzIcon name="close" />
                     </button>
                   </li>
-                </ul>
-                <div v-else-if="mode === 'file'" class="files-empty">{{ t('uploadConfirm.noItems') }}</div>
+                </TransitionGroup>
+                <div v-else-if="mode === 'file'" class="files-empty" role="status">{{ t('uploadConfirm.noItems') }}</div>
+              </div>
+              <div v-if="mode==='file' && (localFiles.length || localUrls.length) && kbInfo?.document_policy" class="managed-upload">
+                <t-checkbox v-model="manageDocument" :disabled="!!(kbInfo.document_policy & 8)">
+                  {{ kbInfo.document_policy & 8 ? '全库统一管理' : '本批文件启用文档管理' }}
+                </t-checkbox>
               </div>
             </aside>
 
@@ -163,16 +171,15 @@
                     <div class="section-content">
                       <div class="section-header">
                         <h2 class="section-title">{{ t('uploadConfirm.tabTags') }}</h2>
-                        <p class="section-desc">{{ t('uploadConfirm.tagsDescription') }}</p>
+                        <p class="section-desc">{{ mode === 'file' && batchItemCount ? '应用到本批 ' + batchItemCount + ' 项内容' : t('uploadConfirm.tagsDescription') }}</p>
                       </div>
                       <div class="settings-group">
-                        <div class="setting-row setting-row-vertical">
-                          <div class="setting-info">
-                            <label>{{ t('uploadConfirm.tagsPlaceholder') }}</label>
-                          </div>
+                        <div class="setting-row setting-row-vertical tag-row">
                           <div class="setting-control setting-control-full">
                             <t-select
                               v-model="selectedTagIds"
+                              :aria-label="t('uploadConfirm.tagsPlaceholder')"
+                              :popup-props="{ overlayClassName: 'upload-tag-options' }"
                               :options="tagOptions"
                               :loading="tagsLoading"
                               multiple
@@ -652,21 +659,16 @@
                   </div>
                 </div>
 
-              <footer class="modal-footer">
-                <div v-if="mode==='file' && (localFiles.length || localUrls.length) && kbInfo?.document_policy" class="managed-upload">
-                  <t-checkbox v-model="manageDocument" :disabled="!!(kbInfo.document_policy & 8)">
-                    {{ kbInfo.document_policy & 8 ? '全库统一管理' : '本批文件启用文档管理' }}
-                  </t-checkbox>
-                </div>
-                <t-button theme="default" variant="outline" @click="handleCancel">
-                  {{ t('uploadConfirm.cancel') }}
-                </t-button>
-                <t-button theme="primary" :disabled="!canConfirm" @click="handleConfirm">
-                  {{ confirmButtonText }}
-                </t-button>
-              </footer>
             </div>
           </div>
+          <footer class="modal-footer">
+            <t-button theme="default" variant="outline" @click="handleCancel">
+              {{ t('uploadConfirm.cancel') }}
+            </t-button>
+            <t-button theme="primary" :disabled="!canConfirm" @click="handleConfirm">
+              {{ confirmButtonText }}
+            </t-button>
+          </footer>
         </div>
       </div>
     </Transition>
@@ -675,6 +677,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
+import { restoreDialogFocus, trapDialogTab } from '@/composables/useCompactViewport'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import ModelSelector from '@/components/ModelSelector.vue'
@@ -684,7 +687,8 @@ import { useChatResourcesStore } from '@/stores/chatResources'
 import { useEditorResourcesStore } from '@/stores/editorResources'
 import { supportedParserTypes } from '../utils/parserAvailability'
 import { useUIStore } from '@/stores/ui'
-import { formatFileSize, getFileIcon } from '@/utils/files'
+import { formatFileSize } from '@/utils/files'
+import DocumentFileIcon from './DocumentFileIcon.vue'
 import { getUploadFileKey } from '../utils/uploadSources'
 import { listKnowledgeTags, mergeImageActions, fetchImageAttrSchema, FALLBACK_IMAGE_ATTR_SCHEMA, type ImageActionsConfig, type ImageAttrSchema } from '@/api/knowledge-base'
 import { imageAttrDisplay, imageAttrConditionDisplay } from '@/utils/imageAttrDisplay'
@@ -846,6 +850,14 @@ const tagsLoadFailed = ref(false)
 const chunkingMoreOpen = ref(false)
 const activeSection = ref<ConfigSectionKey>('tags')
 const modal = ref<HTMLElement>()
+let opener: HTMLElement | null = null
+function restoreFocus() {
+  if (props.visible || uiStore.showSettingsModal) return
+  const trigger = document.querySelector<HTMLElement>('.knowledge-layout .kb-upload-source-trigger')
+    ?? document.querySelector<HTMLElement>('.kb-title-actions button')
+  restoreDialogFocus(opener, trigger)
+  opener = null
+}
 
 watch(activeSection, () => {
   const current = modal.value?.querySelector<HTMLElement>('.nav-item.active')
@@ -876,16 +888,11 @@ const dialogVisible = computed({
   set: (value: boolean) => emit('update:visible', value),
 })
 
-// Deep paths are shown as root / segment / segment in the picker row.
-const destinationBreadcrumb = computed(() => {
-  if (!localTargetFolder.value) return t('knowledgeBase.folderTree.rootRow')
-  const parts = localTargetFolder.value.split('/').filter(Boolean)
-  return [t('knowledgeBase.folderTree.rootRow'), ...parts].join(' / ')
-})
-
-const destinationFullLabel = computed(() =>
+// The displayed library is context, never part of the submitted relative path.
+const destinationBreadcrumb = computed(() => [
+  props.kbInfo?.name,
   localTargetFolder.value || t('knowledgeBase.folderTree.rootRow'),
-)
+].filter(Boolean).join(' / '))
 
 /**
  * Directory a folder-upload file came from, shown under its name so a batch of
@@ -1537,6 +1544,12 @@ watch(
   () => props.visible,
   (visible) => {
     if (!visible) return
+    // The native file chooser often returns to BODY instead of its original menu.
+    const active = document.activeElement
+    const source = props.mode === 'file'
+      ? document.querySelector<HTMLElement>('.knowledge-layout .kb-upload-source-trigger')
+      : null
+    opener = source ?? (active instanceof HTMLElement && active !== document.body ? active : null)
     manageDocument.value = !!(props.kbInfo?.document_policy & 8)
     localFiles.value = props.mode === 'file' ? [...(props.files || [])] : []
     localUrls.value = props.mode === 'file' ? [...(props.urls || [])] : []
@@ -1595,12 +1608,23 @@ const appendUrl = (url: string) => {
   MessagePlugin.success(t('uploadConfirm.urlAdded'))
 }
 
+function focusAfterRemoval(position: number) {
+  nextTick(() => {
+    const items = modal.value?.querySelectorAll<HTMLButtonElement>('.file-item:not(.file-leave-active) .file-remove')
+    const add = modal.value?.querySelector<HTMLButtonElement>('.sidebar-header-actions button')
+    const next = items?.[position] ?? add ?? modal.value
+    next?.focus()
+  })
+}
+
 const removeUrl = (index: number) => {
   localUrls.value = localUrls.value.filter((_, i) => i !== index)
+  focusAfterRemoval(index)
 }
 
 const removeFile = (index: number) => {
   localFiles.value = localFiles.value.filter((_, i) => i !== index)
+  focusAfterRemoval(localUrls.value.length + index)
 }
 
 const handleParserEngineRulesUpdate = (rules: Array<{
@@ -1839,309 +1863,149 @@ const handleConfirm = () => {
   color: var(--td-text-color-placeholder);
 }
 
-.modal-footer { flex-wrap:wrap;row-gap:var(--app-space-2); }
-.managed-upload { margin-right:auto; }
 .upload-confirm-overlay {
   position: fixed;
   inset: 0;
   z-index: 3000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
+  display: grid;
+  place-items: center;
+  background: #151a1657;
 }
-
+:global([theme-mode=dark] .upload-confirm-overlay) { background: #080a098c; }
 .upload-confirm-modal {
-  position: relative;
+  width: min(92vw, 1160px);
+  height: min(85vh, 584px);
   display: flex;
   flex-direction: column;
-  width: 92vw;
-  max-width: 1160px;
-  height: 85dvh;
-  max-height: 750px;
-  outline: none;
   overflow: hidden;
-  border-radius: var(--app-radius-xl);
-  background: var(--td-bg-color-container);
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
-}
-
-.close-btn {
-  position: absolute;
-  top: 20px;
-  right: 20px;
-  z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  border: none;
-  border-radius: var(--app-radius-sm);
-  background: var(--td-bg-color-secondarycontainer);
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-
-  &:hover {
-    color: var(--td-text-color-primary);
-  }
-}
-
-.upload-confirm-container {
-  display: flex;
-  flex: 1;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.files-panel {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  width: 220px;
-  background: var(--td-bg-color-settings-modal);
-  border-right: 1px solid var(--td-component-stroke);
-}
-
-.sidebar-header,
-.settings-sidebar-header {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
+  color: var(--kx-ink);
+  background: var(--kx-paper);
+  border: 1px solid var(--kx-line);
+  border-radius: var(--app-radius-overlay);
   box-sizing: border-box;
-  min-height: 56px;
-  padding: 12px;
-  border-bottom: 1px solid var(--td-component-stroke);
+  box-shadow: var(--kx-shadow);
+  outline: 0;
 }
-
-.sidebar-header {
-  flex-direction: column;
-  align-items: stretch;
-  gap: 10px;
-}
-
-.sidebar-header-row {
+.modal-header, .modal-footer, .sidebar-header-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  width: 100%;
-  min-width: 0;
+  gap: 12px;
 }
-
-.sidebar-title {
-  margin: 0;
+.modal-header {
+  padding: 12px 20px;
+  border-bottom: 1px solid var(--kx-line);
+  h2 { margin: 0; font: 600 var(--app-text-2xl)/28px var(--kx-font); }
+}
+.modal-footer {
+  padding: 16px 24px;
+  border-top: 1px solid var(--kx-line);
+  justify-content: flex-end;
+  :deep(.t-button) { height: 36px; border-radius: var(--app-radius-lg); padding-inline: 12px; margin: 0; }
+  :deep(.t-button--theme-primary) { padding-inline: 16px; }
+}
+.close-btn, .file-remove {
+  display: grid;
+  place-items: center;
+  flex: none;
+  padding: 0;
+  width: 36px;
+  height: 36px;
+  color: var(--kx-sub);
+  background: transparent;
+  border: 0;
+  border-radius: var(--app-radius-lg);
+  cursor: pointer;
+  transition: background var(--app-motion-instant) var(--kx-ease);
+  &:hover { background: var(--kx-hover); color: var(--kx-ink); }
+}
+.upload-confirm-container {
+  display: grid;
+  grid-template-columns: 34% 232px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   flex: 1;
-  min-width: 0;
-  padding-right: 0;
-  font-size: var(--app-text-xl);
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--td-text-color-primary);
+  min-height: 0;
 }
-
+.files-panel, .config-panel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.files-panel { padding: 16px 20px; }
+.sidebar-title, .settings-sidebar-title { margin: 0; font: 600 var(--app-text-lg)/24px var(--kx-font); }
+.sidebar-header-row { justify-content: flex-start; gap: 8px; }
 .sidebar-header-actions {
   display: flex;
-  flex-shrink: 0;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  flex: 1;
+  :deep(button) { width: 36px; height: 36px; border-radius: var(--app-radius-lg); }
 }
-
-.files-count {
-  flex-shrink: 0;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: var(--app-radius-lg);
-  font-size: var(--app-text-xs);
-  font-weight: 600;
-  line-height: 20px;
-  text-align: center;
-  background: var(--td-bg-color-component);
-  color: var(--td-text-color-secondary);
-}
-
-// Destination sits under the title inside the header block.
-.destination-row {
-  flex-shrink: 0;
-  padding: 0;
-}
-
+.files-count { font: var(--app-text-xs)/18px var(--kx-font); color: var(--kx-note); font-variant-numeric: tabular-nums; }
+.destination-row { margin: 12px 0; min-width: 0; }
 .destination-row :deep(.t-popup__reference) {
   display: block;
   max-width: 100%;
 }
 
 .destination-crumb {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 4px;
-  max-width: 100%;
-  min-width: 0;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  font-family: var(--app-font-family);
-  font-size: var(--app-text-sm);
-  line-height: 18px;
-  color: var(--td-text-color-secondary);
+  gap: 8px;
+  width: 100%;
+  min-height: 36px;
+  padding: 8px 10px;
+  border-radius: var(--app-radius-lg);
+  border: 1px solid var(--kx-edge);
+  background: var(--kx-paper);
+  color: var(--kx-ink);
+  font: 500 var(--app-text-sm)/20px var(--kx-font);
   cursor: pointer;
-  transition: color var(--app-motion-fast) ease;
-
-  &:hover {
-    color: var(--td-brand-color);
-
-    .destination-crumb__path,
-    .destination-crumb__caret {
-      color: var(--td-brand-color);
-    }
-  }
+  &:hover { background: var(--kx-hover); }
 }
-
-.destination-crumb__label {
-  flex-shrink: 0;
-}
-
-.destination-crumb__path {
-  min-width: 0;
+.destination-crumb__label, .destination-crumb__caret { color: var(--kx-sub); flex: none; }
+.destination-crumb__path, .file-name, .file-relative-dir, .nav-status {
+  white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--td-text-color-primary);
-  font-weight: 500;
 }
-
-.destination-crumb__caret {
-  flex-shrink: 0;
-  font-size: var(--app-text-sm);
-  color: var(--td-text-color-placeholder);
-}
-
-.files-list-wrap {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  padding: 6px 8px 12px;
-  overflow: hidden;
-}
-
-.files-list {
-  flex: 1;
-  margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  list-style: none;
-}
-
+.destination-crumb__path { flex: 1; text-align: left; }
+.files-list-wrap { flex: 1; min-height: 0; overflow: auto; }
+.files-list { list-style: none; margin: 0; padding: 0; position: relative; }
 .file-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 2px;
-  padding: 6px 6px 6px 8px;
-  border-radius: var(--app-radius-sm);
-  transition: background-color var(--app-motion-fast) ease;
-
-  &:last-child {
-    margin-bottom: 0;
-  }
-
-  &:hover {
-    background: var(--td-bg-color-container-hover);
-  }
+  min-height: 64px;
+  width: 100%;
+  border-bottom: 1px solid var(--kx-line);
+  box-sizing: border-box;
 }
-
-.file-icon-wrap {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-}
-
-.file-icon {
-  font-size: var(--app-text-xl);
-  color: var(--td-text-color-secondary);
-}
-
-.file-item:hover .file-icon {
-  color: var(--td-brand-color);
-}
-
-.file-meta {
-  flex: 1;
-  min-width: 0;
-}
-
-.file-name {
-  display: block;
-  overflow: hidden;
-  font-size: var(--app-text-sm);
-  font-weight: 500;
-  line-height: 1.35;
-  color: var(--td-text-color-primary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+.file-leave-active { position: absolute; pointer-events: none; transition: opacity var(--app-motion-instant) var(--kx-ease); }
+.file-leave-to { opacity: 0; }
+.file-icon-wrap { flex: none; width: 32px; height: 38px; display: grid; place-items: center; color: var(--kx-sub); }
+.file-meta { min-width: 0; flex: 1; }
+.file-name { display: block; font: 500 var(--app-text-base)/22px var(--kx-font); }
 .file-size {
-  display: block;
-  margin-top: 1px;
-  font-size: var(--app-text-xs);
-  line-height: 1.3;
-  color: var(--td-text-color-placeholder);
-  overflow: hidden;
-  text-overflow: ellipsis;
+  display: flex;
+  gap: 4px;
+  font: var(--app-text-xs)/18px var(--kx-font);
+  color: var(--kx-note);
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-
-.file-relative-dir {
-  color: var(--td-text-color-secondary);
+.file-remove { width: 32px; height: 32px; font-size: var(--app-text-base); }
+.files-empty { color: var(--kx-sub); font: var(--app-text-sm)/20px var(--kx-font); padding-top: 12px; }
+.managed-upload {
+  margin-top: 16px;
+  padding-top: 12px;
+  min-height: 48px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--kx-line);
+  :deep(.t-checkbox__label) { color: var(--kx-ink); margin-left: 8px; }
+  :deep(.t-checkbox__input) { width: 16px; height: 16px; border-radius: var(--app-radius-xs); }
 }
-
-.file-meta-sep {
-  margin: 0 4px;
-  color: var(--td-text-color-placeholder);
-}
-
-.file-remove {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  border: none;
-  border-radius: var(--app-radius-xs);
-  background: transparent;
-  color: var(--td-text-color-placeholder);
-  cursor: pointer;
-  transition: opacity var(--app-motion-fast) ease, color var(--app-motion-fast) ease, background-color var(--app-motion-fast) ease;
-  opacity: 0.45;
-
-  .file-item:hover &,
-  &:focus-visible {
-    opacity: 1;
-  }
-
-  &:hover {
-    color: var(--td-text-color-primary);
-    background: var(--td-bg-color-component);
-  }
-}
-
-.files-empty {
-  flex: 1;
-  padding: 16px 8px;
-  font-size: var(--app-text-sm);
-  color: var(--td-text-color-placeholder);
-  text-align: center;
-}
-
 .manual-source-panel {
   flex: 1;
   min-height: 0;
@@ -2167,139 +2031,37 @@ const handleConfirm = () => {
   color: var(--td-text-color-placeholder);
 }
 
-.config-panel {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  overflow: hidden;
-}
-
 .settings-sidebar {
-  display: flex;
-  flex-direction: column;
-  flex-shrink: 0;
-  width: 216px;
-  min-height: 0;
-  background-color: var(--td-bg-color-settings-modal);
-  border-right: 1px solid var(--td-component-stroke);
+  padding: 16px 12px;
+  background: var(--kx-side);
+  border-inline: 1px solid var(--kx-line);
+  overflow: auto;
 }
-
-.settings-sidebar-header {
-  width: 100%;
-}
-
-.settings-sidebar-title {
-  margin: 0;
-  font-size: var(--app-text-xl);
-  font-weight: 600;
-  line-height: 1.35;
-  color: var(--td-text-color-primary);
-}
-
-.settings-nav {
-  flex: 1;
-  padding: 10px 6px 12px;
-  overflow-y: auto;
-  min-height: 0;
-}
-
-.nav-group-title {
-  padding: 6px 14px 2px;
-  color: var(--td-text-color-placeholder);
-  font-size: var(--app-text-sm);
-  font-weight: 600;
-  letter-spacing: 0.02em;
-
-  .settings-nav > &:first-child {
-    padding-top: 2px;
-  }
-
-  .settings-nav > &:not(:first-child) {
-    padding-top: 8px;
-  }
-}
-
+.settings-sidebar-header { padding: 6px 12px; margin-bottom: 12px; }
+.settings-nav { display: grid; gap: 4px; }
 .nav-item {
   display: flex;
-  align-items: flex-start;
-  width: 100%;
-  margin-bottom: 2px;
-  padding: 9px 10px;
-  border: none;
-  border-radius: var(--app-radius-pill);
-  background: transparent;
-  font-size: var(--app-text-base);
-  color: var(--td-text-color-primary);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--app-motion-base) ease, color var(--app-motion-base) ease;
-  user-select: none;
-
-  &:hover {
-    background-color: var(--td-bg-color-container-hover);
-    color: var(--td-text-color-primary);
-  }
-
-  &.active {
-    background: var(--app-surface);
-    box-shadow: var(--app-elev-1), 0 0 0 1px var(--app-line);
-    color: var(--td-brand-color);
-    font-weight: 500;
-
-    .nav-label {
-      color: var(--td-brand-color);
-    }
-
-    .nav-status {
-      color: var(--td-text-color-secondary);
-    }
-  }
-
-  &--issue .nav-label {
-    color: var(--td-error-color);
-  }
-}
-
-.nav-icon {
-  display: flex;
-  flex-shrink: 0;
   align-items: center;
-  justify-content: center;
-  margin-right: 8px;
-  margin-top: 2px;
-  font-size: var(--app-text-xl);
-  color: inherit;
+  text-align: left;
+  height: 44px;
+  padding: 0 12px;
+  gap: 8px;
+  border: 0;
+  border-radius: var(--app-radius-lg);
+  background: transparent;
+  color: var(--kx-sub);
+  cursor: pointer;
+  transition: background-color var(--app-motion-instant) var(--kx-ease), color var(--app-motion-instant) var(--kx-ease);
+  &:hover { background: var(--kx-hover); }
+  &.active { color: var(--kx-ink); background: var(--kx-on); }
 }
-
-.nav-label-wrap {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  gap: 3px;
-  min-width: 0;
-}
-
-.nav-label {
-  overflow: hidden;
-  font-size: var(--app-text-md);
-  font-weight: 500;
-  line-height: 1.35;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
+.nav-icon { flex: none; font-size: var(--app-text-lg); }
+.nav-label-wrap { display: flex; flex: 1; align-items: center; justify-content: space-between; min-width: 0; gap: 8px; }
+.nav-label { font: 500 var(--app-text-base)/22px var(--kx-font); white-space: nowrap; }
+.nav-item--issue .nav-label { color: var(--kx-bad); }
 .nav-status {
-  overflow: hidden;
-  font-size: var(--app-text-sm);
-  line-height: 1.35;
-  color: var(--td-text-color-placeholder);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-
-  &--muted {
-    color: var(--td-text-color-placeholder);
-  }
+  font: var(--app-text-xs)/18px var(--kx-font);
+  color: var(--kx-note);
 
   &--warning {
     color: var(--td-warning-color);
@@ -2323,7 +2085,7 @@ const handleConfirm = () => {
   flex: 1;
   min-width: 0;
   min-height: 0;
-  padding: 22px 32px 28px;
+  padding: 32px 28px;
   overflow-y: auto;
   background: var(--td-bg-color-container);
 }
@@ -2337,7 +2099,7 @@ const handleConfirm = () => {
   .setting-control {
     flex: 1 1 56%;
     max-width: 56%;
-    min-width: 280px;
+    min-width: 0;
   }
 }
 
@@ -2371,24 +2133,15 @@ const handleConfirm = () => {
 }
 
 .section-content {
-  .section-header {
-    margin-bottom: 16px;
-  }
-
-  .section-title {
-    margin: 0 0 6px;
-    font-size: var(--app-text-3xl);
-    font-weight: 600;
-    color: var(--td-text-color-primary);
-  }
-
-  .section-desc {
-    margin: 0;
-    font-size: var(--app-text-base);
-    line-height: 22px;
-    color: var(--td-text-color-placeholder);
-  }
+  .section-header { margin-bottom: 16px; }
+  .section-title { margin: 0; font: 600 var(--kx-profile-name)/26px var(--kx-font); color: var(--kx-ink); }
+  .section-desc { margin: 8px 0 0; font: var(--app-text-sm)/20px var(--kx-font); color: var(--kx-sub); }
+  :deep(.t-input), :deep(.t-tag-input) { min-height: 36px; border-radius: var(--app-radius-lg); }
+  :deep(.t-tag-input .t-tag) { height: 24px; }
+  :deep(.t-switch) { min-width: 36px; height: 20px; }
 }
+.section { animation: section-in var(--app-motion-fast) var(--kx-ease); }
+@keyframes section-in { from { opacity: 0; } }
 
 .kb-settings-block {
   width: 100%;
@@ -2426,8 +2179,10 @@ const handleConfirm = () => {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
-  padding: 16px 0;
-  border-bottom: 1px solid var(--td-component-stroke);
+  padding: 12px 0;
+  min-height: 56px;
+  box-sizing: border-box;
+  border-bottom: 1px solid var(--kx-line);
 
   &:last-child {
     border-bottom: none;
@@ -2508,8 +2263,9 @@ const handleConfirm = () => {
   color: var(--td-error-color);
 }
 
+.tag-row { padding-top: 0; }
 .field-hint {
-  margin: 6px 0 0;
+  margin: 12px 0 0;
   font-size: var(--app-text-sm);
   line-height: 1.5;
   color: var(--td-text-color-placeholder);
@@ -2544,120 +2300,54 @@ const handleConfirm = () => {
   width: 100%;
 }
 
-.modal-footer {
-  display: flex;
-  flex-shrink: 0;
-  justify-content: flex-end;
-  gap: 12px;
-  padding: 14px 20px;
-  border-top: 1px solid var(--td-component-stroke);
-  background: var(--td-bg-color-container);
-}
-
-@media (max-width: 800px) {
-  .upload-confirm-modal {
-    width: 100%;
-    height: 100dvh;
-    max-height: none;
-    border-radius: 0;
-  }
-  .close-btn {
-    top: var(--app-space-2);
-    right: var(--app-space-2);
-    background: transparent;
-    border-radius: var(--app-radius-pill);
-    width: 40px;
-    height: 40px;
-  }
-  .sidebar-header-row { box-sizing: border-box; padding-right: 44px; }
-  .sidebar-header-actions :deep(.kb-upload-source-trigger) { min-height: 32px; }
-  .settings-sidebar-header { display: none; }
+@media (max-width: 1000px) {
   .upload-confirm-container {
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr) 232px;
+    grid-template-rows: 45% 55%;
   }
-
-  .files-panel {
-    width: auto;
-    max-height: clamp(134px, 23dvh, 190px);
-    border-right: none;
-    border-bottom: 1px solid var(--td-component-stroke);
-  }
-
-  .settings-sidebar {
-    width: auto;
-    border-right: none;
-    border-bottom: 1px solid var(--td-component-stroke);
-  }
-
-  .settings-nav {
-    display: flex;
-    flex-wrap: nowrap;
-    gap: 4px;
-    flex: none;
-    padding: 8px;
-    overflow-x: auto;
-  }
-
-  .nav-group-title {
-    display: none;
-  }
-
-  .nav-item {
-    flex: 0 0 auto;
-    width: auto;
-    margin-bottom: 0;
-    white-space: nowrap;
-  }
-
-  .content-wrapper {
-    padding: 16px;
-  }
-
-  .upload-confirm-content .setting-info,
-  .upload-confirm-content .setting-control {
-    flex: 1 1 100%;
-    min-width: 0;
-    max-width: none;
-  }
-  .modal-footer {
-    padding: var(--app-space-3) var(--app-space-4) max(var(--app-space-3), env(safe-area-inset-bottom));
-    gap: var(--app-space-2);
-  }
-
-  .setting-row {
-    flex-direction: column;
-    gap: 12px;
-  }
+  .config-panel { grid-column: 1 / -1; border-top: 1px solid var(--kx-line); }
+  .files-panel { overflow: auto; }
+  .files-list-wrap { min-height: 64px; }
 }
-
-.modal-enter-active,
-.modal-leave-active {
-  transition: opacity var(--app-motion-base) ease;
+@media (max-width: 720px) {
+  .upload-confirm-modal { width: calc(100vw - 16px); height: calc(100vh - 16px); }
+  .upload-confirm-container { display: block; overflow: auto; }
+  .files-panel, .content-wrapper, .modal-header, .modal-footer { padding: 16px; }
+  .settings-sidebar { border: 0; }
+  .settings-nav { grid-template-columns: repeat(auto-fit, minmax(184px, 1fr)); }
+  .upload-confirm-content .setting-row { flex-direction: column; gap: 8px; }
+  .upload-confirm-content .setting-info, .upload-confirm-content .setting-control { width: 100%; max-width: none; }
 }
-
-.modal-enter-from,
-.modal-leave-to {
+@media (pointer: coarse) {
+  .modal-footer :deep(.t-button), .close-btn, .file-remove { min-height: 44px; }
+}
+.modal-enter-active, .modal-leave-active {
+  --duration: var(--app-motion-slow);
+  transition: opacity var(--duration) var(--kx-ease);
+  .upload-confirm-modal { transition: transform var(--duration) var(--kx-ease); }
+}
+.modal-leave-active { --duration: var(--app-motion-instant); }
+.modal-enter-from, .modal-leave-to {
   opacity: 0;
+  .upload-confirm-modal { transform: translateY(8px) scale(.99); }
 }
 </style>
 
 <style lang="less">
-// Must sit above the upload modal (z-index 3000). Do not reuse card-more-popup here —
-// its global z-index: 99 !important would hide the menu behind the modal overlay.
 .upload-destination-popup {
   z-index: 3100 !important;
-
   .t-popup__content {
-    padding: 4px !important;
-    margin-top: 6px !important;
-    min-width: 208px;
-    border-radius: var(--app-radius-lg) !important;
-    background: var(--td-bg-color-container) !important;
-    border: 0.5px solid var(--td-component-stroke) !important;
-    box-shadow:
-      0 0 0 0.5px rgba(0, 0, 0, 0.03),
-      0 2px 4px rgba(0, 0, 0, 0.04),
-      0 8px 24px rgba(0, 0, 0, 0.1) !important;
+    width: min(320px, calc(100vw - 32px));
+    max-height: 360px;
+    overflow: auto;
+    box-sizing: border-box;
+    padding: 4px;
+    border: 1px solid var(--kx-line);
+    border-radius: var(--app-radius-lg);
+    background: var(--kx-paper);
+    box-shadow: var(--kx-shadow);
   }
 }
+.upload-tag-options .t-select__list { max-height: 288px; }
+.upload-tag-options .t-select-option { height: 36px; }
 </style>

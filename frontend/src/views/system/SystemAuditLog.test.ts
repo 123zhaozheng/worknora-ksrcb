@@ -30,3 +30,19 @@ test('audit list and detail agree for all outcomes; an unknown code appears only
     assert.equal(detail.newValue, 'false')
   }
 })
+
+test('audit days follow local dates and merge the same day across cursor pages without sorting', async t => {
+  const { vm } = fixture(t).component(new URL('./SystemAuditLog.vue', import.meta.url), {
+    'vue-i18n': { useI18n: () => ({ locale: ref('zh-CN'), t: (key: string) => key }) },
+    '@/i18n/auditActionLabel': { auditActionLabel },
+    '@/i18n/auditActionRegistry': { AUDIT_ACTION_I18N_ROOTS },
+    '@/stores/auth': { useAuthStore: () => ({}) },
+    '@/api/system': { listSystemAuditLog: async () => ({ success: true, data: [] }) },
+  })
+  await flush()
+  const item = (id: number, day: number) => ({ id, created_at: new Date(2026, 11, day, 0, 1).toISOString() })
+  vm.auditEntries = Array.from({ length: 50 }, (_, i) => item(i, 16))
+  vm.auditEntries.push(item(50, 16), item(51, 15))
+  assert.deepEqual(Array.from(vm.auditDays, (g: any) => [g.day, g.rows.length]), [['2026-12-16', 51], ['2026-12-15', 1]])
+  assert.equal(vm.auditDays[0].rows[50].id, 50)
+})

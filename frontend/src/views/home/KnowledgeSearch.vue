@@ -90,21 +90,17 @@ let opener: HTMLElement | null = null
 function place() {
   const el = dialog.value
   if (!el) return
-  const home = document.getElementById('home-search')?.getBoundingClientRect()
   const viewport = window.visualViewport
   const height = viewport?.height ?? window.innerHeight
-  const top = viewport?.offsetTop ?? 0
-  const anchored = home && home.top > 0 && home.bottom < height && home.width >= Math.min(400, window.innerWidth - 32)
-  const width = Math.min(800, anchored ? home.width : window.innerWidth - 32)
-  const y = Math.max(12, Math.min(anchored ? home.top - 8 : height * .12, height - 420))
-  el.style.width = `${width}px`
-  el.style.left = `${anchored ? home.left + home.width / 2 : window.innerWidth / 2}px`
-  el.style.top = `${top + y}px`
-  el.style.maxHeight = `${Math.max(140, height - y - 16)}px`
+  const compact = window.innerWidth <= 720
+  el.style.top = ((viewport?.offsetTop ?? 0) + (compact ? 12 : height * .12)) + 'px'
+  el.style.maxHeight = (compact ? height - 24 : Math.min(height * .76, 720)) + 'px'
 }
 function open(q = '', sc: Scope = 'all', prompt = '', requestedMode: SearchMode = 'ask') {
   const el = dialog.value
   if (!el) return
+  exit?.cancel()
+  exit = undefined
   if (!el.open) {
     opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
     const nextMode = searchModes.includes(requestedMode) ? requestedMode : 'ask'
@@ -122,7 +118,20 @@ function open(q = '', sc: Scope = 'all', prompt = '', requestedMode: SearchMode 
   input.value?.focus({ preventScroll: true })
   input.value?.select()
 }
+// Keep the native modal and its focus trap until dismissal completes. Route
+// changes and identity invalidation still close immediately.
+let exit: Animation | undefined
+function dismiss() {
+  const el = dialog.value
+  if (!el?.open || exit) return
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { close(); return }
+  exit = el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(4px)' }],
+    { duration: 120, easing: 'cubic-bezier(.2,.75,.2,1)' })
+  exit.onfinish = () => close()
+}
 function close(clearLink = true) {
+  exit?.cancel()
+  exit = undefined
   if (!visible.value) return
   dialog.value?.close()
   visible.value = false
@@ -142,7 +151,7 @@ function close(clearLink = true) {
 function outside(e: MouseEvent) {
   if (e.target !== dialog.value) return
   const rect = dialog.value!.getBoundingClientRect()
-  if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) close()
+  if (e.clientX < rect.left || e.clientX > rect.right || e.clientY < rect.top || e.clientY > rect.bottom) dismiss()
 }
 function shortcut(e: KeyboardEvent) {
   if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k' || e.defaultPrevented || e.isComposing) return
@@ -154,7 +163,7 @@ function shortcut(e: KeyboardEvent) {
     }
   }
   e.preventDefault()
-  open('', route.name === 'home' ? homeScope.value : 'all')
+  open('', route.name === 'home' ? homeScope.value : 'all', '', route.name === 'home' ? homeMode.value : 'ask')
 }
 function selectMode(next: SearchMode) {
   if (mode.value === next) { input.value?.focus(); return }
@@ -210,6 +219,7 @@ watch([keyword, scope, mode, visible], () => {
 })
 watch(hits, value => {
   if (selected.value >= value.length) selected.value = -1
+  if (mode.value !== 'ask' && keyword.value && value.length && selected.value < 0) selected.value = 0
 })
 watch(searchFocusRequest, ({ query, scope: requestedScope, question: prompt, mode: requestedMode }) =>
   open(query, requestedScope, prompt, requestedMode))
@@ -236,13 +246,14 @@ onBeforeUnmount(() => {
   window.removeEventListener('keydown', shortcut)
   window.removeEventListener('resize', resize)
   window.visualViewport?.removeEventListener('resize', resize)
+  exit?.cancel()
   dialog.value?.close()
 })
 </script>
 
 <template>
   <dialog id="knowledge-search" ref="dialog" class="palette" :aria-label="t('bankHome.topbar.search')"
-    @cancel.prevent="close()" @click="outside" @keydown.tab="dialog && trapDialogTab($event, dialog, input ?? null)">
+    @cancel.prevent="dismiss" @click="outside" @keydown.tab="dialog && trapDialogTab($event, dialog, input ?? null)">
     <div class="field">
       <KxzIcon name="search" size="20px" aria-hidden="true" />
       <input ref="input" v-model="question" autofocus type="text" inputmode="search" maxlength="200" autocomplete="off"
@@ -255,7 +266,7 @@ onBeforeUnmount(() => {
       <button v-if="keyword" type="button" class="submit" @click="submitCurrent">
         {{ t(mode === 'ask' ? 'bankHome.search.ask' : 'bankHome.search.submit') }}
       </button>
-      <button type="button" class="dismiss" :aria-label="t('bankHome.search.close')" @click="close()">
+      <button type="button" class="dismiss" :aria-label="t('bankHome.search.close')" @click="dismiss">
         <kbd>Esc</kbd><span>{{ t('common.cancel') }}</span>
       </button>
     </div>
@@ -295,7 +306,8 @@ onBeforeUnmount(() => {
                 </time>
               </template>
             </small>
-            <AccessLevelTag :level="hit.kb.my_level" hint />
+            <AccessLevelTag :level="hit.kb.my_level" exact hint />
+            <KxzIcon class="hit-arrow" name="chevron-right" size="16px" aria-hidden="true" />
           </RouterLink>
         </section>
       </div>
@@ -308,12 +320,16 @@ onBeforeUnmount(() => {
           <span v-for="n in 3" :key="n" class="app-skeleton" />
         </div>
         <p v-else-if="failed || docsUnavailable" class="notice">
+          <KxzIcon name="error-circle" size="24px" aria-hidden="true" />
           {{ t(failed ? 'bankHome.search.failed' : 'bankHome.search.documentsUnavailable') }}
           <button type="button" @click="run">{{ t('bankHome.state.retry') }}</button>
         </p>
-        <p v-else-if="!hits.length && !(mode === 'ask' && submitted)" class="notice"><span v-if="emptyCatalog">{{ t(`bankHome.search.scope.${scope}`) }} · </span>{{ emptyMessage }}
+        <p v-else-if="!hits.length && !(mode === 'ask' && submitted)" class="notice">
+          <KxzIcon :name="emptyCatalog ? 'book' : 'search'" size="24px" aria-hidden="true" />
+          <span><span v-if="emptyCatalog">{{ t(`bankHome.search.scope.${scope}`) }} · </span>{{ emptyMessage }}</span>
           <button v-if="scope !== 'all'" type="button" @click="selectScope('all')">{{ t('bankHome.search.searchAll') }}</button>
           <button v-else-if="emptyCatalog" type="button" @click="close(); router.push({ name: 'spaceLibraries', params: { space: 'personal' } })">查看个人知识库</button>
+          <button v-else-if="keyword && mode !== 'ask'" type="button" @click="question = ''; input?.focus()">{{ t('bankHome.search.clear') }}</button>
         </p>
       </div>
     </div>
@@ -329,203 +345,166 @@ onBeforeUnmount(() => {
 <style scoped>
 .palette {
   position: fixed;
-  inset: auto;
-  transform: translateX(-50%);
+  inset: auto 0;
   box-sizing: border-box;
+  width: min(800px, 100vw - 32px);
   max-width: none;
-  margin: 0;
   padding: 0;
-  border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-xl);
-  background: var(--app-surface);
-  color: var(--app-ink);
-  box-shadow: var(--app-shadow-pop);
+  margin: 0 auto;
   overflow: hidden;
-  overscroll-behavior: contain;
+  border: 1px solid var(--kx-edge);
+  border-radius: var(--app-radius-overlay);
+  box-shadow: var(--kx-shadow);
+  background: var(--kx-paper);
+  color: var(--kx-ink);
+  font: 400 var(--app-text-base)/22px var(--kx-font);
 }
-.palette[open] { display: flex; flex-direction: column; }
-.palette::backdrop { background: #25221e59; }
+.palette::backdrop { background: #17191452; }
+.palette[open] {
+  display: flex;
+  flex-direction: column;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .palette[open] { animation: palette-in var(--app-motion-slow) var(--kx-ease); }
+}
+@keyframes palette-in { from { opacity: 0; transform: translateY(6px); } }
 .palette :where(button) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin: 0;
+  padding: 0;
   border: 0;
-  background: none;
+  background: transparent;
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
-.palette button:focus-visible, .hit:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: -2px; }
+.palette :is(button, a):focus-visible { outline: 2px solid var(--kx-key); outline-offset: 2px; }
 .field {
   display: flex;
   align-items: center;
+  gap: 12px;
   flex: none;
-  gap: var(--app-space-2);
-  min-height: 48px;
-  padding: var(--app-space-1) var(--app-space-4);
-  box-sizing: border-box;
-  border-bottom: 1px solid var(--app-line);
-  color: var(--app-ink-2);
+  height: 64px;
+  padding: 0 20px;
+  box-shadow: inset 0 -1px var(--kx-line);
+  color: var(--kx-note);
 }
-.field > .t-icon { flex: none; }
-.field:focus-within { border-bottom-color: var(--app-focus-border); box-shadow: 0 2px 0 var(--app-focus-ring); }
+.field:focus-within { box-shadow: inset 0 -2px var(--kx-key); }
 .field input {
   flex: 1;
   min-width: 0;
-  appearance: none;
-  min-height: 40px;
-  padding: 0;
   border: 0;
-  border-radius: 0;
-  outline: none;
-  background: none;
-  color: var(--app-ink);
-  caret-color: currentColor;
-  font: 400 var(--app-text-lg)/1.5 var(--app-font-family);
+  padding: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--kx-ink);
+  font: 400 var(--app-text-lg)/24px var(--kx-font);
 }
-.field input:not(:focus) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.field input::placeholder { color: var(--app-ink-2); }
-.field button {
-  flex: none;
-  min-width: 32px;
-  min-height: 32px;
-  border-radius: var(--app-radius-sm);
-}
-.field button:hover { background: var(--app-hover); color: var(--app-ink); }
-.field .submit {
-  padding-inline: var(--app-space-3);
-  background: var(--app-ink);
-  color: var(--app-surface);
+.field input::placeholder { color: var(--kx-note); }
+.clear { width: 32px; height: 32px; border-radius: var(--app-radius-sm); }
+.clear:hover, .dismiss:hover, .more:hover, .notice button:hover { background: var(--kx-hover); }
+.submit, .more, .notice button {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--app-radius-lg);
   font-weight: 500;
 }
-.field .submit:hover { background: var(--app-ink); color: var(--app-surface); opacity: .88; }
+.notice button { margin-top: 4px; border: 1px solid var(--kx-edge); }
+.submit { background: var(--kx-ink); color: var(--kx-paper); }
+.dismiss { border-radius: var(--app-radius-xs); }
 .dismiss span { display: none; }
-.palette kbd {
-  display: inline-grid;
-  place-items: center;
-  min-width: 20px;
-  min-height: 20px;
-  padding-inline: var(--app-space-1);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-xs);
-  background: var(--app-sidebar);
-  color: var(--app-ink-2);
-  font: 500 var(--app-text-sm)/1 var(--app-font-family);
-  box-sizing: border-box;
-}
-.dismiss kbd { min-height: 24px; padding-inline: var(--app-space-2); }
+.dismiss kbd { height: 24px; line-height: 22px; }
 .results {
   min-height: 0;
-  max-height: min(70vh,680px);
-  overflow-y: auto;
+  padding: 16px 12px;
+  overflow: auto;
   overscroll-behavior: contain;
-  padding: var(--app-space-2);
-  scroll-padding-block: var(--app-space-2);
 }
 .search-options {
-  display: grid;
-  justify-items: start;
-  gap: var(--app-space-2);
-  padding: var(--app-space-1) var(--app-space-2) var(--app-space-3);
-  border-block-end: 1px solid var(--app-line);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  margin: -4px 8px 16px;
+  gap: 8px;
 }
-.scopes button span {
-  padding-inline-start: var(--app-space-1);
-  border-inline-start: 1px solid var(--app-line);
-  font-size: var(--app-text-sm);
-  font-weight: 400;
-  white-space: nowrap;
-}
-.results h2 {
-  margin: 0;
-  padding: var(--app-space-3) var(--app-space-2) var(--app-space-1);
-  font-size: var(--app-text-sm);
-  font-weight: 600;
-  line-height: 1.5;
-  color: var(--app-ink-2);
+.scopes button { gap: 4px; }
+.scopes span { font: 400 var(--app-text-xs)/18px var(--kx-font); font-variant-numeric: tabular-nums; }
+h2 {
+  margin: 0 12px 8px;
+  color: var(--kx-note);
+  font: 500 var(--app-text-xs)/18px var(--kx-font);
 }
 .hit {
   display: grid;
-  grid-template-columns: auto minmax(0,1fr) auto;
+  grid-template-columns: 18px minmax(0,1fr) auto 16px;
+  grid-template-rows: auto auto;
   align-items: center;
-  gap: 0 var(--app-space-2);
-  min-height: 44px;
-  padding: var(--app-space-2);
-  border-radius: var(--app-radius-md);
-  color: var(--app-ink);
+  gap: 2px 12px;
+  padding: 10px 12px;
+  border-radius: var(--app-radius-lg);
   text-decoration: none;
+  color: var(--kx-ink);
+  transition: background var(--app-motion-instant) var(--kx-ease);
 }
-.hit + .hit { margin-block-start: var(--app-space-1); }
-.hit:hover { background: var(--app-hover); }
-.hit[aria-selected="true"] {
-  background: var(--app-selected);
-}
-.open-hint { color: var(--app-ink); font-weight: 600; }
-.open-hint kbd { background: var(--app-ink); color: var(--app-surface); }
-.hit-icon { grid-row: 1/3; color: var(--app-ink-2); }
-.hit-name { grid-column: 2; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
-.hit[aria-selected="true"] .hit-name { font-weight: 600; }
+.hit:hover { background: var(--kx-hover); }
+.hit[aria-selected=true] { background: var(--kx-on); }
+.hit > :not(.hit-name, .hit-meta) { grid-row: 1 / 3; }
+.hit-icon { color: var(--kx-jade); }
+.hit-name, .hit-meta { grid-column: 2; }
+.hit-name, .hit-meta span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hit-name { grid-row: 1; font-weight: 500; }
 .hit-meta {
-  grid-column: 2;
+  grid-row: 2;
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--app-space-2);
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
-  overflow-wrap: anywhere;
+  gap: 8px;
+  color: var(--kx-note);
+  font: 400 var(--app-text-xs)/18px var(--kx-font);
 }
-.hit-meta > * { min-width: 0; }
-.hit :deep(.access-level) { grid-row: 1/3; grid-column: 3; }
-.hit mark { color: var(--app-ink); background: var(--app-selected); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
-.pending { display: grid; gap: var(--app-space-3); padding: var(--app-space-4) var(--app-space-3); }
-.pending span { height: 18px; width: 45%; }
-.pending span:nth-child(2) { width: 64%; }
-.notice {
-  margin: 0;
-  padding: var(--app-space-6) var(--app-space-4);
-  text-align: center;
-  color: var(--app-ink-2);
-  font-size: var(--app-text-base);
-}
-.notice button {
-  min-height: 32px;
-  margin-inline-start: var(--app-space-1);
-  color: var(--app-ink);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.palette .more {
-  width: calc(100% - var(--app-space-4));
-  min-height: 32px;
-  margin: var(--app-space-1) var(--app-space-2) var(--app-space-2);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-md);
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
-}
-.more:hover { background: var(--app-hover); color: var(--app-ink); }
+.hit-meta time { flex: none; }
+.hit-arrow { color: var(--kx-sub); }
+mark { background: none; font-weight: 700; color: inherit; }
+.more { width: 100%; margin-top: 8px; }
 .more:disabled { opacity: .6; cursor: default; }
-footer, footer span { display: flex; align-items: center; gap: var(--app-space-1); }
-footer {
-  flex: none;
-  flex-wrap: wrap;
-  gap: var(--app-space-4);
-  padding: var(--app-space-2) var(--app-space-4);
-  border-top: 1px solid var(--app-line);
-  background: var(--app-sidebar);
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
+.notice {
+  box-sizing: border-box;
+  min-height: 168px;
+  margin: 0;
+  padding: 24px 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+  color: var(--kx-sub);
 }
-@media (max-width: 720px) {
-  .field { padding-inline: var(--app-space-2); gap: var(--app-space-1); }
-  .field input { font-size: var(--app-text-base); }
-  .field button, .notice button, .palette .more { min-height: 44px; }
-  .field button { min-width: 44px; }
-  .field .submit { padding-inline: var(--app-space-2); }
-  .dismiss kbd, footer { display: none; }
-  .dismiss span { display: block; font-size: var(--app-text-base); color: var(--app-ink); }
-  .search-options { padding-inline: 0; }
-  .scopes button span { display: none; }
+.pending { display: grid; gap: 8px; }
+.app-skeleton { height: 56px; border-radius: var(--app-radius-lg); }
+footer, footer span { display: flex; align-items: center; gap: 6px; }
+footer {
+  padding: 12px 20px;
+  border-top: 1px solid var(--kx-line);
+  justify-content: space-between;
+  color: var(--kx-note);
+  font: 400 var(--app-text-xs)/18px var(--kx-font);
+}
+.open-hint { color: var(--kx-jade); }
+kbd {
+  box-sizing: border-box;
+  height: 20px;
+  padding: 0 5px;
+  border: 1px solid var(--kx-edge);
+  border-radius: var(--app-radius-xs);
+  font: 400 var(--app-text-xs)/18px var(--kx-font);
+}
+@media (max-width: 720px), (pointer: coarse) {
+  footer, .dismiss kbd { display: none; }
+  .dismiss span { display: inline; }
+  .field { gap: 4px; padding-inline: 12px; }
+  .field button, .more, .notice button { min-height: 44px; min-width: 44px; }
+  .hit { grid-template-columns: 18px minmax(0,1fr) auto; column-gap: 8px; padding-inline: 8px; }
+  .hit-arrow { display: none; }
 }
 </style>

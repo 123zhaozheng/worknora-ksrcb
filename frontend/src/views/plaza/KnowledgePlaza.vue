@@ -6,7 +6,7 @@ import { useI18n } from 'vue-i18n'
 import { bankSpace, PLAZA_CATEGORIES, type AccessLevel, type LibraryQuery, type LibrarySummary } from '@/api/bankSpace'
 import { useAuthStore } from '@/stores/auth'
 import AccessLevelTag from '@/components/bank/AccessLevelTag.vue'
-import StatusBadge from '@/components/bank/StatusBadge.vue'
+import ShelfIllustration from '@/components/bank/ShelfIllustration.vue'
 import EmptyState from '@/components/EmptyState.vue'
 import LibraryViewSwitch from '@/views/spaces/LibraryViewSwitch.vue'
 import { formatUpdated, visibleLibrary } from '@/views/spaces/libraryDisplay'
@@ -127,10 +127,15 @@ const firstUse = computed(() => emptyPlaza.value && !loading.value && !failed.va
   !filtered.value && !levels.value.length && !total.value)
 const noMatches = computed(() => !loading.value && !failed.value && !visible.value.length &&
   (filtered.value || !!levels.value.length))
+const filter = ref<InstanceType<typeof FilterPopover>>()
+const activeFilters = computed(() => [category.value, ...levels.value.map(l => t('bankSpace.level.' + l))].filter(Boolean).join('、'))
+function clearFilters() {
+  filterModel.value = { category: '', level: [], sort: sort.value }
+}
 const filterGroups = computed<FilterGroup[]>(() => [
   { key: 'category', label: t('bankShare.filter.category'), type: 'single',
     options: ['', ...PLAZA_CATEGORIES].map(c => ({ value: c, label: c || t('bankHome.plaza.allCategories'), count: countOf(c) ?? undefined })) },
-  { key: 'level', label: t('bankShare.filter.level'), type: 'multi',
+  { key: 'level', label: t('bankHome.plaza.pageLevel'), type: 'multi',
     options: LEVELS.filter(l => l !== 'manage' || items.value.some(kb => kb.my_level === 'manage')).map(l => ({ value: l, label: t(`bankSpace.level.${l}`),
       count: items.value.length >= total.value ? items.value.filter(kb => kb.my_level === l).length : undefined })) },
   { key: 'sort', label: t('bankShare.filter.sort'), type: 'single', required: true, neutral: true,
@@ -176,11 +181,17 @@ const pickerEmptyText = computed(() => {
 })
 
 let pickerRequest: AbortController | undefined
+let pickerOpener: HTMLElement | undefined
+function restorePickerFocus() {
+  if (!picker.value && pickerOpener?.isConnected) pickerOpener.focus({ preventScroll: true })
+  pickerOpener = undefined
+}
 watch([() => auth.currentUserId, () => auth.effectiveTenantId], () => { picker.value = false })
 watch(picker, open => { if (!open) pickerRequest?.abort() })
 onBeforeUnmount(() => pickerRequest?.abort())
 
-async function openPicker() {
+async function openPicker(event?: MouseEvent) {
+  if (!picker.value && event?.currentTarget && event.currentTarget instanceof HTMLElement) pickerOpener = event.currentTarget
   pickerRequest?.abort()
   const request = pickerRequest = new AbortController()
   picker.value = true
@@ -215,16 +226,33 @@ function onPickerConfirm() {
   <main class="plaza" aria-labelledby="plaza-title">
     <div class="plaza__inner">
       <header class="plaza__head">
-        <h1 id="plaza-title" class="plaza__title">{{ t('bankHome.plaza.title') }}<span v-if="!loading && !failed && total" class="plaza__count" :aria-label="t('bankHome.spaces.total', { count: levels.length ? visible.length : total })">{{ levels.length ? visible.length : total }}</span></h1>
-        <div v-if="!firstUse" class="plaza__actions">
-          <ListSearch v-model="q" class="plaza__search" :placeholder="t('bankHome.plaza.searchPlaceholder')" @update:model-value="onSearch" />
-          <FilterPopover v-model="filterModel" :groups="filterGroups" :defaults="{ category: '', sort: 'popular' }" />
-          <LibraryViewSwitch v-model="view" />
-          <t-button class="plaza__apply" :theme="noMatches || failed ? 'default' : 'primary'" :title="t('bankHome.plaza.apply')" :aria-label="t('bankHome.plaza.apply')" @click="openPicker">
-            <template #icon><KxzIcon name="upload" /></template><span class="plaza__apply-label">{{ t('bankShare.plazaPage.apply') }}</span>
-          </t-button>
-        </div>
+        <h1 id="plaza-title" class="plaza__title">
+          {{ t('bankHome.plaza.title') }}
+          <small v-if="!loading && !failed && total" class="plaza__count">
+            {{ levels.length ? t('bankHome.plaza.pageCount', { count: visible.length }) : total }}
+          </small>
+        </h1>
+        <t-button v-if="!firstUse" class="plaza__apply" :theme="noMatches || failed ? 'default' : 'primary'"
+          :title="t('bankHome.plaza.apply')" :aria-label="t('bankHome.plaza.apply')" @click="openPicker">
+          <template #icon><KxzIcon name="upload" size="16px" /></template>{{ t('bankShare.plazaPage.apply') }}
+        </t-button>
       </header>
+
+      <div v-if="!firstUse" class="plaza__actions">
+        <button class="plaza__sort" type="button" aria-haspopup="dialog"
+          :aria-label="t('bankHome.spaces.sortLabel') + '：' + t('bankHome.spaces.sort.' + sort)" @click="filter?.show()">
+          <KxzIcon name="arrow-up-down-1" size="16px" />
+          {{ t('bankHome.spaces.sort.' + sort) }}
+          <KxzIcon name="chevron-down" size="14px" />
+        </button>
+        <button v-if="activeFilters" type="button" class="plaza__summary" @click="clearFilters"
+          :aria-label="t('bankHome.plaza.clearFilters') + '：' + activeFilters" :title="activeFilters">
+          <span>{{ activeFilters }}</span><KxzIcon name="close" size="14px" />
+        </button>
+        <ListSearch v-model="q" class="plaza__search" :placeholder="t('bankHome.plaza.searchPlaceholder')" @update:model-value="onSearch" />
+        <FilterPopover ref="filter" v-model="filterModel" variant="plaza" :groups="filterGroups" :defaults="{ category: '', sort: 'popular' }" />
+        <LibraryViewSwitch v-model="view" />
+      </div>
 
       <div v-if="loading && view === 'list'" class="plaza__table" role="status" :aria-label="t('bankAdmin.common.loading')">
         <div v-for="n in 5" :key="n" class="plaza__sk-row" aria-hidden="true">
@@ -239,17 +267,20 @@ function onPickerConfirm() {
       <EmptyState v-else-if="failed" class="empty" role="alert" icon="error-circle" :title="t('bankHome.state.loadFailed')">
         <t-button variant="outline" @click="load">{{ t('bankHome.state.retry') }}</t-button>
       </EmptyState>
-      <EmptyState v-else-if="firstUse" class="empty empty--first" icon="plaza"
-        :title="t('bankShare.plazaPage.empty')" :description="t('bankHome.plaza.applyCardDesc')">
+      <section v-else-if="firstUse" class="empty empty--first">
+        <ShelfIllustration />
+        <h2>{{ t('bankShare.plazaPage.empty') }}</h2>
+        <p>{{ t('bankHome.plaza.applyCardDesc') }}</p>
         <t-button class="plaza__apply" theme="primary" @click="openPicker">
-          <template #icon><KxzIcon name="upload" /></template>{{ t('bankHome.plaza.apply') }}
+          <template #icon><KxzIcon name="upload" size="16px" /></template>{{ t('bankHome.plaza.apply') }}
         </t-button>
-      </EmptyState>
-      <EmptyState v-else-if="!visible.length" class="empty"
-        :icon="q.trim() ? 'search' : category ? CATEGORY_ICON[category] || 'layers' : levels.length ? 'filter' : 'plaza'"
-        :title="q.trim() ? t('bankShare.list.emptySearch') : category ? t('bankShare.plazaPage.emptyCategory', { name: category }) : levels.length ? t('bankShare.filter.empty') : t('bankShare.plazaPage.empty')">
+      </section>
+      <section v-else-if="!visible.length" class="empty" role="status">
+        <ShelfIllustration search />
+        <h2>{{ q.trim() ? t('bankShare.list.emptySearch') : category ? t('bankShare.plazaPage.emptyCategory', { name: category }) : levels.length ? t('bankShare.filter.empty') : t('bankShare.plazaPage.empty') }}</h2>
+        <p v-if="q.trim()">{{ t('bankHome.spaces.emptySearchHint') }}</p>
         <t-button v-if="noMatches" theme="primary" @click="showAll">{{ t('bankHome.plaza.showAll') }}</t-button>
-      </EmptyState>
+      </section>
       <div v-else-if="view === 'list'" class="plaza__table" role="table" :aria-label="t('bankHome.plaza.title')">
         <div class="p-row p-row--head" role="row">
           <span role="columnheader">{{ t('bankHome.spaces.columns.name') }}</span>
@@ -261,9 +292,9 @@ function onPickerConfirm() {
         <div role="rowgroup">
           <div v-for="kb in visible" :key="kb.kb_id" class="p-row p-row--data" role="row">
             <div class="p-name" role="cell">
-              <span class="plaza__glyph" aria-hidden="true"><KxzIcon :name="CATEGORY_ICON[kb.category || ''] || 'book-open'" size="16px" /></span>
+              <span class="plaza__glyph" aria-hidden="true"><KxzIcon :name="CATEGORY_ICON[kb.category || ''] || 'book-open'" size="18px" /></span>
               <div class="p-name__text">
-                <RouterLink class="p-title" :to="{ name: 'knowledgeBaseDetail', params: { kbId: kb.kb_id } }">{{ kb.name }}</RouterLink>
+                <RouterLink class="p-title" :title="kb.name" :to="{ name: 'knowledgeBaseDetail', params: { kbId: kb.kb_id } }">{{ kb.name }}</RouterLink>
                 <small v-if="kb.description" class="p-desc" :title="kb.description">{{ kb.description }}</small>
                 <small v-else-if="kb.owner?.department_name || kb.owner?.name" class="p-desc">{{ kb.owner?.department_name || kb.owner?.name }}</small>
                 <small class="p-compact">{{ kb.category || '其他' }} · {{ t('bankHome.spaces.documents', { count: kb.document_count ?? 0 }) }} · {{ formatUpdated(kb.updated_at, t) }}</small>
@@ -271,8 +302,8 @@ function onPickerConfirm() {
             </div>
             <span class="p-cat" role="cell"><span class="card__cat">{{ kb.category || '其他' }}</span></span>
             <span class="p-status" role="cell">
-              <AccessLevelTag :level="kb.my_level" hint />
-              <StatusBadge v-if="kb.classified" label="按文档定级" tone="idle" />
+              <AccessLevelTag :level="kb.my_level" exact hint />
+              <small v-if="kb.classified" class="classified">按文档定级</small>
             </span>
             <span class="p-num" role="cell">{{ kb.document_count ?? 0 }}</span>
             <time class="p-time" role="cell" :datetime="kb.updated_at">{{ formatUpdated(kb.updated_at, t) }}</time>
@@ -283,9 +314,9 @@ function onPickerConfirm() {
         <li v-for="kb in visible" :key="kb.kb_id" class="card">
           <RouterLink class="card__main" :to="{ name: 'knowledgeBaseDetail', params: { kbId: kb.kb_id } }">
             <span class="card__top">
-              <span class="plaza__glyph" aria-hidden="true"><KxzIcon :name="CATEGORY_ICON[kb.category || ''] || 'book-open'" size="16px" /></span>
+              <span class="plaza__glyph" aria-hidden="true"><KxzIcon :name="CATEGORY_ICON[kb.category || ''] || 'book-open'" size="18px" /></span>
               <strong class="card__title" :title="kb.name">{{ kb.name }}</strong>
-              <KxzIcon name="arrow-right" size="14px" />
+              <KxzIcon name="arrow-right" size="16px" />
             </span>
             <span class="card__meta">{{ meta(kb) }} · {{ formatUpdated(kb.updated_at, t) }}更新</span>
           </RouterLink>
@@ -294,10 +325,16 @@ function onPickerConfirm() {
               <span>{{ file.title || file.file_name }}</span><time>{{ formatUpdated(file.updated_at, t) }}</time>
             </RouterLink>
           </div>
-          <div v-else-if="kb.my_level === 'search_only' || previews[kb.kb_id] === null || kb.description" class="card__desc">{{ kb.my_level === 'search_only' ? t('bankShare.plazaPage.searchOnly') : previews[kb.kb_id] === null ? '预览暂不可用，打开知识库查看' : kb.description }}</div>
+          <div v-else class="card__desc">
+            <template v-if="kb.my_level === 'search_only'">
+              <KxzIcon name="lock-on" size="16px" /> {{ t('bankShare.plazaPage.searchOnly') }}
+            </template>
+            <template v-else-if="previews[kb.kb_id] === null">预览暂不可用，打开知识库查看</template>
+            <template v-else>{{ kb.description }}</template>
+          </div>
           <div class="card__foot">
-            <AccessLevelTag :level="kb.my_level" hint />
-            <StatusBadge v-if="kb.classified" label="按文档定级" />
+            <AccessLevelTag :level="kb.my_level" exact hint />
+            <small v-if="kb.classified" class="classified">按文档定级</small>
             <span class="card__cat">{{ kb.category || '其他' }}</span>
           </div>
         </li>
@@ -307,10 +344,11 @@ function onPickerConfirm() {
         :page-size="PAGE_SIZE" :show-page-size="false" size="small" @current-change="onPage" />
     </div>
 
-    <t-dialog attach="body" placement="center" role="dialog" aria-modal="true" :aria-label="t('bankHome.plaza.pickerTitle')" v-model:visible="picker" :header="t('bankHome.plaza.pickerTitle')" width="min(var(--app-dialog-md), 94vw)"
+    <t-dialog class="plaza-picker-context" attach="body" placement="center" role="dialog" aria-modal="true" :aria-label="t('bankHome.plaza.pickerTitle')" v-model:visible="picker" :header="t('bankHome.plaza.pickerTitle')" width="min(520px, 94vw)"
+      dialog-class-name="plaza-picker" @closed="restorePickerFocus"
       :confirm-btn="{ content: pickerConfirmLabel, disabled: pickerConfirmDisabled }" :cancel-btn="{ content: t('bankHome.plaza.pickerCancel') }"
       @confirm="onPickerConfirm">
-      <p class="picker__desc">{{ t('bankShare.dialog.modes.plaza.caption') }}</p>
+      <p class="picker__desc">{{ t('bankHome.plaza.pickerDesc') }}</p>
       <t-skeleton v-if="pickerLoading" :row-col="[1, 1, 1]" animation="flashed" />
       <div v-else-if="pickerFailed" class="picker__state" role="alert">
         <span>{{ t('bankHome.state.loadFailed') }}</span>
@@ -318,7 +356,7 @@ function onPickerConfirm() {
       </div>
       <p v-else-if="!hasEligible" class="picker__state">{{ pickerEmptyText }}</p>
       <t-radio-group v-else v-model="chosen" class="picker__list">
-        <t-radio v-for="kb in mine" :key="kb.kb_id" :value="kb.kb_id" :disabled="!eligible(kb)" class="picker__item">
+        <t-radio v-for="kb in mine" :key="kb.kb_id" :value="kb.kb_id" :disabled="!eligible(kb)" class="picker__item" :class="{ selected: chosen === kb.kb_id }">
           <span class="picker__name">{{ kb.name }}</span>
           <small v-if="!eligible(kb)">{{ t(`bankHome.plaza.pickerState.${kb.share_state.plaza === 'published' ? 'published' : 'pending'}`) }}</small>
           <small v-else>{{ t('bankHome.spaces.documents', { count: kb.document_count ?? 0 }) }}</small>
@@ -329,78 +367,212 @@ function onPickerConfirm() {
 </template>
 
 <style scoped>
-.plaza{box-sizing:border-box;flex:1;min-height:0;min-width:0;overflow:auto;scroll-padding-top:44px;padding:0 var(--app-page-pad) 24px;background:var(--app-bg);color:var(--app-ink)}
-.plaza__inner{max-width:1200px;margin:0 auto;container:plaza-space / inline-size}
-.plaza__head{padding-top:24px;display:flex;align-items:center;justify-content:space-between;gap:12px 16px;flex-wrap:wrap;margin-bottom:16px}
-.plaza__title{display:flex;align-items:baseline;gap:8px;min-width:0;margin:0;font-size:var(--app-page-title);font-weight:600;line-height:28px}
-.plaza__count{color:var(--app-ink-2);font-size:var(--app-text-sm);font-weight:500;font-variant-numeric:tabular-nums}
-.plaza__actions{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%}
-.plaza__apply{flex:none}
-.empty{padding-block:48px}
-.empty :deep(.wk-empty-state__icon){inline-size:var(--app-space-8);block-size:var(--app-space-8);font-size:var(--app-space-8)}
-.empty :deep(.wk-empty-state__title){font-size:var(--app-text-lg)}
-.empty--first :deep(.wk-empty-state__desc){max-inline-size:30em}
-.plaza__table{background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-lg)}
-.p-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(84px,14%) minmax(144px,20%) 56px 96px;align-items:center;gap:12px;min-height:56px;padding:8px 12px;box-sizing:border-box;border-bottom:1px solid var(--app-line)}
-.p-row--head{position:sticky;top:0;z-index:1;min-height:36px;padding-block:0;color:var(--app-ink-2);background:var(--app-sidebar);font-size:var(--app-text-sm);font-weight:500}
-.p-row--data:last-child{border-bottom:0}
-.p-row--data:hover{background:var(--app-hover)}
-.p-name{display:flex;align-items:center;gap:8px;min-width:0}
-.p-name__text{display:grid;gap:4px;min-width:0}
-.p-title{justify-self:start;max-width:100%;color:var(--app-ink);font-size:var(--app-text-base);font-weight:500;line-height:22px;text-decoration:none;overflow-wrap:anywhere}
-.p-title:hover{text-decoration:underline;text-underline-offset:3px}
-.p-name small{color:var(--app-ink-2);font-size:var(--app-text-sm);line-height:20px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.p-compact{display:none}
-.p-status{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.p-num,.p-time{text-align:right;color:var(--app-ink-2);font-size:var(--app-text-sm);font-variant-numeric:tabular-nums;white-space:nowrap}
-.plaza__glyph{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:var(--app-radius-sm);background:var(--app-sidebar);color:var(--app-ink-2)}
-.plaza__sk-row{display:flex;align-items:center;gap:12px;min-height:56px;padding:0 12px;border-bottom:1px solid var(--app-line)}
-.plaza__sk-row:last-child{border-bottom:0}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:12px;margin:0;padding:0;list-style:none;align-items:stretch}
-.card{display:flex;flex-direction:column;min-width:0;background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-lg)}
-.card:hover,.card:focus-within{border-color:var(--app-line-strong)}
-.card--skeleton{display:grid;gap:8px;align-content:start;min-height:152px;padding:16px;box-sizing:border-box}
-.sk-icon{display:block;width:36px;height:36px;border-radius:var(--app-radius-lg);margin-bottom:4px}
-.sk-line{display:block;width:44%;height:12px}
-.sk-line--long{width:80%}
-.sk-line--short{width:36%;height:8px}
-.card__main{display:grid;gap:8px;min-width:0;padding:16px 16px 8px;color:inherit;text-decoration:none}
-.card__top{display:flex;align-items:center;gap:8px;min-width:0}
-.card__top > .t-icon{margin-left:auto;flex:none;color:var(--app-ink-2)}
-.card__title{min-width:0;font-size:var(--app-text-label, 15px);font-weight:600;line-height:22px;overflow-wrap:anywhere}
-.card__desc,.preview{padding:0 16px 8px;font-size:var(--app-text-sm);line-height:20px;color:var(--app-ink-2)}
-.preview a{display:flex;gap:8px;align-items:baseline;min-height:28px;color:inherit;text-decoration:none}
-.preview a:hover{color:var(--app-ink);text-decoration:underline;text-underline-offset:3px}
-.preview time{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
-.preview span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.card__desc{overflow-wrap:anywhere}
-.card__meta{color:var(--app-ink-2);font-size:var(--app-text-xs);line-height:18px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
-.card__foot{margin-top:auto;display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:40px;padding:4px 16px 8px;box-sizing:border-box}
-.card__cat{display:inline-flex;padding:2px 6px;border-radius:var(--app-radius-xs);background:var(--app-sidebar);color:var(--app-ink-2);font-size:var(--app-text-xs);line-height:18px}
-.card__foot .card__cat{margin-left:auto}
-.plaza__pager{margin-top:16px}
-.picker__desc{margin:0 0 12px;color:var(--app-ink-2);font-size:var(--app-text-sm);line-height:20px}
-.picker__state{margin:8px 0;color:var(--app-ink-2)}
-.picker__list{display:grid;gap:4px;max-height:320px;overflow:auto;width:100%}
-.picker__item{display:flex;align-items:center;min-height:40px;padding:4px 8px;border-radius:var(--app-radius-sm)}
-.picker__item:hover{background:var(--app-hover)}
-.picker__item :deep(.t-radio__label){min-width:0;flex:1;display:flex;align-items:baseline;gap:12px}
-.picker__name{min-width:0;flex:1;font-weight:500;white-space:normal;overflow-wrap:anywhere}
-.picker__item small{flex:none;color:var(--app-ink-2);font-size:var(--app-text-sm);font-variant-numeric:tabular-nums}
-.plaza :is(a,button):focus-visible{outline:2px solid var(--app-focus-border);outline-offset:2px}
-@container plaza-space (max-width:680px){
-  .p-row{grid-template-columns:minmax(0,1fr) auto;gap:8px}
-  .p-cat,.p-num,.p-time,.p-desc{display:none}
-  .p-compact{display:block}
+.plaza {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  scroll-padding-top: 44px;
+  background: var(--kx-bg);
+  color: var(--kx-ink);
+  font: 400 var(--app-text-base)/22px var(--kx-font);
 }
-@media(max-width:720px){
-  .plaza{padding:0 16px 16px;scroll-padding-top:8px}
-  .plaza__head{padding-top:16px}
-  .plaza__actions{flex:1 1 100%;--app-control-h:44px;flex-wrap:wrap}
-  .plaza__search{flex:1 1 100%;width:auto}
-  .plaza__apply{height:44px}
-  .p-row--head{display:none}
-  .p-row--data{grid-template-columns:minmax(0,1fr)}
-  .p-status{padding-left:36px}
+.plaza__inner { max-width: 1248px; margin: 0 auto; padding: 32px; box-sizing: border-box; }
+.plaza__head, .plaza__actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.plaza__head { justify-content: space-between; }
+.plaza__title { display: flex; align-items: baseline; gap: 12px; margin: 0; font: 600 var(--app-text-4xl)/32px var(--kx-font); }
+.plaza__count { color: var(--kx-sub); font: 500 var(--app-text-base)/20px var(--kx-font); font-variant-numeric: tabular-nums; }
+.plaza .plaza__apply { height: 36px; padding-inline: 12px; border-radius: var(--app-radius-lg); transition: transform var(--app-motion-instant) var(--kx-ease); }
+.plaza .plaza__apply.t-button--theme-primary { color: var(--kx-paper); background: var(--kx-ink); border-color: var(--kx-ink); }
+.plaza .plaza__apply.t-button--theme-default { color: var(--kx-ink); background: var(--kx-paper); border-color: var(--kx-edge); }
+@media (hover: hover) and (pointer: fine) {
+  .plaza .plaza__apply:hover { transform: translateY(-1px); }
 }
+.plaza .plaza__apply:active { transform: translateY(1px) scale(.985); transition-duration: var(--app-motion-press); }
+.plaza__actions { margin: 16px 0 12px; }
+.plaza .plaza__actions .library-view :deep(button.app-icon-button[aria-pressed=true]) {
+  border-radius: var(--app-radius-segment);
+  box-shadow: 0 1px 2px #10140b17;
+}
+.plaza__sort, .plaza__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  border: 0;
+  border-radius: var(--app-radius-sm);
+  background: transparent;
+  color: var(--kx-sub);
+  cursor: pointer;
+  padding-inline: 8px;
+  font: 400 var(--app-text-sm)/20px var(--kx-font);
+  transition: background-color var(--app-motion-instant) var(--kx-ease);
+}
+.plaza__sort { padding-inline-start: 0; }
+.plaza__sort:hover { background: var(--kx-hover); }
+.plaza__summary {
+  min-height: 28px;
+  min-width: 0;
+  max-width: 100%;
+  background: var(--kx-on);
+  color: var(--kx-jade);
+  border-radius: var(--app-radius-lg);
+  font: 500 var(--app-text-xs)/18px var(--kx-font);
+}
+.plaza__summary span { text-overflow: ellipsis; overflow: hidden; white-space: nowrap; }
+.plaza .plaza__search {
+  margin-left: auto;
+  width: 256px;
+  height: 36px;
+  padding-inline: 12px;
+  border: 1px solid var(--kx-edge);
+  border-radius: var(--app-radius-lg);
+}
+.plaza .plaza__search :deep(input) { font: 400 var(--app-text-base)/22px var(--kx-font); }
+.plaza .plaza__search:focus-within { border-color: var(--kx-key); box-shadow: 0 0 0 3px #285ca820; }
+:global([theme-mode=dark] .plaza .plaza__search:focus-within) { box-shadow: 0 0 0 3px #9dbdff38; }
+.plaza :is(button, a):focus-visible { outline: 2px solid var(--kx-key); outline-offset: 2px; }
+.empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  min-height: min(62vh,560px);
+  text-align: center;
+}
+.empty h2 { margin: 16px 0 0; font: 600 var(--app-text-lg)/24px var(--kx-font); }
+.empty p { margin: 8px 0 0; color: var(--kx-sub); max-width: 30em; }
+.empty .t-button { margin-top: 20px; }
+.plaza__table, .card { background: var(--kx-paper); border: 1px solid var(--kx-line); border-radius: var(--app-radius-xl); }
+.p-row {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(84px,14%) minmax(156px,20%) 56px 96px;
+  align-items: center;
+  gap: 12px;
+  min-height: 68px;
+  padding: 10px 16px;
+  box-sizing: border-box;
+}
+.p-row--head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  min-height: 36px;
+  padding-block: 0;
+  border-radius: var(--app-radius-xl) var(--app-radius-xl) 0 0;
+  background: var(--kx-paper);
+  color: var(--kx-note);
+  font: 500 var(--app-text-xs)/18px var(--kx-font);
+}
+.p-row--data { position: relative; border-top: 1px solid var(--kx-line); transition: background-color var(--app-motion-instant) var(--kx-ease); }
+.p-row--data:last-child { border-radius: 0 0 var(--app-radius-xl) var(--app-radius-xl); }
+.p-row--data:hover { background: var(--kx-hover); }
+.p-name { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.p-name__text { display: grid; gap: 2px; min-width: 0; }
+.p-title { justify-self: start; max-width: 100%; color: var(--kx-ink); font-weight: 500; text-decoration: none; overflow-wrap: anywhere; }
+.p-title::after { content: ''; position: absolute; inset: 0; }
+.plaza .p-title:focus-visible { outline: none; }
+.p-title:focus-visible::after { outline: 2px solid var(--kx-key); outline-offset: -2px; }
+.p-name small, .card__desc, .preview, .card__meta {
+  color: var(--kx-sub);
+  font: 400 var(--app-text-sm)/20px var(--kx-font);
+  overflow-wrap: anywhere;
+}
+.p-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.p-compact { display: none; }
+.p-status, .card__foot { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.classified, .card__cat { font: 400 var(--app-text-xs)/18px var(--kx-font); color: var(--kx-note); }
+.p-num, .p-time { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.p-row--data :is(.p-num, .p-time) { color: var(--kx-sub); font-size: var(--app-text-sm); }
+.plaza__glyph {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--kx-line);
+  border-radius: var(--app-radius-lg);
+  color: var(--kx-jade);
+}
+.plaza__sk-row { display: flex; align-items: center; gap: 12px; min-height: 68px; padding-inline: 16px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%,300px),1fr)); gap: 16px; margin: 0; padding: 0; list-style: none; }
+.card { display: flex; flex-direction: column; min-width: 0; padding: 16px; }
+.card--skeleton { display: grid; gap: 8px; align-content: start; min-height: 228px; }
+.sk-icon { width: 32px; height: 32px; border-radius: var(--app-radius-lg); }
+.sk-line { width: 44%; height: 12px; border-radius: var(--app-radius-sm); }
+.sk-line--long { width: 80%; }
+.sk-line--short { width: 36%; }
+.card__main { display: grid; gap: 8px; min-width: 0; color: inherit; text-decoration: none; }
+.card__top { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.card__top > .t-icon { margin-left: auto; flex: none; color: var(--kx-sub); }
+.card__title { min-width: 0; font: 600 var(--app-text-label)/22px var(--kx-font); overflow-wrap: anywhere; }
+.card__desc, .preview { box-sizing: border-box; min-height: 104px; padding-block: 10px; }
+.card__desc :deep(svg) { vertical-align: middle; }
+.card__foot { margin-top: auto; border-top: 1px solid var(--kx-line); padding-top: 12px; }
+.card__cat { display: inline-flex; padding: 2px 6px; border-radius: var(--app-radius-xs); background: var(--kx-side); }
+.card__foot .card__cat { margin-left: auto; }
+.preview a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  text-decoration: none;
+  color: inherit;
+}
+.preview a span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview time { margin-left: auto; flex: none; color: var(--kx-note); font-size: var(--app-text-xs); font-variant-numeric: tabular-nums; }
+.preview a, .card__title { transition: color var(--app-motion-instant) var(--kx-ease); }
+.preview a:hover, .card__main:hover .card__title { color: var(--kx-jade); text-decoration: underline; text-underline-offset: 3px; }
+.plaza__pager { justify-content: flex-end; margin-top: 16px; }
+.plaza__pager :deep(.t-pagination__number) { min-width: 32px; height: 32px; border-radius: var(--app-radius-sm); }
+.picker__desc { margin: 12px 0 16px; color: var(--kx-sub); font-size: var(--app-text-base); line-height: 22px; }
+.picker__state { margin: 8px 0; color: var(--kx-sub); }
+.picker__list { display: grid; max-height: 320px; overflow: auto; width: 100%; border: 1px solid var(--kx-line); border-radius: var(--app-radius-lg); }
+.picker__list .picker__item { display: flex; align-items: center; min-height: 48px; padding: 0 12px; gap: 12px; margin: 0; }
+.picker__item:hover { background: var(--kx-hover); }
+.picker__item.selected { background: var(--kx-on); }
+.picker__item :deep(.t-radio__input) { width: 16px; height: 16px; box-sizing: border-box; }
+.picker__item :deep(.t-radio__label) { min-width: 0; flex: 1; display: flex; align-items: baseline; gap: 12px; margin: 0; }
+.picker__name { min-width: 0; flex: 1; font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
+.picker__item small { flex: none; color: var(--kx-sub); font: 400 var(--app-text-sm)/20px var(--kx-font); font-variant-numeric: tabular-nums; }
+@media (max-width: 1180px) { .plaza__inner { padding: 24px; } }
+@media (max-width: 1023px) {
+  .plaza__inner { padding-inline: 16px; }
+  .plaza__actions { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; }
+  .plaza__summary { order: 1; grid-column: 1 / -1; justify-self: start; }
+  .plaza .plaza__search { width: min(256px, 100%); }
+  .p-row { grid-template-columns: minmax(0,1fr) auto; }
+  .p-num, .p-time, .p-cat { display: none; }
+  .p-compact { display: block; }
+  .p-status { flex-direction: column; align-items: flex-start; gap: 2px; }
+}
+@media (max-width: 720px) {
+  .plaza__actions { grid-template-columns: minmax(0,1fr) auto auto; }
+  .plaza__sort { padding-inline: 0; gap: 4px; }
+  .plaza .plaza__search { width: 100%; grid-column: 1 / -1; grid-row: 1; }
+  .plaza__title { font-size: var(--app-text-2xl); }
+  .p-row { padding-inline: 8px; }
+  .p-name { gap: 6px; }
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .plaza .library-view { padding-block: 1px; }
+  .plaza .plaza__search, .plaza .plaza__apply, .plaza__sort, .plaza__summary, .preview a { min-height: 44px; }
+}
+</style>
+
+<style>
+.plaza-picker-context .t-dialog__mask { background: #17191452; }
+.plaza-picker-context .t-dialog__position.t-dialog--center > .t-dialog.plaza-picker {
+  --dialog-in-y: 6px;
+  max-height: calc(100vh - 32px);
+  padding: 24px;
+  border: 1px solid var(--kx-edge);
+  border-radius: var(--app-radius-overlay);
+}
+.plaza-picker .t-dialog__header { font: 600 var(--app-text-2xl)/28px var(--kx-font); }
+.plaza-picker .t-dialog__body { padding: 0; }
+.plaza-picker .t-dialog__footer { padding-top: 24px; }
+.plaza-picker .t-dialog__footer > div { display: flex; justify-content: flex-end; gap: 8px; }
+.plaza-picker .t-dialog__footer .t-button { margin: 0; }
 </style>

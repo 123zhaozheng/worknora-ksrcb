@@ -491,7 +491,7 @@ onBeforeUnmount(() => {
   <article class="provider-detail">
     <header class="detail-head">
       <div class="detail-identity">
-        <BankModelIcon :provider="connection.provider" :size="28" />
+        <BankModelIcon :provider="connection.provider" :size="24" />
         <div class="detail-identity__text">
           <div class="detail-identity__title">
             <h3>{{ displayLabel || connection.display_name.trim() || connection.provider }}</h3>
@@ -503,11 +503,10 @@ onBeforeUnmount(() => {
         <span>{{ connection.enabled
           ? $t('bankAdmin.modelService.providerDetail.enabled')
           : $t('bankAdmin.modelService.providerDetail.disabled') }}</span>
-        <t-switch role="switch" :aria-checked="connection.enabled"
-                :aria-disabled="!isEditable || !!saving || !!loading" :tabindex="!isEditable || !!saving || !!loading ? -1 : 0"
-                :value="connection.enabled" :loading="saving" :disabled="!isEditable || saving || loading"
+        <input class="config-switch" type="checkbox" role="switch"
+          :checked="connection.enabled" :disabled="!isEditable || saving || loading" :aria-busy="saving"
           :aria-label="toggleLabel(displayLabel || connection.display_name || connection.provider, connection.enabled)"
-          @change="toggleEnabled" />
+          @click.prevent="toggleEnabled(!connection.enabled)" />
       </div>
     </header>
 
@@ -726,6 +725,7 @@ onBeforeUnmount(() => {
   </article>
 </template>
 
+<style scoped src="../bank/configSwitch.css"></style>
 <style scoped>
 .provider-detail {
   container: provider-detail / inline-size;
@@ -758,7 +758,7 @@ onBeforeUnmount(() => {
 }
 
 .detail-head {
-  padding-block: var(--app-space-4);
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--app-line);
   justify-content: space-between;
   flex-wrap: wrap;
@@ -767,7 +767,7 @@ onBeforeUnmount(() => {
 
 .detail-identity {
   min-width: 0;
-  gap: var(--app-space-3);
+  gap: 8px;
 }
 
 .detail-identity__text {
@@ -777,8 +777,7 @@ onBeforeUnmount(() => {
 .detail-identity h3 {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: var(--app-text-lg);
-  font-weight: 600;
+  font: 600 16px/24px var(--kx-font);
 }
 
 .detail-identity__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--app-space-2); }
@@ -807,22 +806,22 @@ onBeforeUnmount(() => {
 
 .field {
   display: grid;
-  grid-template-columns: minmax(190px, 34%) minmax(0, 1fr);
+  grid-template-columns: minmax(180px, 30%) minmax(0, 1fr);
   align-items: center;
-  gap: var(--app-space-1) var(--app-space-5);
-  padding-block: var(--app-space-3);
+  gap: 4px 16px;
+  padding-block: 10px;
   border-bottom: 1px solid var(--app-line);
   min-width: 0;
 }
 .field-copy {
   display: grid;
   gap: 2px;
-  line-height: 1.4;
+  line-height: 22px;
 }
 .field-copy small,
 .key-status span {
   font-weight: 400;
-  font-size: var(--app-text-xs);
+  font: 400 13px/20px var(--kx-font);
   color: var(--app-ink-2);
 }
 .field > small { grid-column: 2; }
@@ -833,8 +832,7 @@ onBeforeUnmount(() => {
 .legacy-section h4 {
   margin: 0;
   color: var(--app-ink);
-  font-size: var(--app-text-base);
-  font-weight: 600;
+  font: 500 14px/22px var(--kx-font);
 }
 
 .field input,
@@ -845,7 +843,7 @@ onBeforeUnmount(() => {
   min-height: 36px;
   padding: 0 var(--app-space-3);
   border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
   background: var(--app-surface);
   color: var(--app-ink);
   font: inherit;
@@ -853,7 +851,7 @@ onBeforeUnmount(() => {
 
 .field input:disabled,
 .key-form input:disabled {
-  opacity: .65;
+  opacity: .46;
   cursor: not-allowed;
 }
 
@@ -895,7 +893,7 @@ onBeforeUnmount(() => {
   margin: 0;
   padding: var(--app-space-2) var(--app-space-3);
   border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-md);
+  border-radius: var(--app-radius-lg);
   background: var(--app-surface);
   color: var(--app-ink-2);
   font-size: var(--app-text-sm);
@@ -911,7 +909,7 @@ onBeforeUnmount(() => {
   padding-block: 4px;
   gap: var(--app-space-2);
   align-items: center;
-  background: var(--app-sidebar);
+  background: var(--kx-bg);
   color: var(--app-ink-2);
 }
 .notice--lock :deep(svg) { flex: none; }
@@ -940,7 +938,7 @@ onBeforeUnmount(() => {
 }
 
 .key-section {
-  padding-block: var(--app-space-3);
+  padding-block: 10px;
   border-bottom: 1px solid var(--app-line);
 }
 
@@ -1116,7 +1114,7 @@ onBeforeUnmount(() => {
 
 .connection-models {
   min-width: 0;
-  padding-block: var(--app-space-4);
+  padding: 20px 0 16px;
 }
 
 .danger-zone {
@@ -1168,7 +1166,4 @@ onBeforeUnmount(() => {
   }
 }
 
-.detail-toggle :deep(.t-switch.t-is-checked) {
-  background-color: var(--app-ink);
-}
 </style>

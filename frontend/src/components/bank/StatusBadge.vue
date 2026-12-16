@@ -6,6 +6,7 @@ const props = defineProps<{
   label: string
   tone?: Tone
   icon?: string
+  inline?: boolean
   kind?: 'status' | 'attribute'
 }>()
 const text = computed(() => props.label === '已失效' ? '已过期' : props.label)
@@ -22,12 +23,12 @@ const color = computed(() => attribute.value ? 'idle' : props.tone || tones[text
 const statusIcon = computed(() => {
   if (props.icon) return props.icon
   if (restrictedLevels.has(text.value)) return 'lock-on'
-  return color.value === 'ok' ? 'check' : undefined
+  return color.value === 'ok' && !props.inline ? 'check' : undefined
 })
 </script>
 
 <template>
-  <span class="status-badge" :data-tone="color" :data-kind="attribute ? 'attribute' : 'status'">
+  <span class="status-badge" :class="{ 'status-badge--inline': inline && !attribute }" :data-tone="color" :data-kind="attribute ? 'attribute' : 'status'">
     <KxzIcon v-if="statusIcon" :name="statusIcon" size="12px" aria-hidden="true" />
     <span v-else-if="!attribute" class="status-badge__dot" aria-hidden="true" />
     <span class="status-badge__label">{{ text }}</span>
@@ -76,4 +77,6 @@ const statusIcon = computed(() => {
   color: var(--app-status-danger);
   background: var(--app-status-danger-bg);
 }
+.status-badge.status-badge--inline { gap:6px; min-block-size:18px; padding:0; background:none; }
+.status-badge--inline .status-badge__dot { width:6px; height:6px; background:currentColor; }
 </style>

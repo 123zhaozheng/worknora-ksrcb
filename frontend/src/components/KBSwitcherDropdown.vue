@@ -3,9 +3,9 @@
     v-model:visible="visible"
     trigger="click"
     placement="bottom-left"
-    overlay-class-name="wk-popover"
+    overlay-class-name="wk-popover kb-switcher-pop"
     :overlay-style="{ padding: 0 }"
-    :overlay-inner-style="{ padding: 0 }"
+    :overlay-inner-style="{ padding: 0, marginBlock: '4px', width: 'min(320px, calc(100vw - 24px))' }"
   >
     <template #content>
       <div class="kb-switcher-card">
@@ -140,11 +140,9 @@ const handleSelect = (id: string): void => {
 
 <style scoped lang="less">
 .kb-switcher-card {
-  min-width: 220px;
-  max-width: min(320px, calc(100vw - var(--app-space-6)));
-  /* Mirror the info popover's cap so both header surfaces stay inside
-     the viewport on shorter laptops. */
-  max-height: min(60vh, 420px);
+  /* The popup skin adds a 1px border to both sides. */
+  max-height: min(calc(100vh - 18px), 358px);
+  box-sizing: border-box;
   display: flex;
   flex-direction: column;
   padding: var(--app-space-1);
@@ -164,7 +162,7 @@ const handleSelect = (id: string): void => {
   display: flex;
   align-items: center;
   gap: var(--app-space-2);
-  min-height: var(--app-control-h);
+  min-height: 40px;
   padding: var(--app-space-1) var(--app-space-2);
   border: none;
   border-radius: var(--app-radius-xs);

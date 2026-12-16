@@ -214,7 +214,7 @@ onBeforeUnmount(() => {
     :aria-label="answer?.generated_answer ? 'AI 归纳与原文摘答' : '原文摘答'" :aria-busy="pending" aria-live="polite">
     <div v-if="answer?.generated_answer" class="generated-answer" aria-label="AI 归纳">
       <details class="model-note">
-        <summary><strong>AI 归纳</strong> · 请核对原文</summary>
+        <summary><KxzIcon name="chat" size="16px" aria-hidden="true" /><strong>AI 归纳</strong> · 请核对原文</summary>
         由全行默认模型根据下方原文引用生成。
       </details>
       <p class="generated-text">{{ answer.generated_answer }}</p>
@@ -249,6 +249,7 @@ onBeforeUnmount(() => {
       <span class="quotation" :class="{ 'print-or-reader': answer?.generated_answer }">{{ citation.sentence }}</span>
       <AnswerSource :doc="doc" :citation="citation" :number="index + 1" @navigate="emit('navigate')">
         <template #reference="{ readable }">
+          <KxzIcon name="file" size="16px" aria-hidden="true" />
           <span class="source-number">来源 {{ index + 1 }}</span>
           <span class="source-name">{{ doc.title }}</span>
           <span v-if="readable">片段 {{ citation.chunk_index + 1 }}</span>
@@ -262,7 +263,10 @@ onBeforeUnmount(() => {
     <button v-if="answer?.outcome === 'none'" class="link" @click="emit('reset')">换个关键词</button>
     <div v-if="canFeedback" class="feedback" role="group" aria-label="回答反馈">
       <button v-for="choice in choices" :key="choice" :aria-pressed="answer?.feedback === choice" :disabled="saving"
-        @click="feedback(choice)">{{ choice }}</button>
+        @click="feedback(choice)">
+        <KxzIcon :name="choice === '有帮助' ? 'check-circle' : 'chat'" size="16px" aria-hidden="true" />
+        {{ choice }}
+      </button>
       <span v-if="feedbackFailed" role="alert">反馈未保存，请重试</span>
       <span v-else-if="answer?.feedback" role="status">反馈已保存</span>
     </div>
@@ -274,68 +278,53 @@ onBeforeUnmount(() => {
 @media print { .answer.restricted { display: none; } }
 .answer {
   position: relative;
-  margin-block-start: var(--app-space-3);
-  padding: var(--app-space-3) var(--app-space-4);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface);
-  font-size: var(--app-text-base);
-  line-height: 1.75;
+  margin: 0 8px;
   overflow-wrap: anywhere;
+  font: 400 var(--app-text-base)/22px var(--kx-font);
 }
 header, .feedback {
   display: flex;
-  align-items: baseline;
-  gap: var(--app-space-2);
+  align-items: center;
+  gap: 8px;
   flex-wrap: wrap;
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
+  color: var(--kx-note);
+  font: 400 var(--app-text-xs)/18px var(--kx-font);
 }
-strong { color: var(--app-ink); font-size: var(--app-text-base); font-weight: 600; }
-.generated-answer {
-  margin-block-end: var(--app-space-3);
-  padding: var(--app-space-3);
-  border-radius: var(--app-radius-md);
-  background: var(--app-sidebar);
-}
-.generated-text { margin: var(--app-space-2) 0 0; color: var(--app-ink); white-space: pre-wrap; }
-.claim, .notice, .warning, .feedback { margin: var(--app-space-2) 0 0; }
-.notice, .warning {
-  padding: var(--app-space-2);
-  border-radius: var(--app-radius-sm);
-  background: var(--app-sidebar);
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
-}
-.claim { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--app-space-1); }
-.quotation { color: var(--app-ink); }
-.model-note { color: var(--app-ink-2); font-size: var(--app-text-sm); }
-.model-note summary { width: fit-content; cursor: pointer; }
-.model-note summary:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
+strong { color: var(--kx-ink); font-weight: 600; }
+.generated-answer + header { margin-top: 20px; }
+.generated-text { margin: 12px 0 8px; white-space: pre-wrap; font: 400 var(--app-text-label)/26px var(--kx-font); }
+.claim, .notice, .warning { margin: 8px 0 0; }
+.feedback { margin-top: 12px; }
+.model-note, .notice, .warning { color: var(--kx-sub); font: 400 var(--app-text-sm)/20px var(--kx-font); }
+.warning { color: var(--kx-warn); }
+.claim { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px; }
+.model-note summary { display: flex; gap: 8px; align-items: center; width: fit-content; cursor: pointer; }
+.model-note summary:focus-visible { outline: 2px solid var(--kx-key); outline-offset: 2px; }
 /* The source button reveals the original quotation on hover, focus or tap.
    Preserve the full excerpt for screen readers and authorized print output. */
 @media screen {
   .print-or-reader { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
-.claim :deep(.answer-source) { min-width: 0; max-width: 100%; }
+.claim :deep(.answer-source) { width: 100%; min-width: 0; }
 .claim :deep(.reference) {
   display: inline-flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--app-space-2);
+  gap: 8px;
   margin: 0;
   min-height: 32px;
-  max-width: 100%;
-  padding-inline: var(--app-space-2);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-sm);
+  width: 100%;
+  padding: 12px;
+  font: 400 var(--app-text-xs)/18px var(--kx-font);
+  border: 1px solid var(--kx-line);
+  border-radius: var(--app-radius-lg);
   text-align: start;
-  background: var(--app-surface);
-  color: var(--app-ink-2);
+  background: var(--kx-paper);
+  color: var(--kx-sub);
 }
-.claim :deep(.reference:hover) { background: var(--app-hover); }
+.claim :deep(.reference:hover) { background: var(--kx-hover); }
 .source-number { font-variant-numeric: tabular-nums; }
-.source-name { color: var(--app-ink); overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 3px; }
+.source-name { flex: 1; min-width: 64px; color: var(--kx-ink); overflow-wrap: anywhere; font: 500 var(--app-text-base)/22px var(--kx-font); }
 @media (max-width: 720px), (pointer: coarse) {
   .claim :deep(.reference), .answer .feedback button, .answer .link { min-height: 44px; }
 }
@@ -344,24 +333,27 @@ strong { color: var(--app-ink); font-size: var(--app-text-base); font-weight: 60
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--app-ink);
+  color: var(--kx-ink);
   font: inherit;
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
 }
 .feedback button {
-  min-height: 28px;
-  padding-inline: var(--app-space-2);
-  border: 1px solid var(--app-line-strong);
-  border-radius: var(--app-radius-md);
-  background: var(--app-surface);
-  color: var(--app-ink);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding-inline: 8px;
+  border: 1px solid var(--kx-edge);
+  border-radius: var(--app-radius-sm);
+  background: var(--kx-paper);
+  color: var(--kx-ink);
   font: inherit;
   cursor: pointer;
 }
-.feedback button:hover { background: var(--app-hover); }
-.feedback button[aria-pressed="true"] { border-color: var(--app-focus-border); background: var(--app-selected); font-weight: 600; }
+.feedback button:hover { background: var(--kx-hover); }
+.feedback button[aria-pressed="true"] { border-color: var(--kx-key); background: var(--kx-on); font-weight: 600; }
 .feedback button:disabled { cursor: default; opacity: .65; }
-:is(.link, .feedback button):focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
+:is(.link, .feedback button):focus-visible { outline: 2px solid var(--kx-key); outline-offset: 2px; }
 </style>

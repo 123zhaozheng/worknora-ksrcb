@@ -337,7 +337,7 @@ onBeforeUnmount(() => {
         <span>{{ connection.models.length }}</span>
       </div>
       <div class="head-actions">
-        <button type="button" class="secondary-btn" :class="{ 'fetch-primary': !secondaryAction && canEdit }" :disabled="!canEdit" @click="openPanel('fetch', $event)">
+        <button type="button" class="secondary-btn" :class="{ 'fetch-primary': !connection.models.length && !secondaryAction && canEdit }" :disabled="!canEdit" @click="openPanel('fetch', $event)">
           {{ $t('modelSettings.service.fetch.title') }}
         </button>
         <button type="button" class="secondary-btn" :disabled="!canEdit" @click="openPanel('manual', $event)">
@@ -553,9 +553,7 @@ onBeforeUnmount(() => {
 }
 .models-title h3 {
   margin: 0;
-  font-size: var(--app-text-lg);
-  font-weight: 600;
-  line-height: 1.35;
+  font: 600 16px/24px var(--kx-font);
 }
 .models-title span,
 .hint,
@@ -599,8 +597,8 @@ onBeforeUnmount(() => {
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--app-space-2) var(--app-space-3);
-  min-height: 56px;
-  padding: 7px var(--app-space-1);
+  min-height: 60px;
+  padding: 8px 0;
   border-top: 1px solid var(--app-line);
 }
 @media (hover: hover) {
@@ -610,12 +608,13 @@ onBeforeUnmount(() => {
   flex: none;
   display: grid;
   place-items: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--app-sidebar);
+  width: 32px;
+  height: 32px;
+  box-sizing: border-box;
+  border-radius: var(--app-radius-lg);
+  border: 1px solid var(--kx-line);
 }
-.row-main { gap: 10px; }
+.row-main { gap: 12px; }
 .name-copy {
   flex: 1 1 auto;
   display: grid;
@@ -632,12 +631,9 @@ onBeforeUnmount(() => {
 .name-primary strong {
   min-width: 0;
   color: var(--app-ink);
-  font-size: var(--app-text-base);
-  font-weight: 600;
-  line-height: 20px;
+  font: 500 14px/22px var(--kx-font);
   overflow-wrap: anywhere;
 }
-.name-copy strong,
 .mono {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -715,15 +711,16 @@ onBeforeUnmount(() => {
 }
 .secondary-btn {
   min-height: 32px;
-  padding-inline: var(--app-space-3);
+  border-radius: var(--app-radius-sm);
+  padding-inline: 10px;
   border: 1px solid var(--app-line-strong);
-  background: var(--app-bg);
+  background: var(--kx-paper);
 }
 .danger-btn { background: var(--app-status-danger); color: var(--app-bg); padding-inline: var(--app-space-3); }
 .row-actions .link-btn { padding-inline: 6px; color: var(--app-ink-2); }
 .row-actions .danger:is(:hover, :focus-visible) { color: var(--app-status-danger); }
-button:disabled { opacity: .55; cursor: default; }
-button:focus-visible { outline: 1px solid var(--app-focus-border); outline-offset: 1px; }
+button:disabled { opacity: .46; cursor: default; }
+button:focus-visible { outline: 2px solid var(--kx-key); outline-offset: 2px; }
 .confirm-bar {
   grid-column: 1 / -1;
   flex-wrap: wrap;

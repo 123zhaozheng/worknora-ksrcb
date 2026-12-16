@@ -2,7 +2,7 @@
 // People / user-group picker for grants: remote directory search plus the
 // caller's own groups, multi-select chips. Used by the share dialog and by
 // the user-group page (users only).
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, h, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { bankSpace, type DirectoryUser, type GroupSummary } from '@/api/bankSpace'
 import type { PickedSubject } from './shareModel'
@@ -14,6 +14,7 @@ const props = withDefaults(defineProps<{
   exclude?: string[]
   placeholder?: string
   disabled?: boolean
+  roster?: boolean
 }>(), { withGroups: true, multiple: true, exclude: () => [], placeholder: '', disabled: false })
 const emit = defineEmits<{ 'update:modelValue': [value: PickedSubject[]] }>()
 const { t } = useI18n()
@@ -74,10 +75,15 @@ const options = computed(() => {
   const toOption = (s: PickedSubject) => ({
     value: key(s), label: s.detail ? `${s.name} · ${s.detail}` : s.name,
     disabled: excluded.value.has(key(s)),
+    content: props.roster ? () => h('span', { class: 'roster-person' }, [
+      h('span', { class: 'roster-initial', 'aria-hidden': 'true' }, Array.from(s.name)[0]),
+      h('span', [h('strong', s.name), h('small', s.detail)]),
+    ]) : undefined,
   })
   const out: Array<{ group: string; children: ReturnType<typeof toOption>[] }> = []
   if (groupItems.length) out.push({ group: t('bankShare.dialog.pickerGroups'), children: groupItems.map(toOption) })
-  if (userItems.length) out.push({ group: t('bankShare.dialog.pickerUsers'), children: userItems.map(toOption) })
+  const candidates = props.roster ? userItems.filter(s => !excluded.value.has(key(s))) : userItems
+  if (candidates.length) out.push({ group: t('bankShare.dialog.pickerUsers'), children: candidates.map(toOption) })
   return out
 })
 
@@ -91,12 +97,25 @@ const acceptAll = () => true
 
 <template>
   <t-select class="member-picker" :value="props.multiple ? selectedKeys : selectedKeys[0]" :options="options"
+    :popup-props="roster ? { overlayClassName: 'group-roster-popup' } : undefined"
     :multiple="props.multiple" filterable :filter="acceptAll" clearable :disabled="props.disabled"
     :loading="searching" :placeholder="props.placeholder || t('bankShare.dialog.pickerPlaceholder')"
     :empty="searching ? t('bankShare.dialog.pickerSearching') : t('bankShare.dialog.pickerEmpty')"
-    :min-collapsed-num="6" @search="onSearch" @focus="onFocus" @change="onChange" />
+    :min-collapsed-num="6" @search="onSearch" @focus="onFocus" @change="onChange">
+    <template v-if="roster" #prefixIcon><KxzIcon name="search" size="16px" /></template>
+  </t-select>
 </template>
 
 <style scoped>
 .member-picker{width:100%}
+</style>
+
+<style>
+.group-roster-popup .t-select__dropdown-inner { max-height:280px; }
+.group-roster-popup .t-select-option { height:48px; border-radius:var(--app-radius-lg); }
+.group-roster-popup .roster-person { display:flex; align-items:center; gap:8px; }
+.group-roster-popup .roster-initial { display:grid; place-items:center; width:28px; height:28px; border-radius:50%; flex:none; color:var(--kx-jade); background:var(--kx-on); font:500 var(--app-text-sm)/20px var(--kx-font); }
+.group-roster-popup .roster-person > span:last-child { min-width:0; }
+.group-roster-popup .roster-person :is(strong,small) { display:block; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font:500 var(--app-text-base)/22px var(--kx-font); }
+.group-roster-popup .roster-person small { font:400 var(--app-text-xs)/18px var(--kx-font); color:var(--kx-sub); }
 </style>
