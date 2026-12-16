@@ -315,7 +315,7 @@ func TestAgentAnswerCorrectionPreservesLimits(t *testing.T) {
 	_, err := groundAgentAnswer(Answer{Question: "请核对合成指标。"}, raw, spans)
 	require.Error(t, err)
 	require.Contains(t, err.Error(), "unsupported number")
-	prompt := answerCorrectionPrompt(raw, err)
+	prompt := answerCorrectionPrompt("请核对合成指标。", raw, err, spans)
 	require.Contains(t, prompt, "2 项")
 	for _, leaked := range []string{wrongNumber, wrongText, firstLimit, secondLimit} {
 		require.NotContains(t, prompt, leaked)
@@ -344,4 +344,68 @@ func TestAgentAnswerReviewForeignTerms(t *testing.T) {
 	require.Contains(t, prompt, limit)
 	require.Contains(t, prompt, prose)
 	require.Contains(t, prompt, "e2")
+}
+
+func TestAgentAnswerCorrectionNotes(t *testing.T) {
+	const (
+		docID    = "doc-vehicle-handover"
+		revision = 4
+		question = "车辆交接时应当核对哪些内容？"
+		detail   = "车辆交接时核对车牌并登记车况，也可查验保险凭证并清点随车工具。"
+	)
+	table := groundAgentTestSpan(
+		"e-table",
+		docID,
+		"|业务环节|办理要点|\n|---|---|\n|车辆交接|核对车牌并登记车况|",
+		0,
+		true,
+	)
+	table.Source.Revision = revision
+	body := groundAgentTestSpan("e-body", docID, detail, 100, true)
+	body.Source.Revision = revision
+	otherDocument := groundAgentTestSpan("e-other-document", "doc-other", detail, 100, true)
+	otherDocument.Source.Revision = revision
+	stale := groundAgentTestSpan("e-stale", docID, detail, 100, true)
+	stale.Source.Revision = revision - 1
+	searchOnly := groundAgentTestSpan("e-search-only", docID, detail, 100, false)
+	searchOnly.Source.Revision = revision
+	searchOnly.Action = "search_knowledge"
+	unrelatedTable := groundAgentTestSpan(
+		"e-unrelated-table",
+		docID,
+		"|业务环节|办理要点|\n|---|---|\n|单据归档|核对材料并登记编号|",
+		200,
+		true,
+	)
+	unrelatedTable.Source.Revision = revision
+	unrelatedBody := groundAgentTestSpan(
+		"e-unrelated-body",
+		docID,
+		"单据归档时核对材料并登记编号，也可补录附件并归档备查。",
+		300,
+		true,
+	)
+	unrelatedBody.Source.Revision = revision
+
+	spans := []toolSpan{
+		otherDocument,
+		stale,
+		searchOnly,
+		unrelatedTable,
+		unrelatedBody,
+		table,
+		body,
+	}
+	require.Equal(
+		t,
+		[]answerTableNote{{Text: detail, Evidence: body.ID}},
+		answerCorrectionNotes(question, []string{table.ID}, spans),
+	)
+	for _, evidence := range [][]string{
+		{unrelatedTable.ID},
+		{otherDocument.ID},
+		{"e-unknown"},
+	} {
+		require.Empty(t, answerCorrectionNotes(question, evidence, spans))
+	}
 }

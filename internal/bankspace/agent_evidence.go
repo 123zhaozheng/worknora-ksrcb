@@ -848,6 +848,35 @@ func groundAgentValidateSharedScope(text string, refs []groundAgentResolvedSpan)
 	return nil
 }
 
+// Keep each measured value with its reporting date. A combined citation
+// can contain the requested date and a value reported only on another date.
+func groundAgentDatedMeasures(text string) map[string][]string {
+	measures := make(map[string][]string)
+	for _, sentence := range groundAgentSentenceTexts(text) {
+		var dates, values []string
+		for _, key := range groundAgentNumericKeys(sentence) {
+			switch {
+			case strings.HasPrefix(key, "date:"), strings.HasPrefix(key, "year:"), strings.HasPrefix(key, "monthday:"):
+				dates = append(dates, key)
+			// Bare numbers include version and figure identifiers.
+			case strings.HasPrefix(key, "number:") && !strings.HasSuffix(key, ":"):
+				values = append(values, key)
+			}
+		}
+		// A single reporting date applies to the whole sentence, even
+		// when it follows the amount. Parallel lists pair in source order.
+		for i, value := range values {
+			switch {
+			case len(dates) == 1:
+				measures[value] = append(measures[value], dates[0])
+			case len(dates) == len(values):
+				measures[value] = append(measures[value], dates[i])
+			}
+		}
+	}
+	return measures
+}
+
 func groundAgentValidateSupport(claim, question string, regions []string) error {
 	source := strings.Join(regions, "\n")
 	for _, mask := range groundAgentMaskRE.FindAllString(claim, -1) {
@@ -857,6 +886,16 @@ func groundAgentValidateSupport(claim, question string, regions []string) error 
 	}
 	if subject, boundary := strings.CutPrefix(claim, groundAgentLimitPrefix); boundary {
 		return groundAgentValidateBoundary(subject, question, source)
+	}
+	if measures := groundAgentDatedMeasures(claim); len(measures) > 0 {
+		reported := groundAgentDatedMeasures(source)
+		for value, dates := range measures {
+			for _, date := range dates {
+				if len(reported[value]) > 0 && !slices.Contains(reported[value], date) {
+					return groundAgentErr("claim contains an unsupported number for its date")
+				}
+			}
+		}
 	}
 	contexts := groundAgentSourceContexts(regions)
 	statement := groundAgentSignalsFromText(claim)

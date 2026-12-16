@@ -431,7 +431,7 @@ func TestGroundAgentAnswerCorrectionContext(t *testing.T) {
 	require.ErrorAs(t, err, &claimErr)
 	require.Equal(t, 1, claimErr.Index)
 	require.NotEmpty(t, err.Error())
-	hint := answerCorrectionPrompt(raw, err)
+	hint := answerCorrectionPrompt(question, raw, err, []toolSpan{correctSpan, wrongSpan})
 	require.Contains(t, hint, "e2")
 	require.NotContains(t, hint, "e1")
 	require.Contains(t, hint, "否定条件")
@@ -453,7 +453,7 @@ func TestGroundAgentAnswerCrossDocumentScope(t *testing.T) {
 	single := strings.Replace(rejected, `"e1","e2"`, `"e1"`, 1)
 	_, err = groundAgentAnswer(base, single, spans)
 	require.ErrorContains(t, err, "unsupported shared scope")
-	require.Contains(t, answerCorrectionPrompt(single, err), "共同步骤")
+	require.Contains(t, answerCorrectionPrompt(base.Question, single, err, spans), "共同步骤")
 	sameDoc := groundAgentTestSpan("e3", "doc-exhibit", "该展品由分馆接收。", 20, true)
 	_, err = groundAgentAnswer(base, strings.Replace(rejected, "e2", "e3", 1), []toolSpan{exhibit, sameDoc})
 	require.ErrorContains(t, err, "unsupported shared scope")
@@ -496,4 +496,84 @@ func TestGroundAgentAnswerSharedAnchors(t *testing.T) {
 	require.Contains(t, cited, "核实车票")
 	require.Contains(t, cited, "查验证件")
 	require.NotContains(t, cited, "共同组织公益活动")
+}
+
+func TestGroundAgentAnswerDatedMeasures(t *testing.T) {
+	const source = "截至2025年6月30日，甲类贷款余额为120万元。截至2025年12月31日，甲类贷款余额为150万元。"
+	span := groundAgentTestSpan("e1", "doc-dated-measures", source, 40, true)
+	base := Answer{Question: "甲类贷款在这两个统计时点的余额分别是多少？"}
+	raw := `{"claims":[` +
+		`{"text":"截至2025年6月30日，甲类贷款余额为120万元。","evidence":["e1"]},` +
+		`{"text":"截至2025年12月31日，甲类贷款余额为150万元。","evidence":["e1"]}` +
+		`],"missing":[]}`
+	snapshots, err := groundAgentAnswer(base, raw, []toolSpan{span})
+	require.NoError(t, err)
+	require.Len(t, snapshots, 2)
+	for _, text := range []string{
+		"甲类贷款余额为120万元，统计日期为2025年6月30日。",
+		"2025年6月30日和2025年12月31日的甲类贷款余额分别为120万元、150万元。",
+	} {
+		claim := fmt.Sprintf(`{"claims":[{"text":%q,"evidence":["e1"]}],"missing":[]}`, text)
+		_, err := groundAgentAnswer(base, claim, []toolSpan{span})
+		require.NoError(t, err)
+	}
+	expected := []struct {
+		date    string
+		measure string
+	}{
+		{"2025年6月30日", "120万元"},
+		{"2025年12月31日", "150万元"},
+	}
+	for index, want := range expected {
+		var matched *Citation
+		for citationIndex := range snapshots[index].Citations {
+			citation := &snapshots[index].Citations[citationIndex]
+			if strings.Contains(citation.Sentence, want.date) && strings.Contains(citation.Sentence, want.measure) {
+				matched = citation
+				break
+			}
+		}
+		require.NotNil(t, matched, "claim %d should cite its dated measure", index)
+		require.Equal(t, span.Citation.DocumentID, matched.DocumentID)
+		require.Equal(t, span.Citation.ChunkID, matched.ChunkID)
+		runes := []rune(span.Citation.Sentence)
+		start := matched.Start - span.Citation.Start
+		end := matched.End - span.Citation.Start
+		require.GreaterOrEqual(t, start, 0)
+		require.GreaterOrEqual(t, end, start)
+		require.LessOrEqual(t, end, len(runes))
+		require.Equal(t, matched.Sentence, string(runes[start:end]))
+	}
+	rejected := []struct {
+		name string
+		raw  string
+	}{
+		{
+			name: "date_after_measure",
+			raw:  `{"claims":[{"text":"甲类贷款余额为150万元，统计日期为2025年6月30日。","evidence":["e1"]}],"missing":[]}`,
+		},
+		{
+			name: "swapped_in_one_sentence",
+			raw:  `{"claims":[{"text":"截至2025年6月30日为150万元，截至2025年12月31日为120万元。","evidence":["e1"]}],"missing":[]}`,
+		},
+		{
+			name: "swapped_parallel_list",
+			raw:  `{"claims":[{"text":"2025年6月30日和2025年12月31日的甲类贷款余额分别为150万元、120万元。","evidence":["e1"]}],"missing":[]}`,
+		},
+		{
+			name: "wrong_date",
+			raw:  `{"claims":[{"text":"截至2025年6月30日，甲类贷款余额为150万元。","evidence":["e1"]}],"missing":[]}`,
+		},
+		{
+			name: "wrong_unit",
+			raw:  `{"claims":[{"text":"截至2025年6月30日，甲类贷款余额为120亿元。","evidence":["e1"]}],"missing":[]}`,
+		},
+	}
+	for _, testCase := range rejected {
+		t.Run(testCase.name, func(t *testing.T) {
+			snapshots, err := groundAgentAnswer(base, testCase.raw, []toolSpan{span})
+			require.Error(t, err)
+			require.Nil(t, snapshots)
+		})
+	}
 }
