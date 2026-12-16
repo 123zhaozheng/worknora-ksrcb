@@ -2785,15 +2785,7 @@ watch(() => entries.value.map(e => ({
 
   &.selected {
     background: var(--app-selection-bg);
-
-    &::before {
-      content: '';
-      position: absolute;
-      inset: 12px auto 12px 0;
-      width: 3px;
-      border-radius: var(--app-radius-xs);
-      background: var(--td-brand-color);
-    }
+    .faq-list-question { font-weight: 600; }
   }
 }
 

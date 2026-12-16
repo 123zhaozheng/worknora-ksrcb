@@ -586,12 +586,12 @@ function providerModelListFixture(context: TestContext) {
   const modelUsage = host.evaluate(readFileSync(new URL('../api/model/modelUsage.ts', import.meta.url), 'utf8'), {})
   const model = {
     id: 'model-1', name: 'gpt-5', display_name: 'GPT 5', type: 'KnowledgeQA',
-    status: 'active', usage: { libraries: 0, default_for: [] }, locked_fields: [],
+    status: 'active', usage: { libraries: 0, default_for: [] }, locked_fields: [], deletable: true,
   }
   const connection = {
-    id: 'conn-1', scope: 'workspace', provider: 'openai', display_name: 'Gateway A',
+    id: 'conn-1', scope: 'bank', provider: 'openai', display_name: 'Gateway A',
     base_url: 'https://api.example/v1', models_url: 'https://api.example/v1/models',
-    enabled: true, key_configured: true, editable: true, models: [model],
+    enabled: true, key_configured: true, editable: true, deletable: true, models: [model],
   }
   const onRefresh = context.mock.fn()
   const mounted = host.component(providerModelListFile, {

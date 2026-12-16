@@ -31,6 +31,40 @@ const fixtures: ModelConfig[] = [
   model({ id: 'embed-1', type: 'Embedding' }),
 ]
 
+test('模型管理跳转仅限系统管理员；普通选择和清空仍按原有值回传', context => {
+  const auth = reactive({ isSystemAdmin: false })
+  const onAddModel = context.mock.fn()
+  const update = context.mock.fn()
+  const { vm } = fixture(context).component(new URL('./ModelSelector.vue', import.meta.url), {
+    '@/stores/auth': { useAuthStore: () => auth },
+    '@/stores/chatResources': { useChatResourcesStore: () => ({ allModels: [] }) },
+    '@/utils/contextWindow': { modelHasContextWindow: () => false },
+    '@/utils/modelDefaults': { isDefaultModelForType: () => false },
+    'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
+    'tdesign-vue-next': { MessagePlugin: {} },
+  }, { allModels: fixtures, modelType: 'Embedding', onAddModel, 'onUpdate:selectedModelId': update })
+  const state = vm.$.setupState
+  assert.match(selectorSource, /v-if="canAddModel"\s+value="__add_model__"/)
+  auth.isSystemAdmin = true
+  assert.equal(state.canAddModel, false)
+  vm.$.props.allowAdd = true
+  assert.equal(state.canAddModel, true)
+  state.handleModelChange('__add_model__')
+  assert.equal(onAddModel.mock.callCount(), 1)
+  vm.$.props.disabled = true
+  assert.equal(state.canAddModel, false)
+  state.handleModelChange('__add_model__')
+  vm.$.props.disabled = false
+  auth.isSystemAdmin = false
+  assert.equal(state.canAddModel, false)
+  state.handleModelChange('__add_model__')
+  assert.equal(onAddModel.mock.callCount(), 1)
+  assert.equal(update.mock.callCount(), 0)
+  state.handleModelChange('embed-1')
+  state.handleModelChange(undefined)
+  assert.deepEqual(update.mock.calls.map(call => call.arguments[0]), ['embed-1', ''])
+})
+
 test('VLLM selector includes native VLLM and vision-capable chat models', () => {
   const ids = filterModelsByType(fixtures, 'VLLM').map((m) => m.id)
   assert.deepEqual(ids, ['vllm-1', 'chat-vision'])
@@ -94,7 +128,7 @@ test('VLM selection, knowledge-base saves, and deletion preserve the selected mo
 
   const connection: Connection = {
     id: 'conn-vlm',
-    scope: 'workspace',
+    scope: 'bank',
     provider: 'generic',
     display_name: 'Gateway',
     base_url: 'https://example.com/v1',
@@ -102,6 +136,7 @@ test('VLM selection, knowledge-base saves, and deletion preserve the selected mo
     enabled: true,
     key_configured: false,
     editable: true,
+    deletable: true,
     models: [
       {
         id: 'vllm-1',
@@ -111,6 +146,7 @@ test('VLM selection, knowledge-base saves, and deletion preserve the selected mo
         status: 'active',
         usage: { libraries: 0, default_for: [] },
         locked_fields: [],
+        deletable: true,
       },
       {
         id: 'chat-vision',
@@ -120,6 +156,7 @@ test('VLM selection, knowledge-base saves, and deletion preserve the selected mo
         status: 'active',
         usage: { libraries: 0, default_for: [] },
         locked_fields: [],
+        deletable: true,
       },
     ],
   }

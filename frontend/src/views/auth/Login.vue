@@ -182,11 +182,6 @@ input {
   color: var(--app-ink);
 }
 input::placeholder { color: var(--app-ink-3); }
-.auth-card input:focus {
-  border-color: var(--app-focus-border);
-  outline: 2px solid var(--app-focus-ring);
-  outline-offset: 0;
-}
 .auth-card input[aria-invalid="true"] { border-color: var(--app-status-danger); }
 .password { position: relative; display: block; }
 .password input { padding-right: 44px; }

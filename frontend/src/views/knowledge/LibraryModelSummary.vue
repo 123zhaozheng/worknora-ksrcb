@@ -94,7 +94,7 @@ watch(() => props.models.usage, usage => {
         <dd>
           <BankModelIcon
             v-if="!row.unavailable && row.name !== $t('bankAdmin.modelService.librarySummary.sortOrder')"
-            :provider="row.provider" :model="row.name" :size="15" />
+            family :provider="row.provider" :model="row.name" :size="15" />
           <span :title="row.name">{{ row.name }}</span>
           <small v-if="row.dimension && row.key !== 'embedding'">{{ row.dimension }}</small>
           <span v-else-if="row.dimension" class="embedding-dimension">· {{ row.dimension }}</span>
@@ -179,8 +179,15 @@ dl > div {
 dl > div.is-grouped {
   grid-template-columns: 5em minmax(0, 1fr);
 }
-.is-grouped dt {
+.is-grouped dt,
+.is-unavailable {
+  justify-self: start;
+  padding: 0 var(--app-space-1);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-status-pending-bg);
   color: var(--app-status-pending);
+  font-size: var(--app-text-xs);
+  font-weight: 500;
 }
 dd {
   min-width: 0;
@@ -210,20 +217,15 @@ p {
   margin: var(--app-space-1) 0 0;
   overflow-wrap: anywhere;
 }
-.embedding-compare {
-  color: var(--app-status-pending);
+.embedding-compare,
+p[role="status"],
+p[role="alert"] {
+  color: var(--app-ink-2);
 }
 .embedding-compare button:focus-visible,
 header button:focus-visible {
-  outline: 2px solid var(--app-ink);
+  outline: 2px solid var(--app-focus-border);
   outline-offset: 2px;
-}
-.is-unavailable,
-[role="status"] {
-  color: var(--app-status-pending);
-}
-[role="alert"] {
-  color: var(--app-status-danger);
 }
 @media (max-width: 400px) {
   .model-summary {

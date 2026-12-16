@@ -46,6 +46,18 @@ function deferred<T>() {
   return { promise, resolve }
 }
 
+test('获取和手动添加共用四种模型用途，仅获取列表允许忽略', async context => {
+  const { vm } = await panel(context, { catalog: [] })
+  const expected = [
+    { value: 'KnowledgeQA', label: '语言模型' },
+    { value: 'Embedding', label: '向量' },
+    { value: 'Rerank', label: '重排' },
+    { value: 'VLLM', label: '多模态' },
+  ]
+  assert.deepEqual(plain(vm.manualPurposes), expected)
+  assert.deepEqual(plain(vm.purposeOptions), [...expected, { value: 'ignore', label: '忽略' }])
+})
+
 async function panel(context: TestContext, options: {
   connection?: Connection
   catalog?: string[]
@@ -81,7 +93,9 @@ async function panel(context: TestContext, options: {
   const createModels = context.mock.fn(createModelsImpl)
   const checkModel = context.mock.fn(checkModelImpl)
   const api = { discover, checkCandidate, createModels, checkModel }
+  const messages = { success: context.mock.fn(), warning: context.mock.fn(), error: context.mock.fn() }
   const { vm } = mount(file, {
+    'tdesign-vue-next': { MessagePlugin: messages },
     '@/api/bankModelService': { bankModelService: api },
   }, {
     connection,
@@ -90,7 +104,7 @@ async function panel(context: TestContext, options: {
     onRefresh: context.mock.fn(),
   })
   await flush()
-  return { vm, i18n, connection, discover, checkCandidate, createModels, checkModel }
+  return { vm, i18n, connection, discover, checkCandidate, createModels, checkModel, messages }
 }
 
 test('勾选向量候选会实测维度，声明值不一致时禁止保存，一致时按实测维度保存', async context => {
@@ -156,10 +170,11 @@ test('视觉候选与手动检测调用真实候选检测', async context => {
 })
 
 test('视觉模型保存后执行真实复测并展示结果', async context => {
-  const { vm, i18n, checkModel } = await panel(context, {
+  const { vm, i18n, checkModel, messages } = await panel(context, {
     catalog: ['qwen-vl-max'],
     checkModel: async () => ({ ok: false, at: '2026-12-15T10:05:00Z', latency_ms: 31 }),
   })
+  assert.equal(messages.success.mock.calls[0].arguments[0], i18n.global.t('modelSettings.service.fetch.fetched', { count: 1 }))
   const vision = candidate(vm.candidates, 'qwen-vl-max')
   vm.selectRow(vision, true)
   await flush()
@@ -168,6 +183,7 @@ test('视觉模型保存后执行真实复测并展示结果', async context => 
 
   assert.equal(checkModel.mock.callCount(), 1)
   assert.equal(checkModel.mock.calls[0].arguments[0], 'new-qwen-vl-max')
+  assert.match(messages.warning.mock.calls[0].arguments[0], /1 项复测未通过/)
   assert.equal(vision.saveError, i18n.global.t('modelSettings.service.fetch.autoCheckNotPassed'))
   assert.equal(
     vm.saveStateText(vision),

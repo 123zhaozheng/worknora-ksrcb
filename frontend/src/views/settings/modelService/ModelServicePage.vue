@@ -4,6 +4,7 @@ import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import UsageSlotBar from './UsageSlotBar.vue'
+import { providerTitles } from './providerTitles'
 import ProviderList from './ProviderList.vue'
 import ProviderDetail from './ProviderDetail.vue'
 import type { CheckOutcome, KeyCheckOutcome, KeySubmitOutcome, LegacyModel } from './ProviderDetail.vue'
@@ -36,6 +37,7 @@ type ServiceConnection = Omit<Connection, 'models'> & { models: ServiceModel[]; 
 type AddPreset = { provider?: string; display_name?: string; base_url?: string }
 
 const { locale, t } = useI18n()
+const detailPanel = ref<HTMLElement>()
 
 const normalizeBase = (value: string) => value.trim().replace(/\/+$/, '')
 const isRecord = (value: unknown): value is RawRecord =>
@@ -164,6 +166,7 @@ const loadFailed = ref(false)
 const togglingIds = ref<string[]>([])
 const deleting = ref(false)
 const addOpen = ref(false)
+let addOpener: HTMLElement | null = null
 const addSaving = ref(false)
 const addError = ref('')
 const addForm = reactive({ provider: 'generic', display_name: '', base_url: '' })
@@ -193,6 +196,10 @@ function displayProviderLabel(id: string) {
   if (id === 'generic') return t('bankAdmin.modelService.common.customProvider')
   return providersStore.labelFor(id, String(locale.value || '')) || id
 }
+
+const connectionLabels = computed(() => providerTitles(
+  connections.value, displayProviderLabel, t('bankAdmin.modelService.common.unnamedProvider'),
+))
 
 function optionLabel(option: ModelProviderOption) {
   return option.value === 'generic'
@@ -321,6 +328,8 @@ async function selectConnection(id: string) {
 
 function openAddDialog(preset?: AddPreset) {
   if (!authStore.isSystemAdmin || isSaving.value || detailDirty.value) return
+  const active = document.activeElement
+  addOpener = active?.tagName === 'BUTTON' ? active as HTMLElement : null
   const provider = preset?.provider || 'generic'
   addForm.provider = provider
   addForm.display_name = preset?.display_name ?? (provider === 'generic' ? '' : displayProviderLabel(provider))
@@ -335,6 +344,14 @@ function setAddOpen(visible: boolean) {
   if (!visible && addSaving.value) return
   if (!visible && addKeyInput.value) addKeyInput.value.value = ''
   addOpen.value = visible
+}
+
+function finishAddDialog() {
+  if (unmounted || addOpen.value) return
+  resetAddForm()
+  const button = addOpener?.isConnected ? addOpener : document.getElementById('model-discovery-open')
+  addOpener = null
+  button?.focus({ preventScroll: true })
 }
 
 function resetAddForm() {
@@ -377,7 +394,7 @@ async function createConnection() {
   addError.value = ''
   try {
     const created = await bankModelService.createConnection({
-      scope: 'workspace',
+      scope: 'bank',
       provider: addForm.provider.trim() || 'generic',
       display_name,
       base_url,
@@ -453,7 +470,7 @@ async function changeEnabled(connection: Connection, enabled: boolean) {
     if (!unmounted) {
       const reasonConflict = parseInUseConflict(reason)
       const message = errorMessage(reason, t('bankAdmin.modelService.page.toggleFailed'))
-      if (reasonConflict) showConflict(connection.display_name, message, reasonConflict)
+      if (reasonConflict) showConflict(connectionLabels.value.get(connection.id) || connection.display_name, message, reasonConflict)
       else MessagePlugin.error(message)
     }
     return false
@@ -585,7 +602,7 @@ async function checkSelectedConnection(signal: AbortSignal): Promise<CheckOutcom
 
 async function deleteSelectedConnection() {
   const current = service.selected.value
-  if (!current || deleting.value || !authStore.isSystemAdmin || !current.editable || current.scope !== 'workspace') return
+  if (!current || deleting.value || !authStore.isSystemAdmin || !current.editable || current.deletable !== true) return
   if ((current as ServiceConnection).legacyModels?.length) return
   const occupied = current.models.some(model =>
     model.usage.libraries > 0 ||
@@ -659,93 +676,82 @@ onBeforeUnmount(() => {
   if (addKeyInput.value) addKeyInput.value.value = ''
 })
 
+watch(selectedId, () => {
+  if (detailPanel.value) detailPanel.value.scrollTop = 0
+}, { flush: 'post' })
+
 useAssistantDataChange(() => {
   if (authStore.isSystemAdmin && !addOpen.value) void reloadConnections({ preserveDraft: true })
 }, { areas: ['model'] })
 </script>
 
 <template>
-  <section class="model-service" aria-labelledby="model-service-title">
-    <header class="model-service__header">
-      <div>
-        <h2 id="model-service-title">{{ $t('bankAdmin.modelService.page.title') }}</h2>
-        <p>{{ $t('bankAdmin.modelService.page.subtitle') }}</p>
-      </div>
-      <t-button v-if="isAdmin && connections.length" id="model-discovery-open" data-guide="settings-add-model"
-        theme="default" variant="outline"
-        :disabled="initialLoading || loading || isSaving || detailDirty" @click="openAddDialog()">
-        <template #icon><KxzIcon name="add" /></template>{{ $t('bankAdmin.modelService.page.addProvider') }}
-      </t-button>
-    </header>
-
+  <section class="model-service" :aria-label="$t('bankAdmin.modelService.page.title')">
     <div v-if="!isAdmin" class="model-service__empty" role="alert">
       {{ $t('bankAdmin.modelService.page.adminOnly') }}
     </div>
-    <template v-else>
-      <div class="model-service__usage">
-        <UsageSlotBar ref="slotsBar" :connections="connections" @refresh="handleUsageRefresh" />
-      </div>
+    <div v-else class="model-service__grid" :class="{ 'model-service__grid--first': !connections.length }" data-guide="settings-models">
+      <ProviderList :connections="connections" :connection-labels="connectionLabels" :providers="providerOptions" :selected-id="selectedId"
+        :disabled="initialLoading || loading || isSaving || detailDirty || togglingIds.length > 0" :toggling-ids="togglingIds"
+        @select="selectConnection" @toggle="onListToggle" @add="openAddDialog()"
+        @add-provider="provider => openAddDialog({ provider })" />
+      <div ref="detailPanel" class="model-service__detail">
+        <UsageSlotBar v-show="connections.length > 0 || (!initialLoading && !loadFailed)" ref="slotsBar"
+          :connections="connections" :connection-labels="connectionLabels" @refresh="handleUsageRefresh" />
 
-      <div v-if="initialLoading" class="model-service__loading" role="status"
-        :aria-label="$t('bankAdmin.modelService.page.loadingLabel')">
-        <span class="app-skeleton" />
-        <div class="model-service__loading-grid">
+        <div v-if="initialLoading" class="model-service__loading" role="status"
+          :aria-label="$t('bankAdmin.modelService.page.loadingLabel')">
           <span class="app-skeleton" />
-          <span class="app-skeleton" />
+          <div class="model-service__loading-grid">
+            <span class="app-skeleton" />
+            <span class="app-skeleton" />
+          </div>
         </div>
-      </div>
 
-      <div v-else-if="loadFailed && !connections.length" class="model-service__empty" role="alert">
-        <span>{{ error || $t('bankAdmin.modelService.page.loadFailed') }}</span>
-        <t-button theme="default" variant="outline" size="small" @click="retryLoad">
-          {{ $t('bankAdmin.modelService.common.reload') }}
-        </t-button>
-      </div>
-
-      <template v-else>
-        <div v-if="loadFailed && connections.length" class="model-service__alert" role="alert">
+        <div v-else-if="loadFailed && !connections.length" class="model-service__empty" role="alert">
           <span>{{ error || $t('bankAdmin.modelService.page.loadFailed') }}</span>
-          <t-button size="small" variant="outline" theme="default" @click="retryLoad">
+          <t-button theme="default" variant="outline" size="small" @click="retryLoad">
             {{ $t('bankAdmin.modelService.common.reload') }}
           </t-button>
         </div>
-        <div class="model-service__grid" :class="{ 'model-service__grid--first': !connections.length }" data-guide="settings-models">
-          <ProviderList :connections="connections" :providers="providerOptions" :selected-id="selectedId"
-            :disabled="loading || isSaving || detailDirty || togglingIds.length > 0" :toggling-ids="togglingIds"
-            @select="selectConnection" @toggle="onListToggle" @add="openAddDialog()"
-            @add-provider="provider => openAddDialog({ provider })" />
-          <div class="model-service__detail">
-            <ProviderDetail v-if="selected" ref="detail" :key="selected.id" :connection="selected"
-              :defaults-dirty="defaultsDirty"
-              :model-id="activeModelId || undefined" :draft="draft" :dirty="dirty"
-              :saving="saving || togglingIds.includes(selectedId)" :loading="loading" :deleting="deleting"
-              :error="error" :conflict="conflict" :credential-targets="credentialTargets"
-              :sync-results="syncResults" :submit-key="submitConnectionKey"
-              :retry-checks="retryConnectionChecks" :check-connection="checkSelectedConnection"
-              @save="saveSelectedDetails" @reset="resetDraft" @toggle="onDetailToggle"
-              @delete="deleteSelectedConnection" @refresh="refreshFromDetail"
-              @new-connection="openAddDialog" />
-            <div v-else-if="connections.length" class="model-service__empty">
-              {{ $t('bankAdmin.modelService.page.selectHint') }}
-            </div>
-            <div v-else class="model-service__first">
-              <span class="first-icon"><KxzIcon name="server" size="26px" aria-hidden="true" /></span>
-              <h3>{{ $t('bankAdmin.modelService.providerList.empty') }}</h3>
-              <p>{{ $t('bankAdmin.modelService.providerList.emptyHint') }}</p>
-              <t-button id="model-discovery-open" data-guide="settings-add-model" theme="primary"
-                :disabled="loading || isSaving" @click="openAddDialog()">
-                <template #icon><KxzIcon name="add" /></template>{{ $t('bankAdmin.modelService.page.addProvider') }}
-              </t-button>
-            </div>
+
+        <template v-else>
+          <div v-if="loadFailed && connections.length" class="model-service__alert" role="alert">
+            <span>{{ error || $t('bankAdmin.modelService.page.loadFailed') }}</span>
+            <t-button size="small" variant="outline" theme="default" @click="retryLoad">
+              {{ $t('bankAdmin.modelService.common.reload') }}
+            </t-button>
           </div>
-        </div>
-      </template>
-    </template>
+          <ProviderDetail v-if="selected" ref="detail" :key="selected.id" :connection="selected" :display-label="connectionLabels.get(selected.id)"
+            :defaults-dirty="defaultsDirty"
+            :model-id="activeModelId || undefined" :draft="draft" :dirty="dirty"
+            :saving="saving || togglingIds.includes(selectedId)" :loading="loading" :deleting="deleting"
+            :error="error" :conflict="conflict" :credential-targets="credentialTargets"
+            :sync-results="syncResults" :submit-key="submitConnectionKey"
+            :retry-checks="retryConnectionChecks" :check-connection="checkSelectedConnection"
+            @save="saveSelectedDetails" @reset="resetDraft" @toggle="onDetailToggle"
+            @delete="deleteSelectedConnection" @refresh="refreshFromDetail"
+            @new-connection="openAddDialog" />
+          <div v-else-if="connections.length" class="model-service__empty">
+            {{ $t('bankAdmin.modelService.page.selectHint') }}
+          </div>
+          <div v-else class="model-service__first">
+            <span class="first-icon"><KxzIcon name="server" size="26px" aria-hidden="true" /></span>
+            <h3>{{ $t('bankAdmin.modelService.providerList.empty') }}</h3>
+            <p>{{ $t('bankAdmin.modelService.providerList.emptyHint') }}</p>
+            <t-button id="model-discovery-open" data-guide="settings-add-model" theme="primary"
+              :disabled="loading || isSaving" @click="openAddDialog()">
+              <template #icon><KxzIcon name="add" /></template>{{ $t('bankAdmin.modelService.page.addProvider') }}
+            </t-button>
+          </div>
+        </template>
+      </div>
+    </div>
 
     <t-dialog attach="body" placement="center" :z-index="2300" :visible="addOpen"
       :header="$t('bankAdmin.modelService.page.addProvider')"
-      :footer="false" width="min(520px, calc(100vw - 32px))" :close-on-overlay-click="!addSaving"
-      :close-on-esc-keydown="!addSaving" @update:visible="setAddOpen" @closed="resetAddForm">
+      :footer="false" width="min(var(--app-dialog-md), calc(100vw - 32px))" :close-on-overlay-click="!addSaving"
+      :close-on-esc-keydown="!addSaving" @update:visible="setAddOpen" @closed="finishAddDialog">
       <form class="add-form" @submit.prevent="createConnection">
         <label class="field">
           <span>{{ $t('bankAdmin.modelService.page.addProviderLabel') }}</span>
@@ -787,7 +793,7 @@ useAssistantDataChange(() => {
       :header="conflictDialog
         ? $t('bankAdmin.modelService.page.conflictTitle', { name: conflictDialog.name })
         : ''" :footer="false"
-      width="min(520px, calc(100vw - 32px))" @update:visible="(visible: boolean) => { if (!visible) conflictDialog = null }">
+      width="min(var(--app-dialog-md), calc(100vw - 32px))" @update:visible="(visible: boolean) => { if (!visible) conflictDialog = null }">
       <div v-if="conflictDialog" class="conflict-dialog">
         <p>{{ conflictDialog.message || $t('bankAdmin.modelService.page.conflictMessage') }}</p>
         <ul v-if="conflictDialog.conflict.libraries.length" class="conflict-list">
@@ -817,61 +823,33 @@ useAssistantDataChange(() => {
   width: 100%;
   min-width: 0;
   container-type: inline-size;
-  padding-bottom: var(--app-space-4);
   color: var(--app-ink);
-}
-
-.model-service__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--app-space-4);
-  margin-bottom: var(--app-space-4);
-}
-
-.model-service__header h2 {
-  margin: 0;
-  font-size: var(--app-page-title);
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.model-service__header p {
-  margin: var(--app-space-1) 0 0;
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
-  line-height: 1.6;
-}
-
-.model-service__usage,
-.model-service__detail,
-.model-service__alert {
-  min-width: 0;
-}
-
-.model-service__usage {
-  margin-bottom: var(--app-space-5);
 }
 
 .model-service__grid {
   display: grid;
-  grid-template-columns: minmax(208px, 26%) minmax(0, 1fr);
-  gap: var(--app-space-4);
-  align-items: start;
+  grid-template-columns: clamp(200px, 22%, 264px) minmax(0, 1fr);
+  align-items: stretch;
   min-width: 0;
 }
-
-.model-service__grid > * {
+.model-service__detail {
+  box-sizing: border-box;
   min-width: 0;
+  /* Keep every scroll position clear of the shell's fixed close button. */
+  padding: var(--app-space-5) 56px var(--app-space-6) var(--app-space-6);
+  background: var(--app-surface);
+  overflow-wrap: anywhere;
 }
+.model-service__detail > .usage-slots {
+  margin-bottom: var(--app-space-4);
+}
+.model-service__detail > .usage-slots:empty { margin: 0; }
 
 .model-service__empty {
   display: grid;
   justify-items: center;
   gap: var(--app-space-3);
   padding: var(--app-space-8) var(--app-space-4);
-  border: 1px dashed var(--app-line-strong);
-  border-radius: var(--app-radius-lg);
   color: var(--app-ink-2);
   font-size: var(--app-text-sm);
   text-align: center;
@@ -953,8 +931,9 @@ useAssistantDataChange(() => {
 
 .field input:focus-visible,
 .field select:focus-visible {
-  outline: 2px solid var(--app-focus-border);
-  outline-offset: 2px;
+  border-color: var(--app-focus-border);
+  box-shadow: var(--app-field-focus);
+  outline: none;
 }
 
 .notice {
@@ -1015,10 +994,7 @@ useAssistantDataChange(() => {
 }
 
 @container (max-width: 640px) {
-  .model-service__header {
-    flex-wrap: wrap;
-  }
-
+  .model-service__detail { padding-block: var(--app-space-4); }
   .model-service__grid,
   .model-service__loading-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -1026,7 +1002,7 @@ useAssistantDataChange(() => {
 }
 
 @media (max-width: 720px) {
-  .model-service__header .t-button,
+  .model-service__detail { padding-inline: var(--app-space-4); }
   .dialog-actions .t-button {
     min-height: 44px;
   }
@@ -1037,8 +1013,6 @@ useAssistantDataChange(() => {
   }
 }
 
-.model-service__header { align-items: center; }
-.model-service__header p { max-width: 56ch; }
 .model-service__first {
   display: grid;
   justify-items: center;
@@ -1047,9 +1021,6 @@ useAssistantDataChange(() => {
   min-height: 240px;
   height: 100%;
   padding: var(--app-space-6);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface);
   box-sizing: border-box;
   text-align: center;
 }
@@ -1078,16 +1049,20 @@ useAssistantDataChange(() => {
     flex-direction: column;
     flex: 1;
     min-height: 0;
-    padding-bottom: 0;
   }
-  .model-service__header { min-height: 52px; margin-bottom: var(--app-space-2); }
   .model-service__grid {
     flex: 1;
-    min-height: 240px;
+    min-height: 0;
     grid-template-rows: minmax(0, 1fr);
     align-items: stretch;
   }
-  .model-service__detail { min-height: 0; }
+  .model-service__detail {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    scroll-padding-block: var(--app-space-4);
+  }
 }
 @container (max-width: 640px) {
   .model-service__grid--first .model-service__detail { order: -1; }

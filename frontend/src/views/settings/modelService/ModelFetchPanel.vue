@@ -1,8 +1,11 @@
 <script setup lang="ts">
+import AppTabs from '@/components/AppTabs.vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { MessagePlugin } from 'tdesign-vue-next'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import BankModelIcon from '@/components/BankModelIcon.vue'
+import ModelTypeBadge from './ModelTypeBadge.vue'
 import { validCandidateID } from '../bankModelCandidates'
 import {
   bankModelService,
@@ -54,7 +57,6 @@ const fetchAttempted = ref(false)
 const autoFetchAttempted = ref(false)
 const probing = reactive(new Set<string>())
 const sessionError = ref('')
-const sessionNotice = ref('')
 const keyInput = ref<HTMLInputElement>()
 const manual = reactive<ManualForm>({
   name: '',
@@ -79,10 +81,6 @@ const editable = computed(() => props.connection.editable)
 const busy = computed(() => fetching.value || saving.value || batchChecking.value || probing.size > 0)
 const connectionName = computed(() => props.connection.display_name.trim() || props.connection.provider ||
   t('modelSettings.service.fetch.fallbackConnectionName'))
-const description = computed(() => t('modelSettings.service.fetch.description', {
-  name: connectionName.value,
-  url: props.connection.models_url || props.connection.base_url,
-}))
 const visibleCandidates = computed(() => {
   const keyword = query.value.trim().toLowerCase()
   return keyword ? candidates.value.filter(row => row.name.toLowerCase().includes(keyword)) : candidates.value
@@ -435,7 +433,6 @@ async function fetchModels() {
   fetchAttempted.value = true
   fetching.value = true
   sessionError.value = ''
-  sessionNotice.value = ''
   try {
     const result: DiscoverResult = await bankModelService.discover(
       connectionId, key ? { api_key: key } : {}, lifecycle.signal)
@@ -452,7 +449,7 @@ async function fetchModels() {
       rows.push(createRow(name, declaredPurpose(declared) || inferPurpose(name)))
     }
     candidates.value = rows
-    sessionNotice.value = rows.length ? t('modelSettings.service.fetch.fetched', { count: rows.length }) : ''
+    if (rows.length) MessagePlugin.success(t('modelSettings.service.fetch.fetched', { count: rows.length }))
     emit('refresh')
   } catch (reason) {
     if (!alive(connectionId, turn)) return
@@ -527,7 +524,6 @@ async function persistTargets(targets: Target[]) {
   const turn = generation
   saving.value = true
   sessionError.value = ''
-  sessionNotice.value = ''
   for (const { target } of prepared) {
     target.saveState = 'saving'
     target.saveError = ''
@@ -586,7 +582,14 @@ async function persistTargets(targets: Target[]) {
       }
     }
     if (!alive(connectionId, turn)) return
-    sessionNotice.value = t('modelSettings.service.fetch.saveSummary', { ok: savedNow.length, failed: failedCount })
+    const unchecked = savedNow.filter(item => item.target.saveError).length
+    const counts = { ok: savedNow.length, failed: failedCount, unchecked }
+    const summary = unchecked
+      ? t('modelSettings.service.fetch.saveWithCheckIssues', counts)
+      : t('modelSettings.service.fetch.saveSummary', counts)
+    if (!savedNow.length) MessagePlugin.error(summary)
+    else if (failedCount || unchecked) MessagePlugin.warning(summary)
+    else MessagePlugin.success(summary)
   } catch (reason) {
     if (!alive(connectionId, turn)) return
     const status = statusOf(reason)
@@ -659,7 +662,6 @@ function resetSession() {
   fetchAttempted.value = false
   autoFetchAttempted.value = false
   sessionError.value = ''
-  sessionNotice.value = ''
   clearKeyInput()
   resetManual()
 }
@@ -700,7 +702,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <SettingDrawer :visible="true" :title="$t('modelSettings.service.fetch.title')" :description="description"
+  <SettingDrawer :visible="true" :title="$t('modelSettings.service.fetch.title')" :description="connectionName"
     width="680px" :resizable="false"
     :z-index="2300" :cancel-disabled="saving" :close-on-overlay-click="!saving" :close-on-esc-keydown="!saving"
     @update:visible="(value: boolean) => { if (!value) requestClose() }">
@@ -726,17 +728,15 @@ onBeforeUnmount(() => {
         <p v-if="!editable" class="warning" role="status">{{ $t('modelSettings.service.fetch.localReadOnly') }}</p>
       </section>
 
-      <div class="tabs" role="tablist" :aria-label="$t('modelSettings.service.fetch.title')">
-        <button type="button" role="tab" :aria-selected="mode === 'fetch'" :class="{ active: mode === 'fetch' }"
-          :disabled="busy" @click="setMode('fetch')">{{ $t('modelSettings.service.fetch.title') }}</button>
-        <button type="button" role="tab" :aria-selected="mode === 'manual'" :class="{ active: mode === 'manual' }"
-          :disabled="busy" @click="setMode('manual')">{{ $t('modelSettings.service.fetch.tabManual') }}</button>
-      </div>
+      <AppTabs panel-id="fetch-models" :label="$t('modelSettings.service.fetch.title')" :disabled="busy"
+        :value="mode" @change="setMode" :items="[
+          { value: 'fetch' as const, label: $t('modelSettings.service.fetch.title') },
+          { value: 'manual' as const, label: $t('modelSettings.service.fetch.tabManual') }
+        ]" />
 
       <p v-if="sessionError" class="error-box" role="alert">{{ sessionError }}</p>
-      <p v-else-if="sessionNotice" class="notice" role="status">{{ sessionNotice }}</p>
 
-      <section v-if="mode === 'fetch'" class="tab-body" role="tabpanel">
+      <section v-if="mode === 'fetch'" class="tab-body" id="fetch-models" role="tabpanel" aria-labelledby="fetch-models-tab-fetch">
         <div class="fetch-tools">
           <label class="search">
             <KxzIcon name="search" size="15px" aria-hidden="true" />
@@ -775,24 +775,44 @@ onBeforeUnmount(() => {
           <ul class="candidate-list">
             <li v-if="!visibleCandidates.length" class="empty-row">{{ $t('modelSettings.service.fetch.noMatch') }}</li>
             <li v-for="row in visibleCandidates" :key="row.key" class="candidate"
-              :class="{ selected: row.selected, existing: existingSame(row), saving: row.saveState === 'saving' }">
+              :class="{ selected: row.selected, existing: existingSame(row), added: isAddedRow(row),
+                saving: row.saveState === 'saving', ignored: row.type === 'ignore' }">
               <div class="candidate-head">
                 <label class="candidate-main">
                   <input type="checkbox" :checked="row.selected" :disabled="busy || row.type === 'ignore' ||
                     existingSame(row) || row.saveState === 'saved'" @change="selectRow(row, ($event.target as HTMLInputElement).checked)" />
-                  <BankModelIcon :provider="connection.provider" :model="row.name" :size="18" />
-                  <span class="candidate-name">{{ row.name }}
-                    <small v-if="isExistingOtherOnly(row)">{{ $t('modelSettings.service.fetch.sameNameOther') }}</small>
+                  <span class="model-mark" aria-hidden="true">
+                    <BankModelIcon :provider="connection.provider" :model="row.name" family :size="20" />
                   </span>
+                  <span class="candidate-name" :title="row.name">{{ row.name }}</span>
                 </label>
-                <span v-if="isAddedRow(row)" class="badge">{{ $t('modelSettings.service.fetch.added') }}</span>
-                <select v-else :value="row.type" :disabled="busy || !editable"
-                  :aria-label="$t('modelSettings.service.fetch.purposeAria', { name: row.name })"
-                  @change="onRowTypeChange(row, $event)">
-                  <option v-for="option in purposeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
-                </select>
+                <div v-if="isAddedRow(row)" class="added-purpose">
+                  <ModelTypeBadge v-if="isCheckable(row.type)" :type="row.type" />
+                  <span class="badge">{{ $t('modelSettings.service.fetch.added') }}</span>
+                </div>
+                <span v-else class="purpose-select" :class="{ disabled: busy || !editable }">
+                  <span class="purpose-icon" aria-hidden="true">
+                    <ModelTypeBadge v-if="isCheckable(row.type)" :type="row.type" icon-only />
+                    <KxzIcon v-else name="browse-off" size="15px" aria-hidden="true" />
+                  </span>
+                  <select :value="row.type" :disabled="busy || !editable"
+                    :aria-label="$t('modelSettings.service.fetch.purposeAria', { name: row.name })"
+                    @change="onRowTypeChange(row, $event)">
+                    <option v-for="option in purposeOptions" :key="option.value" :value="option.value">{{ option.label }}</option>
+                  </select>
+                </span>
+                <button v-if="!isAddedRow(row) && isCheckable(row.type)" type="button"
+                  class="small-btn candidate-action" :disabled="!editable || busy"
+                  @click="probeTarget(row)">
+                  {{ row.type === 'Embedding'
+                    ? $t('modelSettings.service.fetch.measure')
+                    : $t('modelSettings.service.common.checks.check') }}
+                </button>
               </div>
-              <div class="candidate-controls">
+              <div v-if="!isAddedRow(row) || row.saveState !== 'idle'" class="candidate-details">
+                <small v-if="isExistingOtherOnly(row)" class="candidate-note">
+                  {{ $t('modelSettings.service.fetch.sameNameOther') }}
+                </small>
                 <template v-if="row.type === 'Embedding' && !isAddedRow(row)">
                   <label class="declared">
                     <span>{{ $t('modelSettings.service.fetch.declaredDimension') }}</span>
@@ -806,23 +826,16 @@ onBeforeUnmount(() => {
                     {{ $t('modelSettings.service.fetch.dimensionLabel', { value: row.measuredDimension }) }}
                   </span>
                 </template>
-                <button v-if="!isAddedRow(row) && isCheckable(row.type)" type="button"
-                  class="small-btn" :disabled="!editable || busy"
-                  @click="probeTarget(row)">
-                  {{ row.type === 'Embedding'
-                    ? $t('modelSettings.service.fetch.measure')
-                    : $t('modelSettings.service.common.checks.check') }}
-                </button>
+                <p v-if="row.saveState === 'saved'" class="done-state" role="status">{{ saveStateText(row) }}</p>
+                <p v-else-if="row.saveState !== 'idle'" :class="['state-line', row.saveState]" role="status">
+                  {{ saveStateText(row) }}
+                  <button v-if="row.saveState === 'unknown'" type="button" class="inline-btn" :disabled="busy"
+                    @click="emit('refresh')">{{ $t('modelSettings.service.fetch.refreshCheck') }}</button>
+                </p>
+                <p v-if="!isAddedRow(row) && row.saveState !== 'saved' && row.saveState !== 'saving'"
+                  :class="['state-line', preState(row).kind]"
+                  role="status">{{ preState(row).text }}</p>
               </div>
-              <p v-if="row.saveState === 'saved'" class="done-state" role="status">{{ saveStateText(row) }}</p>
-              <p v-else-if="row.saveState !== 'idle'" :class="['state-line', row.saveState]" role="status">
-                {{ saveStateText(row) }}
-                <button v-if="row.saveState === 'unknown'" type="button" class="inline-btn" :disabled="busy"
-                  @click="emit('refresh')">{{ $t('modelSettings.service.fetch.refreshCheck') }}</button>
-              </p>
-              <p v-if="!isAddedRow(row) && row.saveState !== 'saved' && row.saveState !== 'saving'"
-                :class="['state-line', preState(row).kind]"
-                role="status">{{ preState(row).text }}</p>
             </li>
           </ul>
         </template>
@@ -837,14 +850,18 @@ onBeforeUnmount(() => {
         </p>
       </section>
 
-      <section v-else class="tab-body manual" role="tabpanel">
-        <h4>{{ $t('modelSettings.service.fetch.manualTitle') }}</h4>
+      <section v-else class="tab-body manual" id="fetch-models" role="tabpanel" aria-labelledby="fetch-models-tab-manual">
         <p class="hint">{{ $t('modelSettings.service.fetch.manualHint') }}</p>
         <label class="field">
           <span>{{ $t('modelSettings.service.common.remoteId') }}</span>
-          <input v-model="manual.name" type="text" maxlength="100" spellcheck="false" autocomplete="off"
-            :placeholder="$t('modelSettings.service.fetch.modelIdPlaceholder')" :disabled="!editable || busy"
-            @input="resetTarget(manual)" @change="onManualIdentityChange" />
+          <span class="model-input" :class="{ disabled: !editable || busy }">
+            <span class="model-mark" aria-hidden="true">
+              <BankModelIcon :provider="connection.provider" :model="manual.name.trim()" family :size="18" />
+            </span>
+            <input v-model="manual.name" type="text" maxlength="100" spellcheck="false" autocomplete="off"
+              :placeholder="$t('modelSettings.service.fetch.modelIdPlaceholder')" :disabled="!editable || busy"
+              @input="resetTarget(manual)" @change="onManualIdentityChange" />
+          </span>
         </label>
         <label class="field">
           <span>{{ $t('modelSettings.service.common.displayNameOptional') }}</span>
@@ -855,10 +872,15 @@ onBeforeUnmount(() => {
         <div class="field-grid">
           <label class="field">
             <span>{{ $t('modelSettings.service.common.purpose') }}</span>
-            <select v-model="manual.type" :disabled="!editable || busy" @change="onManualIdentityChange">
-              <option v-for="option in manualPurposes" :key="option.value"
-                :value="option.value">{{ option.label }}</option>
-            </select>
+            <span class="purpose-select" :class="{ disabled: !editable || busy }">
+              <span v-if="isCheckable(manual.type)" class="purpose-icon" aria-hidden="true">
+                <ModelTypeBadge :type="manual.type" icon-only />
+              </span>
+              <select v-model="manual.type" :disabled="!editable || busy" @change="onManualIdentityChange">
+                <option v-for="option in manualPurposes" :key="option.value"
+                  :value="option.value">{{ option.label }}</option>
+              </select>
+            </span>
           </label>
           <label v-if="manual.type === 'Embedding'" class="field">
             <span>{{ $t('modelSettings.service.fetch.declaredDimension') }}</span>
@@ -931,20 +953,15 @@ onBeforeUnmount(() => {
 .key-box,
 .tab-body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--app-space-2);
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-xl);
-  background: var(--app-surface);
 }
-.tab-body { background: var(--app-bg); }
 .key-status,
 .candidate-head,
 .candidate-main,
-.candidate-controls,
+.candidate-details,
 .fetch-tools,
 .list-tools,
-.tabs,
 .manual-actions {
   display: flex;
   align-items: center;
@@ -952,21 +969,27 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .key-status { margin: 0; color: var(--app-ink); }
-.candidate-main { flex: 1; align-items: flex-start; cursor: pointer; }
-.candidate-name { min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
-.candidate-name small { display: block; color: var(--app-ink-2); font-size: var(--app-text-sm); }
-.tabs { border-bottom: 1px solid var(--app-line); gap: 0; }
-.tabs button {
-  padding: var(--app-space-2) var(--app-space-3);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  color: var(--app-ink-2);
-  font: inherit;
-  font-weight: 500;
+.candidate-main {
+  max-width: 100%;
   cursor: pointer;
 }
-.tabs button.active { color: var(--app-ink); border-bottom-color: var(--app-ink); }
+.candidate-name {
+  min-width: 0;
+  color: var(--app-ink);
+  font-size: var(--app-text-base);
+  font-weight: 500;
+  line-height: 20px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-mark {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--app-ink-2);
+}
 .fetch-tools { flex-wrap: wrap; }
 .search {
   flex: 1 1 180px;
@@ -1001,15 +1024,71 @@ textarea {
   font: inherit;
 }
 .search input[type="search"] { border: 0; padding: 0; min-height: 30px; background: transparent; }
-.search input[type="search"]:focus-visible { outline: none; }
-.search:focus-within { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
+.search:focus-within,
+.model-input:focus-within {
+  border-color: var(--app-focus-border);
+  box-shadow: var(--app-field-focus);
+}
+.search input[type="search"]:focus,
+.model-input input:not([type=checkbox]):focus {
+  outline: none;
+  box-shadow: none;
+}
 select { cursor: pointer; }
 input:disabled,
 select:disabled,
 button:disabled { opacity: .55; cursor: default; }
-input:focus-visible,
-select:focus-visible,
-button:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
+input[type=checkbox]:focus-visible,
+button:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
+.model-input {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 36px;
+  padding: var(--app-space-1) var(--app-space-2);
+  border: 1px solid var(--app-line-strong);
+  border-radius: var(--app-radius-md);
+  background: var(--app-bg);
+  color: var(--app-ink);
+}
+.model-input input:not([type=checkbox]) {
+  flex: 1;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-weight: 400;
+}
+.model-input.disabled { cursor: default; }
+.model-input.disabled .model-mark { opacity: .55; }
+.purpose-select {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  min-width: 0;
+}
+.purpose-select select {
+  width: auto;
+  min-width: 128px;
+  padding-inline: 34px 28px;
+  font-weight: 500;
+}
+.purpose-icon {
+  position: absolute;
+  inset-inline-start: 10px;
+  top: 50%;
+  display: inline-flex;
+  align-items: center;
+  color: var(--app-ink-2);
+  pointer-events: none;
+  transform: translateY(-50%);
+}
+.purpose-select.disabled .purpose-icon { opacity: .55; }
+.field .purpose-select,
+.field .purpose-select select { width: 100%; }
 .primary-btn,
 .secondary-btn,
 .small-btn,
@@ -1036,7 +1115,6 @@ button:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
 .muted,
 .empty-state,
 .warning,
-.notice,
 .error-box,
 .done-state,
 .state-line {
@@ -1047,7 +1125,6 @@ button:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
   overflow-wrap: anywhere;
 }
 .warning,
-.notice,
 .error-box {
   padding: var(--app-space-2) var(--app-space-3);
   border-radius: var(--app-radius-md);
@@ -1056,7 +1133,6 @@ button:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
   background: var(--app-status-pending-bg);
   color: var(--app-status-pending);
 }
-.notice { background: var(--app-surface); }
 .error-box {
   background: var(--app-status-danger-bg);
   color: var(--app-status-danger);
@@ -1069,35 +1145,108 @@ button:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
 .state-line.pending { color: var(--app-status-pending); }
 .candidate-list {
   display: grid;
-  gap: var(--app-space-2);
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: min(44vh, 460px);
+  border-top: 1px solid var(--app-line);
+  max-height: min(48vh, 460px);
+  scroll-padding-block: var(--app-space-1);
   overflow-y: auto;
 }
 .candidate {
   display: grid;
-  gap: var(--app-space-2);
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-bg);
+  align-content: center;
+  gap: 1px;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 56px;
+  padding: 3px var(--app-space-1);
 }
-.candidate.selected { border-color: var(--app-line-strong); background: var(--app-surface); }
-.candidate.existing { opacity: .78; }
+.candidate + .candidate { border-top: 1px solid var(--app-line); }
+.candidate.selected {
+  background: var(--app-selected);
+}
+.candidate.selected .candidate-name { font-weight: 600; }
+.candidate.added .candidate-main,
+.candidate.ignored .candidate-main { cursor: default; }
+.candidate.existing .candidate-name,
+.candidate.ignored .candidate-name { color: var(--app-ink-2); }
+.candidate.existing .model-mark { opacity: .72; }
+.candidate .purpose-select { max-width: min(100%, 168px); }
+.candidate .purpose-select select {
+  max-width: 100%;
+  min-width: 0;
+  min-height: 28px;
+  height: 28px;
+  padding-block: 0;
+  padding-inline: 28px 24px;
+  overflow: hidden;
+  border-color: var(--app-line-strong);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-sidebar);
+  font-size: var(--app-text-xs);
+  font-weight: 500;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+}
+.candidate .purpose-icon { inset-inline-start: 8px; }
+.candidate-action {
+  flex: none;
+  margin-inline-start: auto;
+  background: transparent;
+}
 .candidate input[type=checkbox] {
   flex: none;
   width: 16px;
   height: 16px;
-  margin: 2px 0 0;
+  margin: 0;
   accent-color: var(--app-ink);
 }
-.candidate select { width: auto; min-width: 110px; }
-.candidate-head { align-items: flex-start; flex-wrap: wrap; }
-.candidate-controls { flex-wrap: wrap; margin-left: 24px; }
-.declared { display: flex; align-items: center; gap: var(--app-space-2); color: var(--app-ink-2); }
-.declared input { width: 78px; min-width: 0; }
+.candidate-details {
+  flex-wrap: wrap;
+  gap: var(--app-space-1) var(--app-space-2);
+  min-width: 0;
+  padding-inline-start: calc(16px + 20px + var(--app-space-2) + var(--app-space-2));
+}
+.candidate-details > .state-line,
+.candidate-details > .done-state {
+  flex: 1 1 auto;
+  min-width: 0;
+  line-height: 18px;
+}
+.candidate-note {
+  min-width: 0;
+  color: var(--app-ink-2);
+  font-size: var(--app-text-xs);
+  line-height: 18px;
+  overflow-wrap: anywhere;
+}
+.declared {
+  display: flex;
+  align-items: center;
+  flex: 0 1 auto;
+  gap: var(--app-space-2);
+  min-width: 0;
+  color: var(--app-ink-2);
+}
+.declared span { min-width: 0; overflow-wrap: anywhere; }
+.declared input {
+  width: 78px;
+  min-width: 0;
+  min-height: 24px;
+  height: 24px;
+  padding-inline: var(--app-space-2);
+}
+.added-purpose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex: none;
+  flex-wrap: wrap;
+  gap: var(--app-space-1);
+  min-width: 0;
+  max-width: 100%;
+}
 .dimension-tag,
 .badge {
   display: inline-flex;
@@ -1109,14 +1258,14 @@ button:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
   font-size: var(--app-text-xs);
   white-space: nowrap;
 }
+.added-purpose .badge { padding-block: 0; line-height: 20px; }
 .empty-row,
 .empty-state { padding: var(--app-space-4); text-align: center; }
 .manual { gap: var(--app-space-3); }
-.manual h4 { margin: 0; font-size: var(--app-text-base); }
 @container (max-width: 520px) {
   .field-grid { grid-template-columns: minmax(0, 1fr); }
-  .candidate-head { display: grid; grid-template-columns: minmax(0, 1fr); }
-  .candidate-head select { width: 100%; }
-  .candidate-controls { margin-left: 0; }
+  .candidate-head { flex-wrap: wrap; }
+  .candidate-name { white-space: normal; overflow-wrap: anywhere; }
+  .candidate-details { padding-inline-start: 0; }
 }
 </style>

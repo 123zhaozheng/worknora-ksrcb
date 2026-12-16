@@ -1,8 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useModelProvidersStore } from '@/stores/modelProviders'
 import {
   isBuiltinGenericProvider,
+  modelFamilyIcon,
+  normalizeProviderId,
   modelLobeIcon,
   providerLobeIcon,
   validBackendIcon,
@@ -13,55 +15,58 @@ const props = withDefaults(defineProps<{
   model?: string
   /** Explicit backend catalog / custom icon; ignored when lobe has a brand. */
   icon?: string
+  /** Model-row mode: match the real model family before the provider brand. */
+  family?: boolean
   size?: number
-}>(), { size: 18 })
+}>(), { family: false, size: 18 })
 
 const failed = ref('')
-const logo = computed(() => {
-  const provider = props.provider?.trim() || ''
-  if (!provider) {
-    const byModel = modelLobeIcon(props.model)
-    if (byModel) return byModel
-    return validBackendIcon(props.icon) || undefined
-  }
-
-  // 1. Frontend lobe brand table wins (including over the backend generic
-  //    icon for Cohere and similar vendors).
-  const byProvider = providerLobeIcon(provider)
-  if (byProvider) return byProvider
-
-  // 2. Backend catalog icon (built-in embedded SVG or an overlay custom icon).
-  //    A present provider id — `generic` and custom connections included —
-  //    never falls back to the model name: a model called "gpt-4" on a
-  //    generic gateway is not an OpenAI model. `generic` itself stays on the
-  //    built-in generic mark unless the caller passes an explicit icon.
-  const explicit = validBackendIcon(props.icon)
-  if (explicit) return explicit
-  if (!isBuiltinGenericProvider(provider)) {
-    try {
-      const fromStore = validBackendIcon(useModelProvidersStore().iconFor(provider))
-      if (fromStore) return fromStore
-    } catch {
-      // No active Pinia (e.g. an isolated render) — use the generic fallback.
-    }
-  }
-
-  // 3. Generic fallback rendered by the template.
-  return undefined
+const maskId = 'model-brand-' + useId()
+const mark = computed(() => {
+  const provider = props.provider?.trim()
+  // Only model rows may prefer a family over the gateway's own identity.
+  const family = props.family ? modelFamilyIcon(props.model) : !provider && modelLobeIcon(props.model)
+  return family || providerLobeIcon(provider)
 })
+const logo = computed(() => {
+  if (mark.value) return mark.value
+  const provider = props.provider?.trim()
+  const explicit = validBackendIcon(props.icon)
+  if (explicit || !provider || isBuiltinGenericProvider(provider)) return explicit
+  try {
+    return validBackendIcon(useModelProvidersStore().iconFor(provider))
+  } catch {
+    return ''
+  }
+})
+
+// These catalog marks have opaque white letters or counters. Use their
+// inverse luminance as coverage so those details stay transparent.
+const cutout = computed(() => !mark.value && ['gpustack', 'litellm', 'pinecone', 'requesty', 'weknoracloud']
+  .includes(normalizeProviderId(props.provider)))
 </script>
 
 <template>
-  <img v-if="logo && logo !== failed" class="bank-brand" alt="" :width="size" :height="size" :src="logo"
-    @error="failed = logo || ''" />
-  <svg v-else class="bank-brand" aria-hidden="true" :width="size" :height="size" viewBox="0 0 24 24"
-    fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
-    <rect x="3" y="4" width="18" height="7" rx="2" />
-    <rect x="3" y="13" width="18" height="7" rx="2" />
-    <path d="M7 7.5h1m-1 9h1" />
+  <svg class="bank-brand" aria-hidden="true" focusable="false" :width="size" :height="size" viewBox="0 0 24 24">
+    <template v-if="logo && logo !== failed">
+      <mask :id="maskId" :mask-type="cutout ? 'luminance' : 'alpha'">
+        <image :href="logo" width="24" height="24" :class="{ cutout }" @error="failed = logo" />
+      </mask>
+      <rect width="24" height="24" fill="currentColor" :mask="'url(#' + maskId + ')'" />
+    </template>
+    <g v-else fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">
+      <!-- A model without a recognizable family is not a gateway. -->
+      <path v-if="family" d="M12 2.5 21 7.4v9.2l-9 4.9-9-4.9V7.4ZM3 7.4l9 4.9 9-4.9M12 12.3v9.2M7.5 5l9 4.9" />
+      <template v-else>
+        <rect x="3" y="4" width="18" height="7" rx="2" />
+        <rect x="3" y="13" width="18" height="7" rx="2" />
+        <path d="M7 7.5h1m-1 9h1" />
+      </template>
+    </g>
   </svg>
 </template>
 
 <style scoped>
-.bank-brand{flex:none;vertical-align:middle;object-fit:contain}
+.bank-brand { flex: none; vertical-align: middle; pointer-events: none; }
+.cutout { filter: grayscale(1) invert(1) brightness(3); }
 </style>

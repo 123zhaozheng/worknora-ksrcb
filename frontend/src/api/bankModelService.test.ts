@@ -49,6 +49,19 @@ function load(context: TestContext, overrides: Record<string, unknown> = {}) {
   return { api, ...request, host }
 }
 
+test('仅接受全行连接，删除资格来自后端显式布尔值，不从可编辑推断', context => {
+  const { api } = load(context)
+  const raw = connection()
+  assert.throws(() => api.parseConnection({ ...raw, scope: 'workspace' }))
+  assert.equal(api.parseConnection(raw).deletable, undefined)
+  const named = api.parseConnection({
+    ...raw, deletable: false, models: [{ ...raw.models[0], deletable: true }],
+  })
+  assert.equal(named.deletable, false)
+  assert.equal(named.models[0].deletable, true)
+  assert.equal(api.parseConnection({ ...raw, deletable: 'true' }).deletable, undefined)
+})
+
 test('连接列表按契约投影并剥离任何密钥字段', async context => {
   const raw = connection()
   const leaked = {

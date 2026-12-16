@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import test, { type TestContext } from 'node:test'
 import { reactive } from 'vue'
-import type { Connection, ConnectionModel } from '@/api/bankModelService'
-import type { ReleaseItem } from '../bankModelRelease'
-import { flush, makeConnection, makeModel, plain, testFixture } from './modelServiceTestUtils.ts'
+import type { Connection, ModelCheck } from '@/api/bankModelService'
+import { flush, makeConnection, makeModel, testFixture } from './modelServiceTestUtils.ts'
 
 const file = new URL('./ProviderModelList.vue', import.meta.url)
 
@@ -14,9 +13,16 @@ async function list(context: TestContext, connection: Connection) {
   }))
   const deleteModel = context.mock.fn(async (_id: string) => undefined)
   const routerPush = context.mock.fn(async () => undefined)
+  const onRefresh = context.mock.fn()
+  const message = {
+    success: context.mock.fn(),
+    warning: context.mock.fn(),
+    error: context.mock.fn(),
+  }
   class ModelInUseError extends Error {}
   const service = { checkModel }
   const { vm } = mount(file, {
+    'tdesign-vue-next': { MessagePlugin: message },
     'vue-router': {
       useRouter: () => ({
         currentRoute: { value: { name: 'settings' } },
@@ -50,100 +56,45 @@ async function list(context: TestContext, connection: Connection) {
   }, {
     connection,
     disabled: false,
-    onRefresh: context.mock.fn(),
+    onRefresh,
   }, { webGlobals: true })
   await flush()
-  return { vm, i18n, deleteModel, checkModel }
+  return { vm, i18n, deleteModel, checkModel, onRefresh, message }
 }
 
-for (const keyConfigured of [false, true]) {
-  test(`${keyConfigured ? '已配置密钥' : '无已存密钥'}时发布清单去重、无凭据且排除失效与已删除模型`, async context => {
-    const secret = 'server-only-secret-42'
-    const credential = keyConfigured ? { api_key: secret } : {}
-    const models = [
-      makeModel('gpt-4o', 'KnowledgeQA', credential),
-      makeModel('bge-m3', 'Embedding', {
-        dimension: 1024,
-        usage: { libraries: 2, default_for: ['embedding'] },
-        locked_fields: ['name', 'base_url', 'dimension'],
-        ...credential,
-      }),
-      makeModel('rerank-v1', 'Rerank', credential),
-      makeModel('unchecked-chat', 'KnowledgeQA', { check: undefined }),
-      makeModel('bad-dimension', 'Embedding', { dimension: 64 }),
-      makeModel('vision-v1', 'VLLM'),
-      makeModel('failed-download', 'KnowledgeQA', { status: 'download_failed' }),
-      makeModel('deleted-chat', 'KnowledgeQA', { status: 'deleted' }),
-    ]
-    const connection = reactive(makeConnection(models, {
-      key_configured: keyConfigured,
-      base_url: 'https://gateway.example/v1///',
-      ...credential,
-    }))
-    const result = await list(context, connection)
-    const { vm } = result
-
-    assert.deepEqual(
-      Array.from(vm.releaseableModels, (item: ConnectionModel) => item.name),
-      ['gpt-4o', 'bge-m3', 'rerank-v1'],
-    )
-    for (const model of models.slice(3)) assert.equal(vm.releaseCandidate(model), null)
-
-    vm.addAllToRelease()
-    assert.equal(vm.releaseItems.length, 3)
-    assert.equal(vm.releaseOpen, true)
-    const stableIds = plain<ReleaseItem[]>(vm.releaseItems).map(item => item.id)
-    vm.addToRelease(models[1])
-    vm.addAllToRelease()
-    assert.equal(vm.releaseItems.length, 3)
-    assert.deepEqual(plain<ReleaseItem[]>(vm.releaseItems).map(item => item.id), stableIds)
-
-    const fragment = vm.releaseFragment
-    assert.equal((fragment.match(/is_default: false/g) || []).length, 3)
-    assert.match(fragment, /name: "gpt-4o"/)
-    assert.match(fragment, /name: "bge-m3"/)
-    assert.match(fragment, /base_url: "https:\/\/gateway\.example\/v1"/)
-    assert.equal((fragment.match(/dimension:/g) || []).length, 1)
-    assert.match(fragment, /dimension: 1024/)
-    assert.doesNotMatch(fragment, /api_key|credential|secret|authorization|header|is_default: true/i)
-    assert.equal(fragment.includes(secret), false)
-    assert.doesNotMatch(fragment, /\/\/\/"/)
-
-    vm.addToRelease(models[6])
-    vm.addToRelease(models[7])
-    assert.equal(vm.releaseItems.length, 3)
-    assert.ok(vm.rowNotices[models[6].id])
-    assert.ok(vm.rowNotices[models[7].id])
-
-    const rerank = connection.models.find(item => item.name === 'rerank-v1')
-    assert.ok(rerank)
-    rerank.status = 'deleted'
-    await flush()
-    assert.equal(vm.releaseFragment.includes('rerank-v1'), false)
-    assert.match(vm.releaseFragment, /gpt-4o/)
-    connection.base_url = 'https://gateway.example/v1?token=1'
-    await flush()
-    assert.equal(vm.releaseFragment, '')
+for (const [reason, editable, deletable] of [
+  ['受保护模型', true, false],
+  ['缺失删除声明的历史模型', true, undefined],
+  ['只读网关', false, true],
+] as const) {
+  test(reason + '不允许删除', async context => {
+    const protectedModel = makeModel('protected', 'Rerank', { deletable })
+    const { vm, deleteModel } = await list(context, makeConnection([protectedModel], { editable }))
+    vm.requestDelete(protectedModel)
+    assert.equal(vm.confirmingId, '')
+    await vm.confirmDelete(protectedModel)
+    assert.equal(deleteModel.mock.callCount(), 0)
   })
 }
 
-for (const [label, baseUrl] of [
-  ['带凭据的 userinfo', 'https://user:pass@gateway.example/v1'],
-  ['仅用户名 userinfo', 'https://user@gateway.example/v1'],
-  ['query', 'https://gateway.example/v1?api_key=leak'],
-  ['fragment', 'https://gateway.example/v1#fragment'],
-]) {
-  test(`发布清单排除含 ${label} 的链接`, async context => {
-    const model = makeModel('gpt-4o', 'KnowledgeQA')
-    const { vm } = await list(context, makeConnection([model], { base_url: baseUrl }))
-    assert.equal(vm.releaseCandidate(model), null)
-    assert.equal(vm.releaseableModels.length, 0)
-    vm.addToRelease(model)
-    assert.equal(vm.releaseItems.length, 0)
-  })
-}
+test('管理员自建模型只能确认后删除，确认时已设为默认则拦截', async context => {
+  const model = makeModel('managed', 'KnowledgeQA')
+  const { vm, deleteModel, onRefresh } = await list(context, makeConnection([model]))
+  await vm.confirmDelete(model)
+  assert.equal(deleteModel.mock.callCount(), 0)
+  vm.requestDelete(model)
+  model.usage.default_for = ['text']
+  await vm.confirmDelete(model)
+  assert.equal(deleteModel.mock.callCount(), 0)
+  assert.equal(vm.usageDialog, true)
+  model.usage.default_for = []
+  vm.requestDelete(model)
+  await vm.confirmDelete(model)
+  assert.equal(deleteModel.mock.calls[0].arguments[0], model.id)
+  assert.equal(onRefresh.mock.callCount(), 1)
+})
 
-test('被使用的向量模型显示锁定范围并在删除前拦截，检测通过后仍可加入发布清单', async context => {
+test('被使用的向量模型显示锁定范围并在删除前拦截', async context => {
   const locked = makeModel('bge-locked', 'Embedding', {
     dimension: 1024,
     usage: { libraries: 2, default_for: ['embedding'] },
@@ -165,29 +116,122 @@ test('被使用的向量模型显示锁定范围并在删除前拦截，检测�
     i18n.global.t('modelSettings.service.list.deleteBlockedVector', { count: 2 }),
   )
   assert.equal(deleteModel.mock.callCount(), 0)
-
-  vm.addToRelease(locked)
-  assert.equal(vm.releaseItems.length, 1)
-  assert.equal(vm.releaseItems[0].dimension, 1024)
 })
 
-test('视觉模型列表使用真实检测结果并反馈真实复测', async context => {
-  const vision = makeModel('vision-v1', 'VLLM', { check: undefined })
-  const { vm, i18n, checkModel } = await list(context, makeConnection([vision]))
-  assert.equal(vm.checkInfo(vision).text, i18n.global.t('modelSettings.service.common.checks.unchecked'))
+test('检测与复测统一使用 MessagePlugin，进行中的重复触发不会重复请求或重复反馈', async context => {
+  const model = makeModel('qwen-max', 'KnowledgeQA')
+  const { vm, i18n, checkModel, onRefresh, message } = await list(context, makeConnection([model]))
 
-  const check = { ok: false, at: '2026-12-15T10:00:00Z', latency_ms: 26 }
-  checkModel.mock.mockImplementation(async () => check)
-  await vm.checkOne(vision)
-  assert.equal(checkModel.mock.calls[0].arguments[0], vision.id)
+  let finishCheck!: (value: ModelCheck) => void
+  checkModel.mock.mockImplementationOnce(() => new Promise<ModelCheck>(resolve => {
+    finishCheck = resolve
+  }))
+  const first = vm.checkOne(model)
+  const duplicate = vm.checkOne(model)
+  await duplicate
+  assert.equal(checkModel.mock.callCount(), 1)
+  assert.equal(vm.checkingIds.has(model.id), true)
+  finishCheck({ ok: false, at: '2026-12-15T10:00:00Z', latency_ms: 26 })
+  await first
+  await flush()
+  assert.equal(vm.checkingIds.has(model.id), false)
+  assert.equal(message.error.mock.callCount(), 1)
   assert.equal(
-    vm.notice,
-    i18n.global.t('modelSettings.service.list.checkFailedNotice', { name: 'vision-v1' }),
+    message.error.mock.calls[0].arguments[0],
+    i18n.global.t('modelSettings.service.list.checkFailedNotice', { name: 'qwen-max' }),
   )
+  assert.equal(message.success.mock.callCount(), 0)
+  assert.equal(onRefresh.mock.callCount(), 1)
 
-  vm.onParamsSaved({ id: vision.id, check })
+  checkModel.mock.mockImplementationOnce(async () => {
+    throw new Error('network down')
+  })
+  await vm.checkOne(model)
+  assert.equal(checkModel.mock.callCount(), 2)
+  assert.equal(message.error.mock.callCount(), 2)
   assert.equal(
-    vm.notice,
-    i18n.global.t('modelSettings.service.list.saveCheckFailed', { name: 'vision-v1' }),
+    message.error.mock.calls[1].arguments[0],
+    i18n.global.t('modelSettings.service.list.checkRequestFailed', { reason: 'network down' }),
   )
+  assert.equal(message.success.mock.callCount(), 0)
+  assert.equal(onRefresh.mock.callCount(), 1)
+  assert.equal(vm.checkingIds.has(model.id), false)
+
+  const passed = { ok: true, at: '2026-12-15T10:01:00Z', latency_ms: 18 }
+  vm.onParamsSaved({ id: model.id, check: passed })
+  assert.equal(message.success.mock.callCount(), 1)
+  assert.equal(
+    message.success.mock.calls[0].arguments[0],
+    i18n.global.t('modelSettings.service.list.savePassed', { name: 'qwen-max' }),
+  )
+  vm.onParamsSaved({ id: model.id, checkError: 'timeout' })
+  assert.equal(message.error.mock.callCount(), 3)
+  assert.equal(
+    message.error.mock.calls[2].arguments[0],
+    i18n.global.t('modelSettings.service.list.saveCheckError', { name: 'qwen-max', reason: 'timeout' }),
+  )
+  assert.equal(onRefresh.mock.callCount(), 3)
+})
+
+test('切换连接会中止旧检测，迟到结果不反馈，也不清除新连接同 ID 检测', async context => {
+  const oldA = makeModel('old-a', 'KnowledgeQA', { id: 'shared-model' })
+  const oldB = makeModel('old-b', 'Embedding')
+  const connection = reactive(makeConnection([oldA, oldB]))
+  const { vm, i18n, checkModel, onRefresh, message } = await list(context, connection)
+
+  let finishOldA!: (value: ModelCheck) => void
+  let rejectOldB!: (reason?: unknown) => void
+  let finishNew!: (value: ModelCheck) => void
+  checkModel.mock.mockImplementationOnce(() => new Promise<ModelCheck>(resolve => {
+    finishOldA = resolve
+  }))
+  const oldARequest = vm.checkOne(oldA)
+  checkModel.mock.mockImplementationOnce(() => new Promise<ModelCheck>((_resolve, reject) => {
+    rejectOldB = reject
+  }))
+  const oldBRequest = vm.checkOne(oldB)
+  assert.equal(checkModel.mock.callCount(), 2)
+  const oldASignal = checkModel.mock.calls[0].arguments[1]
+  const oldBSignal = checkModel.mock.calls[1].arguments[1]
+  assert.ok(oldASignal)
+  assert.ok(oldBSignal)
+  assert.equal(oldASignal.aborted, false)
+  assert.equal(oldBSignal.aborted, false)
+
+  const newModel = makeModel('new-a', 'Rerank', { id: 'shared-model' })
+  connection.models = [newModel]
+  connection.id = 'conn-2'
+  await flush()
+  assert.equal(oldASignal.aborted, true)
+  assert.equal(oldBSignal.aborted, true)
+  assert.equal(vm.checkingIds.size, 0)
+
+  checkModel.mock.mockImplementationOnce(() => new Promise<ModelCheck>(resolve => {
+    finishNew = resolve
+  }))
+  const newRequest = vm.checkOne(newModel)
+  assert.equal(checkModel.mock.callCount(), 3)
+  assert.equal(checkModel.mock.calls[2].arguments[0], newModel.id)
+  assert.equal(vm.checkingIds.has(newModel.id), true)
+
+  finishOldA({ ok: true, at: '2026-12-15T10:00:00Z', latency_ms: 11 })
+  rejectOldB(new Error('aborted'))
+  await Promise.all([oldARequest, oldBRequest])
+  await flush()
+  assert.equal(message.success.mock.callCount(), 0)
+  assert.equal(message.error.mock.callCount(), 0)
+  assert.equal(onRefresh.mock.callCount(), 0)
+  assert.equal(vm.checkingIds.has(newModel.id), true)
+
+  finishNew({ ok: false, at: '2026-12-15T10:01:00Z', latency_ms: 27 })
+  await newRequest
+  await flush()
+  assert.equal(message.success.mock.callCount(), 0)
+  assert.equal(message.error.mock.callCount(), 1)
+  assert.equal(
+    message.error.mock.calls[0].arguments[0],
+    i18n.global.t('modelSettings.service.list.checkFailedNotice', { name: 'new-a' }),
+  )
+  assert.equal(onRefresh.mock.callCount(), 1)
+  assert.equal(vm.checkingIds.has(newModel.id), false)
 })

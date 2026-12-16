@@ -27,6 +27,7 @@ export type CheckOutcome = { ok: boolean; message: string }
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { MessagePlugin } from 'tdesign-vue-next'
 import BankModelIcon from '@/components/BankModelIcon.vue'
 import type {
   Connection,
@@ -36,12 +37,14 @@ import type {
   InUseConflict,
 } from '@/api/bankModelService'
 import ProviderModelList from './ProviderModelList.vue'
+import ModelTypeBadge from './ModelTypeBadge.vue'
 
 type DetailConnection = Connection & { legacyModels?: LegacyModel[] }
 type Draft = { display_name: string; base_url: string }
 
 const props = withDefaults(defineProps<{
   connection: DetailConnection
+  displayLabel?: string
   modelId?: string
   draft: Draft
   dirty?: boolean
@@ -85,9 +88,6 @@ const models = computed(() => props.connection.models || [])
 const legacyModels = computed(() => props.connection.legacyModels || [])
 const totalModelCount = computed(() => models.value.length + legacyModels.value.length)
 const isEditable = computed(() => props.connection.editable)
-const scopeLabel = computed(() => props.connection.scope === 'bank'
-  ? t('bankAdmin.modelService.providerDetail.scopeBank')
-  : t('bankAdmin.modelService.providerDetail.scopeWorkspace'))
 const addressLockedByUsage = computed(() => models.value.some(model =>
   model.type === 'Embedding' && (model.locked_fields.includes('base_url') || model.usage.libraries > 0)))
 const addressLockedByKey = computed(() => props.connection.key_configured)
@@ -116,7 +116,7 @@ const connectionOccupied = computed(() =>
     model.usage.default_for.length > 0 ||
     model.locked_fields.length > 0))
 const canDelete = computed(() =>
-  isEditable.value && props.connection.scope === 'workspace' && !connectionOccupied.value)
+  isEditable.value && props.connection.deletable === true && !connectionOccupied.value)
 
 function formatTime(value?: string) {
   if (!value) return ''
@@ -141,19 +141,12 @@ const headerMeta = computed(() => [
     : '',
 ].filter(Boolean).join(' · '))
 
-function modelFor(id: string): ConnectionModel | LegacyModel | undefined {
-  return models.value.find(model => model.id === id) || legacyModels.value.find(model => model.id === id)
-}
-
-function typeLabel(type: string) {
-  switch (type) {
-    case 'KnowledgeQA': return t('bankAdmin.modelService.common.modelTypes.chat')
-    case 'Embedding': return t('bankAdmin.modelService.common.modelTypes.embedding')
-    case 'Rerank': return t('bankAdmin.modelService.common.modelTypes.rerank')
-    case 'VLLM': return t('bankAdmin.modelService.common.modelTypes.vllm')
-    default: return legacyTypeLabel(type)
-  }
-}
+const modelsById = computed(() => {
+  const byId = new Map<string, ConnectionModel | LegacyModel>()
+  for (const model of legacyModels.value) byId.set(model.id, model)
+  for (const model of models.value) byId.set(model.id, model)
+  return byId
+})
 
 function legacyTypeLabel(type: string) {
   if (type === 'ASR') return t('bankAdmin.modelService.providerDetail.legacyTypeAsr')
@@ -161,15 +154,8 @@ function legacyTypeLabel(type: string) {
 }
 
 function resultLabel(item: CredentialSyncResultItem) {
-  const model = modelFor(item.model_id)
+  const model = modelsById.value.get(item.model_id)
   return ((model && 'display_name' in model ? model.display_name : '') || item.name || model?.name || item.model_id).trim()
-}
-
-function resultMeta(item: CredentialSyncResultItem) {
-  const model = modelFor(item.model_id)
-  if (!model) return ''
-  const display = resultLabel(item)
-  return [typeLabel(model.type), model.name !== display ? model.name : ''].filter(Boolean).join(' · ')
 }
 
 const keyEditing = ref(false)
@@ -187,6 +173,9 @@ const localTargets = computed<CredentialSyncModel[]>(() => [
   ...legacyModels.value.map(model => ({ id: model.id, name: model.name, display_name: model.display_name || model.name })),
 ])
 const targetModels = computed(() => confirmTargets.value ?? localTargets.value)
+const targetRows = computed(() => targetModels.value.map(item => ({
+  item, model: modelsById.value.get(item.id),
+})))
 const keySubmitLabel = computed(() => {
   if (keyMode.value === 'retry') return t('bankAdmin.modelService.providerDetail.keyRetry')
   return targetModels.value.length
@@ -196,6 +185,9 @@ const keySubmitLabel = computed(() => {
 
 const results = computed<CredentialSyncResultItem[]>(() =>
   keyOutcome.value ? keyOutcome.value.results : props.syncResults)
+const resultRows = computed(() => results.value.map(item => ({
+  item, model: modelsById.value.get(item.model_id), label: resultLabel(item),
+})))
 const checks = computed(() => keyOutcome.value?.checks ?? {})
 const failedSyncItems = computed(() => results.value.filter(item => !item.ok))
 const failedCheckIds = computed(() => results.value
@@ -288,7 +280,7 @@ function retryFailedSync() {
   keyMode.value = 'retry'
   confirmTargets.value = failedSyncItems.value.map(item => ({
     id: item.model_id,
-    name: modelFor(item.model_id)?.name || item.name || item.model_id,
+    name: modelsById.value.get(item.model_id)?.name || item.name || item.model_id,
     display_name: resultLabel(item),
   }))
   keyEditing.value = true
@@ -391,27 +383,37 @@ async function retryFailedChecks() {
 }
 
 const checking = ref(false)
-const checkResult = ref<CheckOutcome | null>(null)
 let checkController: AbortController | undefined
+let checkMessage: ReturnType<typeof MessagePlugin.success> | undefined
 const hasCheckableModel = computed(() => models.value.some(model => model.status === 'active'))
 const canDiscover = computed(() =>
   isEditable.value && props.connection.key_configured && !!props.connection.base_url.trim())
 const canCheck = computed(() => !props.loading && !props.saving && !keyBusy.value &&
   (hasCheckableModel.value || canDiscover.value))
 
+function dismissCheckMessage() {
+  if (!checkMessage) return
+  MessagePlugin.close(checkMessage)
+  checkMessage = undefined
+}
+
 async function runConnectionCheck() {
   if (!canCheck.value || checking.value) return
+  const connectionId = props.connection.id
   checking.value = true
-  checkResult.value = null
+  dismissCheckMessage()
   checkController?.abort()
   const controller = new AbortController()
   checkController = controller
   try {
     const outcome = await props.checkConnection(controller.signal)
-    if (!controller.signal.aborted && outcome.message) checkResult.value = outcome
+    if (controller.signal.aborted || props.connection.id !== connectionId || !outcome.message) return
+    checkMessage = outcome.ok
+      ? MessagePlugin.success(outcome.message)
+      : MessagePlugin.error(outcome.message)
   } catch {
-    if (!controller.signal.aborted) {
-      checkResult.value = { ok: false, message: t('bankAdmin.modelService.common.checkRequestFailed') }
+    if (!controller.signal.aborted && props.connection.id === connectionId) {
+      checkMessage = MessagePlugin.error(t('bankAdmin.modelService.common.checkRequestFailed'))
     }
   } finally {
     if (checkController === controller) {
@@ -467,17 +469,20 @@ watch(() => props.connection.editable, editable => {
 watch(() => props.connection.id, () => {
   keyController?.abort()
   checkController?.abort()
+  checkController = undefined
   keyOutcome.value = null
-  checkResult.value = null
   keyEditing.value = false
   keyBusy.value = false
   checking.value = false
+  dismissCheckMessage()
   clearKeyInput()
 })
 
 onBeforeUnmount(() => {
   keyController?.abort()
   checkController?.abort()
+  checkController = undefined
+  dismissCheckMessage()
   clearKeyInput()
 })
 </script>
@@ -489,8 +494,7 @@ onBeforeUnmount(() => {
         <BankModelIcon :provider="connection.provider" :size="28" />
         <div class="detail-identity__text">
           <div class="detail-identity__title">
-            <h3>{{ connection.display_name.trim() || connection.provider }}</h3>
-            <span class="detail-scope">{{ scopeLabel }}</span>
+            <h3>{{ displayLabel || connection.display_name.trim() || connection.provider }}</h3>
             <span class="detail-meta">{{ headerMeta }}</span>
           </div>
         </div>
@@ -502,19 +506,18 @@ onBeforeUnmount(() => {
         <t-switch role="switch" :aria-checked="connection.enabled"
                 :aria-disabled="!isEditable || !!saving || !!loading" :tabindex="!isEditable || !!saving || !!loading ? -1 : 0"
                 :value="connection.enabled" :loading="saving" :disabled="!isEditable || saving || loading"
-          :aria-label="toggleLabel(connection.display_name || connection.provider, connection.enabled)"
+          :aria-label="toggleLabel(displayLabel || connection.display_name || connection.provider, connection.enabled)"
           @change="toggleEnabled" />
       </div>
     </header>
 
     <p v-if="!isEditable" class="notice">{{ $t('bankAdmin.modelService.providerDetail.readonly') }}</p>
-    <p v-else-if="connection.scope === 'bank'" class="muted detail-bank-note">
-      {{ $t('bankAdmin.modelService.providerDetail.bankNotice') }}
-    </p>
 
     <form class="detail-form" @submit.prevent="submitDetails">
       <label class="field">
-        <span>{{ $t('bankAdmin.modelService.providerDetail.connectionName') }}</span>
+        <span class="field-copy">{{ $t('bankAdmin.modelService.providerDetail.connectionName') }}
+          <small>{{ $t('bankAdmin.modelService.providerDetail.connectionHint') }}</small>
+        </span>
         <input v-model="draft.display_name" type="text" maxlength="100" autocomplete="off"
           :placeholder="$t('bankAdmin.modelService.common.namePlaceholder')" :disabled="fieldsDisabled" />
         <small v-if="!nameValid" class="field-error">
@@ -522,23 +525,27 @@ onBeforeUnmount(() => {
         </small>
       </label>
       <div v-if="addressInputDisabled" class="field">
-        <span>{{ $t('bankAdmin.modelService.common.apiBaseUrl') }}</span>
+        <span class="field-copy">{{ $t('bankAdmin.modelService.common.apiBaseUrl') }}
+          <small>{{ addressLockedByUsage
+            ? $t('bankAdmin.modelService.providerDetail.addressVectorLock')
+            : addressLockedByKey && isEditable
+              ? $t('bankAdmin.modelService.providerDetail.addressKeyLock')
+              : $t('bankAdmin.modelService.providerDetail.addressReadonly') }}</small>
+        </span>
         <div class="notice notice--lock">
           <KxzIcon name="lock-on" size="16px" aria-hidden="true" />
-          <div>
-            <strong>{{ draft.base_url || '—' }}</strong>
-            <p v-if="addressLockedByUsage">{{ $t('bankAdmin.modelService.providerDetail.addressVectorLock') }}</p>
-            <p v-else-if="addressLockedByKey && isEditable">
-              {{ $t('bankAdmin.modelService.providerDetail.addressKeyLock') }}
-              <button type="button" class="inline-action" :disabled="dirty || keyEditing || saving || keyBusy" @click="createNewConnection">
-                {{ $t('bankAdmin.modelService.providerDetail.newConnection') }}
-              </button>
-            </p>
-          </div>
+          <strong :title="draft.base_url">{{ draft.base_url || '—' }}</strong>
+          <t-button v-if="!addressLockedByUsage && addressLockedByKey && isEditable"
+            class="lock-action" size="small" variant="text" theme="default"
+            :disabled="dirty || keyEditing || saving || keyBusy" @click="createNewConnection">
+            {{ $t('bankAdmin.modelService.providerDetail.newConnection') }}
+          </t-button>
         </div>
       </div>
       <label v-else class="field">
-        <span>{{ $t('bankAdmin.modelService.common.apiBaseUrl') }}</span>
+        <span class="field-copy">{{ $t('bankAdmin.modelService.common.apiBaseUrl') }}
+          <small>{{ $t('bankAdmin.modelService.providerDetail.addressHint') }}</small>
+        </span>
         <input v-model="draft.base_url" type="url" inputmode="url" spellcheck="false" autocomplete="off"
           :placeholder="$t('bankAdmin.modelService.common.baseUrlPlaceholder')" :disabled="fieldsDisabled" />
         <small v-if="previewUrl" class="field-hint">
@@ -565,7 +572,7 @@ onBeforeUnmount(() => {
           <span>{{ keyStatus }}</span>
         </div>
         <div class="key-actions">
-          <t-button size="small" variant="outline" theme="default" :loading="checking" :disabled="!canCheck || checking"
+          <t-button variant="outline" theme="default" :loading="checking" :disabled="!canCheck || checking"
             :title="canCheck
               ? $t('bankAdmin.modelService.common.check')
               : $t('bankAdmin.modelService.providerDetail.checkNeedTarget')" @click="runConnectionCheck">
@@ -573,7 +580,7 @@ onBeforeUnmount(() => {
               ? $t('bankAdmin.modelService.common.checking')
               : $t('bankAdmin.modelService.common.check') }}
           </t-button>
-          <t-button v-if="isEditable" size="small" variant="outline" theme="default"
+          <t-button v-if="isEditable" variant="outline" theme="default"
             :disabled="saving || loading || keyBusy || keyEditing || dirty"
             :title="dirty ? $t('bankAdmin.modelService.common.saveDraftFirst') : undefined" @click="startKeyChange">
             {{ connection.key_configured
@@ -586,9 +593,6 @@ onBeforeUnmount(() => {
         {{ $t('bankAdmin.modelService.common.saveDraftFirst') }}
       </p>
 
-      <p v-if="checkResult" class="notice" :class="checkResult.ok ? 'is-ok' : 'is-bad'" role="status">
-        {{ checkResult.message }}
-      </p>
       <p v-if="conflict" class="notice notice--error" role="alert">
         {{ $t('bankAdmin.modelService.providerDetail.conflictIntro', { total: conflict.total }) }}
         <span v-for="library in conflict.libraries.slice(0, 6)" :key="library.id" class="conflict-item">
@@ -601,7 +605,7 @@ onBeforeUnmount(() => {
       <p v-if="error && error !== keyNotice" class="notice notice--error" role="alert">{{ error }}</p>
 
       <div v-if="keyEditing" class="key-editor">
-        <p class="notice">
+        <p class="muted">
           <template v-if="keyMode === 'retry'">
             {{ $t('bankAdmin.modelService.providerDetail.keyRetryNotice', { count: targetModels.length }) }}
           </template>
@@ -613,9 +617,11 @@ onBeforeUnmount(() => {
           </template>
         </p>
         <ul v-if="targetModels.length" class="target-list">
-          <li v-for="item in targetModels" :key="item.id">
-            {{ item.display_name || item.name }}
-            <small v-if="modelFor(item.id)">{{ typeLabel(modelFor(item.id)!.type) }}</small>
+          <li v-for="{ item, model } in targetRows" :key="item.id">
+            <BankModelIcon family :provider="connection.provider" :model="item.name" />
+            <span>{{ item.display_name || item.name }}</span>
+            <ModelTypeBadge v-if="model && 'usage' in model" :type="model.type" />
+            <small v-else-if="model">{{ legacyTypeLabel(model.type) }}</small>
           </li>
         </ul>
         <form class="key-form" @submit.prevent="submitKey">
@@ -642,10 +648,13 @@ onBeforeUnmount(() => {
           {{ $t('bankAdmin.modelService.providerDetail.keySaved') }}
         </p>
         <ul v-else class="result-list">
-          <li v-for="item in results" :key="item.model_id">
+          <li v-for="{ item, model, label } in resultRows" :key="item.model_id">
             <div class="result-name">
-              <strong>{{ resultLabel(item) }}</strong>
-              <small v-if="resultMeta(item)">{{ resultMeta(item) }}</small>
+              <BankModelIcon family :provider="connection.provider" :model="model?.name || item.name" />
+              <strong>{{ label }}</strong>
+              <ModelTypeBadge v-if="model && 'usage' in model" :type="model.type" />
+              <small v-else-if="model">{{ legacyTypeLabel(model.type) }}</small>
+              <small v-if="model && model.name !== label">{{ model.name }}</small>
             </div>
             <div class="result-state">
               <span :class="item.ok ? 'is-ok' : 'is-bad'">{{ item.ok
@@ -673,7 +682,7 @@ onBeforeUnmount(() => {
             {{ $t('bankAdmin.modelService.providerDetail.retryCheck', { count: failedCheckIds.length }) }}
           </t-button>
         </div>
-        <p v-if="keyNotice" class="notice notice--error" role="alert">{{ keyNotice }}</p>
+        <p v-if="keyNotice && !keyEditing" class="notice notice--error" role="alert">{{ keyNotice }}</p>
       </div>
     </section>
 
@@ -696,14 +705,14 @@ onBeforeUnmount(() => {
         :disabled="modelsDisabled" :secondary-action="defaultsDirty || dirty || keyEditing" @refresh="handleModelsRefresh" />
     </section>
 
-    <footer v-if="isEditable && connection.scope === 'workspace'" class="danger-zone">
+    <footer v-if="isEditable && connection.deletable === true" class="danger-zone">
       <p v-if="!canDelete" class="muted">
         {{ $t('bankAdmin.modelService.providerDetail.occupiedDeleteHint') }}
       </p>
       <template v-else>
         <p class="muted">{{ $t('bankAdmin.modelService.providerDetail.deleteHint') }}</p>
         <t-popconfirm :popup-props="{ attach: 'body', zIndex: 2300 }"
-          :content="deleteConfirmText(connection.display_name, totalModelCount)"
+          :content="deleteConfirmText(displayLabel || connection.display_name, totalModelCount)"
           :confirm-btn="{ content: $t('bankAdmin.modelService.providerDetail.deleteButton'), theme: 'danger' }"
           :cancel-btn="{ content: $t('bankAdmin.modelService.common.cancel') }"
           placement="bottom-right" @confirm="emit('delete')">
@@ -723,16 +732,12 @@ onBeforeUnmount(() => {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: var(--app-space-4);
+  gap: 0;
   box-sizing: border-box;
   width: 100%;
   max-width: 100%;
   min-width: 0;
-  overflow: hidden;
-  padding: var(--app-space-4);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface);
+  overflow: visible;
   color: var(--app-ink);
   font-size: var(--app-text-base);
 }
@@ -753,6 +758,8 @@ onBeforeUnmount(() => {
 }
 
 .detail-head {
+  padding-block: var(--app-space-4);
+  border-bottom: 1px solid var(--app-line);
   justify-content: space-between;
   flex-wrap: wrap;
   min-width: 0;
@@ -781,22 +788,10 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
-.detail-scope {
-  padding: 2px var(--app-space-2);
-  border-radius: var(--app-radius-pill);
-  background: var(--app-sidebar);
-  color: var(--app-ink-2);
-  font-size: var(--app-text-xs);
-}
-
 .detail-toggle {
   flex: none;
   color: var(--app-ink-2);
   font-size: var(--app-text-sm);
-}
-
-.detail-bank-note {
-  margin: -8px 0 0;
 }
 
 .detail-form,
@@ -808,17 +803,30 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 
-.detail-form {
-  padding-bottom: var(--app-space-4);
-  border-bottom: 1px solid var(--app-line);
-}
+.detail-form { gap: 0; }
 
 .field {
   display: grid;
-  gap: 6px;
+  grid-template-columns: minmax(190px, 34%) minmax(0, 1fr);
+  align-items: center;
+  gap: var(--app-space-1) var(--app-space-5);
+  padding-block: var(--app-space-3);
+  border-bottom: 1px solid var(--app-line);
   min-width: 0;
 }
-
+.field-copy {
+  display: grid;
+  gap: 2px;
+  line-height: 1.4;
+}
+.field-copy small,
+.key-status span {
+  font-weight: 400;
+  font-size: var(--app-text-xs);
+  color: var(--app-ink-2);
+}
+.field > small { grid-column: 2; }
+.form-actions { padding-top: var(--app-space-3); }
 .field > span,
 .key-status h4,
 .sync-head h4,
@@ -834,7 +842,7 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 32px;
+  min-height: 36px;
   padding: 0 var(--app-space-3);
   border: 1px solid var(--app-line-strong);
   border-radius: var(--app-radius-md);
@@ -850,10 +858,10 @@ onBeforeUnmount(() => {
 }
 
 .field input:focus-visible,
-.key-form input:focus-visible,
-.inline-action:focus-visible {
-  outline: 2px solid var(--app-focus-border);
-  outline-offset: 2px;
+.key-form input:focus-visible {
+  outline: none;
+  border-color: var(--app-focus-border);
+  box-shadow: var(--app-field-focus);
 }
 
 .field-hint,
@@ -897,44 +905,32 @@ onBeforeUnmount(() => {
 
 .notice--lock {
   display: flex;
+  box-sizing: border-box;
+  min-height: 36px;
+  min-width: 0;
+  padding-block: 4px;
   gap: var(--app-space-2);
-  align-items: flex-start;
+  align-items: center;
   background: var(--app-sidebar);
   color: var(--app-ink-2);
 }
-.notice--lock .t-icon { flex: none; margin-top: 2px; }
-.notice--lock strong { color: var(--app-ink); font-weight: 500; }
-.notice--lock div { min-width: 0; }
+.notice--lock :deep(svg) { flex: none; }
+.notice--lock strong {
+  min-width: 0;
+  font-weight: 400;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lock-action { flex: none; margin-left: auto; }
 
 .notice--error {
   border-color: var(--app-line-strong);
   color: var(--app-status-danger);
 }
 
-.notice.is-ok {
-  border-color: var(--app-line-strong);
-  color: var(--app-status-ok);
-}
-
-.notice.is-bad {
-  border-color: var(--app-line-strong);
-}
-
-
-
 .notice p {
   margin: 0;
-}
-
-.inline-action {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: var(--app-ink);
-  font: inherit;
-  font-weight: 500;
-  text-decoration: underline;
-  cursor: pointer;
 }
 
 .form-actions,
@@ -944,27 +940,28 @@ onBeforeUnmount(() => {
 }
 
 .key-section {
-  padding-bottom: var(--app-space-4);
+  padding-block: var(--app-space-3);
   border-bottom: 1px solid var(--app-line);
 }
 
 .key-head {
   justify-content: space-between;
-  align-items: flex-start;
+  align-items: center;
   flex-wrap: wrap;
+  gap: var(--app-space-2) var(--app-space-3);
 }
 
 .key-status {
-  align-items: baseline;
-  flex-wrap: wrap;
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
-
-.key-status span {
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
-}
-
 .key-actions {
+  flex: none;
+  max-width: 100%;
+  justify-content: flex-end;
   flex-wrap: wrap;
 }
 
@@ -998,7 +995,8 @@ onBeforeUnmount(() => {
 
 .target-list li {
   display: flex;
-  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
   gap: var(--app-space-2);
   padding: 6px var(--app-space-3);
   font-size: var(--app-text-sm);
@@ -1010,6 +1008,7 @@ onBeforeUnmount(() => {
   border-top: 1px solid var(--app-line);
 }
 
+.target-list span { min-width: 0; overflow-wrap: anywhere; }
 .target-list small {
   flex: none;
   color: var(--app-ink-2);
@@ -1051,9 +1050,12 @@ onBeforeUnmount(() => {
 }
 
 .result-name {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   min-width: 0;
-  display: grid;
-  gap: 2px;
+  gap: var(--app-space-1) var(--app-space-2);
+  overflow-wrap: anywhere;
 }
 
 .result-name strong {
@@ -1114,6 +1116,7 @@ onBeforeUnmount(() => {
 
 .connection-models {
   min-width: 0;
+  padding-block: var(--app-space-4);
 }
 
 .danger-zone {
@@ -1134,30 +1137,11 @@ onBeforeUnmount(() => {
   color: var(--app-status-danger);
 }
 
-@media (min-width: 1060px) and (min-height: 690px) {
-  .provider-detail {
-    height: 100%;
-    overflow-y: auto;
-    padding-top: 0;
-    overscroll-behavior: contain;
-    scroll-padding-block-start: 72px;
-  }
-  .detail-head {
-    position: sticky;
-    top: 0;
-    z-index: 2;
-    background: var(--app-surface);
-    border-bottom: 1px solid var(--app-line);
-    min-height: 52px;
-    padding-block: var(--app-space-1);
-    box-sizing: border-box;
-  }
-}
-@media (max-width: 720px) {
-  .provider-detail { padding: var(--app-space-3); }
-}
 @container provider-detail (max-width: 560px) {
+  .field { grid-template-columns: minmax(0, 1fr); }
+  .field > small { grid-column: 1; }
   .detail-meta { flex-basis: 100%; }
+  .key-actions { margin-left: auto; }
   .result-list li {
     flex-direction: column;
     gap: var(--app-space-1);
@@ -1169,6 +1153,7 @@ onBeforeUnmount(() => {
   }
 
   .key-actions .t-button,
+  .lock-action,
   .form-actions .t-button,
   .result-actions .t-button,
   .key-form .t-button {

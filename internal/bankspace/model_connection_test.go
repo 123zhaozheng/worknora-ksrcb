@@ -54,6 +54,10 @@ func (m *connTestModels) CreateModel(_ context.Context, model *types.Model) erro
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.createCalls++
+	// Match CreateModel's production lifecycle for a remote model.
+	if model.Source == types.ModelSourceRemote {
+		model.Status = types.ModelStatusActive
+	}
 	if model.ID == "" {
 		model.ID = uuid.NewString()
 	}
@@ -206,16 +210,16 @@ func startMCProbeServer(t *testing.T, reply func(mcProbeCall) (int, []byte)) (*h
 func TestModelConnectionBackfillMatchesFrontendGroups(t *testing.T) {
 	f, admin, _ := newConnectionFixture(t)
 	ctx := context.Background()
-	insertConnectionModel(t, f, types.Model{ID: "openai-a", TenantID: admin.TenantID, Name: "a", Type: types.ModelTypeKnowledgeQA,
+	insertConnectionModel(t, f, types.Model{ID: "openai-a", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "a", Type: types.ModelTypeKnowledgeQA,
 		Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "openai", BaseURL: " https://api.example.invalid/v1 "}})
-	insertConnectionModel(t, f, types.Model{ID: "openai-b", TenantID: admin.TenantID, Name: "b", Type: types.ModelTypeKnowledgeQA,
+	insertConnectionModel(t, f, types.Model{ID: "openai-b", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "b", Type: types.ModelTypeKnowledgeQA,
 		Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "openai", BaseURL: "https://api.example.invalid/v1"}})
-	insertConnectionModel(t, f, types.Model{ID: "generic-a", TenantID: admin.TenantID, Name: "c", Type: types.ModelTypeKnowledgeQA,
+	insertConnectionModel(t, f, types.Model{ID: "generic-a", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "c", Type: types.ModelTypeKnowledgeQA,
 		Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "generic", BaseURL: "https://other.example.invalid/v1"}})
-	insertConnectionModel(t, f, types.Model{ID: "local-a", TenantID: admin.TenantID, Name: "d", Type: types.ModelTypeKnowledgeQA,
+	insertConnectionModel(t, f, types.Model{ID: "local-a", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "d", Type: types.ModelTypeKnowledgeQA,
 		Source: types.ModelSourceLocal, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "ollama", BaseURL: "http://127.0.0.1:11434"}})
 	insertConnectionModel(t, f, types.Model{ID: "builtin-a", TenantID: types.DefaultBuiltinModelTenantID, Name: "e",
@@ -231,7 +235,7 @@ func TestModelConnectionBackfillMatchesFrontendGroups(t *testing.T) {
 		byProvider[view.Provider] = view
 	}
 	require.Len(t, byProvider["openai"].Models, 2)
-	require.Equal(t, connectionScopeWorkspace, byProvider["openai"].Scope)
+	require.Equal(t, connectionScopeBank, byProvider["openai"].Scope)
 	require.True(t, byProvider["openai"].Editable)
 	require.Equal(t, connectionScopeBank, byProvider["deepseek"].Scope)
 	require.False(t, byProvider["ollama"].Editable)
@@ -314,6 +318,8 @@ func createTestConnection(t *testing.T, f *fixture, admin Actor, base string) st
 	view := decodeData[modelConnectionView](t, response)
 	require.NotEmpty(t, view.ID)
 	require.Equal(t, base+"/models", view.ModelsURL)
+	require.Equal(t, connectionScopeBank, view.Scope)
+	require.True(t, view.Deletable)
 	require.True(t, view.Editable)
 	require.False(t, view.KeyConfigured)
 	return view.ID
@@ -326,10 +332,10 @@ func TestModelConnectionKeySyncConfirmationPartialFailureAndRetry(t *testing.T) 
 	base := server.URL + "/v1"
 	configureDiscovery(t, "", "127.0.0.1")
 	connID := createTestConnection(t, f, admin, base)
-	m1 := insertConnectionModel(t, f, types.Model{ID: "sync-m1", TenantID: admin.TenantID, Name: "m1",
+	m1 := insertConnectionModel(t, f, types.Model{ID: "sync-m1", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "m1",
 		Type: types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "generic", BaseURL: base, APIKey: "old-key"}})
-	m2 := insertConnectionModel(t, f, types.Model{ID: "sync-m2", TenantID: admin.TenantID, Name: "m2",
+	m2 := insertConnectionModel(t, f, types.Model{ID: "sync-m2", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "m2",
 		Type: types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "generic", BaseURL: base, APIKey: "old-key"}})
 	linkConnectionModel(t, f, connID, m1.ID)
@@ -414,7 +420,7 @@ func TestModelConnectionProtectsUsedEmbeddingAndDeletesUnused(t *testing.T) {
 	base := server.URL + "/v1"
 	configureDiscovery(t, "", "127.0.0.1")
 	connID := createTestConnection(t, f, admin, base)
-	embedding := insertConnectionModel(t, f, types.Model{ID: "conn-embed", TenantID: admin.TenantID, Name: "embed",
+	embedding := insertConnectionModel(t, f, types.Model{ID: "conn-embed", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "embed",
 		Type: types.ModelTypeEmbedding, Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "generic", BaseURL: base,
 			EmbeddingParameters: types.EmbeddingParameters{Dimension: 1024}}})
@@ -448,7 +454,7 @@ func TestModelConnectionProtectsUsedEmbeddingAndDeletesUnused(t *testing.T) {
 
 	// Unused model/connection can be deleted.
 	otherID := createTestConnection(t, f, admin, base)
-	unused := insertConnectionModel(t, f, types.Model{ID: "unused-delete", TenantID: admin.TenantID, Name: "unused",
+	unused := insertConnectionModel(t, f, types.Model{ID: "unused-delete", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "unused",
 		Type: types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "generic", BaseURL: base}})
 	linkConnectionModel(t, f, otherID, unused.ID)
@@ -476,7 +482,7 @@ func TestModelConnectionDiscoverDoesNotReuseKeyAcrossAddresses(t *testing.T) {
 	base := server.URL + "/v1"
 	configureDiscovery(t, "", "127.0.0.1")
 	connID := createTestConnection(t, f, admin, base)
-	model := insertConnectionModel(t, f, types.Model{ID: "discover-model", TenantID: admin.TenantID, Name: "x",
+	model := insertConnectionModel(t, f, types.Model{ID: "discover-model", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "x",
 		Type: types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "generic", BaseURL: server.URL + "/other", APIKey: "leak-key"}})
 	linkConnectionModel(t, f, connID, model.ID)
@@ -562,6 +568,9 @@ func TestModelConnectionBatchCreate(t *testing.T) {
 	var stored types.Model
 	require.NoError(t, f.db.Where("id = ?", result.Results[0].ModelID).Take(&stored).Error)
 	require.Equal(t, "batch-secret-key", stored.Parameters.APIKey)
+	require.True(t, stored.IsBuiltin)
+	require.Equal(t, types.BankModelManagedBy, stored.ManagedBy)
+	require.Equal(t, types.DefaultBuiltinModelTenantID, stored.TenantID)
 	require.Equal(t, base, stored.Parameters.BaseURL)
 	var membership int64
 	require.NoError(t, f.db.Model(&modelConnectionMember{}).Where("connection_id = ?", connID).Count(&membership).Error)
@@ -685,7 +694,7 @@ func TestModelConnectionBatchCreateVectorProbe(t *testing.T) {
 
 func TestAdminModelPatchWhitelistProfileAndVectorLock(t *testing.T) {
 	f, admin, _ := newConnectionFixture(t)
-	chat := insertConnectionModel(t, f, types.Model{ID: "patch-chat", TenantID: admin.TenantID, Name: "chat-a",
+	chat := insertConnectionModel(t, f, types.Model{ID: "patch-chat", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "chat-a",
 		DisplayName: "旧名", Type: types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "generic", BaseURL: "https://example.invalid/v1", APIKey: "patch-secret-key"}})
 	for _, payload := range []string{
@@ -716,7 +725,7 @@ func TestAdminModelPatchWhitelistProfileAndVectorLock(t *testing.T) {
 	require.NotNil(t, profile.TopP)
 	require.InDelta(t, 0.9, *profile.TopP, 0.0001)
 
-	embedding := insertConnectionModel(t, f, types.Model{ID: "patch-embed", TenantID: admin.TenantID, Name: "embed-a",
+	embedding := insertConnectionModel(t, f, types.Model{ID: "patch-embed", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "embed-a",
 		Type: types.ModelTypeEmbedding, Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "generic", BaseURL: "https://example.invalid/v1",
 			APIKey: "embed-secret", EmbeddingParameters: types.EmbeddingParameters{Dimension: 1024}}})
@@ -755,10 +764,10 @@ func TestAdminModelPatchWhitelistProfileAndVectorLock(t *testing.T) {
 
 func TestAdminModelUsageEndpoint(t *testing.T) {
 	f, admin, _ := newConnectionFixture(t)
-	chat := insertConnectionModel(t, f, types.Model{ID: "usage-chat", TenantID: admin.TenantID, Name: "chat",
+	chat := insertConnectionModel(t, f, types.Model{ID: "usage-chat", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "chat",
 		Type: types.ModelTypeKnowledgeQA, Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "generic", BaseURL: "https://example.invalid/v1", APIKey: "usage-secret"}})
-	embedding := insertConnectionModel(t, f, types.Model{ID: "usage-embed", TenantID: admin.TenantID, Name: "embed",
+	embedding := insertConnectionModel(t, f, types.Model{ID: "usage-embed", IsBuiltin: true, ManagedBy: types.BankModelManagedBy, TenantID: admin.TenantID, Name: "embed",
 		Type: types.ModelTypeEmbedding, Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "generic", BaseURL: "https://example.invalid/v1",
 			EmbeddingParameters: types.EmbeddingParameters{Dimension: 1024}}})

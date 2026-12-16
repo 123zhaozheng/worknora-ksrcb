@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppTabs from '@/components/AppTabs.vue'
 import KxzIcon from '@/components/KxzIcon.vue'
 // The shell's notification bell: the pending-approval count on a badge, and a
 // popover where approvals can be decided inline (通过 / 驳回 with a reason).
@@ -46,7 +47,7 @@ function place() {
 function show() {
   place(); tab.value = count.value > 0 ? 'todo' : 'all'; open.value = true
   void load()
-  void nextTick(() => { panel.value?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }); measureThumb(false) })
+  void nextTick(() => { panel.value?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus({ preventScroll: true }) })
 }
 function close(restore = false) {
   if (!open.value) return
@@ -68,20 +69,10 @@ function onOutside(e: PointerEvent) {
 }
 watch(() => route.fullPath, () => close())
 
-// ---- segmented 待审批 / 全部 with a sliding highlight ----
-const seg = ref<HTMLElement | null>(null)
-const thumb = ref({ x: 0, w: 0, ready: false })
-function measureThumb(animate = true) {
-  const el = seg.value?.querySelector<HTMLElement>('[aria-selected="true"]')
-  if (!el) return
-  thumb.value = { x: el.offsetLeft, w: el.offsetWidth, ready: animate || thumb.value.ready }
-  if (!animate) requestAnimationFrame(() => { thumb.value = { ...thumb.value, ready: true } })
-}
-function pick(next: Tab) { if (tab.value === next) return; tab.value = next; rejecting.value = ''; void nextTick(() => measureThumb()) }
-function onSegKey(e: KeyboardEvent) {
-  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-  e.preventDefault(); pick(tab.value === 'todo' ? 'all' : 'todo')
-  void nextTick(() => seg.value?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus())
+function pick(next: Tab) {
+  if (tab.value === next) return
+  tab.value = next
+  rejecting.value = ''
 }
 
 // ---- data ----
@@ -104,7 +95,6 @@ async function load() {
   loaded.value = true; loading.value = false
 }
 // The 待审批 label changes width with its count: keep the highlight under it.
-watch([count, loading], () => { if (open.value) void nextTick(() => measureThumb()) })
 const keyOf = (box: string, i: ApprovalItem) => `${box}:${i.kind}:${i.id}`
 const pendingRows = computed<Row[]>(() => todo.value.filter(i => i.status === 'pending').map(i => ({ ...i, box: 'todo' as const, key: keyOf('todo', i) })))
 const allRows = computed<Row[]>(() => {
@@ -230,17 +220,15 @@ onBeforeUnmount(() => {
           :style="narrow ? undefined : { top: `${pos.top}px`, right: `${pos.right}px` }" @keydown="onKey">
           <header class="bell-panel__head">
             <h2>{{ t('bankHome.bell.title') }}</h2>
-            <div ref="seg" class="seg" role="tablist" :aria-label="t('bankHome.bell.title')" @keydown="onSegKey">
-              <span class="seg__thumb" :class="{ 'is-ready': thumb.ready }" :style="{ width: `${thumb.w}px`, transform: `translateX(${thumb.x}px)` }" aria-hidden="true" />
-              <button type="button" role="tab" :aria-selected="tab === 'todo'" :tabindex="tab === 'todo' ? 0 : -1" @click="pick('todo')">
-                {{ t('bankHome.bell.todo') }}<span v-if="count" :key="bump" class="seg__count" :class="{ 'app-count-bump': bump > 0 }">{{ countText }}</span>
-              </button>
-              <button type="button" role="tab" :aria-selected="tab === 'all'" :tabindex="tab === 'all' ? 0 : -1" @click="pick('all')">{{ t('bankHome.bell.all') }}</button>
-            </div>
+            <AppTabs automatic panel-id="bell-messages" :label="t('bankHome.bell.title')"
+              :value="tab" @change="pick" :items="[
+                { value: 'todo' as const, label: t('bankHome.bell.todo'), count: count ? countText : undefined, pending: true },
+                { value: 'all' as const, label: t('bankHome.bell.all') }
+              ]" />
             <button v-if="narrow" type="button" class="bell-panel__close" :aria-label="t('bankHome.bell.cancel')" @click="close(true)"><KxzIcon name="close" size="18px" /></button>
           </header>
 
-          <div class="bell-panel__body" role="tabpanel">
+          <div class="bell-panel__body" id="bell-messages" role="tabpanel" :aria-labelledby="'bell-messages-tab-' + tab">
             <ul v-if="loading" class="rows" aria-hidden="true">
               <li v-for="n in 3" :key="n" class="row row--skeleton"><span class="app-skeleton sk-avatar" /><span class="sk-lines"><span class="app-skeleton sk-line" /><span class="app-skeleton sk-line sk-line--short" /></span></li>
             </ul>
@@ -307,33 +295,25 @@ onBeforeUnmount(() => {
 .bell__icon{display:grid;transform-origin:50% 3px}
 .bell__icon.is-ringing{animation:bell-ink var(--app-motion-base) var(--app-ease-out) 1}
 @keyframes bell-ink{from{opacity:.6}to{opacity:1}}
-.bell__badge{position:absolute;top:3px;right:1px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:var(--app-radius-pill);background:var(--app-badge);color:var(--app-on-badge);font-size:var(--app-text-2xs);font-weight:600;line-height:16px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--app-bg);pointer-events:none}
+.bell__badge{position:absolute;top:3px;right:1px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:var(--app-radius-pill);background:var(--app-status-pending);color:var(--app-on-badge);font-size:var(--app-text-2xs);font-weight:600;line-height:16px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--app-bg);pointer-events:none}
 .bell--compact .bell__badge{top:7px;right:6px}
 .bell__live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-.bell-panel{position:fixed;z-index:var(--z-popover);display:flex;flex-direction:column;box-sizing:border-box;width:380px;max-width:calc(100vw - 16px);max-height:min(560px,calc(100vh - 80px));background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-xl);box-shadow:var(--app-elev-3);color:var(--app-ink);transform-origin:top left;overflow:hidden}
-.bell-panel--sheet{inset:0 0 auto 0;width:auto;max-width:none;max-height:86vh;border-top:0;border-radius:0 0 var(--app-radius-xl) var(--app-radius-xl);transform-origin:top center}
+.bell-panel{position:fixed;z-index:var(--z-popover);display:flex;flex-direction:column;box-sizing:border-box;width:380px;max-width:calc(100vw - 16px);height:min(340px,calc(100vh - 80px));background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-xl);box-shadow:var(--app-elev-3);color:var(--app-ink);transform-origin:top left;overflow:hidden}
+.bell-panel--sheet{inset:0 0 auto 0;width:auto;max-width:none;height:min(440px,86vh);border-top:0;border-radius:0 0 var(--app-radius-xl) var(--app-radius-xl);transform-origin:top center}
 .bell-pop-enter-active{transition:opacity var(--app-motion-base) var(--app-ease-out),transform var(--app-motion-slow) var(--app-ease-spring)}
 .bell-pop-leave-active{transition:opacity var(--app-motion-fast) var(--app-ease-out),transform var(--app-motion-fast) var(--app-ease-out)}
-.bell-pop-enter-from{opacity:0;transform:scale(.92)}
-.bell-pop-leave-to{opacity:0;transform:scale(.97)}
+.bell-pop-enter-from{opacity:0}
+.bell-pop-leave-to{opacity:0}
 .bell-panel--sheet.bell-pop-enter-from,.bell-panel--sheet.bell-pop-leave-to{opacity:1;transform:translateY(-100%)}
 .bell-panel--sheet.bell-pop-enter-active{transition:transform var(--app-motion-slow) var(--app-ease-out)}
 .bell-mask{position:fixed;inset:0;z-index:calc(var(--z-popover) - 1);background:rgba(var(--app-ink-rgb), 0.3)}
 .bell-mask-enter-active,.bell-mask-leave-active{transition:opacity var(--app-motion-base) var(--app-ease-out)}
 .bell-mask-enter-from,.bell-mask-leave-to{opacity:0}
 
-.bell-panel__head{display:flex;align-items:center;gap:var(--app-space-3);padding:var(--app-space-3) var(--app-space-3) var(--app-space-3) var(--app-space-4);border-bottom:1px solid var(--app-line)}
+.bell-panel__head{display:flex;align-items:center;gap:var(--app-space-3);padding:var(--app-space-2) var(--app-space-4) 0;box-shadow:inset 0 -1px var(--app-line)}
 .bell-panel__head h2{flex:1;margin:0;font-size:var(--app-text-lg);font-weight:600;line-height:1.4}
 .bell-panel__close{display:grid;place-items:center;width:44px;height:44px;margin:calc(-1 * var(--app-space-2)) calc(-1 * var(--app-space-1)) calc(-1 * var(--app-space-2)) 0;padding:0;border:0;border-radius:var(--app-radius-md);background:transparent;color:var(--app-ink-2);cursor:pointer}
-.seg{position:relative;display:inline-flex;padding:2px;border-radius:var(--app-radius-pill);background:var(--app-hover)}
-.seg__thumb{position:absolute;top:2px;bottom:2px;left:0;border-radius:var(--app-radius-pill);background:var(--app-surface);box-shadow:var(--app-elev-1),0 0 0 1px var(--app-line)}
-.seg__thumb.is-ready{transition:transform var(--app-motion-base) var(--app-ease-spring),width var(--app-motion-base) var(--app-ease-out)}
-.seg button{position:relative;z-index:1;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 var(--app-space-3);border:0;border-radius:var(--app-radius-pill);background:none;color:var(--app-ink-2);font:inherit;font-size:var(--app-text-md);font-weight:500;cursor:pointer;transition:color var(--app-motion-fast) var(--app-ease-out)}
-.seg button[aria-selected="true"]{color:var(--app-ink)}
-.seg button:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:-2px}
-.seg__count{display:inline-block;color:var(--app-badge);font-weight:600;font-variant-numeric:tabular-nums}
-
 .bell-panel__body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
 .rows{margin:0;padding:0;list-style:none}
 .row{position:relative;overflow:hidden;animation:bell-row-in var(--app-motion-slow) var(--app-ease-out) backwards;animation-delay:calc(var(--i,0) * var(--app-stagger-step) + var(--app-motion-instant))}
@@ -379,7 +359,7 @@ onBeforeUnmount(() => {
 .is-shaking{animation:bell-shake calc(var(--app-motion-slow) * 1.3) var(--app-ease-out) 1}
 @keyframes bell-shake{0%,100%{transform:none}18%{transform:translateX(-6px)}36%{transform:translateX(5px)}54%{transform:translateX(-3px)}72%{transform:translateX(2px)}}
 
-.bell-panel__empty{display:flex;align-items:center;justify-content:center;gap:var(--app-space-2);margin:0;padding:var(--app-space-10) var(--app-space-4);color:var(--app-ink-3);font-size:var(--app-text-md)}
+.bell-panel__empty{box-sizing:border-box;min-height:100%;display:flex;align-items:center;justify-content:center;gap:var(--app-space-2);margin:0;padding:var(--app-space-10) var(--app-space-4);color:var(--app-ink-2);font-size:var(--app-text-md)}
 .row--skeleton{display:flex;align-items:center;gap:var(--app-space-3);min-height:64px;padding:var(--app-space-3) var(--app-space-4);box-sizing:border-box;animation:none}
 .sk-avatar{flex:none;width:32px;height:32px;border-radius:var(--app-radius-pill)}
 .sk-lines{flex:1;display:grid;gap:var(--app-space-2)}
@@ -390,10 +370,9 @@ onBeforeUnmount(() => {
 .bell-panel__center:hover{background:var(--app-hover)}
 .bell-panel__center:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:-2px}
 .bell-panel--sheet .act{height:44px;min-width:56px}
-.bell-panel--sheet .seg button{height:40px}
 .bell-panel--sheet .row__main{min-height:72px}
 @media (prefers-reduced-motion:reduce){
   .bell__icon.is-ringing,.row,.row__check,.act.is-busy .act__spin,.is-shaking,.row--done .row__main{animation:none}
-  .bell-pop-enter-active,.bell-pop-leave-active,.bell-mask-enter-active,.bell-mask-leave-active,.seg__thumb.is-ready,.row__reject,.row__reject-inner,.row--leaving,.bell__btn,.act{transition:none}
+  .bell-pop-enter-active,.bell-pop-leave-active,.bell-mask-enter-active,.bell-mask-leave-active,.row__reject,.row__reject-inner,.row--leaving,.bell__btn,.act{transition:none}
 }
 </style>

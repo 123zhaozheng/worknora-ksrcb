@@ -97,10 +97,10 @@ export default {
     service: {
       common: {
         types: {
-          qa: '对话与摘要',
+          qa: '语言模型',
           embedding: '向量',
           rerank: '重排',
-          vision: '视觉'
+          vision: '多模态'
         },
         checks: {
           check: '检测',
@@ -190,10 +190,10 @@ export default {
         autoCheckFailed: '自动复测未完成：{reason}',
         autoCheckFallback: '请稍后手动检测。',
         existsNeedsCheck: '请手动检测',
-        saveSummary: '本次成功 {ok} 项，失败 {failed} 项。',
+        saveSummary: '已保存 {ok} 项，保存失败 {failed} 项',
+        saveWithCheckIssues: '已保存 {ok} 项，其中 {unchecked} 项复测未通过。保存失败 {failed} 项',
         selectionIncomplete: '所选模型暂无可保存项；请处理下方标注后重试。',
-        manualTitle: '手动添加模型',
-        manualHint: '填写远端模型 ID 并选择用途。对话、重排与视觉模型保存后自动复测；向量必须实测维度。',
+        manualHint: '填写远端模型 ID 并选择用途。语言、重排和多模态模型保存后自动复测。向量模型需实测维度。',
         modelIdPlaceholder: '例如：gpt-4o-mini',
         manualDuplicate: '该模型已在当前连接中，无需重复添加。',
         selectedCount: '已选 {selected} / {total}',
@@ -299,7 +299,6 @@ export default {
       },
       list: {
         title: '模型',
-        modelCount: '{count} 个模型',
         manual: '+ 手动添加',
         localReadOnly: '本地连接为只读，不能新增、修改或删除模型。',
         modelMissing: '链接指向的模型不存在或已删除。',
@@ -334,19 +333,6 @@ export default {
         deleteBlockedVector: '该向量模型被 {count} 个库使用，身份字段已锁定，不能删除；如需更换请新建模型。',
         deleteBlockedDefaultVector: '该模型为全行默认向量模型，身份字段已锁定，不能删除；如需更换请新建模型。',
         deleteBlockedDefault: '该模型仍在全行默认槽位中使用，请先更换全行默认后再删除。',
-        privateTitle: '全行内置配置',
-        privateHint: '工作区私有模型需先配置为全行内置。检测通过的对话、向量和重排模型可导出无凭据增量清单，沿用现有发布流程部署。',
-        exportAll: '导出已检测模型（{count}）',
-        addRelease: '加入内置清单',
-        releaseNeedPass: '检测通过后可导出内置清单',
-        releaseTitle: '无凭据内置增量清单',
-        releaseCount: '已选 {count} 项',
-        releaseNote: '清单不含密钥，仅追加到完整模板的 builtin_models 下，勿覆盖原文件。',
-        releaseCopy: '复制增量片段',
-        releaseCopied: '已复制增量片段',
-        releaseCopyFailed: '复制失败，请展开片段手动复制。',
-        releaseClear: '清空清单',
-        releaseDetail: '查看 YAML 片段'
       }
     }
   },

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, h, onBeforeUnmount, onMounted, reactive, ref, watch, type Directive } from 'vue'
 import { useI18n } from 'vue-i18n'
-import type { SelectOption } from 'tdesign-vue-next'
+import { MessagePlugin, type SelectOption } from 'tdesign-vue-next'
 import BankModelIcon from '@/components/BankModelIcon.vue'
 import {
   bankModelService,
@@ -41,7 +41,10 @@ type SwitchModel = {
   check?: ModelCheck
 }
 
-const props = defineProps<{ connections: Connection[] }>()
+const props = defineProps<{
+  connections: Connection[]
+  connectionLabels?: ReadonlyMap<string, string>
+}>()
 const emit = defineEmits<{ refresh: [] }>()
 
 const { t } = useI18n()
@@ -56,6 +59,17 @@ const vSlotInputLabel: Directive<HTMLElement, string> = {
   updated: (root, binding) => labelSlotInput(root, binding.value),
 }
 
+function describeSlotInput(root: HTMLElement, id: string | undefined) {
+  const input = root.querySelector('input')
+  if (!input) return
+  if (id) input.setAttribute('aria-describedby', id)
+  else input.removeAttribute('aria-describedby')
+}
+const vSlotInputDescription: Directive<HTMLElement, string | undefined> = {
+  mounted: (root, binding) => describeSlotInput(root, binding.value),
+  updated: (root, binding) => describeSlotInput(root, binding.value),
+}
+
 const definitions = computed<readonly SlotDefinition[]>(() => [
   { key: 'text', type: 'KnowledgeQA', label: t('bankAdmin.modelService.usageSlots.slotText'), icon: 'chat' },
   { key: 'embedding', type: 'Embedding', label: t('bankAdmin.modelService.usageSlots.slotEmbedding'), icon: 'layers' },
@@ -66,17 +80,24 @@ const policy = ref<ModelPolicy>()
 const draft = reactive<Record<UsageSlot, string>>({ text: '', embedding: '', rerank: '' })
 const phase = ref<'idle' | 'loading' | 'syncing' | 'saving'>('idle')
 const error = ref('')
-const notice = ref('')
 const conflict = ref(false)
 const overrides = ref(new Map<string, CheckView>())
 const switchOpen = ref(false)
+const switchTrigger = ref<{ $el?: HTMLElement }[]>([])
 const switchError = ref('')
+
+const sharedSlotReasonId = 'usage-slot-shared-reason'
 
 let loadGeneration = 0
 let loadController: AbortController | undefined
 let viewEpoch = 0
 let mounted = true
 let deferredSync = false
+let savedMessage: ReturnType<typeof MessagePlugin.success> | undefined
+function dismissSavedMessage() {
+  if (savedMessage) MessagePlugin.close(savedMessage)
+  savedMessage = undefined
+}
 
 const loading = computed(() => phase.value === 'loading')
 const syncing = computed(() => phase.value === 'syncing')
@@ -92,7 +113,7 @@ function labelOf(entry: Entry) {
 }
 
 function connectionName(connection: Connection) {
-  return connection.display_name.trim() || connection.provider.trim() ||
+  return props.connectionLabels?.get(connection.id) || connection.display_name.trim() || connection.provider.trim() ||
     t('bankAdmin.modelService.common.unnamedProvider')
 }
 
@@ -147,10 +168,21 @@ function isEligible(entry: Entry, type: SlotType) {
 }
 
 function unavailableReason(entry: Entry) {
-  if (entry.connection.scope === 'workspace') return t('bankAdmin.modelService.usageSlots.workspaceReason')
   if (!entry.connection.enabled) return t('bankAdmin.modelService.usageSlots.disabledConnection')
   if (entry.model.status !== 'active') return t('bankAdmin.modelService.usageSlots.inactiveModel')
   return checkInfo(entry).text
+}
+
+function emptyReasonFor(choices: readonly Choice[]) {
+  if (choices.some(choice => choice.eligible)) {
+    return t('bankAdmin.modelService.usageSlots.chooseHint')
+  }
+  const reasons = Array.from(new Set(choices
+    .filter(choice => !choice.eligible && choice.entry && choice.detail)
+    .map(choice => choice.detail)))
+  return reasons.length
+    ? reasons.join(t('bankAdmin.modelService.usageSlots.listSeparator'))
+    : t('bankAdmin.modelService.usageSlots.noEligible')
 }
 
 function groupsFor(definition: SlotDefinition, missingId = ''): ChoiceGroup[] {
@@ -181,9 +213,7 @@ function groupsFor(definition: SlotDefinition, missingId = ''): ChoiceGroup[] {
         detail: eligible ? checkInfo(entry).text : unavailableReason(entry),
       }
     }).sort((left, right) => Number(right.eligible) - Number(left.eligible))
-    const label = connection.scope === 'workspace'
-      ? t('bankAdmin.modelService.usageSlots.workspaceGroupLabel', { name: connectionName(connection) })
-      : connectionName(connection)
+    const label = connectionName(connection)
     return [{ key: connection.id, label, choices }]
   }))
 }
@@ -199,8 +229,8 @@ function selectOptionsFor(groups: readonly ChoiceGroup[]): SelectOption[] {
       content: () => h('span', {
         class: ['slot-option', { 'is-disabled': !choice.eligible }],
       }, [
-        choice.provider
-          ? h(BankModelIcon, { provider: choice.provider, model: choice.model, size: 16 })
+        choice.entry
+          ? h(BankModelIcon, { provider: choice.provider, model: choice.model, size: 16, family: true })
           : null,
         h('span', { class: 'slot-option-copy' }, [
           h('strong', choice.label),
@@ -226,6 +256,7 @@ const slotViews = computed(() => definitions.value.map(definition => {
   const groups = groupsFor(definition, missingSelected ? selectedId : '')
   const choices = groups.flatMap(group => group.choices)
   const check = selected ? checkInfo(selected) : undefined
+  const reasonId = `usage-slot-reason-${definition.key}`
   return {
     ...definition,
     selectedId,
@@ -245,9 +276,20 @@ const slotViews = computed(() => definitions.value.map(definition => {
     groups,
     selectOptions: selectOptionsFor(groups),
     hasOptions: choices.length > 0,
-    hasEligible: choices.some(choice => choice.eligible),
+    emptyReason: selected ? '' : emptyReasonFor(choices),
+    reasonId,
   }
 }))
+
+const sharedEmptyReason = computed(() => {
+  const reason = slotViews.value[0]?.emptyReason
+  return reason && slotViews.value.every(item => item.emptyReason === reason) ? reason : ''
+})
+
+function descriptionId(item: typeof slotViews.value[number]) {
+  if (item.selected) return undefined
+  return sharedEmptyReason.value ? sharedSlotReasonId : item.reasonId
+}
 
 const embeddingView = computed(() => slotViews.value.find(item => item.key === 'embedding'))
 const embeddingSavedId = computed(() => policy.value?.defaults.embedding ?? '')
@@ -261,12 +303,9 @@ const selectedChecking = computed(() => definitions.value.some(definition =>
   overrides.value.get(valueOf(definition))?.status === 'checking'))
 const invalidLabels = computed(() => {
   if (!policy.value) return []
-  const required = policy.value.revision === 0
-    ? definitions.value.map(definition => ({ definition, id: valueOf(definition) }))
-      .filter(item => !!item.id)
-    : definitions.value.filter(definition =>
-      definition.key !== 'embedding' && draft[definition.key] !== policy.value!.defaults[definition.key])
-      .map(definition => ({ definition, id: draft[definition.key] }))
+  const required = definitions.value.filter(definition =>
+    definition.key !== 'embedding' && draft[definition.key] !== policy.value!.defaults[definition.key])
+    .map(definition => ({ definition, id: draft[definition.key] }))
   return required.filter(({ definition, id }) => {
     const entry = entryMap.value.get(id)
     return !entry || !isEligible(entry, definition.type)
@@ -276,9 +315,7 @@ const validationMessage = computed(() => {
   if (!policy.value || conflict.value || !dirty.value) return ''
   if (selectedChecking.value) return t('bankAdmin.modelService.usageSlots.checking')
   if (!invalidLabels.value.length) return ''
-  const prefix = policy.value.revision === 0
-    ? t('bankAdmin.modelService.usageSlots.firstSave')
-    : t('bankAdmin.modelService.usageSlots.invalid')
+  const prefix = t('bankAdmin.modelService.usageSlots.invalid')
   return `${prefix}${invalidLabels.value.join(t('bankAdmin.modelService.usageSlots.listSeparator'))}`
 })
 const canSave = computed(() => dirty.value && !locked.value && !selectedChecking.value &&
@@ -327,11 +364,6 @@ function messageOf(reason: unknown, fallback: string) {
     if (message) return message
   }
   return fallback
-}
-
-function setTargetError(target: 'main' | 'dialog', message: string) {
-  if (target === 'dialog') switchError.value = message
-  else error.value = message
 }
 
 function changedDrafts(base: ModelPolicy): DraftSnapshot {
@@ -393,8 +425,9 @@ async function persistPolicy(
 ) {
   if (phase.value !== 'idle') return
   phase.value = 'saving'
-  notice.value = ''
-  setTargetError(target, '')
+  dismissSavedMessage()
+  if (target === 'dialog') switchError.value = ''
+  else error.value = ''
   try {
     const next = await bankModelService.saveModelPolicy({ revision: base.revision, ...payload })
     if (!mounted) return
@@ -403,7 +436,7 @@ async function persistPolicy(
     error.value = ''
     switchError.value = ''
     if (target === 'dialog') switchOpen.value = false
-    notice.value = successText
+    savedMessage = MessagePlugin.success(successText)
     emit('refresh')
   } catch (reason) {
     if (!mounted) return
@@ -415,7 +448,9 @@ async function persistPolicy(
         switchError.value = ''
       }
     } else {
-      setTargetError(target, messageOf(reason, t('bankAdmin.modelService.usageSlots.saveFailed')))
+      const message = messageOf(reason, t('bankAdmin.modelService.usageSlots.saveFailed'))
+      if (target === 'dialog') switchError.value = message
+      else MessagePlugin.error(message)
     }
   } finally {
     if (mounted) {
@@ -472,13 +507,18 @@ async function runCheck(entry: Entry) {
     const result = await bankModelService.checkModel(id)
     if (!mounted || epoch !== viewEpoch) return
     setOverride(id, makeCheck(result.ok ? 'passed' : 'failed', result))
+    const name = labelOf(entry)
+    if (result.ok) MessagePlugin.success(t('modelSettings.service.list.checkPassedNotice', { name }))
+    else MessagePlugin.error(t('modelSettings.service.list.checkFailedNotice', { name }))
     emit('refresh')
   } catch (reason) {
     if (mounted && epoch === viewEpoch) {
+      const message = messageOf(reason, t('bankAdmin.modelService.common.checkRequestFailed'))
       setOverride(id, {
         ...makeCheck('error'),
-        title: messageOf(reason, t('bankAdmin.modelService.common.checkRequestFailed')),
+        title: message,
       })
+      MessagePlugin.error(message)
     }
   }
 }
@@ -490,8 +530,14 @@ function onSelectChange(key: UsageSlot, value: unknown) {
     .find(item => item.id === value)
   if (!choice?.eligible) return
   draft[key] = value
-  notice.value = ''
   if (!conflict.value) error.value = ''
+}
+
+// A failed or conflicted edit remains a draft; never replay it implicitly.
+function selectDefault(key: UsageSlot, value: unknown) {
+  if (dirty.value || selectedChecking.value || switchOpen.value || !policy.value) return
+  onSelectChange(key, value)
+  if (dirty.value) saveDefaults()
 }
 
 function undoChanges() {
@@ -503,7 +549,6 @@ function discardDefaults() {
   draft.text = policy.value.defaults.text
   draft.embedding = policy.value.defaults.embedding
   draft.rerank = policy.value.defaults.rerank
-  notice.value = ''
   if (!conflict.value) error.value = ''
 }
 
@@ -513,6 +558,10 @@ function openEmbeddingSwitch() {
   if (locked.value || conflict.value || !policy.value) return
   switchError.value = ''
   switchOpen.value = true
+}
+
+function returnToSwitch() {
+  if (!switchOpen.value && mounted) switchTrigger.value[0]?.$el?.focus({ preventScroll: true })
 }
 
 function setSwitchOpen(value: boolean) {
@@ -535,6 +584,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   mounted = false
+  dismissSavedMessage()
   loadGeneration++
   viewEpoch++
   loadController?.abort()
@@ -547,15 +597,16 @@ onBeforeUnmount(() => {
     <header v-if="!unconfigured" class="slots-head">
       <div class="slots-title">
         <h3>{{ $t('bankAdmin.modelService.usageSlots.title') }}</h3>
-        <span>{{ $t('bankAdmin.modelService.usageSlots.subtitle') }}</span>
+        <p v-if="policy && sharedEmptyReason" :id="sharedSlotReasonId" class="slot-grid-note" role="status">
+          {{ sharedEmptyReason }}
+        </p>
+        <span v-else>{{ $t('bankAdmin.modelService.usageSlots.subtitle') }}</span>
       </div>
-      <div v-if="policy" class="slots-meta">
-        <span v-if="dirty" class="tag is-pending">{{ $t('bankAdmin.modelService.usageSlots.draft') }}</span>
-        <span class="tag">
-          {{ policy.origin === 'bank'
-            ? $t('bankAdmin.modelService.usageSlots.originBank')
-            : $t('bankAdmin.modelService.usageSlots.originBuiltin') }}
-        </span>
+      <div v-if="policy && (dirty || policy.origin !== 'bank')" class="slots-meta">
+        <span v-if="dirty" role="status" class="tag is-pending">{{ saving
+          ? $t('bankAdmin.modelService.usageSlots.saving')
+          : $t('bankAdmin.modelService.usageSlots.draft') }}</span>
+        <span v-if="policy.origin !== 'bank'" class="tag">{{ $t('bankAdmin.modelService.usageSlots.originBuiltin') }}</span>
       </div>
     </header>
 
@@ -578,28 +629,32 @@ onBeforeUnmount(() => {
           class="slot-card"
           :class="{ 'is-changed': item.changed }"
         >
-          <header class="slot-head">
+          <header class="slot-head" :class="{ 'is-empty': sharedEmptyReason && !item.selectedId }">
             <span class="slot-icon"><KxzIcon :name="item.icon" size="18px" aria-hidden="true" /></span>
             <h4>{{ item.label }}</h4>
+            <strong v-if="sharedEmptyReason && !item.selectedId" class="empty-name">
+              {{ $t('bankAdmin.modelService.usageSlots.unconfigured') }}
+            </strong>
 
             <t-select
               v-if="item.key !== 'embedding'"
-              class="slot-select-control"
+              class="slot-control slot-select-control"
               :value="item.selectedId || undefined"
               :options="item.selectOptions"
               :filterable="item.groups.reduce((n, group) => n + group.choices.length, 0) > 8"
               :placeholder="$t('bankAdmin.modelService.common.choose')"
-              :disabled="locked || conflict || !item.hasOptions"
+              :disabled="locked || conflict || dirty || selectedChecking || !item.hasOptions"
               v-slot-input-label="item.selectedId
                 ? $t('bankAdmin.modelService.usageSlots.changeLabel', { label: item.label })
                 : $t('bankAdmin.modelService.usageSlots.chooseLabel', { label: item.label })"
+              v-slot-input-description="descriptionId(item)"
               :popup-props="{
                 attach: 'body',
                 zIndex: 2300,
                 overlayClassName: 'usage-slot-select-popup',
                 overlayInnerStyle: { width: 'min(360px, calc(100vw - 24px))' },
               }"
-              @change="onSelectChange(item.key, $event)"
+              @change="selectDefault(item.key, $event)"
             >
               <template #valueDisplay>
                 <span class="slot-select-label">{{ item.selectedId
@@ -611,8 +666,10 @@ onBeforeUnmount(() => {
             <t-button
               v-else
               variant="outline"
-              class="slot-button"
+              ref="switchTrigger"
+              class="slot-control slot-button"
               :disabled="locked || conflict"
+              :aria-describedby="descriptionId(item)"
               aria-haspopup="dialog"
               :aria-expanded="switchOpen"
               :aria-label="embeddingSavedId
@@ -620,16 +677,22 @@ onBeforeUnmount(() => {
                 : $t('bankAdmin.modelService.usageSlots.setEmbedding')"
               @click="openEmbeddingSwitch"
             >
-              <template #icon><KxzIcon name="lock-on" aria-hidden="true" /></template>
               {{ embeddingSavedId
                 ? $t('bankAdmin.modelService.common.change')
                 : $t('bankAdmin.modelService.common.choose') }}
+              <KxzIcon name="chevron-right" size="16px" aria-hidden="true" />
             </t-button>
           </header>
 
-          <div class="slot-model">
+          <div v-if="item.selectedId || !sharedEmptyReason" class="slot-model">
             <template v-if="item.selected">
               <div class="slot-name">
+                <BankModelIcon
+                  :provider="item.selected.connection.provider"
+                  :model="item.selected.model.name"
+                  :size="18"
+                  family
+                />
                 <strong :title="item.selectedLabel">{{ item.selectedLabel }}</strong>
               </div>
               <p :title="item.meta">{{ item.meta }}</p>
@@ -638,9 +701,9 @@ onBeforeUnmount(() => {
               <strong class="empty-name">{{ item.selectedId
                 ? $t('bankAdmin.modelService.usageSlots.unknownModel')
                 : $t('bankAdmin.modelService.usageSlots.unconfigured') }}</strong>
-              <p>{{ item.hasEligible
-                ? $t('bankAdmin.modelService.usageSlots.chooseHint')
-                : $t('bankAdmin.modelService.usageSlots.noEligible') }}</p>
+              <p v-if="item.emptyReason && !sharedEmptyReason" :id="item.reasonId" class="slot-empty-reason">
+                {{ item.emptyReason }}
+              </p>
             </template>
           </div>
 
@@ -661,13 +724,12 @@ onBeforeUnmount(() => {
                 {{ item.checkAction }}
               </t-button>
             </div>
-            <span v-if="item.changed" class="tag is-pending">
+            <span v-if="item.changed && !saving" class="tag is-pending">
               {{ $t('bankAdmin.modelService.usageSlots.pending') }}
             </span>
           </div>
 
-          <p v-if="item.key === 'embedding' && embeddingSavedId" class="slot-scope">更换仅影响新建知识库</p>
-          <p v-if="item.changed" class="muted">
+          <p v-if="item.changed && !saving" class="muted">
             {{ $t('bankAdmin.modelService.usageSlots.previousValue', {
               name: item.previousLabel || $t('bankAdmin.modelService.usageSlots.unknownModel'),
             }) }}
@@ -675,18 +737,17 @@ onBeforeUnmount(() => {
         </article>
       </div>
 
-      <div v-if="dirty" class="draft-bar">
+      <div v-if="dirty && !saving" class="draft-bar">
         <p v-if="validationMessage" class="is-warning">{{ validationMessage }}</p>
         <div class="draft-actions">
           <t-button theme="default" variant="text" :disabled="locked" @click="undoChanges">
             {{ $t('bankAdmin.modelService.common.undo') }}
           </t-button>
-          <t-button theme="primary" class="slot-save" :loading="saving" :disabled="!canSave" @click="saveDefaults">
+          <t-button theme="primary" class="slot-save" :disabled="!canSave" @click="saveDefaults">
             {{ $t('bankAdmin.modelService.usageSlots.save') }}
           </t-button>
         </div>
       </div>
-      <p v-if="notice" class="notice" role="status">{{ notice }}</p>
     </template>
 
     <EmbeddingSwitchDialog
@@ -697,6 +758,7 @@ onBeforeUnmount(() => {
       :save-error="switchError"
       @update:visible="setSwitchOpen"
       @confirm="confirmEmbeddingSwitch"
+      @closed="returnToSwitch"
     />
   </section>
 </template>
@@ -721,7 +783,8 @@ onBeforeUnmount(() => {
   padding-block: 2px;
 }
 .usage-slot-select-popup .slot-option.is-disabled {
-  opacity: .55;
+  color: var(--app-ink-2);
+  cursor: not-allowed;
 }
 .usage-slot-select-popup .slot-option-copy {
   display: grid;
@@ -741,6 +804,8 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .usage-slots {
+  --slot-control-width: 76px;
+  --slot-control-height: 28px;
   container-type: inline-size;
   display: grid;
   gap: var(--app-space-2);
@@ -842,33 +907,23 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   min-width: 0;
-  gap: var(--app-space-2);
-  padding: var(--app-space-3) var(--app-space-4);
+  gap: var(--app-space-1);
+  padding: var(--app-space-2) var(--app-space-3);
   border: 1px solid var(--app-line);
   border-radius: var(--app-radius-lg);
   background: var(--app-surface);
 }
 .slot-card.is-changed { border-color: var(--app-line-strong); }
-.slot-head { min-height: 32px; flex-wrap: wrap; }
-.slot-scope {
-  padding-top: var(--app-space-1);
-  margin: 0;
-  color: var(--app-ink-2);
-  font-size: var(--app-text-xs);
-}
-
+.slot-head { min-height: var(--slot-control-height); flex-wrap: wrap; }
+.slot-head.is-empty { gap: var(--app-space-1); }
 .slot-icon {
   display: grid;
   place-items: center;
   flex: none;
-  width: 30px;
-  height: 30px;
-  border-radius: var(--app-radius-lg);
-  background: var(--app-sidebar);
+  color: var(--app-ink-2);
 }
-
 .slot-head h4 {
-  flex: 1 1 auto;
+  flex: 0 1 auto;
   min-width: 0;
   margin: 0;
   overflow-wrap: anywhere;
@@ -876,11 +931,19 @@ onBeforeUnmount(() => {
   font-weight: 600;
 }
 
-.slot-select-control {
+.slot-control {
+  box-sizing: border-box;
   flex: none;
-  width: 86px;
-  max-width: 86px;
+  width: var(--slot-control-width);
+  min-width: var(--slot-control-width);
+  max-width: var(--slot-control-width);
+  height: var(--slot-control-height);
   margin-left: auto;
+}
+
+.slot-select-control {
+  display: flex;
+  align-items: center;
 }
 
 .slot-select-control :deep(.t-select),
@@ -888,20 +951,57 @@ onBeforeUnmount(() => {
 .slot-select-control :deep(.t-input__wrap) {
   width: 100%;
   min-width: 0;
+  height: 100%;
+}
+
+.slot-select-control :deep(.t-select) {
+  display: block;
 }
 
 .slot-select-control :deep(.t-input) {
+  box-sizing: border-box;
+  height: 100%;
   padding-inline: var(--app-space-2);
+  border-radius: var(--app-radius-md);
+  font-size: var(--app-text-sm);
+  background: var(--app-bg);
+  border-color: var(--app-control-line);
 }
 
+.slot-select-control :deep(.t-input.t-is-focused),
+.slot-button.t-button:focus-visible {
+  border-color: var(--app-focus-border);
+  box-shadow: var(--app-field-focus);
+}
+@media (hover: hover) {
+  .slot-button.t-button:hover:enabled,
+  .slot-select-control :deep(.t-input:hover:not(.t-is-disabled)) {
+    border-color: var(--app-line-strong);
+  }
+}
 .slot-select-label {
   white-space: nowrap;
 }
 
-.slot-button {
-  flex: none;
-  min-width: 86px;
-  margin-left: auto;
+.slot-button.t-button {
+  padding-inline: var(--app-space-2);
+  border-radius: var(--app-radius-md);
+  font-size: var(--app-text-sm);
+  background: var(--app-bg);
+  border-color: var(--app-control-line);
+}
+
+.slot-button :deep(.t-button__text) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.slot-button :deep(.t-icon) { color: var(--app-ink-2); }
+.slot-select-control :deep(.t-input:not(.t-is-disabled) input::placeholder) {
+  color: var(--app-ink);
+  opacity: 1;
 }
 
 .slot-model {
@@ -915,31 +1015,43 @@ onBeforeUnmount(() => {
 }
 
 .slot-name strong,
+.slot-model p:not(.slot-empty-reason) {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.slot-name strong,
 .empty-name {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: var(--app-text-lg);
+  font-size: var(--app-text-label);
   font-weight: 600;
   color: var(--app-ink);
 }
 
 .empty-name {
   color: var(--app-ink-2);
-  font-weight: 500;
+  font-size: var(--app-text-sm);
+  font-weight: 400;
 }
 
 .slot-model p {
   margin: 0;
   overflow-wrap: anywhere;
-  font-size: var(--app-text-sm);
+  font-size: var(--app-text-xs);
   color: var(--app-ink-2);
+}
+
+.slot-grid-note {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--app-ink-2);
+  font-size: var(--app-text-sm);
 }
 
 .slot-foot {
   flex-wrap: wrap;
-  min-height: 30px;
-  padding-top: var(--app-space-2);
-  border-top: 1px solid var(--app-line);
+  min-height: 24px;
 }
 .slot-check {
   flex: 1 1 100%;
@@ -974,7 +1086,7 @@ onBeforeUnmount(() => {
 .slot-check .link-action { font-size: var(--app-text-xs); }
 .draft-bar {
   padding: var(--app-space-2);
-  border-left: 2px solid var(--app-ink);
+  border-radius: var(--app-radius-md);
   background: var(--app-sidebar);
 }
 
@@ -1004,13 +1116,13 @@ onBeforeUnmount(() => {
   margin-left: 0;
 }
 
-.notice {
-  margin: 0;
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
+@container (max-width: 660px) {
+  .slot-icon { display: none; }
+  .slot-card { padding-inline: var(--app-space-2); }
+  .slot-head { gap: var(--app-space-1); }
 }
-
-@container (max-width: 710px) {
+@container (max-width: 548px) {
+  .slot-icon { display: grid; }
   .slot-grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1020,13 +1132,15 @@ onBeforeUnmount(() => {
   }
   .slots-title { display: contents; }
   .slots-title h3 { grid-row: 1; grid-column: 1; }
-  .slots-title > span { grid-row: 2; grid-column: 1 / -1; }
+  .slots-title > span, .slot-grid-note { grid-row: 2; grid-column: 1 / -1; }
   .slots-meta { grid-row: 1; grid-column: 2; }
 }
 
 @media (max-width: 720px) {
-  .slot-select-control :deep(.t-input),
-  .slot-button,
+  .usage-slots {
+    --slot-control-height: 44px;
+  }
+
   .link-action,
   .draft-actions :deep(.t-button) {
     min-height: 44px;

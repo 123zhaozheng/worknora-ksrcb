@@ -587,14 +587,13 @@ onBeforeUnmount(() => {
     background-color: var(--td-bg-color-secondarycontainer);
     border-color: transparent;
     border-radius: var(--app-radius-sm);
-    box-shadow: none !important;
-
-    &:hover,
-    &:focus,
-    &.t-is-focused {
+    &:hover:not(.t-is-focused) {
       border-color: var(--td-component-border);
       background-color: var(--td-bg-color-container);
-      box-shadow: none !important;
+    }
+    &.t-is-focused {
+      border-color: var(--app-focus-border);
+      background-color: var(--td-bg-color-container);
     }
   }
 
@@ -714,13 +713,10 @@ onBeforeUnmount(() => {
     font-weight: 500;
   }
 
-  :deep(.t-input:hover),
-  :deep(.t-input.t-is-focused),
-  :deep(.t-input__wrap:hover),
-  :deep(.t-input__wrap.t-is-focused) {
-    border-color: transparent !important;
-    box-shadow: none !important;
-    outline: none;
+  :deep(.t-input:hover:not(.t-is-focused)) { border-color: transparent; }
+  :deep(.t-input.t-is-focused) {
+    border-color: var(--app-focus-border);
+    box-shadow: var(--app-field-focus);
   }
 
   :deep(.t-input.t-is-focused .t-input__suffix),

@@ -416,6 +416,7 @@
                   :selected-model-id="formData.multimodalConfig.vllmModelId"
                   :all-models="allModels"
                   @update:selected-model-id="handleMultimodalVLLMChange"
+                  allow-add
                   @add-model="handleAddVLLMModel"
                   :placeholder="$t('knowledgeEditor.advanced.multimodal.vllmPlaceholder')"
                 />
@@ -567,6 +568,7 @@
                   :selected-model-id="formData.asrConfig.modelId"
                   :all-models="allModels"
                   @update:selected-model-id="(val: string) => { if (formData) formData.asrConfig.modelId = val }"
+                  allow-add
                   @add-model="handleAddASRModel"
                   :placeholder="$t('knowledgeEditor.asr.modelPlaceholder')"
                 />

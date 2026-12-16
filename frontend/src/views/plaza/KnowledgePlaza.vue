@@ -307,7 +307,7 @@ function onPickerConfirm() {
         :page-size="PAGE_SIZE" :show-page-size="false" size="small" @current-change="onPage" />
     </div>
 
-    <t-dialog attach="body" placement="center" role="dialog" aria-modal="true" :aria-label="t('bankHome.plaza.pickerTitle')" v-model:visible="picker" :header="t('bankHome.plaza.pickerTitle')" width="min(560px, 94vw)"
+    <t-dialog attach="body" placement="center" role="dialog" aria-modal="true" :aria-label="t('bankHome.plaza.pickerTitle')" v-model:visible="picker" :header="t('bankHome.plaza.pickerTitle')" width="min(var(--app-dialog-md), 94vw)"
       :confirm-btn="{ content: pickerConfirmLabel, disabled: pickerConfirmDisabled }" :cancel-btn="{ content: t('bankHome.plaza.pickerCancel') }"
       @confirm="onPickerConfirm">
       <p class="picker__desc">{{ t('bankShare.dialog.modes.plaza.caption') }}</p>

@@ -259,15 +259,10 @@ func (s *Service) addConnectionModels(ctx context.Context, actor Actor, id strin
 				continue
 			}
 		}
-		tenantID := actor.TenantID
-		isBuiltin := false
-		if conn.Scope == connectionScopeBank {
-			tenantID = types.DefaultBuiltinModelTenantID
-			isBuiltin = true
-		}
 		model := types.Model{
-			ID: uuid.NewString(), TenantID: tenantID, Name: name, DisplayName: strings.TrimSpace(item.DisplayName),
-			Type: kind, Source: source, Description: item.Description, Parameters: params, IsBuiltin: isBuiltin,
+			ID: uuid.NewString(), TenantID: types.DefaultBuiltinModelTenantID, Name: name, DisplayName: strings.TrimSpace(item.DisplayName),
+			Type: kind, Source: source, Description: item.Description, Parameters: params,
+			IsBuiltin: true, ManagedBy: types.BankModelManagedBy,
 		}
 		if err := s.models.CreateModel(modelCtx, &model); err != nil {
 			fail("保存模型失败，可重试", true)
@@ -421,7 +416,7 @@ func (s *Service) patchAdminModel(ctx context.Context, actor Actor, id string, b
 	}
 	modelCtx := mcModelContext(ctx, actor)
 	model, err := s.models.GetModelByID(modelCtx, id)
-	if err != nil || model == nil || model.ID != id {
+	if err != nil || model == nil || model.ID != id || !model.IsBuiltin {
 		return nil, ErrNotFound
 	}
 	if strings.TrimSpace(id) == "" {
@@ -745,7 +740,7 @@ func (s *Service) patchAdminModel(ctx context.Context, actor Actor, id string, b
 	view := &connectionModelView{
 		ID: updated.ID, Name: updated.Name, DisplayName: updated.DisplayName, Type: updated.Type,
 		ContextWindow: updated.Parameters.ContextWindow, MaxOutputTokens: updated.Parameters.MaxOutputTokens,
-		Status: updated.Status, LockedFields: locked,
+		Status: updated.Status, LockedFields: locked, Deletable: updated.ManagedBy == types.BankModelManagedBy,
 		Usage: connectionModelUsage{Libraries: int64(len(usage.Libraries[id])),
 			DefaultFor: append([]string{}, usage.DefaultFor[id]...)},
 	}
@@ -819,6 +814,9 @@ func (s *Service) adminModelUsage(ctx context.Context, actor Actor, id string) (
 			return nil, err
 		}
 		model = &row
+	}
+	if !model.IsBuiltin {
+		return nil, ErrNotFound
 	}
 	usage, err := s.loadConnectionUsageData(ctx, s.db.WithContext(ctx), []string{id})
 	if err != nil {

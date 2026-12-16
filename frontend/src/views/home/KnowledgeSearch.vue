@@ -369,7 +369,7 @@ onBeforeUnmount(() => {
   color: var(--app-ink-2);
 }
 .field > .t-icon { flex: none; }
-.field:focus-within { box-shadow: inset 0 -2px var(--app-focus-border); }
+.field:focus-within { border-bottom-color: var(--app-focus-border); box-shadow: 0 2px 0 var(--app-focus-ring); }
 .field input {
   flex: 1;
   min-width: 0;
@@ -460,12 +460,12 @@ onBeforeUnmount(() => {
 .hit:hover { background: var(--app-hover); }
 .hit[aria-selected="true"] {
   background: var(--app-selected);
-  box-shadow: inset 2px 0 var(--app-focus-border);
 }
 .open-hint { color: var(--app-ink); font-weight: 600; }
 .open-hint kbd { background: var(--app-ink); color: var(--app-surface); }
 .hit-icon { grid-row: 1/3; color: var(--app-ink-2); }
-.hit-name { grid-column: 2; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.hit-name { grid-column: 2; min-width: 0; overflow-wrap: anywhere; font-weight: 500; }
+.hit[aria-selected="true"] .hit-name { font-weight: 600; }
 .hit-meta {
   grid-column: 2;
   display: flex;

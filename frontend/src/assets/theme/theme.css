@@ -2,10 +2,10 @@
    fallback, which can pick a different regional glyph form.
    Custom families from the font picker continue to override the System stack. */
 :root {
-  --app-system-font-family: "Geist", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+  --app-system-font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
     Arial, "Liberation Sans", var(--app-system-cjk-fonts), sans-serif;
   --app-system-cjk-fonts: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC";
-  --app-system-mono-font-family: "Geist Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco,
+  --app-system-mono-font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco,
     Consolas, "Liberation Mono", "Courier New", var(--app-system-cjk-fonts), monospace;
 }
 :root:lang(zh-CN) {
@@ -339,8 +339,8 @@ select:-webkit-autofill {
   --app-line-strong: #d6d0c9;
   --app-control-line: #8f8982;
   --app-link: var(--app-ink);
-  --app-focus-border: var(--app-ink);
-  --app-focus-ring: rgba(var(--app-ink-rgb), .18);
+  --app-focus-border: #2563eb;
+  --app-focus-ring: rgba(37, 99, 235, .14);
   --kxz-primary-hover: #33302e;
   --kxz-on-primary-hover: #fff;
   --app-action-hover: var(--kxz-primary-hover);
@@ -392,7 +392,7 @@ select:-webkit-autofill {
   --td-font-size-display-large: var(--app-text-4xl);
   --td-error-color: var(--app-status-danger);
   --td-warning-color: var(--app-status-pending);
-  --td-success-color: var(--app-status-ok);
+  --td-success-color: var(--app-ink);
   --td-success-color-1: var(--app-status-ok-bg);
   --td-success-color-2: var(--app-active);
   --td-success-color-light: var(--app-status-ok-bg);
@@ -402,11 +402,6 @@ select:-webkit-autofill {
   --app-selection-bg: var(--app-selected);
   --app-font-serif: "Source Han Serif SC","思源宋体","Noto Serif SC","Songti SC","SimSun",serif;
 }
-/* ── Geist（本地托管，只覆盖拉丁字符与数字；中文继续走系统字体栈）────────── */
-@font-face{font-family:"Geist";font-style:normal;font-weight:400 600;font-display:swap;src:url("../fonts/geist/Geist-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:"Geist";font-style:normal;font-weight:400 600;font-display:swap;src:url("../fonts/geist/Geist-latin-ext.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
-@font-face{font-family:"Geist Mono";font-style:normal;font-weight:400 500;font-display:swap;src:url("../fonts/geist/GeistMono-latin.woff2") format("woff2");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
-@font-face{font-family:"Geist Mono";font-style:normal;font-weight:400 500;font-display:swap;src:url("../fonts/geist/GeistMono-latin-ext.woff2") format("woff2");unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 body, button, input, select, textarea {font-variant-numeric:tabular-nums}
 .library-workspace {font-size:var(--app-text-base);line-height:1.6;}
 .library-workspace :is(code,samp,.document-number){font-family:var(--app-font-family-mono)}
@@ -425,8 +420,8 @@ body, button, input, select, textarea {font-variant-numeric:tabular-nums}
   --app-selected: #2a2825;
   --app-control-line: #807a73;
   --app-link: var(--app-ink);
-  --app-focus-border: var(--app-ink);
-  --app-focus-ring: rgba(var(--app-ink-rgb), .28);
+  --app-focus-border: #93b9ff;
+  --app-focus-ring: rgba(147, 185, 255, .19);
   --kxz-primary-hover: #dad6d0;
   --kxz-on-primary-hover: #1c1b19;
   --app-action-hover: var(--kxz-primary-hover);
@@ -447,7 +442,12 @@ body, button, input, select, textarea {font-variant-numeric:tabular-nums}
   --app-setting-row-h: 52px;
   --app-reading-max: 760px;
   --app-settings-max: 760px;
-  --app-dialog-w: 480px;
+  --app-dialog-sm: 400px;
+  --app-dialog-md: 560px;
+  --app-dialog-lg: 720px;
+  --app-dialog-w: var(--app-dialog-md);
+  --app-dialog-sheet-height: min(592px, calc(100dvh - min(8vh, 48px)));
+  --app-field-focus: 0 0 0 3px var(--app-focus-ring);
   --app-page-title: var(--app-text-3xl);
   --app-page-pad: clamp(var(--app-space-4), 2.4vw, var(--app-space-8));
   --td-comp-size-s: 28px;
@@ -459,14 +459,14 @@ body, button, input, select, textarea {font-variant-numeric:tabular-nums}
 :root,:root[theme-mode="light"]{
   --app-status-pending:#88490b;
   --app-status-danger:#9b2520;
-  --app-status-ok:var(--app-ink);
+  --app-status-ok:#15803d;
   --app-status-pending-bg:#fcf1df;
   --app-status-danger-bg:#fbece9;
-  --app-status-ok-bg:var(--app-sidebar);
+  --app-status-ok-bg:#f0fdf4;
   --app-status-idle-dot:#78736d;
   --app-status-pending-dot:#a36d31;
   --app-status-danger-dot:#bc4f44;
-  --app-status-ok-dot:var(--app-ink-2);
+  --app-status-ok-dot:var(--app-status-ok);
   --app-badge:#b3312c;
   --app-on-badge:#fff;
   --app-elev-1:none;
@@ -476,14 +476,14 @@ body, button, input, select, textarea {font-variant-numeric:tabular-nums}
 :root[theme-mode="dark"]{
   --app-status-pending:#efbd77;
   --app-status-danger:#ff988b;
-  --app-status-ok:var(--app-ink);
+  --app-status-ok:#91d6a7;
   --app-status-pending-bg:#3d2f1c;
   --app-status-danger-bg:#422622;
-  --app-status-ok-bg:var(--app-sidebar);
+  --app-status-ok-bg:#183125;
   --app-status-idle-dot:#aba49b;
   --app-status-pending-dot:#cf9d63;
   --app-status-danger-dot:#ff988b;
-  --app-status-ok-dot:var(--app-ink-2);
+  --app-status-ok-dot:var(--app-status-ok);
   --app-badge:#ff988b;
   --app-on-badge:#1c1b19;
   --app-elev-1:0 1px 2px rgba(0,0,0,.3);

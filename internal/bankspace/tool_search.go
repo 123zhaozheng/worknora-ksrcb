@@ -1288,14 +1288,18 @@ func (t *ToolSession) toolSearchPrepareRerank(ctx context.Context, settings retr
 		setup.fallbackReason = "rerank_policy_unavailable"
 		return setup
 	}
-	modelID := policy.Defaults.Rerank
-	if modelID == "" {
-		setup.fallbackReason = string(types.RerankOutcomeNoModel)
-		return setup
-	}
 	modelCtx := ctx
 	if actor := t.scope.actor; actor.TenantID != 0 {
 		modelCtx = types.WithExecutionTenant(ctx, actor.TenantID)
+	}
+	modelID, err := service.bankRerankID(modelCtx, policy.Defaults)
+	if err != nil {
+		setup.fallbackReason = string(types.RerankOutcomeModelUnavailable)
+		return setup
+	}
+	if modelID == "" {
+		setup.fallbackReason = string(types.RerankOutcomeNoModel)
+		return setup
 	}
 	model, err := service.models.GetModelByID(modelCtx, modelID)
 	if err != nil || model == nil || model.ID != modelID || !model.IsBuiltin ||

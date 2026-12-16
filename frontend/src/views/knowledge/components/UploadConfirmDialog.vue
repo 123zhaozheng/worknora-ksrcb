@@ -386,6 +386,7 @@
                               :status="showMultimodalModelError ? 'error' : 'default'"
                               :placeholder="t('knowledgeEditor.advanced.multimodal.vllmPlaceholder')"
                               @update:selected-model-id="handleMultimodalVLLMChange"
+                              allow-add
                               @add-model="handleAddVLLMModel"
                             />
                           </div>
@@ -555,6 +556,7 @@
                               :status="showAsrModelError ? 'error' : 'default'"
                               :placeholder="t('knowledgeEditor.asr.modelPlaceholder')"
                               @update:selected-model-id="(val: string) => { uiState.asrConfig.modelId = val }"
+                              allow-add
                               @add-model="handleAddASRModel"
                             />
                           </div>

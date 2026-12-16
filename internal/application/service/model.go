@@ -98,6 +98,14 @@ func (s *modelService) resolveWeKnoraCloudCredentials(ctx context.Context, param
 func (s *modelService) CreateModel(ctx context.Context, model *types.Model) error {
 	logger.Infof(ctx, "Creating model: %s, type: %s, source: %s", model.Name, model.Type, model.Source)
 
+	// Native admin creation and the bank connection editor must not fork
+	// different catalogues. Never trust a client to claim system ownership.
+	if types.BankConfigurationAdmin(ctx) {
+		model.TenantID = types.DefaultBuiltinModelTenantID
+		model.IsBuiltin, model.IsDefault = true, false
+		model.ManagedBy = types.BankModelManagedBy
+	}
+
 	// Handle remote models (e.g., OpenAI, Azure)
 	if model.Source == types.ModelSourceRemote {
 		logger.Info(ctx, "Remote model detected, setting status to active")
@@ -308,7 +316,16 @@ func (s *modelService) ListModels(ctx context.Context) ([]*types.Model, error) {
 	}
 	// GetModelByID is left alone: its result is written back by UpdateModel,
 	// and this overlay must never be persisted.
-	if settings := s.workspaceDefaultSettings(ctx, tenantID); settings != nil {
+	if bank, ok := ctx.Value(types.BankModelDefaultsContextKey).(*types.DefaultSettings); ok {
+		visible := make([]*types.Model, 0, len(models))
+		for _, m := range models {
+			if m != nil && m.IsBuiltin {
+				visible = append(visible, m)
+			}
+		}
+		models = visible
+		bank.ApplyModelDefaults(models)
+	} else if settings := s.workspaceDefaultSettings(ctx, tenantID); settings != nil {
 		settings.ApplyModelDefaults(models)
 	}
 
@@ -357,6 +374,9 @@ func (s *modelService) UpdateModel(ctx context.Context, model *types.Model) erro
 		model.TenantID = existingModel.TenantID
 		model.IsBuiltin = true
 		model.ManagedBy = ""
+		if existingModel.ManagedBy == types.BankModelManagedBy {
+			model.ManagedBy = types.BankModelManagedBy
+		}
 	}
 
 	// Update model in repository
@@ -406,7 +426,7 @@ func (s *modelService) UpdateModelCredentials(
 	if !changed {
 		return existing, nil
 	}
-	if existing.IsBuiltin {
+	if existing.IsBuiltin && existing.ManagedBy != types.BankModelManagedBy {
 		// Credential changes are also runtime overrides of YAML-managed data.
 		existing.ManagedBy = ""
 	}
@@ -450,7 +470,7 @@ func (s *modelService) ClearModelCredential(ctx context.Context, id, field strin
 	if !changed {
 		return nil
 	}
-	if existing.IsBuiltin {
+	if existing.IsBuiltin && existing.ManagedBy != types.BankModelManagedBy {
 		existing.ManagedBy = ""
 	}
 	if err := s.repo.Update(ctx, existing); err != nil {

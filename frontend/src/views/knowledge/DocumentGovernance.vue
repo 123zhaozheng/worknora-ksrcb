@@ -183,7 +183,7 @@ details+details{border-top:1px solid var(--app-line)}
 summary,.toggle{display:flex;align-items:center;gap:var(--app-space-3);justify-content:space-between}
 summary{padding:var(--app-space-4);list-style:none;cursor:pointer}
 summary::-webkit-details-marker{display:none}
-summary:focus-visible,input:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:-2px}
+summary:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:-2px}
 summary:hover,.active{color:var(--td-brand-color)}
 summary>.t-icon{flex:none}
 .title{flex:1;font-weight:500;min-width:0}

@@ -376,19 +376,8 @@ watch(
   }
 
   &.active {
-    position: relative;
     min-height: 32px;
-    background: var(--app-sidebar);
-
-    &::before {
-      content: '';
-      position: absolute;
-      inset-inline-start: 0;
-      inset-block: 6px;
-      width: 2px;
-      border-radius: calc(var(--app-radius-xs) / 2);
-      background: var(--app-ink);
-    }
+    background: var(--app-selected);
     height: auto;
     padding-block: var(--app-space-1);
     .kb-folder-row__label {

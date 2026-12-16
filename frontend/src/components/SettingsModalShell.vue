@@ -159,9 +159,42 @@ watch(() => props.visible, async visible => {
   if (session === focusSession && props.visible) dialog.value?.focus({ preventScroll: true })
 }, { immediate: true })
 onBeforeUnmount(returnFocus)
-function containTab(event: KeyboardEvent) {
-  if (props.manageFocus && dialog.value) trapDialogTab(event, dialog.value, dialog.value)
+const nestedSurface = '.t-dialog, .t-drawer--open, .t-drawer__content-wrapper'
+function visiblePortal() {
+  const windows = document.querySelectorAll<HTMLElement>('.t-dialog, .t-drawer--open .t-drawer__content-wrapper')
+  return Array.from(windows).reverse().find(el => el.getClientRects().length &&
+    !el.closest('[inert],[aria-hidden="true"]') && getComputedStyle(el).visibility === 'visible')
 }
+function containTab(event: KeyboardEvent) {
+  if (!props.manageFocus || !dialog.value) return
+  const child = event.target instanceof Element ? event.target.closest<HTMLElement>(nestedSurface) : null
+  const root = child ?? visiblePortal() ?? dialog.value
+  trapDialogTab(event, root, root)
+}
+
+// TDesign mounts nested dialogs and drawers on <body>. Their Tab events
+// cannot bubble through the parent dialog's @keydown handler. Reuse the
+// same focus loop for just the visible form, never the page behind it.
+function containPortalTab(event: KeyboardEvent) {
+  const root = dialog.value
+  if (event.key !== 'Tab' || event.defaultPrevented || !root || !(event.target instanceof Element)) return
+  if (root.contains(event.target)) return
+  const child = event.target.closest<HTMLElement>(nestedSurface)
+  if (child?.getClientRects().length) {
+    trapDialogTab(event, child, child)
+  } else if (event.target === document.body) {
+    // A field may have been removed following an async save. Do not let
+    // the first Tab then jump to a link behind the overlay.
+    const active = visiblePortal()
+    trapDialogTab(event, active ?? root, active ?? root)
+  }
+}
+
+watch(() => props.manageFocus && props.visible, (active, _, cleanup) => {
+  if (!active || typeof document === 'undefined') return
+  document.addEventListener('keydown', containPortalTab)
+  cleanup(() => document.removeEventListener('keydown', containPortalTab))
+}, { immediate: true })
 function revealSection() {
   const strip = nav.value
   const current = strip?.querySelector<HTMLElement>('[aria-current="page"]')
@@ -504,27 +537,21 @@ function showBadge(item: SettingsModalNavItem): boolean {
 .settings-modal-shell-leave-active {
   transition: opacity var(--app-motion-base) ease;
 
-  .settings-modal {
-    transition: transform var(--app-motion-base) ease, opacity var(--app-motion-base) ease;
-  }
+  .settings-modal { transition: opacity var(--app-motion-base) ease; }
 }
 
 .settings-modal-shell-leave-to {
   opacity: 0;
 
   .settings-modal {
-    transform: scale(0.95);
     opacity: 0;
   }
 }
 
-// The wider bank console is opt-in. Existing library editors keep the shared shell dimensions.
+// One stable frame from first paint to the last tab. The content, not the
+// window, owns vertical scrolling; a one-screen staff profile stays compact.
 .bank-settings-overlay {
-  .settings-modal { max-width: 1060px; height: 760px; box-sizing: border-box; }
-  @media (min-width: 721px) {
-    &.bank-settings-compact .settings-modal { height: 580px; }
-  }
-  &.bank-settings-wide .settings-modal { max-width: 1320px; height: 860px; }
+  .settings-modal { max-width: 1320px; height: 820px; box-sizing: border-box; }
   &.bank-settings-single {
     .settings-modal { max-width: 680px; height: 480px; }
     .settings-sidebar { display: none; }
@@ -546,7 +573,7 @@ function showBadge(item: SettingsModalNavItem): boolean {
 }
 @media (max-width: 720px) {
   .bank-settings-overlay {
-    .settings-modal, &.bank-settings-wide .settings-modal, &.bank-settings-single .settings-modal {
+    .settings-modal, &.bank-settings-single .settings-modal {
       max-width: none;
       height: 100%;
     }
@@ -562,6 +589,7 @@ function showBadge(item: SettingsModalNavItem): boolean {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .settings-modal-shell-leave-active, .settings-modal-shell-leave-active .settings-modal,
   .bank-settings-overlay.settings-modal-shell-leave-active { transition: none; }
 }
 </style>

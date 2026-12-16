@@ -247,7 +247,6 @@ dd{min-width:0;margin:0;font-size:var(--app-text-base);overflow-wrap:anywhere;li
 .approval-field{display:grid;gap:4px;flex:1;min-width:0}
 .approval-field label{font-size:var(--app-text-sm);font-weight:500;line-height:20px}
 .approval-field textarea{box-sizing:border-box;min-height:54px;max-height:120px;width:100%;resize:none;padding:4px 8px;border:1px solid var(--app-line-strong);border-radius:var(--app-radius-sm);background:var(--app-surface);color:var(--app-ink);font:inherit;line-height:22px}
-.approval-field textarea:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:1px}
 .approval-field textarea[aria-invalid="true"]{border-color:var(--app-status-danger)}
 .approval-field small{display:flex;justify-content:space-between;gap:8px;color:var(--app-ink-2);font-size:var(--app-text-xs);line-height:18px}
 .approval-field small.is-error{color:var(--app-status-danger)}

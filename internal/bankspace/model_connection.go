@@ -13,7 +13,7 @@ import (
 	"time"
 	"unicode/utf8"
 
-	apperrors "github.com/Tencent/WeKnora/internal/errors"
+	"github.com/Tencent/WeKnora/internal/application/repository"
 	"github.com/Tencent/WeKnora/internal/handler/dto"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/Tencent/WeKnora/internal/utils"
@@ -24,9 +24,8 @@ import (
 )
 
 const (
-	connectionScopeBank      = "bank"
-	connectionScopeWorkspace = "workspace"
-	connectionLocalName      = "本地"
+	connectionScopeBank = "bank"
+	connectionLocalName = "本地"
 )
 
 type modelConnection struct {
@@ -90,6 +89,7 @@ type connectionModelView struct {
 	Check           *connectionModelCheck `json:"check,omitempty"`
 	Usage           connectionModelUsage  `json:"usage"`
 	LockedFields    []string              `json:"locked_fields"`
+	Deletable       bool                  `json:"deletable"`
 }
 
 type modelConnectionView struct {
@@ -104,6 +104,7 @@ type modelConnectionView struct {
 	KeySetAt      *time.Time            `json:"key_set_at,omitempty"`
 	LastFetchAt   *time.Time            `json:"last_fetch_at,omitempty"`
 	Editable      bool                  `json:"editable"`
+	Deletable     bool                  `json:"deletable"`
 	Locked        bool                  `json:"locked"`
 	Models        []connectionModelView `json:"models"`
 }
@@ -267,13 +268,6 @@ func mcConnectionAddressLabel(base string) string {
 	return u.Host
 }
 
-func mcConnectionVisible(conn *modelConnection, actor Actor) bool {
-	if conn.Scope == connectionScopeBank {
-		return true
-	}
-	return conn.TenantID != nil && *conn.TenantID == actor.TenantID
-}
-
 func mcConnectionReadOnly(conn *modelConnection, models []types.Model) bool {
 	if strings.EqualFold(strings.TrimSpace(conn.Provider), "ollama") {
 		if len(models) == 0 {
@@ -343,16 +337,12 @@ func mcValidProvider(provider string) string {
 
 type mcBackfillModel struct {
 	ID         string
-	TenantID   uint64
 	Source     string
-	IsBuiltin  bool
 	Parameters string
 }
 
 type mcBackfillGroup struct {
 	key      string
-	scope    string
-	tenantID *uint64
 	provider string
 	baseURL  string
 	display  string
@@ -361,11 +351,9 @@ type mcBackfillGroup struct {
 	models   []mcBackfillModel
 }
 
-// ensureModelConnections performs the first-run backfill and keeps models
-// created through native endpoints attached to their connection. It mirrors
-// the frontend's (provider, source, trimmed base_url) grouping, putting
-// builtin YAML rows into bank connections and local rows into a read-only
-// local connection.
+// Only group bank-visible models. There is no reliable per-model creator on
+// legacy rows: matching a tenant or endpoint is not authority to share a key.
+// Keep old bindings intact, but never offer those rows in a new connection.
 func (s *Service) ensureModelConnections(ctx context.Context) error {
 	modelConnectionBackfillMu.Lock()
 	defer modelConnectionBackfillMu.Unlock()
@@ -375,29 +363,20 @@ func (s *Service) ensureModelConnections(ctx context.Context) error {
 	return s.tx(ctx, func(tx *gorm.DB) error {
 		var rows []mcBackfillModel
 		if err := tx.Table("models").
-			Where("deleted_at IS NULL").
-			Select("id, tenant_id, source, is_builtin, parameters").
+			Where("deleted_at IS NULL AND is_builtin = ?", true).
+			Select("id, source, parameters").
 			Order("id").Scan(&rows).Error; err != nil {
 			return err
 		}
 		var existingConnections []modelConnection
-		if err := tx.Where("deleted_at IS NULL").Find(&existingConnections).Error; err != nil {
+		if err := tx.Where("deleted_at IS NULL AND scope = ? AND tenant_id IS NULL", connectionScopeBank).Find(&existingConnections).Error; err != nil {
 			return err
 		}
-		type connKey struct {
-			scope    string
-			tenantID uint64
-			provider string
-			baseURL  string
-		}
+		type connKey struct{ provider, baseURL string }
 		byKey := map[connKey]*modelConnection{}
 		for i := range existingConnections {
 			c := &existingConnections[i]
-			var tenant uint64
-			if c.TenantID != nil {
-				tenant = *c.TenantID
-			}
-			byKey[connKey{c.Scope, tenant, c.Provider, c.BaseURL}] = c
+			byKey[connKey{c.Provider, c.BaseURL}] = c
 		}
 		var members []modelConnectionMember
 		if err := tx.Find(&members).Error; err != nil {
@@ -423,35 +402,24 @@ func (s *Service) ensureModelConnections(ctx context.Context) error {
 			}
 			base := mcGroupBase(raw.BaseURL)
 			local := row.Source == string(types.ModelSourceLocal)
-			scope := connectionScopeWorkspace
-			var tenantID *uint64
-			groupTenant := row.TenantID
-			if row.IsBuiltin {
-				scope = connectionScopeBank
-				groupTenant = 0
-			} else {
-				t := row.TenantID
-				tenantID = &t
-			}
 			groupProvider, groupBase := provider, base
 			if local {
 				groupProvider, groupBase = "ollama", ""
 				provider = "ollama"
 			}
-			key := fmt.Sprintf("%s|%d|%s|%s|%s", scope, groupTenant, provider, row.Source, base)
+			key := fmt.Sprintf("%s|%s|%s", provider, row.Source, base)
 			if local {
-				key = fmt.Sprintf("%s|%d|local", scope, groupTenant)
+				key = "local"
 			}
 			g := groups[key]
 			if g == nil {
-				g = &mcBackfillGroup{key: key, scope: scope, tenantID: tenantID, provider: groupProvider,
+				g = &mcBackfillGroup{key: key, provider: groupProvider,
 					baseURL: groupBase, source: row.Source, readonly: local}
 				if local {
 					g.provider = "ollama"
 				}
 				groups[key] = g
 			}
-			// row itself only needs id/tenant/source/is_builtin for membership.
 			g.models = append(g.models, row)
 		}
 		keys := make([]string, 0, len(groups))
@@ -476,25 +444,21 @@ func (s *Service) ensureModelConnections(ctx context.Context) error {
 			if utf8.RuneCountInString(g.display) > 100 {
 				g.display = string([]rune(g.display)[:100])
 			}
-			var tenant uint64
-			if g.tenantID != nil {
-				tenant = *g.tenantID
-			}
-			existing := byKey[connKey{g.scope, tenant, g.provider, g.baseURL}]
+			existing := byKey[connKey{g.provider, g.baseURL}]
 			connID := ""
 			if existing != nil {
 				connID = existing.ID
 			} else {
 				now := s.now().UTC()
 				conn := modelConnection{
-					ID: uuid.NewString(), Scope: g.scope, TenantID: g.tenantID, Provider: g.provider,
+					ID: uuid.NewString(), Scope: connectionScopeBank, Provider: g.provider,
 					DisplayName: g.display, BaseURL: g.baseURL, Enabled: true,
 					CreatedBy: "system", UpdatedBy: "system", CreatedAt: now, UpdatedAt: now,
 				}
 				if err := tx.Create(&conn).Error; err != nil {
 					return err
 				}
-				byKey[connKey{g.scope, tenant, g.provider, g.baseURL}] = &conn
+				byKey[connKey{g.provider, g.baseURL}] = &conn
 				connID = conn.ID
 			}
 			for _, row := range g.models {
@@ -521,7 +485,7 @@ func (s *Service) loadConnectionModels(db *gorm.DB, connID string) ([]types.Mode
 		return []types.Model{}, nil
 	}
 	var models []types.Model
-	if err := db.Where("id IN ?", ids).Order("id").Find(&models).Error; err != nil {
+	if err := db.Where("id IN ? AND is_builtin = ?", ids, true).Order("id").Find(&models).Error; err != nil {
 		return nil, err
 	}
 	return models, nil
@@ -548,7 +512,7 @@ func (s *Service) loadAllConnectionModels(db *gorm.DB, connIDs []string) (map[st
 		}
 	}
 	var models []types.Model
-	if err := db.Where("id IN ?", ids).Order("id").Find(&models).Error; err != nil {
+	if err := db.Where("id IN ? AND is_builtin = ?", ids, true).Order("id").Find(&models).Error; err != nil {
 		return nil, err
 	}
 	byID := make(map[string]types.Model, len(models))
@@ -911,6 +875,7 @@ func (s *Service) mcBuildConnectionViews(ctx context.Context, conns []modelConne
 			BaseURL: conn.BaseURL, Enabled: conn.Enabled, KeySetAt: conn.KeySetAt, LastFetchAt: conn.LastFetchAt,
 			Editable: !mcConnectionReadOnly(conn, list), Models: []connectionModelView{},
 		}
+		view.Deletable = view.Editable
 		if conn.BaseURL != "" {
 			view.ModelsURL = mcCanonicalBase(conn.BaseURL) + "/models"
 		}
@@ -928,9 +893,10 @@ func (s *Service) mcBuildConnectionViews(ctx context.Context, conns []modelConne
 			}
 			item := connectionModelView{
 				ID: model.ID, Name: model.Name, DisplayName: model.DisplayName, Type: model.Type,
-				Status: model.Status, LockedFields: locked,
+				Status: model.Status, LockedFields: locked, Deletable: view.Editable && model.ManagedBy == types.BankModelManagedBy,
 				Usage: connectionModelUsage{Libraries: int64(len(usage.Libraries[model.ID])), DefaultFor: append([]string{}, usage.DefaultFor[model.ID]...)},
 			}
+			view.Deletable = view.Deletable && item.Deletable
 			if item.Usage.DefaultFor == nil {
 				item.Usage.DefaultFor = []string{}
 			}
@@ -962,8 +928,7 @@ func (s *Service) listModelConnections(ctx context.Context, actor Actor) ([]mode
 	}
 	db := s.db.WithContext(ctx)
 	var conns []modelConnection
-	q := db.Where("deleted_at IS NULL AND (scope = ? OR (scope = ? AND tenant_id = ?))",
-		connectionScopeBank, connectionScopeWorkspace, actor.TenantID)
+	q := db.Where("deleted_at IS NULL AND scope = ? AND tenant_id IS NULL", connectionScopeBank)
 	if err := q.Find(&conns).Error; err != nil {
 		return nil, err
 	}
@@ -995,7 +960,7 @@ func (s *Service) findConnectionForAdmin(ctx context.Context, actor Actor, id st
 	if err != nil {
 		return nil, err
 	}
-	if !mcConnectionVisible(&conn, actor) {
+	if conn.Scope != connectionScopeBank || conn.TenantID != nil {
 		return nil, ErrNotFound
 	}
 	return &conn, nil
@@ -1098,6 +1063,7 @@ func (s *Service) registerModelConnections(g *gin.RouterGroup) {
 	g.POST("/admin/model-connections/:id/candidate-check", admin, s.handleConnectionCandidateCheck)
 	g.POST("/admin/model-connections/:id/models", admin, s.handleAddConnectionModels)
 	g.PATCH("/admin/models/:id", admin, s.handlePatchAdminModel)
+	g.DELETE("/admin/models/:id", admin, s.handleDeleteAdminModel)
 	g.GET("/admin/models/:id/usage", admin, s.handleAdminModelUsage)
 }
 
@@ -1149,21 +1115,12 @@ func (s *Service) createModelConnection(ctx context.Context, actor Actor, input 
 			return nil, err
 		}
 	}
-	scope := input.Scope
-	if scope == "" {
-		scope = connectionScopeWorkspace
-	}
-	if scope != connectionScopeWorkspace && scope != connectionScopeBank {
-		return nil, invalid("连接范围无效")
+	if input.Scope != "" && input.Scope != connectionScopeBank {
+		return nil, invalid("仅支持全行模型服务")
 	}
 	now := s.now().UTC()
-	var tenantPtr *uint64
-	if scope == connectionScopeWorkspace {
-		tenant := actor.TenantID
-		tenantPtr = &tenant
-	}
 	conn := modelConnection{
-		ID: uuid.NewString(), Scope: scope, TenantID: tenantPtr,
+		ID: uuid.NewString(), Scope: connectionScopeBank,
 		Provider: provider, DisplayName: name, BaseURL: base, Enabled: true,
 		CreatedBy: actor.UserID, UpdatedBy: actor.UserID, CreatedAt: now, UpdatedAt: now,
 	}
@@ -1451,9 +1408,6 @@ func (s *Service) updateModelConnection(ctx context.Context, actor Actor, id str
 		for i := range models {
 			model := models[i]
 			model.Parameters.BaseURL = updated.BaseURL
-			if model.IsBuiltin {
-				// System admin is verified above; keep builtin ownership.
-			}
 			if err := s.models.UpdateModel(modelCtx, &model); err != nil {
 				return nil, ErrUnavailable
 			}
@@ -1491,8 +1445,28 @@ func (s *Service) updateModelConnection(ctx context.Context, actor Actor, id str
 		if _, err := s.systemAdmin(tx, actor); err != nil {
 			return err
 		}
-		if err := tx.Model(&modelConnection{}).Where("id = ? AND deleted_at IS NULL", conn.ID).Updates(values).Error; err != nil {
-			return err
+		update := tx.Model(&modelConnection{}).Where("id = ? AND deleted_at IS NULL", conn.ID).Updates(values)
+		if update.Error != nil {
+			return update.Error
+		}
+		if update.RowsAffected != 1 {
+			return ErrConflict
+		}
+		// A policy change may have won the connection lock since the
+		// initial preview. Never leave an effective default disabled.
+		if !updated.Enabled {
+			defaults, err := mcEffectiveDefaults(ctx, tx)
+			if err != nil {
+				return err
+			}
+			var count int64
+			if err := tx.Model(&modelConnectionMember{}).Where("connection_id = ? AND model_id IN ?", conn.ID,
+				[]string{defaults.Text, defaults.Embedding, defaults.Rerank}).Count(&count).Error; err != nil {
+				return err
+			}
+			if count != 0 {
+				return ErrConflict
+			}
 		}
 		details := map[string]any{
 			"ok": allSyncOK, "updated_fields": updatedFields,
@@ -1550,112 +1524,130 @@ func (s *Service) handleUpdateModelConnection(c *gin.Context) {
 	ok(c, view)
 }
 
-func (s *Service) deleteModelConnection(ctx context.Context, actor Actor, id string) (*modelConnectionView, error) {
-	if _, err := s.systemAdmin(s.db.WithContext(ctx), actor); err != nil {
-		return nil, err
-	}
+// Admin-created rows share visibility with built-ins, but not lifecycle.
+// Check bank-wide references and retire rows, membership and audit together;
+// an error on one model must not leave a half-deleted connection.
+func (s *Service) retireModels(ctx context.Context, actor Actor, connID, modelID string) error {
 	if err := s.requireConnectionAudit(); err != nil {
-		return nil, err
+		return err
 	}
-	if err := s.ensureModelConnections(ctx); err != nil {
-		return nil, ErrUnavailable
-	}
-	conn, err := s.findConnectionForAdmin(ctx, actor, id)
-	if err != nil {
-		return nil, err
-	}
-	models, err := s.connectionModels(ctx, conn.ID)
-	if err != nil {
-		return nil, err
-	}
-	if mcConnectionReadOnly(conn, models) {
-		return nil, forbidden("本地连接为只读")
-	}
-	modelIDs := make([]string, 0, len(models))
-	for i := range models {
-		modelIDs = append(modelIDs, models[i].ID)
-	}
-	usage, err := s.loadConnectionUsageData(ctx, s.db.WithContext(ctx), modelIDs)
-	if err != nil {
-		return nil, err
-	}
-	for i := range models {
-		model := &models[i]
-		if model.Type == types.ModelTypeEmbedding && usage.UsedEmbedding[model.ID] {
-			return nil, mcInUseConflictFor(model.ID, "embedding_in_use", "连接内有被使用的向量模型，不能删除连接", usage)
-		}
-		if len(usage.DefaultFor[model.ID]) > 0 {
-			return nil, mcInUseConflictFor(model.ID, "model_in_use", "连接内有全行默认模型，不能删除连接", usage)
-		}
-		if len(usage.Libraries[model.ID]) > 0 || usage.KnownCount[model.ID] > 0 ||
-			len(usage.Memory[model.ID]) > 0 || len(usage.ChatHistory[model.ID]) > 0 ||
-			len(usage.WorkspaceDef[model.ID]) > 0 {
-			return nil, mcInUseConflictFor(model.ID, "model_in_use", "连接内的模型仍在使用，不能删除连接", usage)
-		}
-		if s.db.Migrator().HasTable("custom_agents") {
-			var agentCount int64
-			if err := s.db.WithContext(ctx).Table("custom_agents").
-				Where("deleted_at IS NULL AND config LIKE ?", "%"+model.ID+"%").Count(&agentCount).Error; err != nil {
-				return nil, err
-			}
-			if agentCount > 0 {
-				return nil, &mcInUseConflict{Code: "model_in_use", Message: "连接内的模型仍被智能体使用，不能删除连接",
-					Libraries: []mcInUseLibrary{}, Total: 0}
-			}
-		}
-	}
-	modelCtx := mcModelContext(ctx, actor)
-	deletedCount := 0
-	for i := range models {
-		if err := s.models.DeleteModel(modelCtx, models[i].ID); err != nil {
-			var appErr *apperrors.AppError
-			if errors.As(err, &appErr) {
-				switch appErr.Code {
-				case apperrors.ErrModelInUse:
-					return nil, &mcInUseConflict{Code: "model_in_use", Message: "连接内的模型仍在使用，不能删除连接",
-						Libraries: []mcInUseLibrary{}, Total: 0}
-				case apperrors.ErrForbidden:
-					return nil, forbidden(appErr.Message)
-				case apperrors.ErrBadRequest, apperrors.ErrValidation:
-					return nil, invalid(appErr.Message)
-				}
-			}
-			return nil, ErrUnavailable
-		}
-		deletedCount++
-	}
-	now := s.now().UTC()
-	err = s.tx(ctx, func(tx *gorm.DB) error {
+	err := s.tx(ctx, func(tx *gorm.DB) error {
 		if _, err := s.systemAdmin(tx, actor); err != nil {
 			return err
 		}
-		if err := tx.Where("connection_id = ?", conn.ID).Delete(&modelConnectionMember{}).Error; err != nil {
+		if modelID != "" {
+			var member modelConnectionMember
+			if err := tx.Where("model_id = ?", modelID).Take(&member).Error; err != nil {
+				return err
+			}
+			connID = member.ConnectionID
+		}
+		var conn modelConnection
+		lock := clause.Locking{Strength: "UPDATE"}
+		if err := tx.Clauses(lock).Where("id = ? AND scope = ? AND tenant_id IS NULL AND deleted_at IS NULL",
+			connID, connectionScopeBank).Take(&conn).Error; err != nil {
 			return err
 		}
-		if err := tx.Model(&modelConnection{}).Where("id = ? AND deleted_at IS NULL", conn.ID).
-			Updates(map[string]any{
-				"deleted_at": now, "updated_at": now, "updated_by": actor.UserID,
-				"key_ciphertext": "",
-			}).Error; err != nil {
+		members := tx.Model(&modelConnectionMember{}).Select("model_id").Where("connection_id = ?", connID)
+		if modelID != "" {
+			members = members.Where("model_id = ?", modelID)
+		}
+		var models []types.Model
+		if err := tx.Clauses(lock).Where("id IN (?)", members).Order("id").Find(&models).Error; err != nil {
 			return err
 		}
-		return s.connectionAudit(ctx, tx, actor, "bank.model.connection.delete", conn.ID,
-			map[string]any{"count": deletedCount, "ok": true})
+		if modelID != "" && len(models) != 1 {
+			return ErrNotFound
+		}
+		if mcConnectionReadOnly(&conn, models) {
+			return forbidden("本地连接为只读")
+		}
+		ids := make([]string, 0, len(models))
+		for _, model := range models {
+			ids = append(ids, model.ID)
+		}
+		usage, err := s.loadConnectionUsageData(ctx, tx, ids)
+		if err != nil {
+			return err
+		}
+		for _, model := range models {
+			id := model.ID
+			if model.Type == types.ModelTypeEmbedding && usage.UsedEmbedding[id] {
+				return mcInUseConflictFor(id, "embedding_in_use", "向量模型正在使用，不能删除", usage)
+			}
+			if len(usage.DefaultFor[id]) > 0 || len(usage.Libraries[id]) > 0 || usage.KnownCount[id] > 0 ||
+				len(usage.Memory[id]) > 0 || len(usage.ChatHistory[id]) > 0 || len(usage.WorkspaceDef[id]) > 0 {
+				return mcInUseConflictFor(id, "model_in_use", "模型仍在使用，不能删除", usage)
+			}
+			if !model.IsBuiltin || model.ManagedBy != types.BankModelManagedBy {
+				return forbidden("不能删除系统预置模型")
+			}
+			// The usage preview intentionally omits temporary libraries and
+			// secondary model bindings. Deletion cannot rely on that preview.
+			used, err := repository.AnyKnowledgeBaseUsesModel(tx, id)
+			if err != nil {
+				return err
+			}
+			if used {
+				return mcInUseConflictFor(id, "model_in_use", "模型仍被知识库使用，不能删除", usage)
+			}
+			if tx.Migrator().HasTable("custom_agents") {
+				var n int64
+				if err := tx.Table("custom_agents").Where("deleted_at IS NULL AND CAST(config AS TEXT) LIKE ?", "%"+id+"%").Count(&n).Error; err != nil {
+					return err
+				}
+				if n > 0 {
+					return mcInUseConflictFor(id, "model_in_use", "模型仍被智能体使用，不能删除", usage)
+				}
+			}
+		}
+		if len(ids) > 0 {
+			result := tx.Where("id IN ? AND is_builtin = ? AND managed_by = ?", ids, true, types.BankModelManagedBy).Delete(&types.Model{})
+			if result.Error != nil {
+				return result.Error
+			}
+			if result.RowsAffected != int64(len(ids)) {
+				return ErrConflict
+			}
+		}
+		unlink := tx.Where("connection_id = ?", connID)
+		if modelID != "" {
+			unlink = unlink.Where("model_id = ?", modelID)
+		}
+		if err := unlink.Delete(&modelConnectionMember{}).Error; err != nil {
+			return err
+		}
+		if modelID != "" {
+			return s.connectionAudit(ctx, tx, actor, "bank.model.delete", modelID, map[string]any{"ok": true})
+		}
+		now := s.now().UTC()
+		if err := tx.Model(&modelConnection{}).Where("id = ? AND deleted_at IS NULL", connID).
+			Updates(map[string]any{"deleted_at": now, "updated_at": now, "updated_by": actor.UserID, "key_ciphertext": ""}).Error; err != nil {
+			return err
+		}
+		return s.connectionAudit(ctx, tx, actor, "bank.model.connection.delete", connID,
+			map[string]any{"count": len(ids), "ok": true})
 	})
-	if err != nil {
-		return nil, err
+	if err == nil {
+		mcDeleteFailedSync(connID)
 	}
-	mcDeleteFailedSync(conn.ID)
-	return &modelConnectionView{ID: conn.ID}, nil
+	return err
 }
 
-func (s *Service) handleDeleteModelConnection(c *gin.Context) {
-	view, err := s.deleteModelConnection(c.Request.Context(), actorOf(c), c.Param("id"))
-	if err != nil {
+func (s *Service) handleDeleteAdminModel(c *gin.Context) {
+	if err := s.retireModels(c.Request.Context(), actorOf(c), "", c.Param("id")); err != nil {
 		s.failConnectionUse(c, err)
 		return
 	}
-	ok(c, view)
+	ok(c, gin.H{"id": c.Param("id")})
+}
+
+func (s *Service) handleDeleteModelConnection(c *gin.Context) {
+	if err := s.retireModels(c.Request.Context(), actorOf(c), c.Param("id"), ""); err != nil {
+		s.failConnectionUse(c, err)
+		return
+	}
+	ok(c, &modelConnectionView{ID: c.Param("id")})
 }
 
 // discoverConnectionModels fetches the model list for one connection. It only

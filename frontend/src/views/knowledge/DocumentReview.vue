@@ -140,7 +140,7 @@ onBeforeUnmount(()=>abort.abort())
 </script>
 <template>
   <t-dialog attach="body" placement="center" :visible="dialogOpen" :header="pending ? '确认文档属性' : doc.document_state==='review' ? '入库复核' : '文档记录'"
-    width="min(680px,96vw)" :close-on-overlay-click="false" @close="closeDialog">
+    width="min(var(--app-dialog-lg),96vw)" :close-on-overlay-click="false" @close="closeDialog">
     <div class="review" :class="{ restricted: access?.can_print === false }">
       <PreviewWatermark v-if="access?.watermark" />
       <div class="heading"><strong>{{doc.title}}</strong><StatusBadge :label="documentStatus(doc,today)||'普通文件'" /></div>

@@ -250,7 +250,7 @@ defineExpose({ dirty, saving, reset, confirmLeave })
 .modes input { position:absolute; inset:0; width:100%; height:100%; opacity:0; margin:0; cursor:pointer }
 .modes span { display:block; padding:4px; text-align:center; color:var(--app-ink-2); border-radius:var(--app-radius-sm) }
 .modes input:checked + span { background:var(--app-bg); color:var(--app-ink); font-weight:500 }
-.modes input:focus-visible + span, button:focus-visible, input:not([type=radio]):focus-visible { outline:2px solid var(--app-focus-border); outline-offset:2px }
+.modes input:focus-visible + span, button:focus-visible, input:is([type=checkbox],[type=range]):focus-visible { outline:2px solid var(--app-focus-border); outline-offset:2px }
 input { margin:0; accent-color:var(--app-ink); cursor:pointer }
 input[type=checkbox] {
   appearance:none; flex:none; width:36px; height:20px; border-radius:var(--app-radius-pill);

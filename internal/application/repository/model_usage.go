@@ -60,3 +60,13 @@ func scopeKnowledgeBasesByModelID(db *gorm.DB, modelID string) *gorm.DB {
 		modelID, modelID, modelID, modelID, modelID, modelID, modelID, modelID,
 	)
 }
+
+// AnyKnowledgeBaseUsesModel checks all tenants, including temporary libraries,
+// inside a bank-admin retirement transaction. Return no names or contents:
+// reference checks are not permission to inspect another tenant's library.
+func AnyKnowledgeBaseUsesModel(tx *gorm.DB, modelID string) (bool, error) {
+	query := scopeKnowledgeBasesByModelID(tx.Model(&types.KnowledgeBase{}), modelID)
+	var ids []string
+	err := query.Limit(1).Pluck("id", &ids).Error
+	return len(ids) != 0, err
+}

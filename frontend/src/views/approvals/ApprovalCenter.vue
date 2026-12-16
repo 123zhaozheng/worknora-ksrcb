@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppTabs from '@/components/AppTabs.vue'
 // Approval center (contract §3.7): an inbox — list on the left, one request on the right.
 // Route: /platform/approvals/:kind?/:id?  (+ ?box=todo|mine|done)
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -58,6 +59,10 @@ const counts = computed(() => list.value?.counts)
 const showCounts = computed(() => box.value === 'todo')
 const allCount = computed(() => chipKinds.value.reduce((n, k) => n + (counts.value?.[k] ?? 0), 0))
 const todoCount = computed(() => counts.value?.todo ?? me.value?.pending_approvals ?? 0)
+const boxTabs = computed(() => boxes.value.map(value => ({
+  value, label: boxLabel(value), count: value === 'todo' && todoCount.value ? todoCount.value : undefined,
+  pending: value === 'todo',
+})))
 const allItems = computed(() => list.value?.items ?? [])
 const items = computed(() => status.value ? allItems.value.filter(i => i.status === status.value) : allItems.value)
 const filterGroups = computed<FilterGroup[]>(() => {
@@ -154,17 +159,11 @@ const emptyText = computed(() => filtering.value ? t('bankAdmin.approvals.emptyF
       </div>
     </header>
 
-    <div class="approval-center__bar">
-      <t-tabs :value="box" class="approval-center__tabs" @change="selectBox">
-        <t-tab-panel v-for="b in boxes" :key="b" :value="b">
-          <template #label>
-            <span class="tab-label">{{ boxLabel(b) }}<span v-if="b === 'todo' && todoCount" :key="todoCount" class="tab-count">{{ todoCount }}</span></span>
-          </template>
-        </t-tab-panel>
-      </t-tabs>
-    </div>
+    <AppTabs class="approval-center__bar" panel-id="approval-inbox" :label="t('bankAdmin.approvals.title')"
+      :items="boxTabs" :value="box" @change="selectBox" />
 
-    <div class="approval-center__body" :class="{ 'is-empty': isEmpty }">
+    <div id="approval-inbox" class="approval-center__body" role="tabpanel" :aria-labelledby="'approval-inbox-tab-' + box"
+      :class="{ 'is-empty': isEmpty }">
       <section class="approval-list" :aria-busy="loading" :aria-label="boxLabel(box)">
         <div v-if="loading && !list" class="approval-list__skeleton" role="status" :aria-label="t('bankAdmin.common.loading')">
           <div v-for="n in 5" :key="n" class="skeleton-row"><span class="app-skeleton skeleton-row__avatar" /><span class="skeleton-row__lines"><span class="app-skeleton" style="width:72%" /><span class="app-skeleton" style="width:46%" /></span></div>
@@ -221,16 +220,7 @@ const emptyText = computed(() => filtering.value ? t('bankAdmin.approvals.emptyF
 .role-tag{min-width:0;flex:0 1 auto;padding:0 8px;border-radius:var(--app-radius-xs);background:var(--app-sidebar);color:var(--app-ink-2);font-size:var(--app-text-xs);line-height:22px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .approval-center__tools{margin-left:auto;display:flex;align-items:center;gap:8px;min-width:0}
 .approval-center__tools .search{width:208px}
-.approval-center__bar{margin:12px 0 16px;border-bottom:1px solid var(--app-line)}
-.approval-center__tabs{min-width:0;background:transparent}
-.approval-center__tabs :deep(.t-tabs__content),
-.approval-center__tabs :deep(.t-tabs__nav-container.t-is-top::after){display:none}
-.approval-center__tabs :deep(.t-tabs__nav-item){height:40px;padding:0 16px}
-.approval-center__tabs :deep(.t-tabs__nav-item-text-wrapper){color:var(--app-ink-2);font-size:var(--app-text-base);font-weight:500}
-.approval-center__tabs :deep(.t-tabs__nav-item.t-is-active .t-tabs__nav-item-text-wrapper){color:var(--app-ink);font-weight:600}
-.approval-center__tabs :deep(.t-tabs__bar){height:2px;background:var(--app-ink);transition:none}
-.tab-label{display:inline-flex;align-items:center;gap:4px}
-.tab-count{display:inline-grid;place-items:center;min-width:18px;height:18px;line-height:18px;padding:0 4px;border-radius:var(--app-radius-pill);background:var(--app-badge);color:var(--app-on-badge,white);font-size:var(--app-text-xs);font-weight:600;font-variant-numeric:tabular-nums}
+.approval-center__bar{margin-block:var(--app-space-3) var(--app-space-4)}
 .approval-center__body{flex:1;display:grid;grid-template-columns:minmax(304px,38%) minmax(0,1fr);gap:16px;min-height:0}
 .approval-list,.approval-pane{min-width:0;min-height:0;border:1px solid var(--app-line);border-radius:var(--app-radius-lg);background:var(--app-surface)}
 .approval-list{align-self:start;min-height:min(100%,200px);max-height:100%;overflow:auto;scrollbar-gutter:stable}
@@ -238,8 +228,7 @@ const emptyText = computed(() => filtering.value ? t('bankAdmin.approvals.emptyF
 .approval-list li+li{border-top:1px solid var(--app-line)}
 .approval-row{position:relative;display:flex;align-items:center;gap:12px;width:100%;min-height:64px;box-sizing:border-box;padding:8px 12px;border:0;border-radius:var(--app-radius-sm);background:transparent;text-align:left;font:inherit;color:inherit;cursor:pointer;transition:background-color var(--app-motion-fast) ease-out}
 .approval-row:hover{background:var(--app-hover)}
-.approval-row[aria-current]{background:var(--app-sidebar)}
-.approval-row[aria-current]::before{content:'';position:absolute;inset:4px auto 4px 0;width:3px;border-radius:calc(var(--app-radius-xs) / 2);background:var(--app-ink)}
+.approval-row[aria-current]{background:var(--app-selected)}
 .approval-row[aria-current] .approval-row__title{font-weight:600}
 .approval-row:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:-2px;transition:none}
 .approval-row__body{flex:1;min-width:0;display:grid;gap:4px}
@@ -275,7 +264,6 @@ const emptyText = computed(() => filtering.value ? t('bankAdmin.approvals.emptyF
   .approval-center__head{flex-wrap:wrap}
   .approval-center__tools{margin-left:0;width:100%}
   .approval-center__tools .search{flex:1 1 0;width:auto;min-width:0}
-  .approval-center__tabs :deep(.t-tabs__nav-item){padding-inline:12px}
   .approval-row{min-height:64px}
 }
 </style>

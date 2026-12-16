@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppTabs from '@/components/AppTabs.vue'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { storeToRefs } from 'pinia'
 import { useI18n } from 'vue-i18n'
@@ -34,6 +35,7 @@ watch(visible, shown => {
 })
 
 const issueCount = computed(() => summary.value.failed + summary.value.duplicate + summary.value.cancelled)
+const showFilter = computed(() => issueCount.value > 0 && items.value.length > 1)
 const isUploading = computed(() => summary.value.stage === 'uploading')
 const pendingTransfers = computed(() => summary.value.waiting + summary.value.uploading)
 const parseSettled = computed(() => summary.value.uploaded - summary.value.parsing)
@@ -306,28 +308,14 @@ onBeforeUnmount(() => {
           <span>{{ hint.text }}</span>
         </p>
 
-        <div v-if="issueCount > 0 && items.length > 1" class="panel-filter" role="tablist">
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="filter === 'all'"
-            :class="{ 'is-active': filter === 'all' }"
-            @click="filter = 'all'"
-          >
-            {{ t('uploadTasks.filterAll') }}<span>{{ items.length }}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            :aria-selected="filter === 'issues'"
-            :class="{ 'is-active': filter === 'issues' }"
-            @click="filter = 'issues'"
-          >
-            {{ t('uploadTasks.filterIssues') }}<span class="is-issue">{{ issueCount }}</span>
-          </button>
-        </div>
+        <AppTabs v-if="showFilter" class="panel-filter" panel-id="upload-list" :label="t('uploadTasks.panelLabel')"
+          :value="filter" @change="filter = $event" :items="[
+            { value: 'all' as const, label: t('uploadTasks.filterAll'), count: items.length },
+            { value: 'issues' as const, label: t('uploadTasks.filterIssues'), count: issueCount, pending: true }
+          ]" />
 
-        <div class="panel-list">
+        <div class="panel-list" id="upload-list" :role="showFilter ? 'tabpanel' : undefined"
+          :aria-labelledby="showFilter ? 'upload-list-tab-' + filter : undefined">
           <template v-for="group in groups" :key="group.batch.id">
             <div v-if="batches.length > 1" class="panel-group" :title="group.label">
               <span>{{ group.label }}</span>
@@ -614,55 +602,8 @@ onBeforeUnmount(() => {
   }
 }
 
-.panel-filter {
-  display: inline-flex;
-  align-self: flex-start;
-  gap: 2px;
-  margin: var(--app-space-3) var(--app-space-4) 0;
-  padding: 2px;
-  border-radius: var(--app-radius-md);
-  background: var(--td-bg-color-secondarycontainer);
-
-  button {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--app-space-1);
-    padding: 2px var(--app-space-3);
-    border: 0;
-    border-radius: var(--app-radius-sm);
-    background: transparent;
-    color: var(--td-text-color-secondary);
-    font: inherit;
-    font-size: var(--app-text-sm);
-    line-height: 20px;
-    cursor: pointer;
-    transition: background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-
-    &:hover {
-      color: var(--td-text-color-primary);
-    }
-
-    &.is-active {
-      background: var(--td-bg-color-container);
-      color: var(--td-text-color-primary);
-      box-shadow: var(--td-shadow-1);
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--td-brand-color);
-      outline-offset: 1px;
-    }
-  }
-
-  span {
-    color: var(--td-text-color-placeholder);
-    font-variant-numeric: tabular-nums;
-
-    &.is-issue {
-      color: var(--td-error-color);
-    }
-  }
-}
+.panel-filter { margin: var(--app-space-2) var(--app-space-4) 0; }
+.panel-filter + .panel-list { flex: 0 1 min(300px, 36vh); height: min(300px, 36vh); }
 
 .panel-list {
   flex: 1;

@@ -11,6 +11,7 @@ type ListConnection = Connection & { legacyModels?: LegacyModel[] }
 
 const props = withDefaults(defineProps<{
   connections: ListConnection[]
+  connectionLabels?: ReadonlyMap<string, string>
   providers?: ModelProviderOption[]
   selectedId?: string
   disabled?: boolean
@@ -29,7 +30,7 @@ const { locale, t } = useI18n()
 const query = ref('')
 
 function nameOf(connection: Connection) {
-  return connection.display_name.trim() || t('bankAdmin.modelService.common.unnamedProvider')
+  return props.connectionLabels?.get(connection.id) || connection.display_name.trim() || t('bankAdmin.modelService.common.unnamedProvider')
 }
 
 function hostOf(baseUrl: string) {
@@ -40,20 +41,6 @@ function hostOf(baseUrl: string) {
   } catch {
     return raw
   }
-}
-
-function modelCount(connection: ListConnection) {
-  return connection.models.length + (connection.legacyModels?.length ?? 0)
-}
-
-function hintOf(connection: ListConnection) {
-  const host = hostOf(connection.base_url)
-  const name = nameOf(connection)
-  if (host === t('bankAdmin.modelService.providerList.local') ||
-    name.toLowerCase().includes(host.toLowerCase())) {
-    return t('bankAdmin.modelService.common.modelCount', { count: modelCount(connection) })
-  }
-  return host
 }
 
 function providerLabel(provider: ModelProviderOption) {
@@ -67,7 +54,7 @@ const filtered = computed(() => {
   return props.connections.filter(connection => {
     const models = connection.models.flatMap(model => [model.name, model.display_name])
     const legacy = connection.legacyModels?.flatMap(model => [model.name, model.display_name]) ?? []
-    return [nameOf(connection), connection.provider, connection.base_url, hostOf(connection.base_url), ...models, ...legacy]
+    return [nameOf(connection), connection.display_name, connection.provider, connection.base_url, hostOf(connection.base_url), ...models, ...legacy]
       .filter(Boolean)
       .some(value => String(value).toLowerCase().includes(keyword.value))
   })
@@ -110,17 +97,20 @@ function toggleLabel(name: string, enabled: boolean) {
 <template>
   <aside class="provider-list" :aria-label="$t('bankAdmin.modelService.providerList.label')">
     <div class="provider-list__head">
-      <div class="provider-list__title">
-        <h3>{{ $t('bankAdmin.modelService.providerList.title') }}</h3>
-        <span>{{ connections.length }}</span>
-      </div>
-      <label class="provider-search">
+      <h2>{{ $t('bankAdmin.modelService.page.title') }}</h2>
+      <label class="provider-search" :class="{ wide: !connections.length }">
         <KxzIcon name="search" size="16px" aria-hidden="true" />
         <input v-model="query" type="search" autocomplete="off"
           :placeholder="$t('bankAdmin.modelService.providerList.search')"
           :aria-label="$t('bankAdmin.modelService.providerList.searchLabel')"
           :disabled="!connections.length && !providers.length" />
       </label>
+      <button v-if="connections.length" id="model-discovery-open" class="add-provider" type="button"
+        data-guide="settings-add-model" :disabled="disabled" @click="emit('add')"
+        :title="$t('bankAdmin.modelService.page.addProvider')"
+        :aria-label="$t('bankAdmin.modelService.page.addProvider')">
+        <KxzIcon name="add" size="18px" aria-hidden="true" />
+      </button>
     </div>
 
     <div v-if="!connections.length && !providers.length" class="provider-list__empty">
@@ -150,18 +140,18 @@ function toggleLabel(name: string, enabled: boolean) {
               <BankModelIcon :provider="item.provider" :size="20" />
               <span class="provider-row__text">
                 <strong>{{ nameOf(item) }}</strong>
-                <small>{{ hintOf(item) }}</small>
               </span>
             </button>
-            <t-switch role="switch" :aria-checked="item.enabled"
-                :aria-disabled="disabled || !item.editable || togglingIds.includes(item.id)" :tabindex="disabled || !item.editable || togglingIds.includes(item.id) ? -1 : 0"
-                size="small" :value="item.enabled" :loading="togglingIds.includes(item.id)"
+            <button type="button" role="switch" class="provider-state" :aria-checked="item.enabled"
+              :aria-busy="togglingIds.includes(item.id)"
               :disabled="disabled || !item.editable || togglingIds.includes(item.id)"
               :aria-label="toggleLabel(nameOf(item), item.enabled)"
               :title="!item.editable
                 ? $t('bankAdmin.modelService.providerList.readonly')
                 : toggleLabel(nameOf(item), item.enabled)"
-              @change="(value: unknown) => onToggle(item, value)" />
+              @click="onToggle(item, !item.enabled)">
+              <span class="state-dot" aria-hidden="true" />
+            </button>
           </li>
         </ul>
       </section>
@@ -192,42 +182,45 @@ function toggleLabel(name: string, enabled: boolean) {
 .provider-list {
   display: flex;
   flex-direction: column;
-  gap: var(--app-space-3);
+  gap: var(--app-space-5);
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
   overflow: hidden;
-  padding: var(--app-space-3);
-  border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-lg);
-  background: var(--app-surface);
+  padding: var(--app-space-5) var(--app-space-3) var(--app-space-3);
+  border-right: 1px solid var(--app-line);
+  background: var(--app-bg);
   color: var(--app-ink);
 }
 .provider-list__head {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--app-space-2);
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--app-space-3) var(--app-space-2);
   min-width: 0;
 }
-.provider-list__title {
-  display: flex;
-  align-items: baseline;
-  gap: var(--app-space-2);
-  min-width: 0;
-}
-.provider-list__title h3 {
-  min-width: 0;
+.provider-list__head h2 {
+  grid-column: 1 / -1;
   margin: 0;
-  overflow: hidden;
+  padding-inline-start: var(--app-space-2);
   font-size: var(--app-text-lg);
+  line-height: 1.5;
   font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-.provider-list__title span {
-  flex: none;
-  color: var(--app-ink-3);
-  font-size: var(--app-text-sm);
+.provider-search.wide { grid-column: 1 / -1; }
+.add-provider {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  background: var(--app-surface);
+  color: var(--app-ink);
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-md);
+  cursor: pointer;
+}
+.add-provider:disabled { opacity: .55; cursor: default; }
+@media (hover: hover) {
+  .add-provider:hover:enabled { background: var(--app-hover); }
 }
 .provider-search {
   display: flex;
@@ -241,12 +234,13 @@ function toggleLabel(name: string, enabled: boolean) {
   padding: 0 var(--app-space-2);
   border: 1px solid var(--app-line);
   border-radius: var(--app-radius-md);
-  background: var(--app-bg);
+  background: var(--app-surface);
   color: var(--app-ink-2);
 }
 .provider-search:focus-within {
-  outline: 2px solid var(--app-focus-border);
-  outline-offset: 1px;
+  border-color: var(--app-focus-border);
+  box-shadow: var(--app-field-focus);
+  outline: none;
 }
 .provider-search input {
   flex: 1 1 0;
@@ -259,13 +253,17 @@ function toggleLabel(name: string, enabled: boolean) {
   font: inherit;
   font-size: var(--app-text-sm);
 }
+.provider-search input:focus {
+  box-shadow: none;
+  outline: none;
+}
 .provider-search input::placeholder {
   color: var(--app-ink-3);
 }
 .provider-list__scroll {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--app-space-3);
+  gap: var(--app-space-5);
   min-width: 0;
   max-height: min(52vh, 480px);
   overflow-x: hidden;
@@ -281,16 +279,14 @@ function toggleLabel(name: string, enabled: boolean) {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  margin: 0 0 var(--app-space-1);
+  margin: 0 var(--app-space-2) var(--app-space-2);
   color: var(--app-ink-3);
   font-size: var(--app-text-sm);
   font-weight: 500;
 }
-.provider-group h4::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--app-line);
+.provider-group h4 span {
+  font-size: var(--app-text-xs);
+  font-variant-numeric: tabular-nums;
 }
 .provider-group ul {
   display: grid;
@@ -312,16 +308,58 @@ function toggleLabel(name: string, enabled: boolean) {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
-  padding: 2px 6px 2px 2px;
+  padding-inline: 2px;
   border-radius: var(--app-radius-lg);
 }
 @media (hover: hover) { .provider-row:hover { background: var(--app-hover); } }
 .provider-row.is-selected {
   background: var(--app-selected);
-  box-shadow: inset 2px 0 var(--app-focus-border);
+  color: var(--app-on-selected);
 }
-.provider-row :deep(.t-switch.t-is-checked) {
-  background-color: var(--app-ink);
+.provider-row.is-selected .provider-row__text strong { font-weight: 600; }
+.provider-state {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: var(--app-radius-md);
+  cursor: pointer;
+}
+.provider-state:disabled { cursor: default; }
+.state-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--app-line-strong);
+}
+.provider-state[aria-checked=true] .state-dot { background: var(--app-status-ok-dot); }
+.provider-state[aria-busy=true] .state-dot { background: var(--app-status-pending); }
+/* Reveal the quick switch on pointer intent or keyboard focus. The full
+   switch is also available in the selected provider's configuration. */
+.provider-state:is(:focus-visible, :hover):enabled .state-dot {
+  box-sizing: border-box;
+  width: 24px;
+  height: 15px;
+  padding: 2px;
+  border-radius: var(--app-radius-pill);
+  background: var(--app-line-strong);
+}
+.provider-state:is(:focus-visible, :hover):enabled .state-dot::after {
+  display: block;
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--app-surface);
+  content: '';
+}
+.provider-state[aria-checked=true]:is(:focus-visible, :hover):enabled .state-dot { background: var(--app-switch-on); }
+.provider-state[aria-checked=true]:is(:focus-visible, :hover):enabled .state-dot::after { margin-left: auto; }
+@media (hover: hover) {
+  .provider-state:hover:enabled { background: var(--app-surface); }
 }
 .provider-row__main {
   flex: 1 1 0;
@@ -330,6 +368,7 @@ function toggleLabel(name: string, enabled: boolean) {
   align-items: center;
   gap: var(--app-space-2);
   overflow: hidden;
+  min-height: 40px;
   padding: var(--app-space-2);
   border: 0;
   border-radius: var(--app-radius-md);
@@ -339,13 +378,11 @@ function toggleLabel(name: string, enabled: boolean) {
   text-align: left;
   cursor: pointer;
 }
+.provider-state:focus-visible,
 .provider-row__main:focus-visible,
 .catalog-row:focus-visible {
-  outline: 2px solid var(--app-focus-border);
+  outline: 1px solid var(--app-focus-border);
   outline-offset: -2px;
-}
-.provider-row :deep(.t-switch) {
-  flex: none;
 }
 .provider-row__text {
   display: grid;
@@ -354,8 +391,7 @@ function toggleLabel(name: string, enabled: boolean) {
   min-width: 0;
   overflow: hidden;
 }
-.provider-row__text strong,
-.provider-row__text small {
+.provider-row__text strong {
   display: block;
   max-width: 100%;
   overflow: hidden;
@@ -366,10 +402,6 @@ function toggleLabel(name: string, enabled: boolean) {
   font-size: var(--app-text-base);
   font-weight: 500;
 }
-.provider-row__text small {
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
-}
 .catalog-row {
   box-sizing: border-box;
   width: 100%;
@@ -378,9 +410,9 @@ function toggleLabel(name: string, enabled: boolean) {
   display: flex;
   align-items: center;
   gap: var(--app-space-2);
-  min-height: 32px;
+  min-height: 36px;
   overflow: hidden;
-  padding: 0 var(--app-space-2);
+  padding: 0 10px;
   border: 0;
   border-radius: var(--app-radius-md);
   background: transparent;
@@ -430,11 +462,13 @@ function toggleLabel(name: string, enabled: boolean) {
   }
 }
 @container (max-width: 640px) {
+  .provider-list { border-right: 0; border-bottom: 1px solid var(--app-line); }
   .provider-list__scroll {
-    max-height: 280px;
+    max-height: 230px;
   }
 }
 @media (max-width: 720px) {
+  .provider-state, .add-provider { width: 44px; height: 44px; }
   .provider-search,
   .provider-row__main,
   .catalog-row {

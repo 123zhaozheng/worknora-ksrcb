@@ -32,6 +32,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   'update:visible': [value: boolean]
   confirm: [id: string]
+  closed: []
 }>()
 
 const { t } = useI18n()
@@ -201,7 +202,7 @@ onBeforeUnmount(() => {
     :visible="visible"
     :header="title"
     :footer="false"
-    width="min(680px, calc(100vw - 24px))"
+    width="min(var(--app-dialog-lg), calc(100vw - 32px))"
     :z-index="2300"
     dialog-class-name="embedding-switch-dialog"
     destroy-on-close
@@ -209,6 +210,7 @@ onBeforeUnmount(() => {
     :close-on-esc-keydown="!busy"
     :close-btn="!busy"
     @opened="focusContent"
+    @closed="emit('closed')"
     @close="requestClose"
   >
     <div ref="contentEl" class="switch-content" tabindex="-1">
@@ -219,7 +221,7 @@ onBeforeUnmount(() => {
               <span class="compare-label">{{ $t('bankAdmin.modelService.embeddingSwitch.before') }}</span>
               <template v-if="fromModel">
                 <div class="compare-name">
-                  <BankModelIcon :provider="fromModel.provider" :model="fromModel.name" :size="20" />
+                  <BankModelIcon family :provider="fromModel.provider" :model="fromModel.name" :size="20" />
                   <strong :title="modelLabel(fromModel)">{{ modelLabel(fromModel) }}</strong>
                 </div>
                 <p>{{ modelMeta(fromModel, fallbackLibraryDimension()) }}</p>
@@ -239,7 +241,7 @@ onBeforeUnmount(() => {
               <span class="compare-label">{{ $t('bankAdmin.modelService.embeddingSwitch.after') }}</span>
               <template v-if="target">
                 <div class="compare-name">
-                  <BankModelIcon :provider="target.provider" :model="target.name" :size="20" />
+                  <BankModelIcon family :provider="target.provider" :model="target.name" :size="20" />
                   <strong :title="targetName">{{ targetName }}</strong>
                 </div>
                 <p>{{ modelMeta(target) }}</p>
@@ -484,8 +486,8 @@ onBeforeUnmount(() => {
 }
 .field-control:focus {
   border-color: var(--app-focus-border);
-  outline: 2px solid var(--app-focus-border);
-  outline-offset: 2px;
+  box-shadow: var(--app-field-focus);
+  outline: none;
 }
 .field-control:disabled,
 .check-row.is-disabled {
@@ -596,11 +598,10 @@ onBeforeUnmount(() => {
 .dialog-actions :deep(.t-button + .t-button) {
   margin-left: 0;
 }
-.field-control:focus-visible,
 .check-row input:focus-visible,
 .hint-note button:focus-visible,
 .error-note button:focus-visible {
-  outline: 2px solid var(--app-ink);
+  outline: 1px solid var(--app-focus-border);
   outline-offset: 2px;
 }
 @media (max-width: 560px) {

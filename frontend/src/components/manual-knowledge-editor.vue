@@ -1339,7 +1339,9 @@ onBeforeUnmount(() => {
   transition: border-color var(--app-motion-base) ease, box-shadow var(--app-motion-base) ease;
 
   &:focus-within {
-    border-color: var(--td-component-border);
+    border-color: var(--app-focus-border);
+    box-shadow: var(--app-field-focus);
+    transition: none;
   }
 }
 

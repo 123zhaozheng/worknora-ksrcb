@@ -19,12 +19,15 @@ const i18nDependency = {
   }),
 }
 
-test('新库尊重工作区明确设置，不把个人模型自动选为全行默认项', () => {
+test('新库只认全行配置，不采用历史个人覆盖值', () => {
   const shared = { id: 'shared', type: 'Embedding', status: 'active', is_builtin: true }
   const personal = { ...shared, id: 'personal', is_builtin: false, is_default: true }
   assert.equal(libraryModelId([personal], 'Embedding'), null)
   assert.equal(libraryModelId([personal, shared], 'Embedding'), 'shared')
-  assert.equal(libraryModelId([shared, { ...personal, default_for: ['Embedding'] }], 'Embedding'), 'personal')
+  assert.equal(libraryModelId([shared, { ...personal, default_for: ['Embedding'] }], 'Embedding'), 'shared')
+  assert.equal(libraryModelId([{ ...personal, default_for: ['Embedding'] }], 'Embedding'), null)
+  assert.equal(libraryModelId([shared, { ...shared, id: 'other', default_for: ['Embedding'] }], 'Embedding'), null)
+  assert.equal(libraryModelId([{ ...shared, id: ' ' }], 'Embedding'), null)
   assert.equal(libraryModelId([shared], 'KnowledgeQA'), null)
 })
 
@@ -40,7 +43,7 @@ test('缺少、失效和冲突的默认模型不按列表顺序猜测', () => {
 
 const endpoint = '/api/v1/bank/space/model-usage'
 const usage: libraryModels.ModelUsage = {
-  text: { id: 'text-id', name: '文本甲', source: 'workspace' },
+  text: { id: 'text-id', name: '文本甲', source: 'bank' },
   embedding: { id: 'vector-id', name: '向量乙', dimension: 1024, source: 'bank' },
   rerank: { source: 'missing' },
 }
@@ -95,7 +98,7 @@ test('摘要仅显示脱敏名称、维度和来源，明确重排在提问时�
   assert.equal(html.match(/<svg/g)?.length, 2)
   assert.doesNotMatch(html, /vector-id|<select|<input/)
   const failed = await render({ ...usage, rerank: { source: 'unavailable', error: 'private-error' } })
-  assert.match(failed, /工作区默认.*提问时重排.*不可用/s)
+  assert.match(failed, /全行默认.*提问时重排.*不可用/s)
   assert.doesNotMatch(failed, /private-error|text-id/)
 })
 
@@ -115,12 +118,12 @@ test('缺模型合并未配置行并保留可用配置，管理员与员工指�
   assert.match(staff, /文本、向量模型未就绪，请联系管理员。/)
   assert.doesNotMatch(staff, /先在设置/)
   const partial = await render({
-    text: { id: 'text-id', name: '文本甲', source: 'workspace' },
+    text: { id: 'text-id', name: '文本甲', source: 'bank' },
     embedding: { source: 'missing' },
     rerank: { source: 'missing' },
   }, true, ['向量'])
   assert.equal(partial.match(/未配置/g)?.length, 1)
-  assert.match(partial, /<dt>文本<\/dt>.*文本甲.*工作区默认.*<dt>未配置<\/dt>.*本库向量模型、提问时重排/s)
+  assert.match(partial, /<dt>文本<\/dt>.*文本甲.*全行默认.*<dt>未配置<\/dt>.*本库向量模型、提问时重排/s)
   assert.match(partial, /先在设置 → 模型服务配置向量模型。/)
 })
 
@@ -235,12 +238,29 @@ test('知识库模型只读摘要展示本库向量维度与全行默认差异',
   assert.equal(vm.defaultSummary, '全行向量 · 1536 维')
 })
 
+test('旧覆盖来源返回时不展示或提交过期配置，刷新全行策略后允许继续', async context => {
+  const { vm, get, create } = dialog(context)
+  await flush()
+  for (const retired of ['workspace', 'tenant']) {
+    const legacy = { ...usage, text: { ...usage.text, source: retired } }
+    get.mock.mockImplementationOnce(async () => ({ success: true, data: legacy as libraryModels.ModelUsage }))
+    await vm.submit()
+    assert.equal(vm.models.usage, undefined)
+    assert.equal(vm.models.failed, true)
+    assert.equal(vm.canCreate, false)
+    assert.equal(create.mock.callCount(), 0)
+    await vm.models.refresh()
+    assert.equal(vm.canCreate, true)
+    assert.equal(vm.models.usage.text.source, 'bank')
+  }
+})
+
 test('个人建库提交前重新解析，变化时保留草稿，确认后只提交最新文本和向量', async context => {
   const { vm, get, create } = dialog(context)
   await flush()
   const data: libraryModels.ModelUsage = {
     ...usage, text: { ...usage.text, id: 'new-id' }, embedding: { ...usage.embedding, dimension: 768 },
-    rerank: { name: '重排丙', source: 'tenant' },
+    rerank: { name: '重排丙', source: 'bank' },
   }
   get.mock.mockImplementation(async () => ({ success: true, data }))
   await vm.submit()

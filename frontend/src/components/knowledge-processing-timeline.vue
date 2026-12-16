@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppTabs from '@/components/AppTabs.vue'
 import { ref, reactive, onMounted, onBeforeUnmount, watch, computed, nextTick } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -1692,14 +1693,17 @@ const processConfigLines = computed<string[]>(() => {
             </span>
           </div>
 
-          <div v-if="attemptTabs.length > 0" class="kp-attempts">
-            <button v-for="tab in attemptTabs" :key="tab.n" type="button" class="kp-attempt"
-              :class="{ 'kp-attempt-active': tab.active }" @click="onAttemptChange(tab.n)">
-              <span class="kp-attempt-num kp-mono">#{{ tab.n }}</span>
-              <span class="kp-attempt-glyph" :class="attemptGlyph(tab.status).cls">{{ attemptGlyph(tab.status).ch
-                }}</span>
-            </button>
-          </div>
+          <AppTabs v-if="attemptTabs.length" class="kp-attempts" panel-id="processing-attempts"
+            :label="t('knowledgeStages.stat.attempt')" :value="attemptTabs.find(tab => tab.active)?.n"
+            :items="attemptTabs.map(tab => ({
+              value: tab.n, label: '#' + tab.n, status: tab.status, title: t('knowledgeStages.attempt', { n: tab.n }),
+            }))" @change="onAttemptChange">
+            <template #suffix="{ item }">
+              <span class="kp-attempt-glyph" :class="attemptGlyph(item.status || '').cls">
+                {{ attemptGlyph(item.status || '').ch }}
+              </span>
+            </template>
+          </AppTabs>
 
           <div v-if="shownStall(data?.stall_state, stalledMin) === 'queued'" class="kp-stall kp-stall-queued"
             role="status">
@@ -1762,7 +1766,9 @@ const processConfigLines = computed<string[]>(() => {
         </div>
 
         <!-- ============== BODY (Waterfall) ============== -->
-        <div class="kp-body" :class="{ 'kp-body-with-detail': detailOpen }">
+        <div class="kp-body" id="processing-attempts" :role="attemptTabs.length ? 'tabpanel' : undefined"
+          :aria-labelledby="attemptTabs.length ? 'processing-attempts-tab-' + attemptTabs.find(tab => tab.active)?.n : undefined"
+          :class="{ 'kp-body-with-detail': detailOpen }">
           <div v-if="loading && !data" class="kp-state">
             <t-loading size="small" />
           </div>
@@ -1900,23 +1906,17 @@ const processConfigLines = computed<string[]>(() => {
               </div>
             </div>
 
-            <div class="kp-tabs">
-              <button type="button" class="kp-tab" :class="{ 'kp-tab-active': detailTab === 'overview' }"
-                @click="detailTab = 'overview'">{{ t('knowledgeStages.tab.overview') }}</button>
-              <button type="button" class="kp-tab"
-                :class="{ 'kp-tab-active': detailTab === 'input', 'kp-tab-empty': !tabHasContent('input') }"
-                @click="detailTab = 'input'">{{ t('knowledgeStages.detail.input') }}</button>
-              <button type="button" class="kp-tab"
-                :class="{ 'kp-tab-active': detailTab === 'output', 'kp-tab-empty': !tabHasContent('output') }"
-                @click="detailTab = 'output'">{{ t('knowledgeStages.detail.output') }}</button>
-              <button v-if="tabHasContent('metadata')" type="button" class="kp-tab"
-                :class="{ 'kp-tab-active': detailTab === 'metadata' }" @click="detailTab = 'metadata'">{{
-                  t('knowledgeStages.detail.metadata') }}</button>
-              <button type="button" class="kp-tab" :class="{ 'kp-tab-active': detailTab === 'raw' }"
-                @click="detailTab = 'raw'">{{ t('knowledgeStages.tab.raw') }}</button>
-            </div>
+            <AppTabs class="kp-tabs" panel-id="processing-detail" :label="rowLabel(selectedRow)"
+              :value="detailTab" @change="detailTab = $event" :items="[
+                { value: 'overview' as const, label: t('knowledgeStages.tab.overview') },
+                { value: 'input' as const, label: t('knowledgeStages.detail.input') },
+                { value: 'output' as const, label: t('knowledgeStages.detail.output') },
+                ...(tabHasContent('metadata') ? [{ value: 'metadata' as const, label: t('knowledgeStages.detail.metadata') }] : []),
+                { value: 'raw' as const, label: t('knowledgeStages.tab.raw') },
+              ]" />
 
-            <div class="kp-detail-body">
+            <div class="kp-detail-body" id="processing-detail" role="tabpanel"
+              :aria-labelledby="'processing-detail-tab-' + detailTab" tabindex="0">
               <!-- Overview tab -->
               <template v-if="detailTab === 'overview'">
                 <!-- Timing -->
@@ -2337,80 +2337,23 @@ const processConfigLines = computed<string[]>(() => {
   line-height: 1;
 }
 
-.kp-glyph-done {
-  color: var(--td-success-color);
-}
-
-.kp-glyph-failed {
-  color: var(--td-error-color);
-}
-
-.kp-glyph-running {
-  color: var(--td-warning-color);
-  animation: kpLivePulse 1.4s ease-in-out infinite;
-}
-
-.kp-glyph-unknown {
-  color: var(--td-text-color-placeholder);
-}
-
-/* Attempts strip */
 .kp-attempts {
-  display: flex;
-  gap: 6px;
-  margin-top: 10px;
+  margin-top: var(--app-space-2);
+  flex-wrap: nowrap;
   overflow-x: auto;
-  padding-bottom: 2px;
 }
-
-.kp-attempt {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border: 1px solid var(--td-component-border);
-  border-radius: var(--td-radius-default);
-  background: var(--td-bg-color-container);
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-sm);
-  line-height: 1.4;
-  cursor: pointer;
-  white-space: nowrap;
-  transition: background var(--app-motion-fast) ease, border-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-}
-
-.kp-attempt:not(.kp-attempt-active):hover {
-  background: var(--td-bg-color-secondarycontainer);
-  border-color: var(--td-text-color-placeholder);
-  color: var(--td-text-color-primary);
-}
-
-.kp-attempt-active {
-  background: var(--td-brand-color);
-  color: var(--td-text-color-anti);
-  border-color: var(--td-brand-color);
-}
-
-.kp-attempt-active:hover {
-  background: var(--td-brand-color);
-  color: var(--td-text-color-anti);
-  border-color: var(--td-brand-color);
-}
-
-.kp-attempt-active .kp-attempt-glyph,
-.kp-attempt-active:hover .kp-attempt-glyph {
-  color: var(--td-text-color-anti) !important;
-}
-
-.kp-attempt-num {
-  font-weight: 600;
-  font-size: var(--app-text-xs);
-}
-
 .kp-attempt-glyph {
-  font-size: var(--app-text-2xs);
-  line-height: 1;
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  font-size: var(--app-text-xs);
+  line-height: 18px;
+  border-radius: var(--app-radius-pill);
 }
+.kp-glyph-done { color: var(--app-status-ok); background: var(--app-status-ok-bg); }
+.kp-glyph-failed { color: var(--app-status-danger); background: var(--app-status-danger-bg); }
+.kp-glyph-running { color: var(--app-status-pending); background: var(--app-status-pending-bg); }
+.kp-glyph-unknown { color: var(--app-ink-2); background: var(--app-sidebar); }
 
 /* ============== BODY (Waterfall) ============== */
 .kp-body {
@@ -2521,29 +2464,9 @@ const processConfigLines = computed<string[]>(() => {
   transition: background var(--app-motion-fast) ease;
 }
 
-.kp-row::before {
-  content: "";
-  position: absolute;
-  left: 0;
-  top: 4px;
-  bottom: 4px;
-  width: 2px;
-  background: transparent;
-  border-radius: 0 2px 2px 0;
-  transition: background var(--app-motion-fast) ease;
-}
-
-.kp-row:hover {
-  background: var(--td-bg-color-secondarycontainer);
-}
-
-.kp-row-active {
-  background: var(--td-bg-color-secondarycontainer);
-}
-
-.kp-row-active::before {
-  background: var(--td-brand-color);
-}
+.kp-row:hover { background: var(--app-hover); }
+.kp-row-active { background: var(--app-selected); }
+.kp-row-active .kp-name-text { font-weight: 600; }
 
 /* v1 painted three near-identical tints (root / stage / subspan) that
    read as banding artifacts rather than as hierarchy, and fought the
@@ -3339,50 +3262,9 @@ const processConfigLines = computed<string[]>(() => {
 
 /* Tabs */
 .kp-tabs {
-  flex: 0 0 auto;
-  display: flex;
-  gap: 0;
-  padding: 0 20px;
-  border-bottom: 1px solid var(--td-component-stroke);
-  background: var(--td-bg-color-container);
-}
-
-.kp-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 9px 14px 10px;
-  border: none;
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-md);
-  cursor: pointer;
-  position: relative;
-  transition: color var(--app-motion-fast) ease;
-}
-
-.kp-tab:hover {
-  color: var(--td-text-color-primary);
-}
-
-.kp-tab-active {
-  color: var(--td-text-color-primary);
-  font-weight: 600;
-}
-
-.kp-tab-active::after {
-  content: "";
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: -1px;
-  height: 2px;
-  background: var(--td-brand-color);
-  border-radius: 2px 2px 0 0;
-}
-
-.kp-tab-empty {
-  color: var(--td-text-color-placeholder);
+  margin-inline: var(--app-space-5);
+  flex-wrap: nowrap;
+  overflow-x: auto;
 }
 
 .kp-detail-body {

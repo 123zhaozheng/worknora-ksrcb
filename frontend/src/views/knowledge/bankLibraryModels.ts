@@ -1,22 +1,21 @@
 import { onBeforeUnmount, shallowReactive } from 'vue'
-import { selectInitialModelId, type ModelDefaultCandidate } from '../../utils/modelDefaults'
+import type { ModelDefaultCandidate } from '../../utils/modelDefaults'
 
 type LibraryModel = ModelDefaultCandidate & { is_builtin?: boolean }
 
 export function libraryModelId(models: readonly LibraryModel[], type: 'Embedding' | 'KnowledgeQA') {
-  const matching = models.filter(model => model.type === type)
-  const workspace = matching.filter(model => model.default_for?.includes(type))
-  const shared = matching.filter(model => model.is_builtin)
+  // The bank create dialog rechecks /model-usage before saving. The fallback
+  // editor must not derive a different default from an old per-user override.
+  const shared = models.filter(model => model.type === type && model.is_builtin)
   const defaults = shared.filter(model => model.is_default)
-  const candidates = workspace.length ? workspace : defaults.length ? defaults : shared.filter(model => model.status === 'active')
+  const candidates = defaults.length ? defaults : shared.filter(model => model.status === 'active')
   if (candidates.length !== 1 || candidates[0].status !== 'active') return null
-  return selectInitialModelId(candidates, type)
+  return candidates[0].id?.trim() || null
 }
 
 const sources = {
-  workspace: '工作区默认', builtin: '内置默认', single: '唯一可用', bound: '本库绑定',
-  tenant: '工作区指定', auto: '自动选择', bank: '全行默认', missing: '未配置', unavailable: '不可用',
-  disabled: '已关闭',
+  bank: '全行默认', builtin: '内置默认', single: '唯一可用', bound: '本库绑定',
+  missing: '未配置', unavailable: '不可用', disabled: '已关闭',
 }
 const labels = { text: '文本', embedding: '向量', rerank: '提问时重排' }
 const slots = ['text', 'embedding', 'rerank'] as const

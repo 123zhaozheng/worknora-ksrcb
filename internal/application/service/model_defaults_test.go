@@ -68,3 +68,22 @@ func TestListModelsResolvesBackgroundDefaultsByTenantID(t *testing.T) {
 		assert.Empty(t, model.DefaultFor, "defaults must not be written into stored model rows")
 	}
 }
+
+func TestBankCatalogueProjection(t *testing.T) {
+	repo := &defaultsModelRepository{models: []*types.Model{
+		{ID: "local", Type: types.ModelTypeKnowledgeQA, Status: types.ModelStatusActive},
+		{ID: "old", Type: types.ModelTypeKnowledgeQA, Status: types.ModelStatusActive, IsBuiltin: true, IsDefault: true},
+		{ID: "new", Type: types.ModelTypeKnowledgeQA, Status: types.ModelStatusActive, IsBuiltin: true},
+	}}
+	svc := &modelService{repo: repo}
+	ctx := types.WithExecutionTenant(context.Background(), 7)
+	ctx = context.WithValue(ctx, types.TenantInfoContextKey, &types.Tenant{ID: 7, DefaultSettings: &types.DefaultSettings{ChatModelID: "local"}})
+	ctx = context.WithValue(ctx, types.BankModelDefaultsContextKey, &types.DefaultSettings{ChatModelID: "new"})
+	models, err := svc.ListModels(ctx)
+	require.NoError(t, err)
+	require.Len(t, models, 2)
+	require.Equal(t, "new", types.PickDefaultModel(models, types.ModelTypeKnowledgeQA).ID)
+	require.Equal(t, []string{"KnowledgeQA"}, models[1].DefaultFor)
+	require.True(t, repo.models[1].IsDefault)
+	require.Empty(t, repo.models[2].DefaultFor)
+}

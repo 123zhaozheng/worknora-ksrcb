@@ -258,13 +258,9 @@
                  action lines up with the folder rows below. -->
             <div v-if="visibleTabs.length > 0 || activeGroup" class="wiki-tree-panel">
               <div v-if="visibleTabs.length > 0" class="wiki-tab-bar">
-                <div class="wiki-tab-bar-scroll">
-                  <div v-for="tab in visibleTabs" :key="tab.type"
-                    :class="['wiki-tab', { active: activeTab === tab.type }]" @click="setActiveTab(tab.type)">
-                    <span class="wiki-tab-label">{{ tab.label }}</span>
-                    <span class="wiki-tab-count">{{ tab.total }}</span>
-                  </div>
-                </div>
+                <AppTabs class="wiki-tab-bar-scroll" panel-id="wiki-page-results"
+                  :label="$t('knowledgeEditor.wikiBrowser.viewTabs')" :value="activeTab" @change="setActiveTab"
+                  :items="visibleTabs.map(tab => ({ value: tab.type, label: tab.label, count: tab.total }))" />
                 <div class="wiki-tab-bar-actions">
                   <div class="wiki-view-toggle" role="group"
                     :aria-label="$t('knowledgeEditor.wikiBrowser.viewModeToggle')">
@@ -302,6 +298,8 @@
                 </div>
               </div>
 
+              <div id="wiki-page-results" role="tabpanel" :aria-busy="sidebarTabSwitching"
+                :aria-labelledby="activeTab ? 'wiki-page-results-tab-' + activeTab : undefined">
               <!-- Active-tab list -->
               <template v-if="activeGroup && sidebarViewMode === 'tree'">
                 <!-- The list container is itself the "move to root" drop target;
@@ -408,6 +406,7 @@
                   <t-loading size="small" />
                 </div>
               </template>
+              </div>
             </div>
 
             <!-- Empty state -->
@@ -763,7 +762,7 @@
     <!-- Create page dialog -->
     <t-dialog attach="body" placement="center" v-model:visible="showCreatePageDialog" :header="$t('knowledgeEditor.wikiBrowser.newPageTitle')"
       :confirm-btn="{ content: $t('common.confirm'), loading: creatingPage }" :cancel-btn="$t('common.cancel')"
-      width="min(520px, calc(100vw - 32px))" @confirm="submitCreatePage">
+      width="min(var(--app-dialog-md), calc(100vw - 32px))" @confirm="submitCreatePage">
       <div class="wiki-create-page-form">
         <div class="wiki-create-page-field">
           <label>{{ $t('knowledgeEditor.wikiBrowser.newPageTitleLabel') }}</label>
@@ -821,6 +820,7 @@
 </template>
 
 <script setup lang="ts">
+import AppTabs from '@/components/AppTabs.vue'
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import { ref, computed, reactive, shallowRef, onMounted, onUnmounted, watch, nextTick } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -5313,16 +5313,11 @@ onUnmounted(() => {
 }
 
 .wiki-tab-bar-scroll {
-  display: flex;
-  gap: 16px;
-  min-width: 0;
   flex: 1;
+  min-width: 0;
+  flex-wrap: nowrap;
   overflow-x: auto;
-  scrollbar-width: none;
-
-  &::-webkit-scrollbar {
-    display: none;
-  }
+  column-gap: var(--app-space-3);
 }
 
 .wiki-tab-bar-actions {
@@ -5471,53 +5466,6 @@ onUnmounted(() => {
   margin: 6px 0;
 }
 
-.wiki-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 7px 2px 8px;
-  border-radius: 0;
-  font-size: var(--app-text-md);
-  color: var(--td-text-color-secondary);
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  position: relative;
-  transition: background var(--app-motion-fast), color var(--app-motion-fast);
-
-  &:hover {
-    color: var(--td-text-color-primary);
-  }
-
-  &.active {
-    color: var(--td-brand-color);
-    font-weight: 600;
-
-    &::after {
-      content: '';
-      position: absolute;
-      left: 2px;
-      right: 2px;
-      bottom: 1px;
-      height: 2px;
-      border-radius: 2px 2px 0 0;
-      background: var(--td-brand-color);
-    }
-  }
-
-  .wiki-tab-count {
-    font-size: var(--app-text-xs);
-    padding: 0;
-    line-height: 1;
-    color: var(--td-text-color-placeholder);
-  }
-
-  &.active .wiki-tab-count {
-    color: var(--td-brand-color);
-    font-weight: 500;
-  }
-}
-
 .wiki-page-item {
   min-height: var(--wiki-list-row-min-height);
   box-sizing: border-box;
@@ -5534,10 +5482,11 @@ onUnmounted(() => {
   }
 
   &.active {
-    background: var(--td-bg-color-container-hover);
+    background: var(--app-selected);
 
     .wiki-page-item-title {
-      color: var(--td-brand-color);
+      color: var(--app-ink);
+      font-weight: 600;
     }
   }
 }
@@ -5969,12 +5918,6 @@ onUnmounted(() => {
     transition: border-color var(--app-motion-fast) ease, box-shadow var(--app-motion-fast) ease;
   }
 
-  :deep(.t-input:focus-within),
-  :deep(.t-textarea:focus-within) {
-    border-color: var(--td-brand-color);
-    outline: 2px solid var(--app-focus-border);
-    outline-offset: 2px;
-  }
 }
 
 .wiki-edit-field--title {

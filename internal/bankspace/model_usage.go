@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"slices"
 
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/gin-gonic/gin"
@@ -44,52 +43,33 @@ func selectedSlot(list []*types.Model, kind types.ModelType, id, source string) 
 			return modelSlot(model, source)
 		}
 	}
-	return ModelSlot{Source: "unavailable", Error: "模型不可用或当前工作区不可见"}
+	return ModelSlot{Source: "unavailable", Error: "已绑定的模型不可用"}
 }
 
 func LibraryModel(list []*types.Model, kind types.ModelType) ModelSlot {
-	var workspace, defaults, shared []*types.Model
+	var defaults, shared []*types.Model
 	for _, model := range list {
-		if model == nil || model.Type != kind {
+		if model == nil || !model.IsBuiltin || model.Type != kind {
 			continue
 		}
 		switch {
-		case slices.Contains(model.DefaultFor, string(kind)):
-			workspace = append(workspace, model)
-		case model.IsBuiltin && model.IsDefault:
+		case model.IsDefault:
 			defaults = append(defaults, model)
-		case model.IsBuiltin && model.Status == types.ModelStatusActive:
+		case model.Status == types.ModelStatusActive && model.ManagedBy != types.BankModelManagedBy:
+			// Don't implicitly use the first model added by an admin. It
+			// still needs a successful check and explicit slot selection.
 			shared = append(shared, model)
 		}
 	}
-	for index, candidates := range [][]*types.Model{workspace, defaults, shared} {
+	for index, candidates := range [][]*types.Model{defaults, shared} {
 		if len(candidates) > 1 {
 			return ModelSlot{Source: "unavailable", Error: "存在多个候选，请联系平台管理员指定唯一默认项"}
 		}
 		if len(candidates) == 1 {
-			return modelSlot(candidates[0], []string{"workspace", "builtin", "single"}[index])
+			return modelSlot(candidates[0], []string{"builtin", "single"}[index])
 		}
 	}
 	return ModelSlot{Source: "missing", Error: "未配置，请联系平台管理员"}
-}
-
-func rerankSlot(ctx context.Context, list []*types.Model) ModelSlot {
-	if tenant, ok := types.TenantInfoFromContext(ctx); ok && tenant != nil && tenant.RetrievalConfig != nil {
-		if id := tenant.RetrievalConfig.RerankModelID; id != "" {
-			return selectedSlot(list, types.ModelTypeRerank, id, "tenant")
-		}
-	}
-	model := types.PickDefaultModel(list, types.ModelTypeRerank)
-	if model == nil {
-		return ModelSlot{Source: "missing"}
-	}
-	source := "auto"
-	if slices.Contains(model.DefaultFor, string(model.Type)) {
-		source = "workspace"
-	} else if model.IsBuiltin && model.IsDefault {
-		source = "builtin"
-	}
-	return modelSlot(model, source)
 }
 
 func policySlot(list []*types.Model, kind types.ModelType, id string) ModelSlot {
@@ -142,18 +122,27 @@ func (s *Service) modelUsage(ctx context.Context, actor Actor, kbID, departmentI
 	if departmentID != "" && (kbID != "" || !user.administers(departmentID)) {
 		return nil, ErrForbidden
 	}
-	list, err := s.models.ListModels(ctx)
+	if departmentID != "" {
+		dept, err := loadDepartment(db, departmentID)
+		if err != nil || !dept.Enabled {
+			return nil, ErrForbidden
+		}
+	}
+	// Existing libraries keep their original model IDs (especially the
+	// immutable embedding). New libraries always use the same bank policy.
+	catalogueCtx := ctx
+	if kbID == "" {
+		catalogueCtx = withBankDefaults(ctx, modelDefaults{})
+	}
+	list, err := s.models.ListModels(catalogueCtx)
 	if err != nil {
 		return nil, ErrUnavailable
 	}
-	usage := &modelUsage{Rerank: rerankSlot(ctx, list)}
 	policy, err := s.readPolicy(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if policy.Defaults.Rerank != "" {
-		usage.Rerank = policySlot(list, types.ModelTypeRerank, policy.Defaults.Rerank)
-	}
+	usage := &modelUsage{Rerank: policySlot(list, types.ModelTypeRerank, policy.Defaults.Rerank)}
 	settings, err := s.retrievalSettings(ctx)
 	if err != nil {
 		return nil, err
@@ -173,24 +162,6 @@ func (s *Service) modelUsage(ctx context.Context, actor Actor, kbID, departmentI
 		usage.Text = selectedSlot(list, types.ModelTypeKnowledgeQA, kb.SummaryModelID, "bound")
 		usage.Embedding = selectedSlot(list, types.ModelTypeEmbedding, kb.EmbeddingModelID, "bound")
 		return usage, nil
-	}
-	if departmentID != "" {
-		dept, err := loadDepartment(db, departmentID)
-		if err != nil || !dept.Enabled {
-			return nil, ErrForbidden
-		}
-		tenant := types.Tenant{ID: actor.TenantID}
-		if dept.TenantID != nil {
-			tenant.ID = *dept.TenantID
-			if err := db.Select("id", "default_settings").Take(&tenant).Error; err != nil {
-				return nil, ErrUnavailable
-			}
-		}
-		deptCtx := context.WithValue(types.WithExecutionTenant(ctx, tenant.ID), types.TenantInfoContextKey, &tenant)
-		list, err = s.models.ListModels(deptCtx)
-		if err != nil {
-			return nil, ErrUnavailable
-		}
 	}
 	usage.Text = policySlot(list, types.ModelTypeKnowledgeQA, policy.Defaults.Text)
 	usage.Embedding = policySlot(list, types.ModelTypeEmbedding, policy.Defaults.Embedding)

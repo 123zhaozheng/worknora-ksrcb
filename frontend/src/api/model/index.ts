@@ -199,7 +199,7 @@ export function updateModel(id: string, data: Partial<ModelConfig>): Promise<Mod
 // 删除模型
 export function deleteModel(id: string): Promise<void> {
   return new Promise((resolve, reject) => {
-    del(`/api/v1/models/${id}`)
+    del(`/api/v1/bank/space/admin/models/${encodeURIComponent(id)}`)
       .then((response: any) => {
         if (response.success) {
           resolve();

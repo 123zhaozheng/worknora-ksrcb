@@ -21,7 +21,7 @@ export const modelServicePaths = {
 export const CONNECTION_MODEL_TYPES = ['KnowledgeQA', 'Embedding', 'Rerank', 'VLLM'] as const
 export const USAGE_SLOTS = ['text', 'embedding', 'rerank'] as const
 
-export type ConnectionScope = 'bank' | 'workspace'
+export type ConnectionScope = 'bank'
 export type ConnectionModelType = typeof CONNECTION_MODEL_TYPES[number]
 export type UsageSlot = typeof USAGE_SLOTS[number]
 
@@ -45,6 +45,7 @@ export type ConnectionModel = {
   check?: ModelCheck
   usage: ConnectionModelUsage
   locked_fields: string[]
+  deletable?: boolean
 }
 
 export type Connection = {
@@ -59,6 +60,7 @@ export type Connection = {
   key_set_at?: string
   last_fetch_at?: string
   editable: boolean
+  deletable?: boolean
   models: ConnectionModel[]
 }
 
@@ -390,6 +392,7 @@ export function parseConnectionModel(value: unknown): ConnectionModel {
     },
     locked_fields: [...value.locked_fields] as string[],
   }
+  if (typeof value.deletable === 'boolean') result.deletable = value.deletable
   for (const key of ['dimension', 'context_window', 'max_output_tokens', 'temperature'] as const) {
     const field = value[key]
     if (field === undefined || field === null) continue
@@ -404,7 +407,7 @@ export function parseConnectionModel(value: unknown): ConnectionModel {
 
 export function parseConnection(value: unknown): Connection {
   if (!isRecord(value) || !isNonEmptyString(value.id) ||
-      (value.scope !== 'bank' && value.scope !== 'workspace') ||
+      value.scope !== 'bank' ||
       typeof value.provider !== 'string' || typeof value.display_name !== 'string' ||
       typeof value.base_url !== 'string' || typeof value.models_url !== 'string' ||
       typeof value.enabled !== 'boolean' || typeof value.key_configured !== 'boolean' ||
@@ -423,6 +426,7 @@ export function parseConnection(value: unknown): Connection {
     editable: value.editable,
     models: value.models.map(parseConnectionModel),
   }
+  if (typeof value.deletable === 'boolean') result.deletable = value.deletable
   for (const key of ['key_set_at', 'last_fetch_at'] as const) {
     const field = value[key]
     if (field === undefined || field === null) continue
@@ -490,7 +494,7 @@ function parseCredentialResults(raw: unknown): CredentialSyncResultItem[] {
 }
 
 function looksLikeConnection(value: UnknownRecord): boolean {
-  return typeof value.id === 'string' && (value.scope === 'bank' || value.scope === 'workspace') &&
+  return typeof value.id === 'string' && value.scope === 'bank' &&
     Array.isArray(value.models) && typeof value.base_url === 'string'
 }
 

@@ -145,6 +145,14 @@ type toolSearchTestModelService struct {
 	models map[string]*types.Model
 }
 
+func (s *toolSearchTestModelService) ListModels(context.Context) ([]*types.Model, error) {
+	var all []*types.Model
+	for _, model := range s.models {
+		all = append(all, model)
+	}
+	return all, nil
+}
+
 func (s *toolSearchTestModelService) GetModelByID(_ context.Context, id string) (*types.Model, error) {
 	model := s.models[id]
 	if model == nil {

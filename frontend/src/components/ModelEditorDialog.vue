@@ -191,7 +191,7 @@
               -->
               <template #valueDisplay>
                 <span v-if="formData.provider" class="provider-value">
-                  <img v-if="selectedProviderIcon" :src="selectedProviderIcon" class="provider-icon" alt="" />
+                  <BankModelIcon :provider="formData.provider" :icon="selectedProviderIcon" />
                   <span class="provider-value__name">{{ selectedProviderDisplayLabel }}</span>
                 </span>
               </template>
@@ -203,10 +203,7 @@
               <t-option v-for="opt in providerOptions" :key="opt.value" :value="opt.value"
                 :label="providerDisplayLabel(opt)" :show-overflow-tooltip="false">
                 <div class="provider-option">
-                  <img v-if="providerIcon(opt)" :src="providerIcon(opt)" class="provider-icon" alt="" />
-                  <span v-else class="provider-icon provider-icon--placeholder" aria-hidden="true">
-                    {{ providerDisplayLabel(opt).slice(0, 1) }}
-                  </span>
+                  <BankModelIcon :provider="opt.value" :icon="providerIcon(opt)" />
                   <div class="provider-option__text">
                     <span class="provider-name">{{ providerDisplayLabel(opt) }}</span>
                     <span class="provider-desc">{{ providerDisplayDescription(opt) }}</span>
@@ -652,6 +649,7 @@ import {
 import { levelLabelKey, supportedLevels } from '@/utils/reasoningEffort'
 import { DEFAULT_MODEL_CONTEXT_WINDOW, formatTokenCount } from '@/utils/contextWindow'
 import { copyWithToast } from '@/utils/clipboard'
+import BankModelIcon from './BankModelIcon.vue'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'
 import CredentialResource, {
@@ -762,9 +760,9 @@ const activeModelType = computed(() => (
 
 const modelTypeChoices = computed(() => ([
   { value: 'chat' as const, label: t('modelSettings.typeShort.chat'), icon: 'chat' },
-  { value: 'embedding' as const, label: t('modelSettings.typeShort.embedding'), icon: 'chart-bubble' },
-  { value: 'rerank' as const, label: t('modelSettings.typeShort.rerank'), icon: 'filter-sort' },
-  { value: 'vllm' as const, label: t('modelSettings.typeShort.vllm'), icon: 'image' },
+  { value: 'embedding' as const, label: t('modelSettings.typeShort.embedding'), icon: 'layers' },
+  { value: 'rerank' as const, label: t('modelSettings.typeShort.rerank'), icon: 'model-rank' },
+  { value: 'vllm' as const, label: t('modelSettings.typeShort.vllm'), icon: 'model-multimodal' },
   { value: 'asr' as const, label: t('modelSettings.typeShort.asr'), icon: 'sound' },
 ]))
 
@@ -1173,9 +1171,9 @@ const hydratingForm = ref(false)
 const modelTypeIcon = computed(() => {
   const map: Record<string, string> = {
     chat: 'chat',
-    embedding: 'chart-bubble',
-    rerank: 'filter-sort',
-    vllm: 'image',
+    embedding: 'layers',
+    rerank: 'model-rank',
+    vllm: 'model-multimodal',
     asr: 'sound',
   }
   return map[activeModelType.value] || 'setting'
@@ -2791,24 +2789,6 @@ const handleCancel = () => {
   }
 }
 
-.provider-icon {
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  border-radius: var(--app-radius-xs);
-  object-fit: contain;
-
-  &--placeholder {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    font-size: var(--app-text-xs);
-    font-weight: 600;
-    color: var(--td-text-color-secondary);
-    background: var(--td-bg-color-secondarycontainer);
-  }
-}
-
 // 目录内 / 推理 / 视觉 等弱化徽标（与卡片上的 chip 同调）
 .catalog-badge {
   display: inline-flex;
@@ -3138,24 +3118,6 @@ const handleCancel = () => {
     gap: 10px;
     width: 100%;
     min-width: 0;
-
-    .provider-icon {
-      width: 18px;
-      height: 18px;
-      flex-shrink: 0;
-      border-radius: var(--app-radius-xs);
-      object-fit: contain;
-
-      &--placeholder {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        font-size: var(--app-text-xs);
-        font-weight: 600;
-        color: var(--td-text-color-secondary);
-        background: var(--td-bg-color-secondarycontainer);
-      }
-    }
 
     &__text {
       display: flex;

@@ -76,18 +76,18 @@ func (s *Service) adminPolicy(ctx context.Context, actor Actor) (*modelPolicy, m
 	if err != nil {
 		return nil, nil, err
 	}
-	list, err := s.models.ListModels(ctx)
+	list, err := s.models.ListModels(withBankDefaults(ctx, modelDefaults{}))
 	if err != nil {
 		return nil, nil, ErrUnavailable
 	}
 	visible := map[string]*types.Model{}
 	var shared []*types.Model
 	for _, model := range list {
-		if model == nil {
+		if model == nil || !model.IsBuiltin {
 			continue
 		}
 		visible[model.ID] = model
-		if policy.Revision == 0 && model.IsBuiltin && model.Status == types.ModelStatusActive {
+		if policy.Revision == 0 && model.Status == types.ModelStatusActive {
 			original, err := s.models.GetModelByID(ctx, model.ID)
 			if err != nil || original == nil || !original.IsBuiltin {
 				return nil, nil, ErrUnavailable
@@ -136,11 +136,14 @@ func (s *Service) saveModelPolicy(ctx context.Context, actor Actor, input modelP
 		change := input.EmbeddingChange
 		if change == nil || !change.Acknowledged ||
 			change.From != before.Embedding ||
-			(change.To != "" && change.To != after.Embedding) {
+			change.To != after.Embedding {
 			return nil, invalid("更换全行默认向量模型需要二次确认，且确认的原模型与目标模型必须与当前一致")
 		}
 	}
+	// An existing deployment default is already effective. First save must
+	// not require probing unrelated slots, but revalidate their identities.
 	var verified []*types.Model
+	changed := make(map[string]bool)
 	for _, change := range []struct {
 		kind     types.ModelType
 		old, new string
@@ -154,9 +157,10 @@ func (s *Service) saveModelPolicy(ctx context.Context, actor Actor, input modelP
 		}
 		model := visible[change.new]
 		if model == nil || !model.IsBuiltin || model.Type != change.kind || model.Status != types.ModelStatusActive {
-			return nil, invalid("请选择用途一致、全行可用的内置模型")
+			return nil, invalid("请选择用途一致、全行可用的模型")
 		}
-		if !current.Checks[change.new].OK {
+		changed[model.ID] = change.old != change.new
+		if changed[model.ID] && !current.Checks[change.new].OK {
 			return nil, invalid("请先检测该模型，检测通过后再切换")
 		}
 		verified = append(verified, model)
@@ -166,11 +170,31 @@ func (s *Service) saveModelPolicy(ctx context.Context, actor Actor, input modelP
 			return err
 		}
 		for _, model := range verified {
+			// An explicitly disabled provider cannot be selected by a stale
+			// browser. Deployment models may predate connection backfill.
+			var member modelConnectionMember
+			found := tx.Where("model_id = ?", model.ID).Limit(1).Find(&member)
+			if found.Error != nil {
+				return found.Error
+			}
+			if found.RowsAffected > 0 {
+				var conn modelConnection
+				if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).
+					Where("id=? AND scope=? AND tenant_id IS NULL AND deleted_at IS NULL AND enabled=?",
+						member.ConnectionID, connectionScopeBank, true).Take(&conn).Error; err != nil {
+					return ErrConflict
+				}
+			} else if model.ManagedBy == types.BankModelManagedBy {
+				return ErrConflict
+			}
 			var live types.Model
 			if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("updated_at").
 				Where("id=? AND is_builtin=? AND type=? AND status=?", model.ID, true, model.Type, types.ModelStatusActive).
 				Take(&live).Error; err != nil || live.UpdatedAt.UnixMicro() != model.UpdatedAt.UnixMicro() {
 				return ErrConflict
+			}
+			if !changed[model.ID] {
+				continue
 			}
 			var proof modelCheck
 			if err := tx.Where("model_id=? AND model_version=? AND ok=?", model.ID, live.UpdatedAt.UnixMicro(), true).
@@ -227,7 +251,68 @@ func (s *Service) registerModelPolicy(group *gin.RouterGroup) {
 	})
 }
 
+func withBankDefaults(ctx context.Context, defaults modelDefaults) context.Context {
+	return context.WithValue(ctx, types.BankModelDefaultsContextKey, &types.DefaultSettings{
+		ChatModelID: defaults.Text, EmbeddingModelID: defaults.Embedding, RerankModelID: defaults.Rerank,
+	})
+}
+
+// bankRerankID is shared by the tool and HTTP retrieval paths. If the bank
+// slot has not been populated yet, use exactly the same deployment fallback
+// as the library preview; don't pick a caller's legacy preference.
+func (s *Service) bankRerankID(ctx context.Context, defaults modelDefaults) (string, error) {
+	if defaults.Rerank != "" {
+		return defaults.Rerank, nil
+	}
+	list, err := s.models.ListModels(withBankDefaults(ctx, modelDefaults{}))
+	if err != nil {
+		return "", err
+	}
+	return LibraryModel(list, types.ModelTypeRerank).ID, nil
+}
+
 func (s *Service) auditModelWrite(c *gin.Context) {
+	hybrid := c.FullPath() == "/api/v1/knowledge-bases/:id/hybrid-search"
+	if hybrid || (c.FullPath() == "/api/v1/models" && c.Request.Method == http.MethodGet) {
+		ctx := c.Request.Context()
+		policy, err := s.readPolicy(ctx)
+		if err != nil {
+			fail(c, err)
+			return
+		}
+		if hybrid {
+			settings, err := s.retrievalSettings(ctx)
+			if err != nil {
+				fail(c, err)
+				return
+			}
+			if !settings.Rerank {
+				policy.Defaults.Rerank = ""
+			} else {
+				policy.Defaults.Rerank, err = s.bankRerankID(ctx, policy.Defaults)
+				if err != nil {
+					// An unavailable model should degrade to recall order.
+					policy.Defaults.Rerank = ""
+				}
+			}
+		}
+		c.Request = c.Request.WithContext(withBankDefaults(ctx, policy.Defaults))
+		return
+	}
+	// Keep historical IDs usable internally for already-indexed libraries,
+	// not as an alternate management surface (including credential/debug URLs).
+	if strings.HasPrefix(c.FullPath(), "/api/v1/models/:id") {
+		var count int64
+		if err := s.db.WithContext(c.Request.Context()).Model(&types.Model{}).
+			Where("id=? AND is_builtin=?", c.Param("id"), true).Count(&count).Error; err != nil {
+			fail(c, ErrUnavailable)
+			return
+		}
+		if count == 0 {
+			fail(c, ErrNotFound)
+			return
+		}
+	}
 	actor, ok := WebActor(c.Request.Context())
 	if !ok {
 		return
@@ -286,7 +371,7 @@ func (s *Service) checkCredentialTarget(c *gin.Context, testing bool) error {
 		return nil
 	}
 	model, err := s.models.GetModelByID(c.Request.Context(), request.ModelID)
-	if err != nil || model == nil {
+	if err != nil || model == nil || !model.IsBuiltin {
 		return ErrNotFound
 	}
 	stored := model.Parameters

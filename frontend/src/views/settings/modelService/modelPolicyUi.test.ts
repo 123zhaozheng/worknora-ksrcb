@@ -43,7 +43,11 @@ const passed: ModelCheck = { ok: true, at: '2026-12-15T08:00:00Z', latency_ms: 1
 const failed: ModelCheck = { ok: false, at: '2026-12-15T08:01:00Z', latency_ms: 42 }
 const ModelIconStub = vue.defineComponent({
   name: 'BankModelIcon',
-  props: { provider: String, model: String, size: Number },
+  props: { provider: String, model: String, size: Number, family: Boolean },
+})
+const KxzIconStub = vue.defineComponent({
+  name: 'KxzIcon',
+  props: { name: String, size: String },
 })
 
 function model(
@@ -83,12 +87,12 @@ function baseConnections(): Connection[] {
       ],
     },
     {
-      id: 'c-workspace', scope: 'workspace', provider: 'generic', display_name: '部门私有网关',
-      base_url: 'https://private.example/v1', models_url: 'https://private.example/v1/models',
+      id: 'c-managed', scope: 'bank', provider: 'generic', display_name: '自建网关',
+      base_url: 'https://managed.example/v1', models_url: 'https://managed.example/v1/models',
       enabled: true, key_configured: false, editable: true,
       models: [
-        model('private-chat', 'KnowledgeQA', { name: 'private-qwen', display_name: '私有助手', check: passed }),
-        model('private-embed', 'Embedding', { name: 'private-bge', display_name: '私有向量', dimension: 512, check: passed }),
+        model('managed-chat', 'KnowledgeQA', { name: 'managed-qwen', display_name: '自建助手', check: passed }),
+        model('managed-embed', 'Embedding', { name: 'managed-bge', display_name: '自建向量', dimension: 512, check: passed }),
       ],
     },
     {
@@ -142,10 +146,16 @@ function usageFixture(
     '@/utils/request': { get, post, put, patch: context.mock.fn(), del: context.mock.fn() },
   })
   const refresh = context.mock.fn()
+  const messages = {
+    success: context.mock.fn((_message: string) => {}),
+    error: context.mock.fn((_message: string) => {}),
+    warning: context.mock.fn((_message: string) => {}),
+  }
   const mounted = host.component(usageFile, {
     'vue-i18n': i18nDependency,
     '@/api/bankModelService': api,
     '@/components/BankModelIcon.vue': { __esModule: true, default: ModelIconStub },
+    'tdesign-vue-next': { MessagePlugin: messages },
   }, { connections, onRefresh: refresh })
   return {
     host,
@@ -154,6 +164,7 @@ function usageFixture(
     put,
     post,
     refresh,
+    messages,
     vm: mounted.vm,
     setConnections(next: Connection[]) {
       connections.splice(0, connections.length, ...structuredClone(next))
@@ -182,17 +193,46 @@ function childVNodes(vnode: VNode): VNode[] {
   return result
 }
 
-function usageSelectVNodes(host: ReturnType<typeof fixture>, vm: MountedVm) {
-  const runtime = { ...vue, resolveComponent: (name: string) => name }
+function usageRenderVNode(host: ReturnType<typeof fixture>, vm: MountedVm) {
+  const runtime = {
+    ...vue,
+    resolveComponent: (name: string) => {
+      if (name === 'BankModelIcon') return ModelIconStub
+      if (name === 'KxzIcon') return KxzIconStub
+      return name
+    },
+  }
   const render = host.evaluate(usageTemplate.code, { vue: runtime }).render as
     (ctx: unknown, cache: unknown[]) => VNode
-  const selects: VNode[] = []
-  const visit = (node: VNode) => {
-    if (node.type === 't-select') selects.push(node)
-    for (const child of childVNodes(node)) visit(child)
+  return render(usageContext(vm), [])
+}
+
+function usageVNodes(host: ReturnType<typeof fixture>, vm: MountedVm) {
+  const result: VNode[] = []
+  const seen = new Set<VNode>()
+  const visit = (child: unknown) => {
+    if (Array.isArray(child)) {
+      child.forEach(visit)
+      return
+    }
+    if (!vue.isVNode(child) || seen.has(child)) return
+    seen.add(child)
+    result.push(child)
+    visit(child.children)
   }
-  visit(render(usageContext(vm), []))
-  return selects
+  visit(usageRenderVNode(host, vm))
+  return result
+}
+
+function usageSelectVNodes(host: ReturnType<typeof fixture>, vm: MountedVm) {
+  return usageVNodes(host, vm).filter(node => node.type === 't-select')
+}
+
+function vnodeText(node: unknown): string {
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(vnodeText).join('')
+  if (vue.isVNode(node)) return vnodeText(node.children)
+  return ''
 }
 
 function optionsOf(vnode: VNode): SelectOptionGroup[] {
@@ -246,7 +286,7 @@ test('实际 t-select 的 options 包含分组、禁选原因、图标与说明'
 
   const groups = optionsOf(textSelect)
   assert.deepEqual(Array.from(groups, group => group.group), [
-    '不可用模型', '行内网关', '部门私有网关 · 工作区私有', '备用网关',
+    '不可用模型', '行内网关', '自建网关', '备用网关',
   ])
 
   const missing = groups[0].children[0]
@@ -264,6 +304,8 @@ test('实际 t-select 的 options 包含分组、禁选原因、图标与说明'
   assert.equal(passedView.icon?.type, ModelIconStub)
   assert.equal(passedView.icon?.props?.provider, 'deepseek')
   assert.equal(passedView.icon?.props?.model, 'qwen-a')
+  assert.equal(passedView.icon?.props?.size, 16)
+  assert.equal(passedView.icon?.props?.family, true)
   assert.equal(passedView.label, '助手甲')
   assert.match(passedView.detail ?? '', /检测通过.*18 ms/)
 
@@ -279,10 +321,11 @@ test('实际 t-select 的 options 包含分组、禁选原因、图标与说明'
 
   assert.ok(groups[2].children.length > 0)
   for (const option of Array.from(groups[2].children)) {
-    assert.equal(option.disabled, true)
+    assert.equal(option.disabled, false)
     const view = optionView(option)
     assert.equal(view.icon?.props?.provider, 'generic')
-    assert.match(view.detail ?? '', /工作区私有 · 需先配置为全行内置/)
+    assert.equal(view.icon?.props?.family, true)
+    assert.match(view.detail ?? '', /检测通过/)
   }
   assert.equal(groups[3].children[0].disabled, true)
   assert.match(optionView(groups[3].children[0]).detail ?? '', /服务商已停用/)
@@ -292,6 +335,126 @@ test('实际 t-select 的 options 包含分组、禁选原因、图标与说明'
   assert.deepEqual(Array.from(rerankGroups[0].children, option => option.value),
     ['rerank-ok-a', 'rerank-ok-b'])
   assert.deepEqual(Array.from(rerankGroups[0].children, option => option.disabled), [false, false])
+})
+
+test('已选模型显示对应型号的品牌标志', async context => {
+  const app = usageFixture(context)
+  await settle()
+  const nodes = usageVNodes(app.host, app.vm)
+  const icons = nodes.filter(node => node.type === ModelIconStub)
+  assert.deepEqual(
+    icons.map(icon => ({
+      provider: icon.props?.provider,
+      model: icon.props?.model,
+      size: icon.props?.size,
+      family: icon.props?.family === '' || icon.props?.family === true,
+    })),
+    [
+      { provider: 'deepseek', model: 'qwen-a', size: 18, family: true },
+      { provider: 'deepseek', model: 'bge-old', size: 18, family: true },
+      { provider: 'deepseek', model: 'rerank-a', size: 18, family: true },
+    ],
+  )
+  const slotButtons = nodes.filter(node =>
+    node.type === 't-button' && node.props?.['aria-haspopup'] === 'dialog')
+  assert.equal(slotButtons.length, 1)
+  assert.equal(slotButtons[0].props?.['aria-describedby'], undefined)
+})
+
+test('三个槽位空态原因一致时只显示一条共享说明并关联到控件', async context => {
+  const connections: Connection[] = [{
+    id: 'c-empty', scope: 'bank', provider: 'deepseek', display_name: '行内网关',
+    base_url: 'https://api.example/v1', models_url: 'https://api.example/v1/models',
+    enabled: true, key_configured: true, editable: true, models: [],
+  }]
+  const app = usageFixture(context, {
+    connections,
+    policy: policyWith({ text: '', embedding: '', rerank: '' }, 0, 'builtin'),
+  })
+  await settle()
+  const reason = i18n.global.t('bankAdmin.modelService.usageSlots.noEligible')
+  assert.equal(app.vm.sharedEmptyReason, reason)
+  const nodes = usageVNodes(app.host, app.vm)
+  const notes = nodes.filter(node => node.type === 'p' && node.props?.class === 'slot-grid-note')
+  assert.equal(notes.length, 1)
+  assert.equal(notes[0].props?.id, 'usage-slot-shared-reason')
+  assert.equal(notes[0].props?.role, 'status')
+  assert.equal(vnodeText(notes[0]), reason)
+  assert.equal(
+    nodes.filter(node => node.type === 'p' && node.props?.class === 'slot-empty-reason').length,
+    0,
+  )
+  const emptyNames = nodes.filter(node =>
+    node.type === 'strong' && node.props?.class === 'empty-name')
+  assert.equal(emptyNames.length, 3)
+  for (const name of emptyNames) assert.equal(vnodeText(name), '未配置')
+  const slotButton = nodes.find(node =>
+    node.type === 't-button' && node.props?.['aria-haspopup'] === 'dialog')
+  assert.equal(slotButton?.props?.['aria-describedby'], 'usage-slot-shared-reason')
+
+  const directive = app.vm.$.setupState.vSlotInputDescription as {
+    mounted(root: { querySelector: () => unknown }, binding: { value?: string }): void
+    updated(root: { querySelector: () => unknown }, binding: { value?: string }): void
+  }
+  const attrs = new Map<string, string>()
+  const input = {
+    setAttribute: (key: string, value: string) => attrs.set(key, value),
+    removeAttribute: (key: string) => attrs.delete(key),
+  }
+  const root = { querySelector: () => input }
+  directive.mounted(root, { value: 'usage-slot-shared-reason' })
+  assert.equal(attrs.get('aria-describedby'), 'usage-slot-shared-reason')
+  directive.updated(root, { value: undefined })
+  assert.equal(attrs.has('aria-describedby'), false)
+})
+
+test('各槽位阻断原因不同时保留各自的空态说明与关联标识', async context => {
+  const connections: Connection[] = [
+    {
+      id: 'c-bank', scope: 'bank', provider: 'deepseek', display_name: '行内网关',
+      base_url: 'https://api.example/v1', models_url: 'https://api.example/v1/models',
+      enabled: true, key_configured: true, editable: true,
+      models: [
+        model('embed-failed', 'Embedding', { name: 'bge-bad', display_name: '向量坏', dimension: 1024, check: failed }),
+      ],
+    },
+    {
+      id: 'c-managed', scope: 'bank', provider: 'generic', display_name: '自建网关',
+      base_url: 'https://managed.example/v1', models_url: 'https://managed.example/v1/models',
+      enabled: false, key_configured: false, editable: true,
+      models: [
+        model('managed-chat', 'KnowledgeQA', { name: 'managed-qwen', display_name: '自建助手', check: passed }),
+      ],
+    },
+  ]
+  const app = usageFixture(context, {
+    connections,
+    policy: policyWith({ text: '', embedding: '', rerank: '' }, 0, 'builtin'),
+  })
+  await settle()
+  const [textView, embeddingView, rerankView] = app.vm.slotViews
+  assert.equal(app.vm.sharedEmptyReason, '')
+  assert.match(textView.emptyReason, /服务商已停用/)
+  assert.match(embeddingView.emptyReason, /检测失败/)
+  assert.equal(
+    rerankView.emptyReason,
+    i18n.global.t('bankAdmin.modelService.usageSlots.noEligible'),
+  )
+  const nodes = usageVNodes(app.host, app.vm)
+  assert.equal(
+    nodes.filter(node => node.type === 'p' && node.props?.class === 'slot-grid-note').length,
+    0,
+  )
+  const inlineNotes = nodes.filter(node =>
+    node.type === 'p' && node.props?.class === 'slot-empty-reason')
+  assert.deepEqual(
+    inlineNotes.map(node => [node.props?.id, vnodeText(node)]),
+    [
+      ['usage-slot-reason-text', textView.emptyReason],
+      ['usage-slot-reason-embedding', embeddingView.emptyReason],
+      ['usage-slot-reason-rerank', rerankView.emptyReason],
+    ],
+  )
 })
 
 test('连接晚于策略返回时，两个实际 t-select 的 options 更新为完整分组', async context => {
@@ -325,8 +488,8 @@ test('连接晚于策略返回时，两个实际 t-select 的 options 更新为�
       ],
     },
     {
-      group: '部门私有网关 · 工作区私有',
-      children: [{ value: 'private-chat', label: '私有助手', disabled: true }],
+      group: '自建网关',
+      children: [{ value: 'managed-chat', label: '自建助手', disabled: false }],
     },
     {
       group: '备用网关',
@@ -349,7 +512,7 @@ test('检测失败禁选并阻止保存，刷新连接后不沿用旧检测结�
   await settle()
   assert.equal(app.vm.draft.text, 'chat-ok-b')
   assert.equal(app.vm.canSave, true)
-  for (const blocked of ['chat-failed', 'chat-unchecked', 'chat-off', 'private-chat', 'off-chat']) {
+  for (const blocked of ['chat-failed', 'chat-unchecked', 'chat-off', 'off-chat']) {
     app.vm.onSelectChange('text', blocked)
     await flush()
     assert.equal(app.vm.draft.text, 'chat-ok-b')
@@ -371,6 +534,9 @@ test('检测失败禁选并阻止保存，刷新连接后不沿用旧检测结�
 
   finishCheck({ success: true, data: structuredClone(failed) })
   await settle()
+  assert.equal(app.messages.error.mock.callCount(), 1)
+  assert.match(app.messages.error.mock.calls[0].arguments[0], /检测未通过/)
+  app.messages.error.mock.resetCalls()
   assert.equal(app.vm.canSave, false)
   assert.equal(app.vm.slotViews[0].selectedEligible, false)
   assert.match(app.vm.validationMessage, /以下模型当前不可作为全行默认.*对话与摘要/)
@@ -394,40 +560,74 @@ test('检测失败禁选并阻止保存，刷新连接后不沿用旧检测结�
   await settle()
   assert.equal(app.get.mock.callCount(), policyLoads)
   assert.equal(app.vm.overrides.size, 0)
+  assert.equal(app.messages.success.mock.callCount(), 0)
   assert.equal(app.vm.slotViews[0].selectedEligible, false)
   assert.equal(
     app.vm.slotViews[0].groups[0].choices
       .find((choice: { id: string; eligible: boolean }) => choice.id === 'chat-ok-b').eligible,
     false,
   )
+
+  app.post.mock.mockImplementationOnce(async () => { throw new Error('检测服务不可用') })
+  await app.vm.runCheck(app.vm.slotViews[0].selected)
+  assert.equal(app.vm.slotViews[0].check.status, 'error')
+  assert.equal(app.messages.error.mock.callCount(), 1)
+  assert.deepEqual(
+    structuredClone(app.messages.error.mock.calls[0].arguments),
+    ['检测服务不可用'],
+  )
 })
 
-test('首次保存校验全部槽位，检测补齐后只提交约定字段并显示成功反馈', async context => {
+test('首次选定对话模型自动保存，不要求重检未更改的部署默认', async context => {
   const connections = baseConnections()
   connections[0].models.find(model => model.id === 'rerank-ok-a')!.check = structuredClone(failed)
   const app = usageFixture(context, { connections, policy: policyWith(undefined, 0, 'builtin') })
   await settle()
-  app.vm.onSelectChange('text', 'chat-ok-b')
-  await flush()
-  assert.equal(app.vm.canSave, false)
-  assert.match(app.vm.validationMessage, /首次保存前.*重排/)
-
-  connections[0].models.find(model => model.id === 'rerank-ok-a')!.check = structuredClone(passed)
-  app.setConnections(connections)
+  const change = usageSelectVNodes(app.host, app.vm)[0].props?.onChange as (id: string) => void
+  change('chat-failed')
+  change('chat-ok-a')
+  assert.equal(app.put.mock.callCount(), 0)
+  change('chat-ok-b')
+  change('managed-chat')
   await settle()
-  assert.equal(app.vm.draft.text, 'chat-ok-b')
-  assert.equal(app.vm.canSave, true)
-  app.vm.saveDefaults()
-  await settle()
+  assert.equal(app.put.mock.callCount(), 1)
   assert.equal(app.put.mock.calls[0].arguments[0], policyPath)
   assert.deepEqual(structuredClone(app.put.mock.calls[0].arguments[1]), {
     revision: 0,
     defaults: { text: 'chat-ok-b', embedding: 'embed-old', rerank: 'rerank-ok-a' },
   })
   assert.equal(app.vm.dirty, false)
-  assert.ok(app.vm.notice)
-  assert.equal(app.vm.notice.includes('bankAdmin.'), false)
+  assert.equal(app.messages.success.mock.callCount(), 1)
+  assert.equal(
+    app.messages.success.mock.calls[0].arguments[0],
+    i18n.global.t('bankAdmin.modelService.usageSlots.noticeSaved'),
+  )
+  assert.equal(app.messages.error.mock.callCount(), 0)
   assert.equal(app.refresh.mock.callCount(), 1)
+})
+
+test('自建网关和重排都可直接生效，保存失败后不隐式重放草稿', async context => {
+  const app = usageFixture(context)
+  await settle()
+  app.vm.selectDefault('text', 'managed-chat')
+  await settle()
+  assert.equal(app.put.mock.calls[0].arguments[1].defaults.text, 'managed-chat')
+  app.vm.selectDefault('rerank', 'rerank-ok-b')
+  await settle()
+  assert.deepEqual(structuredClone(app.put.mock.calls[1].arguments[1]), {
+    revision: 5, defaults: { text: 'managed-chat', embedding: 'embed-old', rerank: 'rerank-ok-b' },
+  })
+  app.put.mock.mockImplementationOnce(async () => { throw new Error('保存失败') })
+  app.vm.selectDefault('text', 'chat-ok-a')
+  await settle()
+  assert.equal(app.vm.dirty, true)
+  app.vm.selectDefault('rerank', 'rerank-ok-a')
+  app.vm.selectDefault('embedding', 'embed-new')
+  await settle()
+  assert.equal(app.put.mock.callCount(), 3)
+  app.vm.undoChanges()
+  assert.equal(app.vm.draft.text, 'managed-chat')
+  assert.equal(app.vm.dirty, false)
 })
 
 test('revision 冲突阻断再次保存，重新加载采用新 revision 且保留草稿', async context => {
@@ -449,6 +649,8 @@ test('revision 冲突阻断再次保存，重新加载采用新 revision 且保�
   assert.equal(app.put.mock.callCount(), 2)
   assert.equal(app.vm.conflict, true)
   assert.match(app.vm.error, /其他管理员/)
+  assert.equal(app.messages.error.mock.callCount(), 0)
+  assert.equal(app.messages.success.mock.callCount(), 1)
   assert.equal(app.vm.draft.text, 'chat-ok-a')
   assert.equal(app.vm.canSave, false)
   app.vm.saveDefaults()
@@ -471,6 +673,46 @@ test('revision 冲突阻断再次保存，重新加载采用新 revision 且保�
   assert.equal(app.refresh.mock.callCount(), 2)
 })
 
+test('普通保存失败使用 MessagePlugin.error，向量弹窗失败保留弹窗内错误', async context => {
+  const app = usageFixture(context)
+  await settle()
+  app.vm.onSelectChange('text', 'chat-ok-b')
+  await flush()
+  app.put.mock.mockImplementationOnce(async () => { throw { status: 500, message: '网关超时' } })
+  app.vm.saveDefaults()
+  await settle()
+  assert.equal(app.messages.error.mock.callCount(), 1)
+  assert.deepEqual(structuredClone(app.messages.error.mock.calls[0].arguments), ['网关超时'])
+  assert.equal(app.messages.success.mock.callCount(), 0)
+  assert.equal(app.vm.error, '')
+  assert.equal(app.vm.conflict, false)
+  assert.equal(app.vm.draft.text, 'chat-ok-b')
+  assert.equal(app.vm.canSave, true)
+
+  app.vm.openEmbeddingSwitch()
+  await flush()
+  app.put.mock.mockImplementationOnce(async () => { throw { status: 500, message: '向量保存失败' } })
+  app.vm.confirmEmbeddingSwitch('embed-new')
+  await settle()
+  assert.equal(app.messages.error.mock.callCount(), 1)
+  assert.equal(app.messages.success.mock.callCount(), 0)
+  assert.equal(app.vm.switchError, '向量保存失败')
+  assert.equal(app.vm.switchOpen, true)
+  assert.equal(app.vm.error, '')
+
+  app.put.mock.mockImplementationOnce(async (_url: string, body: SaveModelPolicyInput) => ({
+    success: true,
+    data: policyWith({ ...app.state.policy.defaults, ...body.defaults }, body.revision + 1),
+  }))
+  app.vm.confirmEmbeddingSwitch('embed-new')
+  await settle()
+  assert.equal(app.vm.switchOpen, false)
+  assert.equal(app.vm.switchError, '')
+  assert.equal(app.messages.success.mock.callCount(), 1)
+  assert.match(app.messages.success.mock.calls[0].arguments[0], /向量新/)
+  assert.equal(app.messages.error.mock.callCount(), 1)
+})
+
 test('向量切换取消零修改，确认只保存向量并保留文本和重排草稿', async context => {
   const app = usageFixture(context)
   await settle()
@@ -483,7 +725,7 @@ test('向量切换取消零修改，确认只保存向量并保留文本和重�
   assert.equal(app.vm.switchFrom.id, 'embed-old')
   assert.deepEqual(
     structuredClone(app.vm.switchOptions.map((option: { id: string }) => option.id)),
-    ['embed-new'],
+    ['embed-new', 'managed-embed'],
   )
 
   app.vm.setSwitchOpen(false)
@@ -520,7 +762,10 @@ test('向量切换取消零修改，确认只保存向量并保留文本和重�
   assert.equal(app.vm.draft.rerank, 'rerank-ok-b')
   assert.equal(app.vm.dirty, true)
   assert.equal(app.vm.canSave, true)
-  assert.match(app.vm.notice, /向量新/)
+  assert.equal(app.messages.success.mock.callCount(), 1)
+  assert.match(app.messages.success.mock.calls[0].arguments[0], /向量新/)
+  assert.match(app.messages.success.mock.calls[0].arguments[0], /其他未保存草稿已保留/)
+  assert.equal(app.messages.error.mock.callCount(), 0)
   assert.equal(app.refresh.mock.callCount(), 1)
 })
 

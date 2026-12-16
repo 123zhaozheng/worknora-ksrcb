@@ -157,3 +157,27 @@ func TestRerankCandidates_degradesToRetrievalOrder(t *testing.T) {
 		})
 	}
 }
+
+func TestBankRerankOverridesTenantAndRejectsExplicitOverride(t *testing.T) {
+	models := newRerankModelService()
+	model := models.modelsByID["rr-1"]
+	model.Status, model.IsBuiltin = types.ModelStatusActive, true
+	rc := &types.RetrievalConfig{RerankModelID: "rr-tenant"}
+	bank := &types.DefaultSettings{RerankModelID: model.ID}
+	ctx := context.WithValue(context.Background(), types.BankModelDefaultsContextKey, bank)
+	for _, request := range []string{"", model.ID} {
+		got, _, err := resolveRerankModelID(ctx, models, request, rc)
+		require.NoError(t, err)
+		require.Equal(t, model.ID, got)
+	}
+	_, _, err := resolveRerankModelID(ctx, models, rc.RerankModelID, rc)
+	require.Error(t, err)
+	model.IsBuiltin = false
+	got, _, err := resolveRerankModelID(ctx, models, "", rc)
+	require.NoError(t, err)
+	require.Empty(t, got)
+	bank.RerankModelID = ""
+	got, _, err = resolveRerankModelID(ctx, models, "", rc)
+	require.NoError(t, err)
+	require.Empty(t, got)
+}

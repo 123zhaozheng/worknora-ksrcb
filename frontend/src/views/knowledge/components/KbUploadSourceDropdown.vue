@@ -48,7 +48,7 @@
       :header="t('knowledgeBase.importURLTitle')"
       :confirm-btn="{ content: t('common.confirm'), theme: 'primary' }"
       :cancel-btn="{ content: t('common.cancel') }"
-      width="min(500px, calc(100vw - 32px))"
+      width="min(var(--app-dialog-md), calc(100vw - 32px))"
       @confirm="handleUrlDialogConfirm"
       @cancel="handleUrlDialogCancel"
     >

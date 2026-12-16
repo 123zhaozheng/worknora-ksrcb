@@ -441,7 +441,7 @@ onBeforeUnmount(() => { ++epoch; forget() })
     </div>
 
     <t-dialog attach="body" placement="center" :visible="dialog === 'new'" destroy-on-close role="dialog" aria-modal="true" aria-label="新建连接" header="新建连接"
-      :width="v2Ready ? 'min(720px, 94vw)' : 'min(560px, 94vw)'"
+      :width="v2Ready ? 'min(var(--app-dialog-lg), 94vw)' : 'min(var(--app-dialog-md), 94vw)'"
       :close-on-overlay-click="!working" :close-on-esc-keydown="!working" @opened="nameInput?.focus()" @close="!working && forget()">
       <form id="create-connection" class="cx-form" @submit.prevent="issue">
         <label class="cx-field">
@@ -556,7 +556,7 @@ onBeforeUnmount(() => { ++epoch; forget() })
       </template>
     </t-dialog>
 
-    <t-dialog attach="body" placement="center" :visible="dialog === 'issued'" destroy-on-close role="dialog" aria-modal="true" aria-label="连接已创建" header="连接已创建" width="min(560px, 94vw)" :close-on-overlay-click="false" @close="forget">
+    <t-dialog attach="body" placement="center" :visible="dialog === 'issued'" destroy-on-close role="dialog" aria-modal="true" aria-label="连接已创建" header="连接已创建" width="min(var(--app-dialog-md), 94vw)" :close-on-overlay-click="false" @close="forget">
       <div v-if="issued" class="cx-form">
         <p class="cx-banner" role="status"><KxzIcon name="error-circle" size="16px" aria-hidden="true" />令牌仅显示一次，请在关闭前复制到「{{ issued.name }}」。</p>
         <div class="cx-field">
@@ -587,7 +587,7 @@ onBeforeUnmount(() => { ++epoch; forget() })
       </template>
     </t-dialog>
 
-    <t-dialog attach="body" placement="center" :visible="dialog === 'revoke'" destroy-on-close role="alertdialog" aria-modal="true" aria-label="撤销连接" header="撤销连接" width="min(400px, 94vw)" :footer="false"
+    <t-dialog attach="body" placement="center" :visible="dialog === 'revoke'" destroy-on-close role="alertdialog" aria-modal="true" aria-label="撤销连接" header="撤销连接" width="min(var(--app-dialog-sm), 94vw)" :footer="false"
       :close-on-overlay-click="!working" :close-on-esc-keydown="!working" @close="!working && forget()">
       <div v-if="target" class="cx-form">
         <p>撤销后，「{{ target.app_name }}」立即无法再访问{{ scopeText(target) }}。已经被应用读走的内容无法收回。</p>

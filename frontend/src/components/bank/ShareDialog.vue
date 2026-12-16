@@ -188,7 +188,7 @@ const narrow = ref(!!narrowQuery?.matches)
 const onNarrow = (e: MediaQueryListEvent) => { narrow.value = e.matches }
 narrowQuery?.addEventListener('change', onNarrow)
 onBeforeUnmount(() => { generation++; narrowQuery?.removeEventListener('change', onNarrow) })
-const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(600px, 94vw)'))
+const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(var(--app-dialog-md), 94vw)'))
 </script>
 
 <template>
@@ -393,7 +393,9 @@ const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(600px, 94vw)'))
 <style>
 /* Teleported dialog chrome: calm header rule, scrollable body; a full-height sheet below 600px. */
 .t-dialog.share-dialog .t-dialog__header{padding-bottom:var(--app-space-4);border-bottom:1px solid var(--app-line)}
-.t-dialog.share-dialog .t-dialog__body{max-height:calc(100vh - 230px);overflow-y:auto;padding-top:var(--app-space-4)}
+.t-dialog.share-dialog{display:flex;flex-direction:column;box-sizing:border-box;height:var(--app-dialog-sheet-height)}
+.t-dialog.share-dialog .t-dialog__header,.t-dialog.share-dialog .t-dialog__footer{flex:none}
+.t-dialog.share-dialog .t-dialog__body{flex:1;min-height:0;overscroll-behavior:contain;overflow-y:auto;padding-top:var(--app-space-4)}
 .t-dialog.share-dialog .t-dialog__footer{border-top:1px solid var(--app-line);padding-top:var(--app-space-3)}
 .share-dialog--sheet .t-dialog__position.t-dialog--center{padding:0;align-items:stretch}
 .share-dialog--sheet .t-dialog.share-dialog{display:flex;flex-direction:column;box-sizing:border-box;width:100%;height:100dvh;max-height:100dvh;max-width:100vw;margin:0;border:0;border-radius:0}

@@ -47,7 +47,7 @@ func (models policyModels) GetModelByID(ctx context.Context, id string) (*types.
 	return models.checkTestModels.GetModelByID(ctx, id)
 }
 
-func TestBankModelPolicyFirstSaveChecksInheritedSlots(test *testing.T) {
+func TestBankModelPolicyFirstSaveOnlyProbesChangedSlots(test *testing.T) {
 	fixture, admin, models := newModelCheckFixture(test)
 	ctx := context.Background()
 	models.model.IsDefault, models.model.IsBuiltin = true, true
@@ -63,14 +63,8 @@ func TestBankModelPolicyFirstSaveChecksInheritedSlots(test *testing.T) {
 	require.NoError(test, fixture.db.Create(&modelCheck{
 		ModelID: vector.ID, ModelVersion: vector.UpdatedAt.UnixMicro(), OK: true, At: fixture.clock,
 	}).Error)
-	_, err = fixture.svc.saveModelPolicy(ctx, admin, *policy)
-	require.ErrorIs(test, err, ErrInvalid)
-	current, err := fixture.svc.readPolicy(ctx)
-	require.NoError(test, err)
-	require.Zero(test, current.Revision)
-	require.NoError(test, fixture.db.Create(&modelCheck{
-		ModelID: models.model.ID, ModelVersion: models.model.UpdatedAt.UnixMicro(), OK: true, At: fixture.clock,
-	}).Error)
+	// The text slot is inherited and unchanged; updating only the checked
+	// vector must not make a fresh text-model call a prerequisite.
 	saved, err := fixture.svc.saveModelPolicy(ctx, admin, *policy)
 	require.NoError(test, err)
 	require.Equal(test, policy.Defaults, saved.Defaults)

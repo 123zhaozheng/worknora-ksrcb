@@ -29,12 +29,13 @@ async function modelListFixture(context: TestContext) {
     display_name: 'Model One',
     type: 'KnowledgeQA',
     status: 'active',
+    deletable: true,
     usage: { libraries: 0, default_for: [] },
     locked_fields: [],
   }
   const connection = {
     id: 'conn-1',
-    scope: 'workspace',
+    scope: 'bank',
     provider: 'generic',
     display_name: 'Gateway',
     base_url: 'https://gateway.example/v1',
@@ -42,6 +43,7 @@ async function modelListFixture(context: TestContext) {
     enabled: true,
     key_configured: false,
     editable: true,
+    deletable: true,
     models: [target],
   }
   const route = vue.reactive({ name: 'home' })
@@ -75,6 +77,7 @@ async function modelListFixture(context: TestContext) {
     calls.push(`focusKbEditorSection:${section}`)
   })
   const deleteModel = context.mock.fn(async (_id: string) => {})
+  const showError = context.mock.fn((_message: string) => {})
   const mounted = host.component(providerModelListFile, {
     'vue-router': { useRouter: () => router },
     '@/api/model': { ...modelUsage, deleteModel },
@@ -98,7 +101,7 @@ async function modelListFixture(context: TestContext) {
       }),
     },
     'tdesign-vue-next': {
-      MessagePlugin: { success() {}, error() {}, warning() {}, info() {} },
+      MessagePlugin: { success() {}, error: showError, warning() {}, info() {} },
     },
     '@/i18n': { default: { global: { t: translate, te: () => false } } },
   }, { connection, onRefresh: context.mock.fn() })
@@ -112,6 +115,7 @@ async function modelListFixture(context: TestContext) {
     router,
     focusKbEditorSection,
     deleteModel,
+    showError,
     calls,
   }
 }
@@ -142,7 +146,7 @@ test('model deletion opens structured usage groups from a conflict', async (cont
   assert.equal(f.vm.usageDialog, true)
   assert.equal(f.vm.usageGateMessage, '')
   assert.deepEqual(plain(f.vm.usageConflict), details)
-  assert.equal(f.vm.rowNotices[f.target.id], undefined)
+  assert.equal(f.showError.mock.callCount(), 0)
   for (const group of [
     'usageConflict.knowledge_bases',
     'usageConflict.agents',
@@ -152,7 +156,7 @@ test('model deletion opens structured usage groups from a conflict', async (cont
   }
 })
 
-test('generic model deletion failures stay inline without opening the usage dialog', async (context) => {
+test('generic model deletion failures show one error message without opening the usage dialog', async (context) => {
   const f = await modelListFixture(context)
   for (const message of ['backend rejected removal', '']) {
     f.deleteModel.mock.mockImplementationOnce(async () => {
@@ -161,14 +165,13 @@ test('generic model deletion failures stay inline without opening the usage dial
     f.vm.requestDelete(f.target)
     await f.vm.confirmDelete(f.target)
     await flush()
-    const notice = f.vm.rowNotices[f.target.id]
-    assert.equal(typeof notice, 'string')
-    assert.ok(notice.trim().length > 0)
-    if (message) assert.ok(notice.includes(message))
+    assert.equal(f.showError.mock.callCount(), 1)
+    const detail = message || translate('modelSettings.service.common.retryLater')
+    assert.equal(f.showError.mock.calls[0].arguments[0], translate('modelSettings.service.list.deleteFailed', { reason: detail }))
+    f.showError.mock.resetCalls()
     assert.equal(f.vm.usageDialog, false)
     assert.equal(f.vm.usageConflict, null)
   }
-  assert.ok(providerModelListSource.includes('rowNotices[model.id]'))
 })
 
 test('an already open referenced knowledge base focuses its configuration section', async (context) => {

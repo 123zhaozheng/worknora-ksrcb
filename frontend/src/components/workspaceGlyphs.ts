@@ -47,6 +47,9 @@ export const workspaceGlyphs = {
   'book-open': 'library', book: 'library', folder: pen(folder, 'M3 10.75h12'), 'folder-open': pen('M3 17V6a1.5 1.5 0 0 1 1.5-1.5H10l2.5 2.75h6A1.5 1.5 0 0 1 20 8.75','M3 19.5 5.5 11H22l-2.5 8.5Z','rise'),
   'folder-add': pen(folder, 'M12 10.5v6M9 13.5h6','turn'),
   chat: pen(bubble, 'M7 9h10M7 13h6','rise'), 'chat-bubble-help': pen(bubble, question,'rise'),
+  // Model capabilities, simplified for 14–15px settings chips.
+  'model-rank': pen('M3 5h10M3 12h7M3 19h4','M18 19V5l-3 3M18 5l3 3','rise'),
+  'model-multimodal': pen('M3 16V5h14v3M6.5 8h.1M3 16l5-5 3 3','M13 15v3M17 11v10M21 14v4','extend'),
   'lock-on': lock, 'help-circle': pen(ring,question,'rise'),
   'info-circle': info, 'info-circle-filled': info, 'error-circle': warning, 'error-circle-filled': warning,
   'check-circle': passed, 'check-circle-filled': passed, 'close-circle': denied, 'close-circle-filled': denied,

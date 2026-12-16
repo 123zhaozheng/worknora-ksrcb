@@ -26,6 +26,23 @@ func resolveRerankModelID(
 	requested string,
 	rc *types.RetrievalConfig,
 ) (string, string, error) {
+	// The bank HTTP route has one effective model. Retain the generic
+	// resolver below for deployments without a bank catalogue.
+	if bank, ok := ctx.Value(types.BankModelDefaultsContextKey).(*types.DefaultSettings); ok {
+		id := bank.RerankModelID
+		if requested != "" && requested != id {
+			return "", "", apperrors.NewBadRequestError("请使用全行配置的重排模型")
+		}
+		if id == "" {
+			return "", "", nil
+		}
+		model, err := modelService.GetModelByID(ctx, id)
+		if err != nil || model == nil || !model.IsBuiltin || model.ID != id ||
+			model.Status != types.ModelStatusActive || model.Type != types.ModelTypeRerank {
+			return "", "", nil
+		}
+		return id, types.RerankModelSourceAuto, nil
+	}
 	if requested != "" {
 		model, err := modelService.GetModelByID(ctx, requested)
 		if err != nil || model == nil {

@@ -8,7 +8,12 @@
     </div>
   </teleport>
   <t-drawer v-model:visible="drawerVisible" v-bind="drawerPassthroughAttrs" :size="effectiveWidth" :z-index="zIndex" placement="right"
-    attach="body" destroy-on-close :footer="!hideFooter"
+    attach="body" destroy-on-close :footer="!hideFooter" :tabindex="drawerVisible ? -1 : undefined"
+    :role="drawerVisible ? 'dialog' : undefined"
+    :aria-modal="drawerVisible ? true : undefined"
+    :aria-label="drawerVisible ? title : undefined"
+    :aria-hidden="drawerVisible ? undefined : true"
+    :inert="drawerVisible ? undefined : ''"
     :class="drawerClass" @before-close="blurActiveElementBeforeClose">
     <!-- Full-width drawers cover their backdrop, so the header must provide a way out. -->
     <template #header>
@@ -20,7 +25,7 @@
             </slot>
           </div>
           <div class="setting-drawer__header-text">
-            <div class="setting-drawer__title">{{ title }}</div>
+            <div ref="focusTitle" class="setting-drawer__title" tabindex="-1">{{ title }}</div>
             <div v-if="description || $slots.subtitle" class="setting-drawer__subtitle">
               <slot name="subtitle">{{ description }}</slot>
             </div>
@@ -168,6 +173,29 @@ const drawerVisible = computed({
   get: () => props.visible,
   set: (val) => emit('update:visible', val)
 })
+
+// Mounted through a portal, sometimes before the form finishes loading.
+// Start at a stable title so the first Tab enters this drawer, not the page.
+const focusTitle = ref<HTMLElement>()
+watch([drawerVisible, focusTitle], ([open, title], _, cleanup) => {
+  if (!open || !title) return
+  // TDesign mounts before its next-task open class and visibility
+  // transition. A single frame can still be hidden in Chromium 109.
+  const end = performance.now() + 600
+  let frame = 0
+  const enter = () => {
+    const panel = title.closest('.t-drawer__content-wrapper')
+    if (!drawerVisible.value || panel?.contains(document.activeElement)) return
+    if (panel?.closest('.t-drawer--open') && title.getClientRects().length &&
+        getComputedStyle(title).visibility === 'visible') {
+      title.focus({ preventScroll: true })
+      if (document.activeElement === title) return
+    }
+    if (performance.now() < end) frame = requestAnimationFrame(enter)
+  }
+  frame = requestAnimationFrame(enter)
+  cleanup(() => cancelAnimationFrame(frame))
+}, { flush: 'post' })
 
 // ---------- width state ----------
 // Storage key derives from the drawer title so different drawers (model

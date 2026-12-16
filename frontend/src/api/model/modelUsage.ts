@@ -101,6 +101,23 @@ export function parseModelUsageDetails(value: unknown): ModelUsageDetails | null
 }
 
 export function modelInUseErrorFromRequest(error: unknown): ModelInUseError | null {
+  // Bank conflicts expose only the visible library list. Never infer a
+  // binding from the model type, or discard a message when none are visible.
+  if (isRecord(error) && (error.code === 'model_in_use' || error.code === 'embedding_in_use')) {
+    if (!Array.isArray(error.libraries) || !error.libraries.length) return null
+    const libraries: ModelUsageResource[] = []
+    for (const item of error.libraries) {
+      if (!isRecord(item) || typeof item.id !== 'string' || !item.id.trim() || typeof item.name !== 'string') return null
+      libraries.push({ id: item.id, name: item.name, bindings: [] })
+    }
+    return new ModelInUseError({
+      knowledge_bases: libraries,
+      agents: [],
+      long_term_memory: { bindings: [] },
+      knowledge_base_total: parseTotal(error.total, libraries.length),
+      agent_total: 0,
+    })
+  }
   if (!isRecord(error) || !isRecord(error.error) || error.error.code !== MODEL_IN_USE_ERROR_CODE) {
     return null
   }

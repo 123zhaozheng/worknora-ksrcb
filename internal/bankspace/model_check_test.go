@@ -111,7 +111,7 @@ func newModelCheckFixture(test *testing.T) (*fixture, Actor, *checkTestModels) {
 	admin := fixture.user("model-admin", true)
 	require.NoError(test, fixture.db.AutoMigrate(&types.Model{}, &types.AuditLog{}))
 	models := &checkTestModels{model: types.Model{
-		ID: "check-target", TenantID: admin.TenantID, Type: types.ModelTypeKnowledgeQA,
+		ID: "check-target", TenantID: admin.TenantID, IsBuiltin: true, Type: types.ModelTypeKnowledgeQA,
 		Name: "private-model", Source: types.ModelSourceRemote, Status: types.ModelStatusActive,
 		Parameters: types.ModelParameters{Provider: "openai", APIKey: "private-key"},
 		UpdatedAt:  fixture.clock.Add(123456 * time.Microsecond),

@@ -915,14 +915,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   white-space: nowrap;
   color: var(--app-ink-2);
 }
-.doc-list-row.selected::before {
-  content: '';
-  position: absolute;
-  inset-block: 0;
-  inset-inline-start: 0;
-  width: 2px;
-  background: var(--app-focus-border);
-}
+.doc-list-row.selected .row-file-name { font-weight: 600; }
 .is-readonly { --document-action-col: 0px; }
 .no-selection { --document-check-col: 0px; }
 @container doc-card-area (max-width: 735px) {

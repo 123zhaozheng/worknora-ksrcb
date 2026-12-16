@@ -224,11 +224,13 @@
               </div>
             </div>
 
-            <t-tabs v-model="resultTab" class="result-tabs">
-              <t-tab-panel value="response" :label="$t('modelSettings.debug.rawResponse')" />
-              <t-tab-panel value="request" :label="$t('modelSettings.debug.requestPreview')" />
-            </t-tabs>
-            <pre class="json-output">{{ formattedResult }}</pre>
+            <AppTabs class="result-tabs" panel-id="debug-result" :label="$t('modelSettings.debug.groupResult')"
+              :value="resultTab" @change="resultTab = $event" :items="[
+                { value: 'response' as const, label: $t('modelSettings.debug.rawResponse') },
+                { value: 'request' as const, label: $t('modelSettings.debug.requestPreview') }
+              ]" />
+            <pre id="debug-result" role="tabpanel" :aria-labelledby="'debug-result-tab-' + resultTab"
+              tabindex="0" class="json-output">{{ formattedResult }}</pre>
           </div>
         </section>
       </template>
@@ -237,6 +239,7 @@
 </template>
 
 <script setup lang="ts">
+import AppTabs from '@/components/AppTabs.vue'
 import { computed, ref, watch, onBeforeUnmount } from 'vue'
 import { MessagePlugin } from 'tdesign-vue-next'
 import { useI18n } from 'vue-i18n'
@@ -650,7 +653,7 @@ onBeforeUnmount(() => {
   }
 
   &:focus-visible {
-    outline: 2px solid var(--td-brand-color);
+    outline: 2px solid var(--app-focus-border);
     outline-offset: 2px;
   }
 }
@@ -870,18 +873,11 @@ onBeforeUnmount(() => {
   white-space: pre-wrap;
 }
 
-.result-tabs {
-  margin-top: 12px;
-
-  :deep(.t-tabs__content) {
-    display: none;
-  }
-}
+.result-tabs { margin-top: var(--app-space-3); }
 
 .json-output {
   overflow: auto;
-  max-height: 420px;
-  min-height: 140px;
+  height: clamp(140px, 32vh, 420px);
   margin: 8px 0 0;
   padding: 12px 14px;
   border: 1px solid var(--td-component-stroke);

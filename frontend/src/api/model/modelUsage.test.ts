@@ -139,3 +139,18 @@ test('maps agent bindings to the configuration section that owns them', () => {
   assert.equal(modelUsageAgentSection(['chat_model', 'vlm_model']), 'model')
   assert.equal(modelUsageAgentSection(['vlm_model', 'follow_up_model']), 'multimodal')
 })
+
+test('bank 409 lists only named libraries without inventing model bindings', () => {
+  for (const code of ['model_in_use', 'embedding_in_use']) {
+    const conflict = modelInUseErrorFromRequest({
+      status: 409, code, total: 3,
+      libraries: [{ id: 'bank-kb', name: '制度库', documents: 4 }],
+    })
+    assert.ok(conflict instanceof ModelInUseError)
+    assert.equal(conflict.details.knowledge_base_total, 3)
+    assert.deepEqual(conflict.details.knowledge_bases, [{ id: 'bank-kb', name: '制度库', bindings: [] }])
+    for (const libraries of [[], [{}], [{ id: '', name: 'missing id' }], null]) {
+      assert.equal(modelInUseErrorFromRequest({ code, libraries, message: '模型仍在使用' }), null)
+    }
+  }
+})

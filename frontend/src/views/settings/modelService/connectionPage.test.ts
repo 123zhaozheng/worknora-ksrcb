@@ -13,6 +13,7 @@ import type {
   UpdateConnectionInput,
 } from '@/api/bankModelService'
 import zhCN from '../../../i18n/locales/zh-CN.ts'
+import { providerTitles } from './providerTitles.ts'
 import { fixture as vueFixture } from '../../../test-utils/vueFixture.ts'
 import { flush, makeConnection, makeModel, plain, testFixture } from './modelServiceTestUtils.ts'
 
@@ -33,6 +34,7 @@ type KeySubmitOutcome = {
   targets?: CredentialSyncModel[]
 }
 type SubmitKey = (apiKey: string, confirmModels: string[], signal: AbortSignal) => Promise<KeySubmitOutcome>
+type CheckConnection = (signal: AbortSignal) => Promise<{ ok: boolean; message: string }>
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -52,9 +54,11 @@ function detail(
     draft?: { display_name: string; base_url: string }
     dirty?: boolean
     submitKey?: SubmitKey
+    checkConnection?: CheckConnection
   } = {},
 ) {
-  const fixture = testFixture(context)
+  const host = vueFixture(context)
+  const i18n = createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN } })
   const connection = vue.reactive(options.connection ?? makeConnection())
   const draft = vue.reactive(options.draft ?? {
     display_name: connection.display_name,
@@ -63,8 +67,16 @@ function detail(
   const submitKey = context.mock.fn<SubmitKey>(options.submitKey ?? (async () => ({
     status: 'done', results: [], checks: {},
   })))
-  const checkConnection = context.mock.fn(async () => ({ ok: true, message: '' }))
-  const { vm } = fixture.mount(providerDetailFile, {}, {
+  const checkConnection = context.mock.fn<CheckConnection>(
+    options.checkConnection ?? (async () => ({ ok: true, message: '' })),
+  )
+  const messageClose = context.mock.fn()
+  const messageSuccess = context.mock.fn((_message: string) => Promise.resolve({ close() {} }))
+  const messageError = context.mock.fn((_message: string) => Promise.resolve({ close() {} }))
+  const mounted = host.component(providerDetailFile, {
+    'vue-i18n': { ...vueI18n, useI18n: () => i18n.global },
+    'tdesign-vue-next': { MessagePlugin: { success: messageSuccess, error: messageError, close: messageClose } },
+  }, {
     connection,
     draft,
     dirty: options.dirty ?? false,
@@ -74,7 +86,19 @@ function detail(
     retryChecks: context.mock.fn(async () => ({})),
     checkConnection,
   })
-  return { vm, connection, draft, submitKey, checkConnection, i18n: fixture.i18n }
+  const vm = mounted.vm.$.setupState
+  return {
+    vm,
+    close: mounted.close,
+    connection,
+    draft,
+    submitKey,
+    checkConnection,
+    messageSuccess,
+    messageError,
+    messageClose,
+    i18n,
+  }
 }
 
 test('服务商列表按启用状态分组，搜索不改变分组归属', async context => {
@@ -106,7 +130,9 @@ test('服务商列表按启用状态分组，搜索不改变分组归属', async
     { key: 'enabled', label: i18n.global.t('bankAdmin.modelService.providerList.enabled'), ids: ['enabled-1'] },
     { key: 'disabled', label: i18n.global.t('bankAdmin.modelService.providerList.disabled'), ids: ['disabled-1'] },
   ])
-  assert.equal(vm.hintOf(connections[0]), 'gateway.example')
+  vm.query = 'gateway.example'
+  await flush()
+  assert.equal(vm.filtered.length, 2)
   vm.query = '停用'
   await flush()
   assert.deepEqual(plain(vm.filtered.map((item: Connection) => item.id)), ['disabled-1'])
@@ -280,9 +306,137 @@ test('视觉模型按真实复测状态展示标签并参与连接检测', async
   )
 })
 
+test('连接检测成功经顶部消息反馈并保留耗时，重复检测不叠加旧消息', async context => {
+  const connection = makeConnection([makeModel('chat-1', 'KnowledgeQA')])
+  const first = deferred<{ ok: boolean; message: string }>()
+  const second = deferred<{ ok: boolean; message: string }>()
+  let calls = 0
+  const checkConnection = context.mock.fn<CheckConnection>(signal => {
+    assert.ok(signal instanceof AbortSignal)
+    calls += 1
+    return calls === 1 ? first.promise : second.promise
+  })
+  const { vm, messageSuccess, messageError, messageClose } = detail(context, { connection, checkConnection })
+
+  const pendingFirst = vm.runConnectionCheck()
+  assert.equal(vm.checking, true)
+  await vm.runConnectionCheck()
+  assert.equal(checkConnection.mock.callCount(), 1)
+  assert.equal(messageSuccess.mock.callCount(), 0)
+
+  first.resolve({ ok: true, message: '检测通过 · 1004 ms' })
+  await pendingFirst
+  await settle()
+  assert.equal(vm.checking, false)
+  assert.equal(messageSuccess.mock.callCount(), 1)
+  assert.equal(messageSuccess.mock.calls[0].arguments[0], '检测通过 · 1004 ms')
+  assert.equal(messageError.mock.callCount(), 0)
+  assert.equal(messageClose.mock.callCount(), 0)
+
+  const pendingSecond = vm.runConnectionCheck()
+  assert.equal(messageClose.mock.callCount(), 1)
+  assert.equal(vm.checking, true)
+  second.resolve({ ok: true, message: '检测通过 · 218 ms' })
+  await pendingSecond
+  await settle()
+  assert.equal(checkConnection.mock.callCount(), 2)
+  assert.equal(messageSuccess.mock.callCount(), 2)
+  assert.equal(messageSuccess.mock.calls[1].arguments[0], '检测通过 · 218 ms')
+  assert.equal(messageError.mock.callCount(), 0)
+
+})
+
+test('连接检测未通过与请求异常经顶部错误消息反馈', async context => {
+  let calls = 0
+  const checkConnection = context.mock.fn<CheckConnection>(async () => {
+    calls += 1
+    if (calls === 1) return { ok: false, message: '检测未通过，请核对密钥、地址或模型配置。' }
+    throw new Error('offline')
+  })
+  const { vm, messageSuccess, messageError, messageClose, i18n } = detail(context, { checkConnection })
+
+  await vm.runConnectionCheck()
+  await settle()
+  assert.equal(vm.checking, false)
+  assert.equal(messageError.mock.callCount(), 1)
+  assert.equal(
+    messageError.mock.calls[0].arguments[0],
+    '检测未通过，请核对密钥、地址或模型配置。',
+  )
+  assert.equal(messageSuccess.mock.callCount(), 0)
+  assert.equal(vm.keyNotice, '')
+
+  await vm.runConnectionCheck()
+  await settle()
+  assert.equal(messageError.mock.callCount(), 2)
+  assert.equal(
+    messageError.mock.calls[1].arguments[0],
+    i18n.global.t('bankAdmin.modelService.common.checkRequestFailed'),
+  )
+  assert.equal(messageSuccess.mock.callCount(), 0)
+  assert.equal(messageClose.mock.callCount(), 1)
+})
+
+test('切换连接后旧检测结果与已显示的旧消息均被抑制', async context => {
+  const pendingCheck = deferred<{ ok: boolean; message: string }>()
+  let firstSignal: AbortSignal | undefined
+  let calls = 0
+  const checkConnection = context.mock.fn<CheckConnection>(signal => {
+    calls += 1
+    if (calls === 1) {
+      firstSignal = signal
+      return pendingCheck.promise
+    }
+    return Promise.resolve({ ok: true, message: '检测通过 · 86 ms' })
+  })
+  const { vm, connection, messageSuccess, messageError, messageClose } = detail(context, { checkConnection })
+
+  const pending = vm.runConnectionCheck()
+  assert.equal(vm.checking, true)
+  connection.id = 'conn-2'
+  pendingCheck.resolve({ ok: true, message: '检测通过 · 1004 ms' })
+  await pending
+  await flush()
+  assert.equal(firstSignal?.aborted, true)
+  assert.equal(vm.checking, false)
+  assert.equal(messageSuccess.mock.callCount(), 0)
+  assert.equal(messageError.mock.callCount(), 0)
+
+  await vm.runConnectionCheck()
+  await settle()
+  assert.equal(messageSuccess.mock.callCount(), 1)
+  assert.equal(messageSuccess.mock.calls[0].arguments[0], '检测通过 · 86 ms')
+  assert.equal(messageClose.mock.callCount(), 0)
+
+  connection.id = 'conn-3'
+  await flush()
+  assert.equal(messageClose.mock.callCount(), 1)
+})
+
+test('卸载会取消未完成的连接检测并抑制过期消息', async context => {
+  const pendingCheck = deferred<{ ok: boolean; message: string }>()
+  let signal: AbortSignal | undefined
+  const checkConnection = context.mock.fn<CheckConnection>(nextSignal => {
+    signal = nextSignal
+    return pendingCheck.promise
+  })
+  const { vm, close, messageSuccess, messageError, messageClose } = detail(context, { checkConnection })
+
+  const pending = vm.runConnectionCheck()
+  assert.equal(vm.checking, true)
+  close()
+  assert.equal(signal?.aborted, true)
+  pendingCheck.resolve({ ok: true, message: '检测通过 · 1004 ms' })
+  await pending
+  await settle()
+  assert.equal(messageSuccess.mock.callCount(), 0)
+  assert.equal(messageError.mock.callCount(), 0)
+  assert.equal(messageClose.mock.callCount(), 0)
+})
+
 test('连接页兼容真实 M1 响应：旧模型只读、向量锁和扁平密钥回执', async context => {
   const m1Connection = {
-    id: 'conn-1', scope: 'workspace', provider: 'generic', display_name: '智云网关',
+    id: 'conn-1', scope: 'bank', provider: 'generic', display_name: '智云网关',
     base_url: 'https://gateway.example/v1', models_url: 'https://gateway.example/v1/models',
     enabled: true, key_configured: true, key_set_at: '2026-12-15T08:00:00Z',
     last_fetch_at: '2026-12-15T08:10:00Z', editable: true, locked: true,
@@ -472,4 +626,25 @@ test('模型页汇总用途、连接和密钥草稿；取消离开保留，写�
   assert.equal(vm.detailDirty, true)
   vm.reset()
   assert.equal(vm.confirmLeave(), true)
+})
+
+test('历史网关地址仅在配置字段显示，别名按连接 ID 稳定编号且保留自定义名称', () => {
+  const addresses = ['http://localhost/v1', 'aigw.example.com', '127.0.0.1:5363', '[::1]:5363',
+    '2001:db8::beef', 'localhost', 'intranet', 'internal:8999', 'http://127.0.0.1:5363/v1']
+  const connections = [...addresses, '行内服务 V3.2', 'OpenAI', 'OpenAI · 1'].map((name, index) =>
+    makeConnection([], {
+      id: 'id' + index, provider: 'openai', display_name: name, base_url: 'http://intranet/api',
+    }))
+  const labels = providerTitles(connections, () => 'OpenAI', '其他服务')
+  const reordered = providerTitles([...connections].reverse(), () => 'OpenAI', '其他服务')
+  for (const [index, address] of addresses.entries()) {
+    const item = connections[index]
+    assert.equal(item.display_name, address)
+    assert.equal(labels.get(item.id), 'OpenAI · ' + (index + 2))
+    assert.equal(reordered.get(item.id), labels.get(item.id))
+  }
+  assert.equal(new Set(labels.values()).size, connections.length)
+  assert.equal(labels.get('id9'), '行内服务 V3.2')
+  assert.equal(labels.get('id10'), 'OpenAI')
+  assert.equal(providerTitles([connections[2]], () => 'https://address.invalid', '其他服务').get('id2'), '其他服务')
 })

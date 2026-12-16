@@ -84,6 +84,7 @@ export function makeModel(
     max_output_tokens: type === 'Embedding' ? undefined : 2048,
     temperature: type === 'KnowledgeQA' ? 0.2 : undefined,
     status: 'active',
+    deletable: true,
     check: { ok: true, at: '2026-12-15T08:00:00Z', latency_ms: 12 },
     usage: { libraries: 0, default_for: [] },
     locked_fields: [],
@@ -97,7 +98,7 @@ export function makeConnection(
 ): TestConnection {
   return {
     id: 'conn-1',
-    scope: 'workspace',
+    scope: 'bank',
     provider: 'generic',
     display_name: '智云网关',
     base_url: 'https://gateway.example/v1',
@@ -105,6 +106,7 @@ export function makeConnection(
     enabled: true,
     key_configured: true,
     editable: true,
+    deletable: true,
     models,
     ...extra,
   }

@@ -11,10 +11,12 @@
       filterable
       style="width: 100%;"
     >
-      <template v-if="selectedModel && showContextWindow" #valueDisplay>
+      <template v-if="selectedModel" #valueDisplay>
         <span class="selected-model">
+          <BankModelIcon family :provider="selectedModel.parameters?.provider" :model="selectedModel.name" :size="16" />
           <span class="selected-model__name">{{ modelDisplayName(selectedModel) }}</span>
           <span
+            v-if="showContextWindow"
             class="model-ctx"
             :class="{ 'model-ctx--default': isDefaultContextWindow(selectedModel.parameters?.context_window) }"
             :title="contextWindowTitle(selectedModel.parameters?.context_window)"
@@ -29,11 +31,10 @@
         :label="modelDisplayName(model)"
       >
         <div class="model-option">
-          <KxzIcon name="check-circle-filled" class="model-icon" />
+          <BankModelIcon family :provider="model.parameters?.provider" :model="model.name" :size="16" />
           <span class="model-name">{{ modelDisplayName(model) }}</span>
           <span v-if="model.display_name" class="model-raw-name">{{ model.name }}</span>
-          <t-tag v-if="model.is_builtin" size="small" theme="primary">{{ $t('model.builtinTag') }}</t-tag>
-          <t-tag v-if="isDefaultModelForType(model, modelType)" size="small" theme="success">{{ $t('model.defaultTag') }}</t-tag>
+          <span v-if="isDefaultModelForType(model, modelType)" class="model-default">{{ $t('model.defaultTag') }}</span>
           <span
             v-if="showContextWindow"
             class="model-ctx"
@@ -45,7 +46,7 @@
       
       <!-- 添加模型选项（在底部） -->
       <t-option
-        v-if="!disabled && auth.isSystemAdmin"
+        v-if="canAddModel"
         value="__add_model__"
         class="add-model-option"
       >
@@ -60,6 +61,7 @@
 
 <script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
+import BankModelIcon from './BankModelIcon.vue'
 import { type ModelConfig } from '@/api/model'
 import { useChatResourcesStore } from '@/stores/chatResources'
 import { useAuthStore } from '@/stores/auth'
@@ -78,6 +80,7 @@ interface Props {
   modelType: 'KnowledgeQA' | 'Embedding' | 'Rerank' | 'VLLM' | 'ASR'
   selectedModelId?: string
   disabled?: boolean
+  allowAdd?: boolean
   placeholder?: string
   status?: 'default' | 'success' | 'warning' | 'error'
   clearable?: boolean
@@ -87,6 +90,7 @@ interface Props {
 
 const props = withDefaults(defineProps<Props>(), {
   disabled: false,
+  allowAdd: false,
   placeholder: '',
   status: 'default',
   clearable: false,
@@ -102,6 +106,8 @@ const loading = ref(false)
 const { t } = useI18n()
 const chatResources = useChatResourcesStore()
 const auth = useAuthStore()
+// Only selectors wired to the model settings page may advertise the shortcut.
+const canAddModel = computed(() => props.allowAdd && !props.disabled && auth.isSystemAdmin)
 
 const placeholderText = computed(() => {
   return props.placeholder || t('model.selectModelPlaceholder')
@@ -159,7 +165,7 @@ const loadModels = async () => {
 const handleModelChange = (value?: string) => {
   // 如果选择的是添加模型选项，触发添加事件而不更新选中值
   if (value === '__add_model__') {
-    emit('add-model')
+    if (canAddModel.value) emit('add-model')
     return
   }
   emit('update:selectedModelId', value || '')
@@ -188,11 +194,16 @@ onMounted(() => {
   align-items: center;
   gap: 8px;
   
-  .model-icon {
-    font-size: var(--app-text-base);
-    color: var(--td-brand-color);
+  .model-default {
+    flex: none;
+    padding-inline: 6px;
+    font-size: var(--app-text-xs);
+    line-height: 20px;
+    color: var(--app-ink-2);
+    background: var(--app-sidebar);
+    border-radius: var(--app-radius-xs);
   }
-  
+
   .add-icon {
     font-size: var(--app-text-base);
     color: var(--td-brand-color);

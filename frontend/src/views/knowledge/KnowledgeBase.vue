@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import AppTabs from '@/components/AppTabs.vue'
 import { useAssistantDataChange } from '@/utils/assistantDataChange';
 import { ref, onMounted, onUnmounted, watch, reactive, computed, nextTick } from "vue";
 import { MessagePlugin } from "tdesign-vue-next";
@@ -2588,17 +2589,18 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
         <p v-else-if="canEdit && missingStorageEngine && !needsStorageSetup && !docListLoading" class="storage-setup-notice">
           {{ $t('knowledgeBase.storageSetupRequired') }}
         </p>
-        <div class="kb-view-tabs" role="group" :aria-label="$t('knowledgeEditor.wikiBrowser.viewTabs')">
-          <button v-for="tab in kbViewTabs" :key="tab.key" type="button" class="kb-view-tab"
-            :title="tab.indexing ? tab.label + ' · ' + wikiIndexingTip : undefined"
-            :aria-pressed="shownKbTab === tab.key" @click="activeKbTab = tab.key">
-            {{ tab.label }}
-            <span v-if="tab.key === 'documents' && showDocumentCount" class="tab-count">{{ total }}</span>
-            <t-loading v-if="tab.indexing" size="12px" class="kb-view-tab__indicator" />
-          </button>
-        </div>
+        <AppTabs class="kb-view-tabs" panel-id="library-content" :label="$t('knowledgeEditor.wikiBrowser.viewTabs')"
+          :value="shownKbTab" :items="kbViewTabs.map(tab => ({
+            value: tab.key, label: tab.label, loading: tab.indexing,
+            count: tab.key === 'documents' && showDocumentCount ? total : undefined,
+            title: tab.indexing ? tab.label + ' · ' + wikiIndexingTip : undefined,
+          }))" @change="activeKbTab = $event">
+          <template #suffix="{ item }"><t-loading v-if="item.loading" size="12px" /></template>
+        </AppTabs>
       </header>
 
+      <div id="library-content" class="kb-view-panel" :role="shownKbTab === 'access' ? undefined : 'tabpanel'"
+        :aria-labelledby="shownKbTab === 'access' ? undefined : 'library-content-tab-' + shownKbTab">
       <!-- Wiki Browser / Graph (shown when wiki or graph tab is active) -->
       <div v-if="isWiki && (activeKbTab === 'wiki' || activeKbTab === 'graph')" class="wiki-main-area">
         <WikiBrowser v-if="kbId" :knowledge-base-id="kbId" :view="activeKbTab === 'graph' ? 'graph' : 'browser'"
@@ -2882,6 +2884,8 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
         </div>
       </template>
 
+      </div>
+
       <!-- DocContent drawer (shared by documents tab and wiki source refs) -->
       <DocContent ref="docContentRef" :visible="isCardDetails && !accessFailed && !bankPreviewBlocked && (!!bankAccess || !accessLoading)" :details="details" :canEditKB="canEdit"
         :documents="cardList" :library-name="kbInfo?.name" @select-document="openKnowledgeItem"
@@ -3040,40 +3044,16 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
   &:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
   @media (max-width: 720px) { min-height: 44px; }
 }
-.kb-view-tabs {
+.kb-view-panel {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 var(--app-space-3);
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
   min-width: 0;
-  border-bottom: 1px solid var(--app-line);
 }
-.kb-view-tab {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--app-space-1);
-  min-height: 40px;
-  padding: 0 var(--app-space-2);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--app-ink-2);
-  font: inherit;
-  line-height: 1.45;
-  font-size: var(--app-text-base);
-  cursor: pointer;
-  &:hover { background: var(--app-hover); color: var(--app-ink); }
-  &[aria-pressed="true"] { border-bottom-color: var(--app-ink); color: var(--app-ink); font-weight: 600; }
-}
-.library-return:focus-visible,.kb-share-text:focus-visible,.kb-view-tab:focus-visible {
+.library-return:focus-visible,.kb-share-text:focus-visible {
   outline: 2px solid var(--app-focus-border);
   outline-offset: -2px;
-}
-.tab-count {
-  font-size: var(--app-text-sm);
-  font-weight: 500;
-  font-variant-numeric: tabular-nums;
-  color: var(--app-ink-2);
 }
 .storage-setup-notice { color: var(--app-ink-2); margin: 0 0 var(--app-space-2); }
 .kb-status { display: flex; flex-wrap: wrap; gap: var(--app-space-2); }
@@ -3580,8 +3560,12 @@ const handleKBEditorSuccess = (kbIdValue: string) => {
 .library-doc-search {display:inline-flex;box-sizing:border-box;align-items:center;gap:var(--app-space-2);padding:0 var(--app-space-3);border:1px solid var(--library-line);background:var(--library-paper);border-radius:var(--app-radius-sm);color:var(--library-muted)}
 .library-doc-search input {font:inherit;min-width:0;width:100%;height:32px;background:transparent;color:var(--library-ink);border:0;outline:0}
 .library-doc-search input::placeholder{color:var(--library-muted)}
-.library-doc-search:focus-within {outline:2px solid var(--library-on-active);outline-offset:1px}
-.knowledge-layout :is(button,a):focus-visible {outline:2px solid var(--library-on-active);outline-offset:-2px}
+.library-doc-search:focus-within {border-color:var(--app-focus-border);box-shadow:var(--app-field-focus)}
+/* Let AppTabs own its focus ring, including nested wiki and processing tabs. */
+.knowledge-layout :is(button,a):where(:not([role="tab"])):focus-visible {
+  outline: 2px solid var(--library-on-active);
+  outline-offset: -2px;
+}
 @media(max-width:720px) {
  .knowledge-layout{padding:var(--app-space-3) var(--app-space-4) 0;gap:var(--app-space-3)}
  .doc-filter-bar { --app-icon-button: 44px; }

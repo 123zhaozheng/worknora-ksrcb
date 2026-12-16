@@ -60,7 +60,7 @@
           <template v-if="!oidcOnlyLogin">
             <t-button aria-describedby="password-impact" variant="outline" @click="passwordDialogVisible = true">{{ $t('userProfile.changePassword.label') }}</t-button>
             <t-dialog attach="body" placement="center" :visible="passwordDialogVisible" destroy-on-close
-              :header="$t('userProfile.changePassword.label')" width="min(440px, calc(100vw - 32px))"
+              :header="$t('userProfile.changePassword.label')" width="min(var(--app-dialog-sm), calc(100vw - 32px))"
               :close-on-overlay-click="!passwordSubmitting" :close-on-esc-keydown="!passwordSubmitting"
               :cancel-btn="{ content: $t('common.cancel'), disabled: passwordSubmitting }"
               :confirm-btn="{ content: $t('userProfile.changePassword.submit'), loading: passwordSubmitting }"
@@ -269,7 +269,7 @@ onMounted(loadInfo)
 
 .user-profile {
   width: 100%;
-  max-width: 640px;
+  max-width: var(--app-settings-max);
 }
 
 .section-header {

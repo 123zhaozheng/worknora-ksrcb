@@ -53,7 +53,7 @@
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
 }
-.auth-frame :where(a,button,input):focus-visible {
+.auth-frame :where(a,button):focus-visible {
   outline: 2px solid var(--app-focus-border);
   outline-offset: 2px;
 }

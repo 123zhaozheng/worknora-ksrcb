@@ -117,7 +117,7 @@ async function save() {
     @close="emit('update:visible',false)" @success="id=>{emit('update:visible',false);emit('success',id)}"/>
   <KnowledgeBaseEditorModal v-else-if="adminEdit && visible" v-bind="props" @update:visible="emit('update:visible',$event)" @success="emit('success',$event)"/>
   <t-dialog v-else attach="body" placement="center" :visible="visible" destroy-on-close dialog-class-name="bank-library-editor"
-    :header="governanceOnly && governance?.ready ? '文档治理' : '编辑知识库'" :width="canGovern || governanceOnly ? 'min(620px,95vw)' : 'min(420px,94vw)'"
+    :header="governanceOnly && governance?.ready ? '文档治理' : '编辑知识库'" width="min(var(--app-dialog-md), calc(100vw - 24px))"
     :close-on-overlay-click="!busy" :close-on-esc-keydown="!busy" :close-btn="!busy" @close="shell.requestClose">
     <div class="library-body">
       <form v-if="original" class="library-form" @submit.prevent="save">
@@ -152,11 +152,13 @@ async function save() {
   </t-dialog>
 </template>
 <style scoped>
+:global(.t-dialog.bank-library-editor){height:var(--app-dialog-sheet-height)}
+:global(.t-dialog.bank-library-editor .t-dialog__body){flex:1}
 .library-body,.library-form,.library-form label{display:grid;gap:var(--app-space-2);min-width:0}
 .library-body,.library-form{gap:var(--app-space-4)}
 .library-body{padding:var(--app-space-1)}
 .library-form input,.library-form textarea{box-sizing:border-box;font:inherit;border:1px solid var(--app-line-strong);border-radius:var(--app-radius-sm);padding:var(--app-space-2);min-height:40px;max-width:100%;color:inherit;background:var(--td-bg-color-container)}
-.library-form :focus-visible,.governance-toggle:focus-visible{outline:2px solid var(--app-ink);outline-offset:2px}
+.governance-toggle:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:2px}
 .governance-toggle{display:flex;align-items:center;gap:var(--app-space-2);width:100%;padding:var(--app-space-3) 0;border:0;border-top:1px solid var(--app-line);background:transparent;color:var(--app-ink);font:inherit;font-weight:600;text-align:left;cursor:pointer}
 .governance-toggle span{flex:1}
 .governance-toggle:hover,.governance-toggle small{color:var(--td-brand-color)}

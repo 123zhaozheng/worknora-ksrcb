@@ -208,6 +208,14 @@ const ModelDisplayNameMaxLen = 255
 // break visibility of built-in models for the default tenant.
 const DefaultBuiltinModelTenantID uint64 = 10000
 
+// BankModelManagedBy distinguishes removable admin-created models from
+// protected deployment models. Both are readable across the bank.
+const BankModelManagedBy = "bank-admin"
+
+// BankModelDefaultsContextKey carries *DefaultSettings on bank model lists.
+// Even an empty projection explicitly excludes tenant overrides.
+const BankModelDefaultsContextKey ContextKey = "BankModelDefaults"
+
 // Model represents the AI model
 type Model struct {
 	// Unique identifier of the model. The actual DB schema width is

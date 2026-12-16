@@ -14,6 +14,7 @@
     <div v-else class="bank-panel" @keydown="onSwitchKey" :class="{
         'bank-panel--registration': section === 'bank-registration',
         'bank-panel--models': section === 'models',
+        'bank-panel--audit': section === 'system-audit-log',
       }" :key="auth.currentUserId + ':' + auth.effectiveTenantId + ':' + section">
       <UserProfile v-if="section==='userprofile'" />
       <template v-else-if="isAdmin">
@@ -69,16 +70,11 @@ const local=ref<unknown>('userprofile')
 const editable = ref<InstanceType<typeof RegistrationSettings> | InstanceType<typeof RetrievalSettings> | InstanceType<typeof ModelSettings>>()
 const items=computed(()=>bankSections(isAdmin.value))
 const section=computed(()=>bankSection(route.path==='/platform/settings'?route.query.section:local.value,isAdmin.value))
-const shellClass = computed(() => {
-  if (!checking.value && items.value.length === 1) return 'bank-settings-overlay bank-settings-single'
-  if (!checking.value && ['userprofile', 'bank-departments', 'bank-members'].includes(section.value)) {
-    return 'bank-settings-overlay bank-settings-compact'
-  }
-  if (section.value === 'models' || section.value === 'system-audit-log') {
-    return 'bank-settings-overlay bank-settings-wide'
-  }
-  return 'bank-settings-overlay'
-})
+// Decide the frame independently of the selected page. Staff have one account
+// sheet; while an admin session is revalidated, reserve its full frame.
+const shellClass = computed(() => auth.isSystemAdmin
+  ? 'bank-settings-overlay'
+  : 'bank-settings-overlay bank-settings-single')
 // The bundled TDesign switch renders a div. Forward keyboard activation
 // to that same element so its existing disabled/loading checks still apply.
 function onSwitchKey(event: KeyboardEvent) {
@@ -134,44 +130,48 @@ const shell=useModalShell({visible:()=>visible.value && !editable.value?.saving,
 }})
 </script>
 <style scoped>
-.bank-nav{display:flex;gap:var(--app-space-2);align-items:center;width:100%;min-height:32px;margin-bottom:1px;border:0;border-radius:var(--app-radius-pill);padding:0 var(--app-space-3);text-align:left;cursor:pointer;font:inherit;font-size:var(--app-text-base);color:var(--app-ink-2);background:transparent;transition:background-color var(--app-motion-fast) var(--app-ease-out),color var(--app-motion-fast) var(--app-ease-out)}
-.bank-nav .t-icon{flex:none;color:var(--app-ink-3);transition:color var(--app-motion-fast) var(--app-ease-out)}
-.bank-nav__label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.bank-nav:hover{background:var(--app-hover);color:var(--app-ink)}
-.bank-nav:hover .t-icon{color:var(--app-ink-2)}
-.bank-nav{border-radius:var(--app-radius-md)}
-.bank-nav[aria-current]{background:var(--app-selected);color:var(--app-ink);font-weight:600}
-.bank-nav[aria-current] .t-icon{color:var(--app-ink)}
-.bank-nav:focus-visible{outline:2px solid var(--td-brand-color);outline-offset:-2px}
-.bank-panel{box-sizing:border-box;width:100%;max-width:calc(var(--app-settings-max) + 2 * var(--app-space-10));padding:var(--app-space-6) var(--app-space-10) var(--app-space-10);min-width:0}
-.bank-panel[role="status"]{color:var(--app-ink-2)}
-.bank-panel>section>:deep(h2),.bank-panel>section>h2{margin:0 0 var(--app-space-1);font-size:var(--app-page-title);font-weight:600;line-height:1.3;color:var(--app-ink)}
-.bank-panel>section>p{margin:0 0 var(--app-space-6);color:var(--app-ink-2);line-height:22px}
-@media (max-width:720px){.bank-panel{padding:var(--app-space-5) var(--app-space-4) var(--app-space-8)}.bank-nav{flex:none;width:auto;min-height:44px;white-space:nowrap;margin-bottom:0}}
-
 .bank-nav {
-  min-height: 36px;
-  border: 1px solid transparent;
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  width: 100%;
+  min-height: var(--app-nav-row-h);
   margin-bottom: 2px;
+  padding: 0 var(--app-space-3);
+  border: 0;
+  border-radius: var(--app-radius-md);
+  background: transparent;
   color: var(--app-ink-2);
-  transition: none;
+  font: inherit;
+  font-size: var(--app-text-base);
+  text-align: left;
+  cursor: pointer;
 }
-.bank-nav .t-icon { color: var(--app-ink-2); transition: none; }
-.bank-nav[aria-current] {
-  background: var(--app-surface);
-  border-color: var(--app-line);
-  font-weight: 500;
-}
-.bank-nav:focus-visible { outline-color: var(--app-focus-border); }
+.bank-nav__label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bank-nav:hover { background: var(--app-hover); color: var(--app-ink); }
+.bank-nav[aria-current] { background: var(--app-selected); color: var(--app-ink); font-weight: 500; }
+.bank-nav:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: -2px; }
 .bank-panel :deep(.t-switch[role="switch"]:focus-visible) {
   outline: 2px solid var(--app-focus-border);
   outline-offset: 2px;
 }
 .bank-panel {
-  max-width: 840px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 1000px;
   padding: var(--app-space-6) 56px var(--app-space-6) var(--app-space-6);
 }
-.bank-settings-wide .bank-panel { max-width: none; }
+.bank-panel[role="status"] { color: var(--app-ink-2); }
+.bank-panel>section>:deep(h2), .bank-panel>section>h2 {
+  margin: 0 0 var(--app-space-1);
+  font-size: var(--app-page-title);
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--app-ink);
+}
+.bank-panel>section>p { margin: 0 0 var(--app-space-6); color: var(--app-ink-2); line-height: 22px; }
+.bank-panel--audit { max-width: none; }
 .bank-panel--registration {
   flex: 1;
   min-height: 0;
@@ -191,4 +191,6 @@ const shell=useModalShell({visible:()=>visible.value && !editable.value?.saving,
   .bank-panel--registration { padding-bottom: 0; }
   .bank-settings-single .bank-panel { padding-top: var(--app-space-4); }
 }
+/* Let the provider rail meet the settings rail, not float inside a padded panel. */
+.bank-panel--models { max-width: none; padding: 0; }
 </style>

@@ -112,7 +112,7 @@ async function submit() {
 </script>
 
 <template>
-  <t-dialog attach="body" placement="center" :visible="dialogOpen" @opened="nameInput?.focus()" dialog-class-name="create-lib" width="min(560px, calc(100vw - 24px))" :close-on-overlay-click="false"
+  <t-dialog attach="body" placement="center" :visible="dialogOpen" @opened="nameInput?.focus()" dialog-class-name="create-lib" width="min(var(--app-dialog-md), calc(100vw - 24px))" :close-on-overlay-click="false"
     :close-btn="!advanced && !saving" :close-on-esc-keydown="!saving" @close="close">
     <template #header>
       <div class="create-head">
@@ -181,13 +181,13 @@ async function submit() {
 <style>
 .t-dialog.create-lib{
   --lib-pad:clamp(16px,4vw,28px);
-  display:flex;flex-direction:column;max-height:calc(100dvh - min(8vh,48px));box-sizing:border-box;
+  display:flex;flex-direction:column;height:var(--app-dialog-sheet-height);box-sizing:border-box;
   padding:0;overflow:hidden;border:1px solid var(--app-line);border-radius:var(--app-radius-xl);
   box-shadow:var(--app-elev-3);color:var(--app-ink);background:var(--app-surface);
 }
 .create-lib .t-dialog__header{padding:var(--app-space-6) var(--lib-pad) 0;align-items:flex-start}
 .create-lib .t-dialog__header,.create-lib .t-dialog__footer{flex:none}
-.create-lib .t-dialog__body{min-height:0;overflow:auto;overscroll-behavior:contain;padding:var(--app-space-6) var(--lib-pad);color:var(--app-ink)}
+.create-lib .t-dialog__body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:var(--app-space-6) var(--lib-pad);color:var(--app-ink)}
 .create-lib .t-dialog__footer{box-sizing:border-box;background:var(--app-bg);padding:var(--app-space-4) var(--lib-pad) var(--app-space-5);border-top:1px solid var(--app-line)}
 .create-lib .t-dialog__footer .t-button{height:38px;padding:0 var(--app-space-5);border-radius:var(--app-radius-md)}
 .create-lib .t-dialog__footer .t-button--theme-primary{min-width:100px}
@@ -210,7 +210,6 @@ async function submit() {
 .desc-btn{gap:var(--app-space-1);padding:0;background:transparent}
 .desc-btn:hover{color:var(--app-ink)}
 .create-input{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--app-line-strong);border-radius:var(--app-radius-lg);font:inherit;line-height:1.5;padding:11px var(--app-space-3);color:var(--app-ink);background:var(--app-surface);resize:vertical}
-.create-input:focus{outline:2px solid var(--app-focus-border);outline-offset:1px;border-color:var(--app-focus-border)}
 .create-input::placeholder{color:var(--app-ink-2)}
 .create-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--app-space-3)}
 .create-types button,.create-more{font-size:inherit;font-weight:500;text-align:left;gap:10px;line-height:1.5;color:inherit;border-radius:var(--app-radius-xl);padding:14px}

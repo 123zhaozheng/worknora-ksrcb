@@ -16,7 +16,7 @@ const defaults: Governance = {
 const initial = policy.VERSIONS | policy.REVIEW | policy.ALL_FILES
 const labels = ['普通', '受限', '严控']
 const modelUsage = {
-  text: { id: 'text-default', name: '文本甲', source: 'workspace' },
+  text: { id: 'text-default', name: '文本甲', source: 'bank' },
   embedding: { id: 'embedding-default', name: '向量乙', source: 'builtin', dimension: 1024 },
   rerank: { source: 'missing' },
 }

@@ -19,6 +19,7 @@
             :selected-model-id="config.llmModelId"
             :all-models="allModels"
             @update:selected-model-id="handleLLMChange"
+            allow-add
             @add-model="handleAddModel('chat')"
             :placeholder="$t('knowledgeEditor.models.llmPlaceholder')"
           />
@@ -47,6 +48,7 @@
             :all-models="allModels"
             :clearable="ragEnabled === false && wikiEnabled"
             @update:selected-model-id="handleEmbeddingChange"
+            allow-add
             @add-model="handleAddModel('embedding')"
             :placeholder="$t('knowledgeEditor.models.embeddingPlaceholder')"
           />
@@ -55,6 +57,7 @@
               <span class="embedding-summary-label">{{ $t('bankAdmin.modelService.knowledgeModel.embeddingLabelWithColon') }}</span>
               <BankModelIcon
                 v-if="embeddingModel"
+                family
                 :provider="embeddingModel.parameters?.provider"
                 :model="embeddingModel.name"
                 :size="15"
@@ -90,6 +93,7 @@
             :all-models="allModels"
             clearable
             @update:selected-model-id="handleWikiModelChange"
+            allow-add
             @add-model="handleAddModel('knowledgeqa')"
             :placeholder="$t('knowledgeEditor.wiki.synthesisModelPlaceholder')"
           />

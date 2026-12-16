@@ -385,7 +385,7 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
       </main>
     </div>
 
-    <t-dialog attach="body" placement="center" role="dialog" aria-modal="true" :aria-label="t('bankShare.groups.createTitle')" v-model:visible="createVisible" :header="t('bankShare.groups.createTitle')" width="min(400px, 94vw)"
+    <t-dialog attach="body" placement="center" role="dialog" aria-modal="true" :aria-label="t('bankShare.groups.createTitle')" v-model:visible="createVisible" :header="t('bankShare.groups.createTitle')" width="min(var(--app-dialog-sm), 94vw)"
       :close-on-overlay-click="!creating" :close-on-esc-keydown="!creating" destroy-on-close dialog-class-name="group-create-dialog"
       @opened="createField?.focus()">
       <form class="create-form" @submit.prevent="create">
@@ -425,8 +425,7 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
 .group-item{position:relative;display:flex;align-items:center;gap:var(--app-space-3);width:100%;min-height:56px;padding:var(--app-space-2) var(--app-space-3);border:0;border-radius:var(--app-radius-md);background:none;color:var(--app-ink);font:inherit;text-align:left;cursor:pointer;transition:background-color var(--app-motion-fast) var(--app-ease-out)}
 .group-item:hover{background:var(--app-hover)}
 .group-item:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:-2px;transition:none}
-.group-item.is-active{background:var(--app-sidebar)}
-.group-item.is-active::before{content:'';position:absolute;inset:4px auto 4px 0;width:3px;border-radius:calc(var(--app-radius-xs) / 2);background:var(--app-ink)}
+.group-item.is-active{background:var(--app-selected)}
 .group-item.is-active .group-item__name{font-weight:600}
 .group-item.is-active .group-badge{background:var(--app-surface);color:var(--app-ink)}
 .group-item__text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}

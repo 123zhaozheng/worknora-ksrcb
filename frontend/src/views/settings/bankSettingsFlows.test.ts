@@ -45,6 +45,38 @@ test('employee admin deep link never initiates privileged REST requests',async t
   assert.equal(vm.section,'userprofile');assert.equal(calls[0].query.section,'userprofile')
 })
 
+test('all nine settings panels retain the same outer shell during verification and page switches', async t => {
+  const route = reactive({path:'/platform/settings',query:{section:'models'}})
+  const auth = reactive({currentUserId:'admin',effectiveTenantId:1,isSystemAdmin:true})
+  let answer!: Function
+  const {vm}=fixture(t).component(shell,{...i18n,...nav,
+    '@/stores/ui':{useUIStore:()=>({})},'@/stores/auth':{useAuthStore:()=>auth},
+    '@/api/auth':{getCurrentUser:()=>new Promise(r=>{answer=r})},
+    '@/composables/useModalShell':{useModalShell:()=>({})},
+    'vue-router':{useRoute:()=>route,useRouter:()=>({beforeEach:()=>()=>{},replace:()=>{}})},
+  })
+  assert.equal(vm.shellClass,'bank-settings-overlay')
+  assert.equal(vm.section,'userprofile')
+  answer({success:true,data:{user:{id:'admin',is_system_admin:true}}})
+  await flush()
+  for (const item of bankSections(true)) {
+    route.query.section = item.key
+    await flush()
+    assert.equal(vm.section,item.key)
+    assert.equal(vm.shellClass,'bank-settings-overlay')
+  }
+  route.query.section='models'
+  auth.effectiveTenantId=2
+  await flush()
+  assert.equal(vm.section,'userprofile')
+  assert.equal(vm.items.length,1)
+  answer({success:true,data:{user:{id:'admin',is_system_admin:false}}})
+  await flush()
+  assert.equal(vm.section,'userprofile')
+  assert.equal(vm.items.length,1)
+  assert.equal(vm.shellClass,'bank-settings-overlay')
+})
+
 test('registration settings save only when dirty and adopt the server reply',async t=>{
   const writes:any[]=[];let fail=false
   const api={bankSpace:{admin:{settings:async()=>({...settings}),departments:async()=>[{id:'d',name:'信息科技部',enabled:true,member_count:3,admins:[]}],

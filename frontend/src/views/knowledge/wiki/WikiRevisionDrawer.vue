@@ -50,14 +50,6 @@
               <div v-if="contextHint" class="wiki-rev-detail-sub">{{ contextHint }}</div>
             </div>
             <div class="wiki-rev-detail-controls">
-              <div v-if="viewModeOptions.length > 1" class="wiki-rev-view-switch" role="tablist"
-                :aria-label="t('knowledgeEditor.wikiBrowser.revisionViewModeLabel')">
-                <button v-for="option in viewModeOptions" :key="option.value" type="button"
-                  class="wiki-rev-view-switch-btn" role="tab" :aria-selected="viewMode === option.value"
-                  :class="{ active: viewMode === option.value }" @click="viewMode = option.value">
-                  {{ option.label }}
-                </button>
-              </div>
               <t-popconfirm v-if="canEdit && selectedRevision"
                 :content="t('knowledgeEditor.wikiBrowser.revertConfirm', { ver: selectedRevision.version })"
                 @confirm="doRevert">
@@ -69,6 +61,12 @@
             </div>
           </div>
 
+          <AppTabs v-if="viewModeOptions.length > 1" class="wiki-rev-view-switch" panel-id="wiki-revision-data"
+            :label="t('knowledgeEditor.wikiBrowser.revisionViewModeLabel')"
+            :items="viewModeOptions" :value="viewMode" @change="viewMode = $event" />
+          <div class="wiki-rev-data" id="wiki-revision-data"
+            :role="viewModeOptions.length > 1 ? 'tabpanel' : undefined"
+            :aria-labelledby="viewModeOptions.length > 1 ? 'wiki-revision-data-tab-' + viewMode : undefined">
           <div v-if="loadingDetail || diffLoading" class="wiki-rev-detail-loading">
             <t-loading size="small" />
             <span>{{ t('knowledgeEditor.wikiBrowser.loading') }}</span>
@@ -95,6 +93,7 @@
           <div v-else-if="selectedRevision" class="wiki-rev-raw">
             <pre class="wiki-rev-raw-body">{{ rawRevisionText }}</pre>
           </div>
+          </div>
         </template>
 
         <div v-else class="wiki-rev-detail-hint">{{ t('knowledgeEditor.wikiBrowser.revisionSelectHint') }}</div>
@@ -104,6 +103,7 @@
 </template>
 
 <script setup lang="ts">
+import AppTabs from '@/components/AppTabs.vue'
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
@@ -595,14 +595,13 @@ function formatShortTime(iso?: string): string {
   transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
 }
 
-.wiki-rev-item:hover,
-.wiki-rev-item--active {
-  background: var(--td-bg-color-container-hover);
-}
+.wiki-rev-item:hover { background: var(--app-hover); }
+.wiki-rev-item--active { background: var(--app-selected); }
 
 .wiki-rev-item--active .wiki-rev-version,
 .wiki-rev-item--active .wiki-rev-current-label {
-  color: var(--td-brand-color);
+  color: var(--app-ink);
+  font-weight: 600;
 }
 
 .wiki-rev-item-primary {
@@ -679,9 +678,7 @@ function formatShortTime(iso?: string): string {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 14px;
-  padding-bottom: 14px;
-  border-bottom: 1px solid var(--td-component-stroke);
+  margin-bottom: var(--app-space-2);
 }
 
 .wiki-rev-detail-context {
@@ -711,36 +708,13 @@ function formatShortTime(iso?: string): string {
   flex-shrink: 0;
 }
 
-.wiki-rev-view-switch {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: var(--app-radius-md);
-  background: var(--td-bg-color-secondarycontainer);
-}
-
-.wiki-rev-view-switch-btn {
-  padding: 5px 10px;
-  border: 0;
-  border-radius: var(--app-radius-sm);
-  background: transparent;
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-sm);
-  line-height: 1.4;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
-}
-
-.wiki-rev-view-switch-btn:hover {
-  color: var(--td-text-color-primary);
-}
-
-.wiki-rev-view-switch-btn.active {
-  color: var(--td-brand-color);
-  background: var(--td-bg-color-container);
-  font-weight: 500;
+.wiki-rev-view-switch { margin-block-end: var(--app-space-3); }
+.wiki-rev-data {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
 }
 
 .wiki-rev-detail-hint {

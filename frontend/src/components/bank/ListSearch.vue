@@ -36,7 +36,7 @@ function onKey(event: KeyboardEvent) {
 .list-search{display:flex;align-items:center;gap:var(--app-space-2);width:232px;min-width:0;height:var(--app-control-h);box-sizing:border-box;padding:0 var(--app-space-1) 0 var(--app-space-3);border:1px solid var(--app-line);border-radius:var(--app-radius-md);background:var(--app-surface);color:var(--app-ink-2);cursor:text;transition:border-color var(--app-motion-fast) var(--app-ease-out),box-shadow var(--app-motion-fast) var(--app-ease-out)}
 .list-search>.t-icon{pointer-events:none;flex:none}
 .list-search:hover{border-color:var(--app-line-strong)}
-.list-search:focus-within{border-color:var(--app-focus-border);box-shadow:var(--app-elev-2)}
+.list-search:focus-within{border-color:var(--app-focus-border);box-shadow:var(--app-field-focus);transition:none}
 .list-search input{flex:1;min-width:0;height:100%;padding:0;appearance:none;border:0;outline:0;box-shadow:none;background:transparent;font:400 var(--app-text-base)/1.4 var(--app-font-family);color:var(--app-ink)}
 .list-search input::placeholder{color:var(--app-ink-2)}
 .list-search button{display:grid;place-items:center;flex:none;width:28px;height:28px;padding:0;border:0;background:none;color:var(--app-ink-2);border-radius:var(--app-radius-sm);cursor:pointer}

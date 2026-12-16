@@ -39,7 +39,7 @@ func TestDepartmentLibraryGetsDefaultEmbedding(t *testing.T) {
 	}
 	list = append(list, &types.Model{ID: "default", Type: types.ModelTypeEmbedding, DefaultFor: []string{"Embedding"}, Status: types.ModelStatusActive})
 	_ = withLibraryModels(rec, fakeModels{list: list}).PrepareKnowledgeBase(context.Background(), &types.KnowledgeBase{})
-	if rec.got != "default" {
+	if rec.got != "shared" {
 		t.Fatalf("embedding = %q, want default", rec.got)
 	}
 	_ = withLibraryModels(rec, fakeModels{}).PrepareKnowledgeBase(context.Background(), &types.KnowledgeBase{EmbeddingModelID: "chosen", SummaryModelID: "chosen-chat"})

@@ -41,7 +41,7 @@ func (s *Service) checkModel(ctx context.Context, actor Actor, id string) (*mode
 	probe, cancel := context.WithTimeout(types.WithExecutionTenant(ctx, actor.TenantID), 15*time.Second)
 	defer cancel()
 	model, err := s.models.GetModelByID(probe, id)
-	if err != nil || model == nil || model.ID != id {
+	if err != nil || model == nil || model.ID != id || !model.IsBuiltin {
 		return nil, ErrUnavailable
 	}
 	check := &modelCheck{ModelID: id, ModelVersion: model.UpdatedAt.UnixMicro()}
@@ -58,7 +58,7 @@ func (s *Service) checkModel(ctx context.Context, actor Actor, id string) (*mode
 		}
 		var current types.Model
 		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).Select("updated_at").
-			Where("id = ? AND (tenant_id = ? OR is_builtin = ?)", id, actor.TenantID, true).Take(&current).Error; err != nil {
+			Where("id = ? AND is_builtin = ?", id, true).Take(&current).Error; err != nil {
 			return ErrUnavailable
 		}
 		upsert := clause.OnConflict{

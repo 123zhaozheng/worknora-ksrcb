@@ -356,14 +356,14 @@ const manage = () => {
   background-color: var(--td-bg-color-secondarycontainer);
   border-color: transparent;
   border-radius: var(--app-radius-sm);
-  box-shadow: none !important;
 }
-.tag-filter-panel--documents .tag-search-bar :deep(.t-input):hover,
-.tag-filter-panel--documents .tag-search-bar :deep(.t-input):focus,
-.tag-filter-panel--documents .tag-search-bar :deep(.t-input).t-is-focused {
+.tag-filter-panel--documents .tag-search-bar :deep(.t-input:not(.t-is-focused):hover) {
   border-color: var(--td-component-border);
   background-color: var(--td-bg-color-container);
-  box-shadow: none !important;
+}
+.tag-filter-panel--documents .tag-search-bar :deep(.t-input.t-is-focused) {
+  border-color: var(--app-focus-border);
+  background-color: var(--td-bg-color-container);
 }
 .tag-filter-panel--documents .tag-search-bar :deep(.t-input__inner) {
   font-size: var(--app-text-md);

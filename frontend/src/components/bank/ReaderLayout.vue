@@ -205,16 +205,7 @@ nav button {
 }
 nav button :deep(.t-icon) { flex: none; }
 nav button span { min-width: 0; overflow-wrap: anywhere; }
-nav button[aria-current] { background: var(--app-sidebar); color: var(--app-ink); font-weight: 600; }
-nav button[aria-current]::before {
-  content: '';
-  position: absolute;
-  inset-inline-start: 0;
-  inset-block: 6px;
-  width: 2px;
-  border-radius: calc(var(--app-radius-xs) / 2);
-  background: var(--app-ink);
-}
+nav button[aria-current] { background: var(--app-selected); color: var(--app-ink); font-weight: 600; }
 nav button:focus-visible { outline:2px solid var(--app-focus-border); outline-offset:-2px; }
 @media (hover: hover) { nav button:hover { background: var(--app-hover); } }
 /* An empty notices component may stay mounted for late governance updates. */

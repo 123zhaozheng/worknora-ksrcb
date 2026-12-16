@@ -52,7 +52,7 @@ const PROVIDERS: ProviderCase[] = [
   { ctor: 'newZhipuProvider()', id: 'zhipu', lobe: 'zhipu' },
 ]
 
-const LOBE_PATH = /^@lobehub\/icons-static-svg\/icons\/(\w+)\.svg$/
+const LOBE_PATH = /^@lobehub\/icons-static-svg\/icons\/([\w-]+)\.svg$/
 
 function dataIcon(label: string): string {
   return `data:image/svg+xml;base64,${Buffer.from(label, 'utf8').toString('base64')}`
@@ -69,7 +69,9 @@ function load(context: TestContext) {
       const match = LOBE_PATH.exec(path)
       assert.ok(match, `unexpected lobe import: ${path}`)
       const file = require.resolve(path)
-      assert.match(readFileSync(file, 'utf8'), /<svg/)
+      const svg = readFileSync(file, 'utf8')
+      assert.match(svg, /<svg [^>]*fill="currentColor"/, path)
+      assert.doesNotMatch(svg, /(?:fill|stroke)="(?!currentColor"|none")|gradient/i, path)
       return { __esModule: true, default: path }
     },
   )
@@ -131,7 +133,7 @@ test('builtin.go 的 31 个 provider 均有非兜底图标（generic 除外）',
     } else {
       assert.equal(row.id, 'generic')
       assert.match(html, /<svg/, 'generic provider renders the built-in generic fallback')
-      assert.doesNotMatch(html, /<img|openai\.svg|gpt/, 'generic + gpt-4 must not impersonate OpenAI')
+      assert.doesNotMatch(html, /<image|openai\.svg|gpt/, 'generic + gpt-4 must not impersonate OpenAI')
       assert.deepEqual(iconCalls, [], 'generic uses the built-in fallback, not a model-name lookup')
     }
   }
@@ -172,7 +174,7 @@ test('generic 与自定义连接禁止按模型名冒充原厂，后端图标兜
     iconCalls.length = 0
     const html = await render({ provider, model: 'openai/gpt-4' })
     assert.match(html, /<svg/, `${provider} + openai/gpt-4 falls back to the generic mark`)
-    assert.doesNotMatch(html, /<img|openai\.svg/, `${provider} must not borrow the OpenAI mark from the model name`)
+    assert.doesNotMatch(html, /<image|openai\.svg/, `${provider} must not borrow the OpenAI mark from the model name`)
     if (provider === 'generic') assert.deepEqual(iconCalls, [])
   }
 
@@ -211,5 +213,189 @@ test('可选 icon 属性用于后端卡片，lobe 品牌优先，非 data:image 
   assert.ok(rejected.includes(backendIcons.litellm), 'invalid explicit icon falls through to the catalog icon')
   const rejectedNoBackend = await render({ provider: 'overlay-missing', icon: 'https://evil.example/icon.svg' })
   assert.match(rejectedNoBackend, /<svg/)
-  assert.doesNotMatch(rejectedNoBackend, /<img|evil\.example/)
+  assert.doesNotMatch(rejectedNoBackend, /<image|evil\.example/)
+})
+
+test('family 模式按真实型号优先匹配模型家族，适配 generic/电信网关聚合', async context => {
+  const { render, iconCalls } = load(context)
+  const cases: Array<[string, string, string]> = [
+    ['generic', 'deepseek-v4.1-flash-new', 'deepseek'],
+    ['generic', 'Qwen/Qwen3-Rerank', 'qwen'],
+    ['generic', 'TEXT-EMBEDDING-V3', 'qwen'],
+    ['telecom-gateway', 'vendor/DeepSeek-V4.1-Flash-New', 'deepseek'],
+    ['generic', 'Pro/Qwen/QWEN3-RERANK', 'qwen'],
+    ['volcengine', 'deepseek-v4-1-flash-260910', 'deepseek'],
+    ['siliconflow', 'Pro/Qwen/Qwen3-Rerank', 'qwen'],
+  ]
+  for (const [provider, model, file] of cases) {
+    iconCalls.length = 0
+    const html = await render({ provider, model, family: true })
+    assert.ok(html.includes(`/icons/${file}.svg`), `${provider} + ${model} should render ${file}.svg`)
+    assert.equal((html.match(/<image\b/g) || []).length, 1, model)
+    assert.match(html, /<rect [^>]*fill="currentColor"/)
+    assert.match(html, /mask-type="alpha"/)
+    assert.doesNotMatch(html, /https?:\/\//, 'family marks stay local and never request a remote asset')
+    assert.deepEqual(iconCalls, [], 'family lookup should not query the provider catalog')
+  }
+})
+
+test('能力服务商的图标只按连接标识匹配，不把模型名当成服务商', async context => {
+  const { render, providerIcons } = load(context)
+  for (const id of ['ppio', 'vllm']) {
+    const html = await render({ provider: id.toUpperCase() })
+    assert.ok(html.includes('/icons/' + id + '.svg'))
+    assert.match(html, /fill="currentColor"/)
+    assert.equal(providerIcons.modelFamilyIcon(id + '-model'), undefined)
+    assert.equal(providerIcons.modelLobeIcon(id + '-model'), undefined)
+  }
+})
+
+test('目录镂空规则不影响所托管的模型；未知模型和未知网关使用不同的本地图形', async context => {
+  const { render } = load(context)
+  const logo = await render({ provider: 'gpustack', model: 'DeepSeek-V4.1', family: true })
+  assert.match(logo, /deepseek\.svg/)
+  assert.match(logo, /mask-type="alpha"/)
+  assert.doesNotMatch(logo, /class="cutout"/)
+  const model = await render({ provider: 'generic', family: true })
+  const gateway = await render({ provider: 'generic' })
+  assert.notEqual(model, gateway)
+  for (const html of [model, gateway]) {
+    assert.match(html, /focusable="false"/)
+    assert.match(html, /stroke="currentColor"/)
+    assert.doesNotMatch(html, /<image|<img/)
+  }
+})
+
+test('模型家族映射覆盖命名空间、大小写及常见聚合模型', async context => {
+  const { providerIcons } = load(context)
+  const cases: Array<[string, string]> = [
+    ['deepseek-ai/DeepSeek-V4.1-Flash-New', 'deepseek'],
+    ['Qwen/Qwen3-Embedding-8B', 'qwen'],
+    ['gpt-4o-mini', 'openai'],
+    ['qwq-plus', 'qwen'],
+    ['gemma-4-31b-it', 'gemma'],
+    ['ZhipuAI/GLM-4.6', 'zhipu'],
+    ['zai-org/chatglm3-6b', 'chatglm'],
+    ['moonshotai/Kimi-K2.6', 'kimi'],
+    ['x-ai/grok-4.6', 'grok'],
+    ['baai/bge-m3', 'baai'],
+    ['nvidia/llama-nemotron-rerank-vl-1b-v2', 'nvidia'],
+    ['MiniMaxAI/MiniMax-M2.5', 'minimax'],
+    ['cohere/command-r-plus', 'cohere'],
+    ['voyage-3-large', 'voyage'],
+    ['LongCat-Flash-Chat', 'longcat'],
+  ]
+  for (const [model, file] of cases) {
+    assert.equal(
+      providerIcons.modelFamilyIcon(model),
+      `@lobehub/icons-static-svg/icons/${file}.svg`,
+      `${model} should map to ${file}.svg`,
+    )
+  }
+  assert.equal(providerIcons.modelFamilyIcon(''), undefined)
+  assert.equal(providerIcons.modelFamilyIcon('vendor/'), undefined)
+  assert.equal(providerIcons.modelFamilyIcon('qwen/'), undefined)
+  assert.equal(providerIcons.modelLobeIcon(''), undefined)
+  assert.equal(providerIcons.modelLobeIcon('vendor/'), undefined)
+})
+
+test('text-embedding 型号精确区分通义与 OpenAI，不按通用前缀猜测厂商', async context => {
+  const { render, providerIcons } = load(context)
+
+  for (const model of ['text-embedding-v3', 'Text-Embedding-V3', 'dashscope/text-embedding-v3', 'text-embedding-v4']) {
+    const mark = providerIcons.modelFamilyIcon(model)
+    assert.equal(
+      mark,
+      '@lobehub/icons-static-svg/icons/qwen.svg',
+      `${model} should match the exact Tongyi text-embedding family`,
+    )
+  }
+
+  for (const model of ['text-embedding-3-small', 'openai/text-embedding-3-large', 'text-embedding-ada-002']) {
+    const mark = providerIcons.modelFamilyIcon(model)
+    assert.equal(
+      mark,
+      '@lobehub/icons-static-svg/icons/openai.svg',
+      `${model} should match OpenAI text-embedding`,
+    )
+  }
+
+  for (const model of [
+    'text-embedding-v9',
+    'text-embedding-3',
+    'text-embedding-3-custom',
+    'text-embedding-custom',
+    'text-embedding-v3-preview',
+    'embedding-v1',
+    'embedding-3',
+    'multimodal-embedding-v1',
+  ]) {
+    assert.equal(providerIcons.modelFamilyIcon(model), undefined, `${model} must stay unassigned`)
+  }
+
+  const tongyi = await render({ provider: 'generic', model: 'dashscope/text-embedding-v3', family: true })
+  assert.ok(tongyi.includes('/icons/qwen.svg'))
+  assert.match(tongyi, /fill="currentColor"/)
+  assert.doesNotMatch(tongyi, /<img |<span/)
+
+  const unknown = await render({ provider: 'generic', model: 'text-embedding-custom', family: true })
+  assert.match(unknown, /<svg/)
+  assert.match(unknown, /stroke="currentColor"/)
+  assert.doesNotMatch(unknown, /<image|\/icons\//)
+})
+
+test('family 模式优先于 provider，未知家族不猜测并保留中性或后端兜底', async context => {
+  const { render, backendIcons, iconCalls } = load(context)
+
+  const familyWins = await render({ provider: 'deepseek', model: 'qwen3-rerank', family: true })
+  assert.ok(familyWins.includes('/icons/qwen.svg'))
+  assert.ok(!familyWins.includes('/icons/deepseek.svg'))
+
+  iconCalls.length = 0
+  const genericUnknown = await render({ provider: 'generic', model: 'mystery-model-v1', family: true })
+  assert.match(genericUnknown, /<svg/)
+  assert.match(genericUnknown, /stroke="currentColor"/)
+  assert.doesNotMatch(genericUnknown, /<image|\/icons\//)
+  assert.deepEqual(iconCalls, [])
+
+  const ambiguousEmbedding = await render({ provider: 'generic', model: 'embedding-v1', family: true })
+  assert.match(ambiguousEmbedding, /<svg/)
+  assert.doesNotMatch(ambiguousEmbedding, /<image|\/icons\//)
+
+  // Default provider semantics stay strict: without the explicit family opt-in,
+  // a generic gateway never borrows a model-family logo from the model name.
+  iconCalls.length = 0
+  const genericDefault = await render({ provider: 'generic', model: 'deepseek-v4.1-flash-new' })
+  assert.match(genericDefault, /<svg/)
+  assert.doesNotMatch(genericDefault, /<image|deepseek\.svg/)
+  assert.deepEqual(iconCalls, [])
+
+  backendIcons['family-overlay'] = dataIcon('family-overlay')
+  iconCalls.length = 0
+  const overlay = await render({ provider: 'family-overlay', model: 'opaque-model', family: true })
+  assert.ok(overlay.includes(backendIcons['family-overlay']))
+  assert.deepEqual(iconCalls, ['family-overlay'])
+  assert.doesNotMatch(overlay, /openai\.svg/)
+})
+
+test('服务商与模型用 currentColor 绘制，保留目录图标的白色镂空', async context => {
+  const { render } = load(context)
+  for (const props of [
+    { provider: 'openai' },
+    { model: 'gpt-4o', family: true },
+    { model: 'qwen3-rerank', family: true },
+    { model: 'deepseek-chat', family: true },
+    { provider: 'runcrate' },
+  ]) {
+    const html = await render(props)
+    assert.match(html, /mask-type="alpha"/)
+    assert.match(html, /fill="currentColor"/)
+    assert.doesNotMatch(html, /-color\.svg|bank-brand--dark|<img /)
+  }
+  for (const provider of ['gpustack', 'litellm', 'pinecone', 'requesty', 'weknoracloud']) {
+    const html = await render({ provider })
+    assert.match(html, /mask-type="luminance"/)
+    assert.match(html, /fill="currentColor"/)
+    assert.match(html, /class="cutout"/)
+  }
 })

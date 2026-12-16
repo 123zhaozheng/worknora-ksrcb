@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
+import ModelTypeBadge from './ModelTypeBadge.vue'
 import { getModel, putModelCredentials, type ModelConfig } from '@/api/model'
 import {
   bankModelService,
@@ -106,12 +107,6 @@ const description = computed(() => t('modelSettings.service.params.description',
   connection: props.connection.display_name,
   model: modelLabel.value,
 }))
-const typeLabel = computed(() => {
-  if (type.value === 'KnowledgeQA') return t('modelSettings.service.common.types.qa')
-  if (type.value === 'Embedding') return t('modelSettings.service.common.types.embedding')
-  if (type.value === 'Rerank') return t('modelSettings.service.common.types.rerank')
-  return t('modelSettings.service.common.types.vision')
-})
 const apiKeyConfigured = computed(() => !!detail.value?.credentials?.api_key?.configured)
 const appSecretConfigured = computed(() => !!detail.value?.credentials?.app_secret?.configured)
 const apiKeyStatus = computed(() => apiKeyConfigured.value
@@ -586,7 +581,7 @@ onBeforeUnmount(() => {
             </label>
             <div class="field field--wide">
               <span>{{ $t('modelSettings.service.common.purpose') }}</span>
-              <div class="readonly">{{ typeLabel }}</div>
+              <ModelTypeBadge :type="type" />
               <small>{{ $t('modelSettings.service.common.purposeFixed') }}</small>
             </div>
           </div>
@@ -853,9 +848,13 @@ button:disabled {
   cursor: default;
 }
 input:focus-visible,
-textarea:focus-visible,
+textarea:focus-visible {
+  border-color: var(--app-focus-border);
+  box-shadow: var(--app-field-focus);
+  outline: none;
+}
 button:focus-visible {
-  outline: 2px solid var(--app-ink);
+  outline: 1px solid var(--app-focus-border);
   outline-offset: 2px;
 }
 .readonly {
