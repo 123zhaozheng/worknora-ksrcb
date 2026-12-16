@@ -115,7 +115,7 @@ function toggleLabel(name: string, enabled: boolean) {
         <span>{{ connections.length }}</span>
       </div>
       <label class="provider-search">
-        <t-icon name="search" size="16px" aria-hidden="true" />
+        <KxzIcon name="search" size="16px" aria-hidden="true" />
         <input v-model="query" type="search" autocomplete="off"
           :placeholder="$t('bankAdmin.modelService.providerList.search')"
           :aria-label="$t('bankAdmin.modelService.providerList.searchLabel')"
@@ -124,16 +124,16 @@ function toggleLabel(name: string, enabled: boolean) {
     </div>
 
     <div v-if="!connections.length && !providers.length" class="provider-list__empty">
-      <t-icon name="server" size="20px" aria-hidden="true" />
+      <KxzIcon name="server" size="20px" aria-hidden="true" />
       <strong>{{ $t('bankAdmin.modelService.providerList.empty') }}</strong>
       <span>{{ $t('bankAdmin.modelService.providerList.emptyHint') }}</span>
       <t-button size="small" variant="outline" theme="default" :disabled="disabled" @click="emit('add')">
-        <template #icon><t-icon name="add" /></template>{{ $t('bankAdmin.modelService.providerList.add') }}
+        <template #icon><KxzIcon name="add" /></template>{{ $t('bankAdmin.modelService.providerList.add') }}
       </t-button>
     </div>
 
     <div v-else-if="!filtered.length && !filteredProviders.length" class="provider-list__empty">
-      <t-icon name="search" size="20px" aria-hidden="true" />
+      <KxzIcon name="search" size="20px" aria-hidden="true" />
       <strong>{{ $t('bankAdmin.modelService.providerList.noMatch') }}</strong>
       <t-button variant="text" size="small" @click="query = ''">
         {{ $t('bankAdmin.modelService.providerList.clear') }}
@@ -141,9 +141,6 @@ function toggleLabel(name: string, enabled: boolean) {
     </div>
 
     <div v-else class="provider-list__scroll">
-      <p v-if="!connections.length" class="provider-list__hint">
-        {{ $t('bankAdmin.modelService.providerList.emptyHint') }}
-      </p>
       <section v-for="group in groups" :key="group.key" class="provider-group">
         <h4>{{ group.label }}<span>{{ group.items.length }}</span></h4>
         <ul>
@@ -156,7 +153,9 @@ function toggleLabel(name: string, enabled: boolean) {
                 <small>{{ hintOf(item) }}</small>
               </span>
             </button>
-            <t-switch size="small" :value="item.enabled" :loading="togglingIds.includes(item.id)"
+            <t-switch role="switch" :aria-checked="item.enabled"
+                :aria-disabled="disabled || !item.editable || togglingIds.includes(item.id)" :tabindex="disabled || !item.editable || togglingIds.includes(item.id) ? -1 : 0"
+                size="small" :value="item.enabled" :loading="togglingIds.includes(item.id)"
               :disabled="disabled || !item.editable || togglingIds.includes(item.id)"
               :aria-label="toggleLabel(nameOf(item), item.enabled)"
               :title="!item.editable
@@ -179,16 +178,13 @@ function toggleLabel(name: string, enabled: boolean) {
               @click="emit('add-provider', provider.value)">
               <BankModelIcon :provider="provider.value" :size="18" />
               <span>{{ providerLabel(provider) }}</span>
-              <t-icon name="add" size="14px" aria-hidden="true" />
+              <KxzIcon name="add" size="14px" aria-hidden="true" />
             </button>
           </li>
         </ul>
       </section>
     </div>
 
-    <t-button class="provider-list__add" block variant="outline" theme="default" :disabled="disabled" @click="emit('add')">
-      <template #icon><t-icon name="add" /></template>{{ $t('bankAdmin.modelService.providerList.add') }}
-    </t-button>
   </aside>
 </template>
 
@@ -203,8 +199,8 @@ function toggleLabel(name: string, enabled: boolean) {
   overflow: hidden;
   padding: var(--app-space-3);
   border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-xl);
-  background: var(--app-bg);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface);
   color: var(--app-ink);
 }
 .provider-list__head {
@@ -223,7 +219,6 @@ function toggleLabel(name: string, enabled: boolean) {
   min-width: 0;
   margin: 0;
   overflow: hidden;
-  font-family: var(--app-font-serif);
   font-size: var(--app-text-lg);
   font-weight: 600;
   text-overflow: ellipsis;
@@ -246,11 +241,11 @@ function toggleLabel(name: string, enabled: boolean) {
   padding: 0 var(--app-space-2);
   border: 1px solid var(--app-line);
   border-radius: var(--app-radius-md);
-  background: var(--app-surface);
-  color: var(--app-ink-3);
+  background: var(--app-bg);
+  color: var(--app-ink-2);
 }
 .provider-search:focus-within {
-  outline: 2px solid var(--app-ink);
+  outline: 2px solid var(--app-focus-border);
   outline-offset: 1px;
 }
 .provider-search input {
@@ -267,13 +262,6 @@ function toggleLabel(name: string, enabled: boolean) {
 .provider-search input::placeholder {
   color: var(--app-ink-3);
 }
-.provider-list__hint {
-  margin: 0;
-  overflow-wrap: anywhere;
-  color: var(--app-ink-2);
-  font-size: var(--app-text-sm);
-  line-height: 1.5;
-}
 .provider-list__scroll {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -282,6 +270,7 @@ function toggleLabel(name: string, enabled: boolean) {
   max-height: min(52vh, 480px);
   overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding-right: 2px;
 }
 .provider-group {
@@ -326,11 +315,13 @@ function toggleLabel(name: string, enabled: boolean) {
   padding: 2px 6px 2px 2px;
   border-radius: var(--app-radius-lg);
 }
-.provider-row:hover {
-  background: var(--app-hover);
-}
+@media (hover: hover) { .provider-row:hover { background: var(--app-hover); } }
 .provider-row.is-selected {
   background: var(--app-selected);
+  box-shadow: inset 2px 0 var(--app-focus-border);
+}
+.provider-row :deep(.t-switch.t-is-checked) {
+  background-color: var(--app-ink);
 }
 .provider-row__main {
   flex: 1 1 0;
@@ -350,7 +341,7 @@ function toggleLabel(name: string, enabled: boolean) {
 }
 .provider-row__main:focus-visible,
 .catalog-row:focus-visible {
-  outline: 2px solid var(--app-ink);
+  outline: 2px solid var(--app-focus-border);
   outline-offset: -2px;
 }
 .provider-row :deep(.t-switch) {
@@ -409,10 +400,7 @@ function toggleLabel(name: string, enabled: boolean) {
 .catalog-row :deep(.t-icon) {
   flex: none;
 }
-.catalog-row:hover:enabled {
-  background: var(--app-hover);
-  color: var(--app-ink);
-}
+@media (hover: hover) { .catalog-row:hover:enabled { background: var(--app-hover); color: var(--app-ink); } }
 .catalog-row:disabled {
   opacity: .5;
   cursor: default;
@@ -433,11 +421,15 @@ function toggleLabel(name: string, enabled: boolean) {
   font-size: var(--app-text-base);
   font-weight: 500;
 }
-.provider-list__add {
-  width: 100%;
-  min-height: var(--app-control-h);
+@media (min-width: 1060px) and (min-height: 690px) {
+  .provider-list { min-height: 0; max-height: 100%; }
+  .provider-list__scroll {
+    min-height: 0;
+    max-height: none;
+    align-content: start;
+  }
 }
-@container (max-width: 660px) {
+@container (max-width: 640px) {
   .provider-list__scroll {
     max-height: 280px;
   }
@@ -445,8 +437,7 @@ function toggleLabel(name: string, enabled: boolean) {
 @media (max-width: 720px) {
   .provider-search,
   .provider-row__main,
-  .catalog-row,
-  .provider-list__add {
+  .catalog-row {
     min-height: 44px;
   }
 }

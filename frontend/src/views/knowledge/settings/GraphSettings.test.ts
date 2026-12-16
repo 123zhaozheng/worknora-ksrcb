@@ -94,7 +94,7 @@ function fixture(t: TestContext, embedded: boolean) {
     embedded,
     'onUpdate:graphExtract': (value: unknown) => events.push(value),
   })
-  for (const name of ['t-button', 't-icon', 't-input', 't-option', 't-select', 't-switch', 't-textarea']) {
+  for (const name of ['t-button', 'KxzIcon', 't-input', 't-option', 't-select', 't-switch', 't-textarea']) {
     app.component(name, vue.defineComponent({
       inheritAttrs: false,
       setup: (_props, { attrs, slots }) => () => vue.h(name, attrs, slots.message?.() ?? slots.default?.()),

@@ -707,7 +707,7 @@ onBeforeUnmount(() => {
     <div class="fetch-panel">
       <section class="key-box">
         <p class="key-status">
-          <t-icon :name="connection.key_configured ? 'lock-on' : 'info-circle'" size="15px" aria-hidden="true" />
+          <KxzIcon :name="connection.key_configured ? 'lock-on' : 'info-circle'" size="15px" aria-hidden="true" />
           <span>
             {{ connection.key_configured
               ? $t('modelSettings.service.fetch.storedKey')
@@ -739,7 +739,7 @@ onBeforeUnmount(() => {
       <section v-if="mode === 'fetch'" class="tab-body" role="tabpanel">
         <div class="fetch-tools">
           <label class="search">
-            <t-icon name="search" size="15px" aria-hidden="true" />
+            <KxzIcon name="search" size="15px" aria-hidden="true" />
             <input v-model="query" type="search"
               :placeholder="$t('modelSettings.service.fetch.searchPlaceholder')"
               :aria-label="$t('modelSettings.service.fetch.searchPlaceholder')"
@@ -980,7 +980,7 @@ onBeforeUnmount(() => {
   background: var(--app-bg);
   color: var(--app-ink-2);
 }
-.search input { border: 0; padding: 0; min-height: 30px; background: transparent; }
+
 .list-tools { flex-wrap: wrap; color: var(--app-ink-2); }
 .list-tools > span { margin-right: auto; }
 .field { display: grid; gap: var(--app-space-1); min-width: 0; color: var(--app-ink-2); }
@@ -1000,6 +1000,9 @@ textarea {
   color: var(--app-ink);
   font: inherit;
 }
+.search input[type="search"] { border: 0; padding: 0; min-height: 30px; background: transparent; }
+.search input[type="search"]:focus-visible { outline: none; }
+.search:focus-within { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
 select { cursor: pointer; }
 input:disabled,
 select:disabled,

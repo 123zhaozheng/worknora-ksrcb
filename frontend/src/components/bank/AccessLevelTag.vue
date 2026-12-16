@@ -12,7 +12,7 @@ const icon = { search_only: 'search', read: 'browse', download: 'download', edit
 </script>
 <template>
   <t-tooltip :content="t(`bankSpace.levelHint.${level}`)" :disabled="!hint && level === summary[level]">
-    <StatusBadge class="access-level" :label="t(`bankSpace.level.${exact ? level : summary[level]}`)"
+    <StatusBadge class="access-level" kind="attribute" :label="t(`bankSpace.level.${exact ? level : summary[level]}`)"
       :icon="icon[level]" :aria-label="t(`bankSpace.levelHint.${level}`)" />
   </t-tooltip>
 </template>

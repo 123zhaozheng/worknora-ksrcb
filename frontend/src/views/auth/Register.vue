@@ -72,7 +72,14 @@ async function onSubmit(ctx: SubmitContext) {
   if (busy.value || !open.value) return
   if (ctx.validateResult !== true) {
     await nextTick()
-    formRef.value?.$el.querySelector<HTMLInputElement>('.t-form__controls.t-is-error input')?.focus({ preventScroll: true })
+    const input = formRef.value?.$el.querySelector<HTMLInputElement>('.t-form__controls.t-is-error input')
+    if (input) {
+      // Keep the label, input and message together, even after the keyboard resizes the viewport.
+      input.focus({ preventScroll: true })
+      const field = input.closest('.t-form__item') ?? input
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      field.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: reduced ? 'auto' : 'smooth' })
+    }
     return
   }
   busy.value = true; error.value = ''
@@ -98,37 +105,36 @@ async function onSubmit(ctx: SubmitContext) {
 </script>
 
 <template>
-  <main class="register-page">
-    <AuthBrandPanel class="register-page__brand" />
-    <section class="register-page__main" aria-labelledby="register-title">
-      <p class="register-login">{{ t('bankAdmin.register.haveAccount') }}<router-link to="/login">{{ t('bankAdmin.register.toLogin') }}</router-link></p>
-      <div class="register-card app-enter">
+  <main class="register-page auth-screen">
+    <section class="register-page__main auth-stack" aria-labelledby="register-title">
+      <div class="register-card auth-frame">
+        <AuthBrandPanel />
         <h1 id="register-title">{{ firstAdmin ? t('bankAdmin.register.titleFirstAdmin') : t('bankAdmin.register.title') }}</h1>
 
         <div v-if="checking && !options" class="register-state" role="status"><t-loading size="small" />{{ t('bankAdmin.register.checking') }}</div>
 
         <div v-else-if="failed" class="register-state register-state--block">
           <p>{{ t('bankAdmin.register.optionsFailed') }}</p>
-          <t-button variant="outline" @click="load"><template #icon><t-icon name="refresh" /></template>{{ t('bankAdmin.common.retry') }}</t-button>
+          <t-button variant="outline" @click="load"><template #icon><KxzIcon name="refresh" /></template>{{ t('bankAdmin.common.retry') }}</t-button>
         </div>
 
         <div v-else-if="stage === 'setup_locked'" class="register-notice" role="status">
-          <t-icon name="time" size="20px" aria-hidden="true" />
+          <KxzIcon name="time" size="20px" aria-hidden="true" />
           <div><strong>{{ t('bankAdmin.register.setupLocked') }}</strong><p>{{ t('bankAdmin.register.setupLockedDesc') }}</p></div>
         </div>
 
         <div v-else-if="!open" class="register-notice" role="status">
-          <t-icon name="info-circle" size="20px" aria-hidden="true" /><div><p>{{ t('bankAdmin.register.closed') }}</p></div>
+          <KxzIcon name="info-circle" size="20px" aria-hidden="true" /><div><p>{{ t('bankAdmin.register.closed') }}</p></div>
         </div>
 
         <div v-else-if="employee && !departments.length" class="register-state register-state--block">
           <p>{{ t('bankAdmin.register.noDepartments') }}</p>
-          <t-button variant="outline" :loading="checking" @click="load"><template #icon><t-icon name="refresh" /></template>{{ t('bankAdmin.register.reloadDepartments') }}</t-button>
+          <t-button variant="outline" :loading="checking" @click="load"><template #icon><KxzIcon name="refresh" /></template>{{ t('bankAdmin.register.reloadDepartments') }}</t-button>
         </div>
 
         <template v-else>
           <p v-if="firstAdmin" class="register-card__sub">{{ t('bankAdmin.register.subtitleFirstAdmin') }}</p>
-          <t-form ref="formRef" :data="form" :rules="rules" label-align="top" :required-mark="false" :colon="false" class="register-form" scroll-to-first-error="smooth" @submit="onSubmit">
+          <t-form ref="formRef" :data="form" :rules="rules" label-align="top" :required-mark="false" :colon="false" class="register-form" @submit="onSubmit">
             <t-form-item :label="t('bankAdmin.register.name')" name="name">
               <t-input v-model="form.name" :placeholder="t('bankAdmin.register.namePlaceholder')" autocomplete="name" :maxlength="50" />
             </t-form-item>
@@ -136,64 +142,54 @@ async function onSubmit(ctx: SubmitContext) {
               <t-input v-model="form.email" :placeholder="t('bankAdmin.register.emailPlaceholder')" autocomplete="email" :maxlength="255" />
             </t-form-item>
             <t-form-item v-if="employee" :label="t('bankAdmin.register.department')" name="department_id" class="register-form__dept">
-              <t-select v-model="form.department_id" :options="departmentOptions" filterable :placeholder="t('bankAdmin.register.departmentPlaceholder')" />
+              <t-select v-model="form.department_id" :options="departmentOptions" filterable :aria-label="t('bankAdmin.register.department')" :placeholder="t('bankAdmin.register.departmentPlaceholder')" />
             </t-form-item>
-            <Transition name="register-hint" mode="out-in">
-              <p v-if="hint" :key="hint" class="register-hint" role="status" aria-live="polite"><t-icon :name="picked ? 'user-checked' : 'info-circle'" size="14px" aria-hidden="true" />{{ hint }}</p>
-            </Transition>
+            <p v-if="hint" class="register-hint" role="status"><KxzIcon :name="picked ? 'user-checked' : 'info-circle'" size="14px" aria-hidden="true" />{{ hint }}</p>
             <t-form-item :label="t('bankAdmin.register.password')" name="password" :help="complex ? t('bankAdmin.register.passwordRuleComplex') : t('bankAdmin.register.passwordRuleSimple')">
               <t-input v-model="form.password" type="password" autocomplete="new-password" :maxlength="32" />
             </t-form-item>
             <t-form-item :label="t('bankAdmin.register.confirm')" name="confirm">
               <t-input v-model="form.confirm" type="password" autocomplete="new-password" :maxlength="32" />
             </t-form-item>
-            <p v-if="error" class="register-error" role="alert"><t-icon name="error-circle" size="16px" aria-hidden="true" />{{ error }}</p>
+            <p v-if="error" class="register-error" role="alert"><KxzIcon name="error-circle" size="16px" aria-hidden="true" />{{ error }}</p>
             <t-button type="submit" theme="primary" block size="large" class="register-submit" :loading="busy" :disabled="checking">{{ submitLabel }}</t-button>
           </t-form>
         </template>
+        <p class="auth-secondary-text">{{ t('bankAdmin.register.haveAccount') }}<router-link to="/login">{{ t('bankAdmin.register.toLogin') }}</router-link></p>
       </div>
-      <p class="register-help">{{ t('bankAdmin.register.help') }}</p>
+      <p v-if="!firstAdmin" class="auth-help-text">{{ t('bankAdmin.register.help') }}</p>
     </section>
   </main>
 </template>
 
+<style scoped src="./authFrame.css"></style>
 <style scoped>
-.register-page{box-sizing:border-box;display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);min-height:100vh;background:var(--app-bg);color:var(--app-ink)}
-.register-page__main{box-sizing:border-box;display:grid;grid-template-rows:40px minmax(0,1fr) auto;grid-template-areas:"top" "card" "foot";min-height:100vh;padding:var(--app-space-6) clamp(var(--app-space-8),4.4vw,calc(var(--app-space-10) * 2))}
-.register-card{grid-area:card;align-self:center;justify-self:center;box-sizing:border-box;width:min(100%,400px);padding:var(--app-space-6) 0}
-h1{margin:0;font-size:calc(var(--app-text-4xl) + var(--app-space-1));font-weight:600;line-height:1.25;letter-spacing:-.01em}
-.register-card__sub{margin:var(--app-space-2) 0 0;color:var(--app-ink-2);font-size:var(--app-text-base);line-height:22px}
-.register-form{margin-top:var(--app-space-6)}
-.register-form :deep(.t-form__item){margin-bottom:var(--app-space-4)}
-.register-form :deep(.t-form__controls > .t-input__extra){position:static;white-space:normal}
-.register-form :deep(.t-form__label){font-weight:500;color:var(--app-ink);padding-bottom:var(--app-space-1)}
-.register-form :deep(.t-input),.register-form :deep(.t-select .t-input){height:40px}
-.register-form :deep(.t-input__help),.register-form :deep(.t-form__help){color:var(--app-ink-3);font-size:var(--app-text-sm)}
-.register-hint{display:flex;align-items:center;gap:6px;margin:calc(-1 * var(--app-space-2)) 0 var(--app-space-4);color:var(--app-ink-2);font-size:var(--app-text-sm);line-height:18px}
-.register-hint .t-icon{flex:none;color:var(--app-ink-3)}
-.register-hint-enter-active,.register-hint-leave-active{transition:opacity var(--app-motion-fast) var(--app-ease-out),transform var(--app-motion-fast) var(--app-ease-out)}
-.register-hint-enter-from,.register-hint-leave-to{opacity:0;transform:translateY(-2px)}
-.register-error{display:flex;align-items:center;gap:var(--app-space-1);margin:0 0 var(--app-space-3);color:var(--td-error-color);font-size:var(--app-text-base)}
-.register-submit{margin-top:var(--app-space-4)}
-.register-login{grid-area:top;align-self:center;justify-self:end;margin:0;color:var(--app-ink-2);font-size:var(--app-text-base)}
-.register-help{grid-area:foot;justify-self:end;margin:0;color:var(--app-ink-3);font-size:var(--app-text-sm)}
-.register-login a{margin-left:var(--app-space-1);color:var(--app-ink);font-weight:500;text-decoration:underline;text-decoration-color:var(--app-line-strong);text-underline-offset:3px;transition:text-decoration-color var(--app-motion-fast) var(--app-ease-out)}
-.register-login a:hover{text-decoration-color:var(--app-ink)}
-.register-login a:focus-visible{outline:2px solid var(--td-brand-color);outline-offset:2px;border-radius:var(--app-radius-xs)}
-.register-state{display:flex;align-items:center;gap:var(--app-space-2);margin-top:var(--app-space-6);color:var(--app-ink-2)}
-.register-state--block{flex-direction:column;align-items:flex-start;gap:var(--app-space-3)}
-.register-state p{margin:0;line-height:22px}
-.register-notice{display:flex;gap:var(--app-space-3);margin-top:var(--app-space-6);padding:var(--app-space-4);border:1px solid var(--app-line);border-radius:var(--app-radius-lg);background:var(--app-surface);color:var(--app-ink-2)}
-.register-notice .t-icon{flex:none;color:var(--app-ink-2)}
-.register-notice strong{display:block;margin-bottom:var(--app-space-1);color:var(--app-ink);font-weight:600}
-.register-notice p{margin:0;line-height:22px}
-@media (max-width:768px){
-  .register-page{grid-template-columns:1fr;grid-template-rows:auto 1fr}
-  .register-page__main{min-height:0;grid-template-rows:auto auto auto;grid-template-areas:"card" "top" "foot";align-content:start;padding:var(--app-space-6) var(--app-space-4) var(--app-space-8)}
-  .register-card{align-self:start;width:100%;padding:0}
-  h1{font-size:var(--app-text-4xl)}
-  .register-login{justify-self:stretch;margin-top:var(--app-space-6);padding-top:var(--app-space-5);border-top:1px solid var(--app-line);text-align:center}
-  .register-help{justify-self:center;margin-top:var(--app-space-6);text-align:center}
-  .register-form :deep(.t-input),.register-form :deep(.t-select .t-input){height:44px}
+.register-card__sub { margin: var(--app-space-1) 0 0; color: var(--app-ink-2); font-size: var(--app-text-sm); line-height: 20px; }
+.register-form { margin-top: var(--app-space-4); }
+.register-form :deep(.t-form__item) { margin-bottom: var(--app-space-3); scroll-margin-block: var(--app-space-3); }
+.register-form :deep(.t-form__label) { font-weight: 500; color: var(--app-ink); padding-bottom: var(--app-space-1); }
+.register-form :deep(.t-input), .register-form :deep(.t-select .t-input) { height: 40px; }
+.register-form :deep(.t-form__controls > .t-input__extra) { position: static; white-space: normal; }
+.register-form :deep(.t-input__help), .register-form :deep(.t-form__help) { color: var(--app-ink-2); font-size: var(--app-text-sm); }
+.register-hint, .register-error, .register-state, .register-notice {
+  display: flex;
+  gap: var(--app-space-2);
+  align-items: flex-start;
+  margin: 0;
+  color: var(--app-ink-2);
+  font-size: var(--app-text-sm);
+  line-height: 20px;
+}
+.register-hint { margin-bottom: var(--app-space-3); }
+.register-hint .t-icon, .register-error .t-icon { flex: none; margin-top: 2px; }
+.register-error { color: var(--app-status-danger); }
+.register-submit { margin-top: var(--app-space-2); height: 40px; }
+.register-state, .register-notice { margin-top: var(--app-space-4); }
+.register-state--block { flex-direction: column; }
+.register-notice { background: var(--app-sidebar); border-radius: var(--app-radius-lg); padding: var(--app-space-3); }
+.register-notice strong { color: var(--app-ink); }
+.register-notice p, .register-state p { margin: 0; }
+@media (max-width:480px) {
+  .register-form :deep(.t-input), .register-form :deep(.t-select .t-input), .register-submit { height: 44px; }
 }
 </style>

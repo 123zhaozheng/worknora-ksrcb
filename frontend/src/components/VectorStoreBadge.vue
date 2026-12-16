@@ -1,6 +1,6 @@
 <template>
   <span :class="['vs-badge', `vs-badge-${effectiveSource}`, isUnavailable && 'vs-badge-warn']">
-    <t-icon :name="iconName" class="vs-badge-icon" />
+    <KxzIcon :name="iconName" class="vs-badge-icon" />
     <span class="vs-badge-name">{{ displayName }}</span>
     <span
       v-if="engineType && (effectiveSource === 'user' || effectiveSource === 'env')"

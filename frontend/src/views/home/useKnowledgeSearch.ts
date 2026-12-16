@@ -102,6 +102,7 @@ export function useKnowledgeSearch(invalidationKey?: () => unknown) {
   const keyword = computed(() => draft.value.trim())
   const libraries = shallowRef<Hit[]>([]), files = shallowRef<Hit[]>([])
   const scopeLibraries = shallowRef<LibrarySummary[]>([])
+  const emptyCatalog = ref(false)
   const searching = ref(false), loadingMore = ref(false), hasMore = ref(false)
   const failed = ref(false), docsUnavailable = ref(false)
   const index = new Map<Space, Promise<Map<string, LibrarySummary>>>()
@@ -142,6 +143,7 @@ export function useKnowledgeSearch(invalidationKey?: () => unknown) {
     libraries.value = []
     files.value = []
     scopeLibraries.value = []
+    emptyCatalog.value = false
     documentCursor = undefined
     libraryMatches = []
     libraryShown = 0
@@ -151,9 +153,11 @@ export function useKnowledgeSearch(invalidationKey?: () => unknown) {
 
   async function loadNavigation(selectedScope: Scope, signal: AbortSignal) {
     const items: LibrarySummary[] = []
+    let allSpacesEmpty = false
     if (selectedScope === 'all') {
       const result = await bankSpace.overview(signal)
       if (Array.isArray(result?.recent)) items.push(...result.recent)
+      allSpacesEmpty = spaces.every(space => result?.[space]?.total === 0)
     } else {
       const result = await bankSpace.libraries({
         space: selectedScope, page_size: 4, sort: 'updated',
@@ -168,7 +172,7 @@ export function useKnowledgeSearch(invalidationKey?: () => unknown) {
       recent.push(item)
       if (recent.length === 4) break
     }
-    return recent
+    return { recent, allSpacesEmpty }
   }
 
   async function searchLibraries(query: string, selectedScope: Scope) {
@@ -216,7 +220,8 @@ export function useKnowledgeSearch(invalidationKey?: () => unknown) {
       if (currentMode === 'ask') {
         const nav = await loadNavigation(sc, signal)
         if (!isCurrent(runId, signal)) return
-        libraries.value = nav.map(kb => ({ kb, title: kb.name }))
+        emptyCatalog.value = nav.allSpacesEmpty && !nav.recent.length
+        libraries.value = nav.recent.map(kb => ({ kb, title: kb.name }))
       } else if (currentMode === 'library') {
         const result = await searchLibraries(q, sc)
         if (!isCurrent(runId, signal)) return
@@ -301,6 +306,6 @@ export function useKnowledgeSearch(invalidationKey?: () => unknown) {
   onBeforeUnmount(dispose)
   return {
     visible, draft, keyword, mode, scope, searching, loadingMore, failed, docsUnavailable, hasMore,
-    libraries, files, scopeLibraries, run, loadMore, invalidate: dispose,
+    libraries, files, scopeLibraries, emptyCatalog, run, loadMore, invalidate: dispose,
   }
 }

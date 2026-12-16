@@ -11,7 +11,7 @@
           :aria-label="t('knowledgeEditor.activity.refresh')"
           @click="reload"
         >
-          <t-icon
+          <KxzIcon
             :name="loading ? 'loading' : 'refresh'"
             :class="{ 'sq-refresh-spin': loading }"
           />
@@ -20,7 +20,7 @@
           :label="t('assistant.actions.summarizeActivity', { count: entries.length })"
           :query="activityAssistantQuery" :disabled="loading" />
       </div>
-      <p class="section-desc">{{ t('knowledgeEditor.activity.description') }}</p>
+      <p v-if="entries.length" class="section-desc">{{ t('knowledgeEditor.activity.description') }}</p>
       <div v-if="hasActiveFilters" class="kb-activity-filter-bar">
         <span>{{ filterSummaryText }}</span>
         <button type="button" class="kb-activity-clear-filters" @click="clearFilters">
@@ -39,7 +39,14 @@
       </div>
 
       <div ref="scrollRoot" class="audit-scroll-area narrow-scrollbar kb-activity-branch">
-          <div class="data-table-shell audit-table-shell">
+          <div v-if="!entries.length && !error" class="kb-activity-empty" role="status">
+            <t-loading v-if="loading || !loadedOnce" size="small" />
+            <template v-else>
+              <KxzIcon name="history" size="32px" aria-hidden="true" />
+              <span>{{ emptyDescription }}</span>
+            </template>
+          </div>
+          <div v-if="entries.length" class="data-table-shell audit-table-shell">
             <t-table
               row-key="id"
               :data="entries"
@@ -47,7 +54,6 @@
               :filter-row="null"
               size="medium"
               hover
-              :loading="loading && !entries.length && !loadedOnce"
               @row-click="openDetail"
             >
               <template #action-title>
@@ -73,7 +79,7 @@
                             @click="selectActionFilter(item.value)"
                           >
                             <span class="kb-activity-filter-option-label">{{ item.label }}</span>
-                            <t-icon
+                            <KxzIcon
                               v-if="(action ?? '') === item.value"
                               name="check"
                               class="kb-activity-filter-option-check"
@@ -90,7 +96,7 @@
                       :aria-label="t('knowledgeEditor.activity.columns.action')"
                       @click.stop
                     >
-                      <t-icon name="filter" size="14px" />
+                      <KxzIcon name="filter" size="14px" />
                     </button>
                   </t-popup>
                 </div>
@@ -118,7 +124,7 @@
                             @click="selectOutcomeFilter(item.value)"
                           >
                             <span class="kb-activity-filter-option-label">{{ item.label }}</span>
-                            <t-icon
+                            <KxzIcon
                               v-if="(outcome ?? '') === item.value"
                               name="check"
                               class="kb-activity-filter-option-check"
@@ -135,14 +141,9 @@
                       :aria-label="t('knowledgeEditor.activity.columns.outcome')"
                       @click.stop
                     >
-                      <t-icon name="filter" size="14px" />
+                      <KxzIcon name="filter" size="14px" />
                     </button>
                   </t-popup>
-                </div>
-              </template>
-              <template #empty>
-                <div class="kb-activity-empty">
-                  <t-empty :description="emptyDescription" />
                 </div>
               </template>
               <template #created_at="{ row }">
@@ -335,13 +336,13 @@ const actionFilterList = computed(() => {
 })
 
 const columns = computed(() => [
-  { colKey: 'created_at', title: t('knowledgeEditor.activity.columns.time'), width: 116 },
+  { colKey: 'created_at', className: 'audit-cell-time', title: t('knowledgeEditor.activity.columns.time'), width: 116 },
   {
     colKey: 'action',
     title: 'action-title',
     width: 132,
   },
-  { colKey: 'target', title: t('knowledgeEditor.activity.columns.target'), minWidth: 180 },
+  { colKey: 'target', className: 'audit-cell-target', title: t('knowledgeEditor.activity.columns.target'), minWidth: 180 },
   { colKey: 'actor', title: t('knowledgeEditor.activity.columns.actor'), width: 132 },
   {
     colKey: 'outcome',
@@ -864,8 +865,10 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
-  padding: 24px 0;
+  gap: var(--app-space-3);
+  padding: var(--app-space-10) var(--app-space-4);
+  color: var(--app-ink-2);
+  text-align: center;
 }
 
 .kb-activity-clear-filters {
@@ -1152,8 +1155,8 @@ onUnmounted(() => {
     }
     :deep(.t-table tbody tr + tr) { border-top: 1px solid var(--app-line); }
     :deep(.t-table tbody td) { border: 0; padding: 0; min-width: 0; }
-    :deep(td:has(.audit-target)), :deep(td[colspan]) { grid-column: 1 / -1; }
-    :deep(td:has(.audit-time)) { grid-row: 3; grid-column: 2; }
+    :deep(td.audit-cell-target), :deep(td[colspan]) { grid-column: 1 / -1; }
+    :deep(td.audit-cell-time) { grid-row: 3; grid-column: 2; }
     :deep(td.t-align-center) { grid-row: 1; grid-column: 2; text-align: right; }
     .audit-time { flex-direction: row; align-items: center; gap: var(--app-space-1); }
   }

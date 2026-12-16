@@ -1,9 +1,9 @@
 <template>
   <div class="wk-empty-state" :class="{ 'wk-empty-state--compact': compact }">
-    <div v-if="$slots.icon || icon || image" class="wk-empty-state__icon">
+    <div v-if="$slots.icon || icon || image" class="wk-empty-state__icon" aria-hidden="true">
       <slot name="icon">
         <img v-if="image" :src="image" alt="" aria-hidden="true" />
-        <t-icon v-else :name="icon" />
+        <KxzIcon v-else :name="icon" />
       </slot>
     </div>
     <div class="wk-empty-state__title">{{ title }}</div>
@@ -19,7 +19,7 @@
 <script setup lang="ts">
 /**
  * 统一的空状态：图标 / 标题 / 描述 / 操作区。
- * 列表页用 `icon`（TDesign 图标名），需要插图时用 `image`；`compact` 用于抽屉、卡片等小容器。
+ * 列表页用 `icon`（本地图标名），需要插图时用 `image`；`compact` 用于抽屉、卡片等小容器。
  */
 withDefaults(
   defineProps<{
@@ -36,62 +36,41 @@ withDefaults(
 <style lang="less" scoped>
 .wk-empty-state {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--app-space-2);
+  min-inline-size: 0;
+  padding: var(--app-space-8) var(--app-space-4);
   text-align: center;
-  padding:var(--app-space-10) var(--app-space-5);
-
-  &--compact {
-    padding:var(--app-space-8) var(--app-space-4);
-  }
+  overflow-wrap: anywhere;
 }
+.wk-empty-state--compact { padding: var(--app-space-5) var(--app-space-3); }
 
 .wk-empty-state__icon {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 64px;
-  height: 64px;
-  margin-bottom:var(--app-space-4);
-  border-radius: 50%;
-  background: var(--td-bg-color-secondarycontainer);
-  color: var(--td-text-color-placeholder);
-  font-size: 30px;
-
-  img {
-    width: 40px;
-    height: 40px;
-  }
-
-  .wk-empty-state--compact & {
-    width: 48px;
-    height: 48px;
-    margin-bottom:var(--app-space-3);
-    font-size: 22px;
-  }
+  display: grid;
+  place-items: center;
+  inline-size: var(--app-space-10);
+  block-size: var(--app-space-10);
+  color: var(--app-ink-2);
+  font-size: calc(var(--app-space-8) + var(--app-space-2));
+  img { width: 100%; height: 100%; object-fit: contain; }
 }
-
 .wk-empty-state__title {
-  color: var(--td-text-color-primary);
-  font-size: var(--app-text-lg);
-  font-weight: 600;
-  line-height: 22px;
+  color: var(--app-ink);
+  font: 600 var(--app-text-label)/1.47 var(--app-font-family);
 }
-
 .wk-empty-state__desc {
-  margin-top:var(--app-space-2);
-  max-width: 360px;
-  color: var(--td-text-color-secondary);
-  font-size: var(--app-text-md);
-  line-height: 20px;
+  max-inline-size: 34ch;
+  color: var(--app-ink-2);
+  font: 400 var(--app-text-sm)/1.54 var(--app-font-family);
 }
-
 .wk-empty-state__actions {
   display: flex;
   align-items: center;
-  gap:var(--app-space-3);
-  margin-top:var(--app-space-5);
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  margin-top: var(--app-space-2);
 }
 </style>

@@ -18,7 +18,10 @@ function dismiss() {
   visible.value = false
 }
 function onFocus(event: FocusEvent) {
-  if ((event.currentTarget as HTMLButtonElement).matches(':focus-visible')) visible.value = true
+  if ((event.currentTarget as HTMLButtonElement).matches(':focus-visible')) {
+    dismissed = false
+    visible.value = true
+  }
 }
 </script>
 
@@ -27,7 +30,7 @@ function onFocus(event: FocusEvent) {
     :overlay-inner-style="{ whiteSpace: 'pre-line' }" :delay="150" @visible-change="visible = $event && !dismissed">
     <button type="button" class="app-icon-button" :aria-label="label" v-bind="$attrs"
       @mouseenter="dismissed = false" @focus="onFocus" @blur="dismiss" @keydown.esc="dismiss" @click="dismiss">
-      <t-icon :name="icon" :size="size" aria-hidden="true" />
+      <KxzIcon :name="icon" :size="size" aria-hidden="true" />
       <slot />
     </button>
   </t-tooltip>
@@ -41,8 +44,8 @@ function onFocus(event: FocusEvent) {
   justify-content: center;
   gap: var(--app-space-1);
   box-sizing: border-box;
-  min-width: var(--app-icon-button-width, var(--app-icon-button, 26px));
-  height: var(--app-icon-button-height, var(--app-icon-button, 26px));
+  min-width: var(--app-icon-button-width, var(--app-icon-button, var(--app-control-h)));
+  height: var(--app-icon-button-height, var(--app-icon-button, var(--app-control-h)));
   padding: 0;
   border: 0;
   border-radius: var(--app-radius-md);
@@ -50,12 +53,15 @@ function onFocus(event: FocusEvent) {
   color: var(--app-ink-2);
   background: transparent;
   cursor: pointer;
-  transition: background-color var(--app-motion-fast), color var(--app-motion-fast), box-shadow var(--app-motion-fast);
+  -webkit-tap-highlight-color: transparent;
 
-  &:where(:hover:enabled) { color: var(--app-ink); background: var(--app-hover); }
+  @media (hover:hover) {
+    &:where(:hover:enabled) { color: var(--app-ink); background: var(--app-hover); }
+  }
+  &:active:enabled { background: var(--app-active); }
   &:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: -2px; }
   &:disabled { opacity: .5; cursor: not-allowed; }
-  &.active, &[aria-current] { color: var(--app-ink); background: var(--app-selected); }
+  &.active, &[aria-current]:not([aria-current="false"]) { color: var(--app-ink); background: var(--app-selected); }
   &[aria-pressed="true"] {
     color: var(--app-ink);
     background: var(--app-selected);
@@ -65,7 +71,6 @@ function onFocus(event: FocusEvent) {
     box-shadow: var(--app-elev-1), 0 0 0 1px var(--app-line-strong);
   }
   &.has-warning {
-    color: var(--app-status-danger);
     &::after {
       content: '';
       position: absolute;

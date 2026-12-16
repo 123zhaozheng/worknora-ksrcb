@@ -236,7 +236,7 @@ onBeforeUnmount(() => {
       <header class="panel-header">
         <span class="panel-badge" :class="`is-${badge.tone}`" aria-hidden="true">
           <ProgressRing v-if="badge.ring !== null" class="panel-badge-ring" :value="badge.ring" :size="36" :stroke="2.5" />
-          <t-icon :name="badge.icon" />
+          <KxzIcon :name="badge.icon" />
         </span>
         <div class="panel-heading">
           <div class="panel-title" aria-live="polite">{{ headline }}</div>
@@ -251,7 +251,7 @@ onBeforeUnmount(() => {
             :aria-expanded="!collapsed"
             @click="store.toggleCollapsed()"
           >
-            <template #icon><t-icon :name="collapsed ? 'chevron-up' : 'chevron-down'" /></template>
+            <template #icon><KxzIcon :name="collapsed ? 'chevron-up' : 'chevron-down'" /></template>
           </t-button>
           <t-popconfirm
             v-if="isUploading"
@@ -264,7 +264,7 @@ onBeforeUnmount(() => {
             @confirm="store.dismiss()"
           >
             <t-button variant="text" shape="square" size="small" :aria-label="t('uploadTasks.close')">
-              <template #icon><t-icon name="close" /></template>
+              <template #icon><KxzIcon name="close" /></template>
             </t-button>
           </t-popconfirm>
           <t-button
@@ -275,7 +275,7 @@ onBeforeUnmount(() => {
             :aria-label="t('uploadTasks.close')"
             @click="store.dismiss()"
           >
-            <template #icon><t-icon name="close" /></template>
+            <template #icon><KxzIcon name="close" /></template>
           </t-button>
         </div>
       </header>
@@ -302,7 +302,7 @@ onBeforeUnmount(() => {
 
       <div v-if="!collapsed" class="panel-body">
         <p v-if="hint" class="panel-hint" :class="`is-${summary.stage}`">
-          <t-icon :name="hint.icon" />
+          <KxzIcon :name="hint.icon" />
           <span>{{ hint.text }}</span>
         </p>
 
@@ -356,7 +356,7 @@ onBeforeUnmount(() => {
             size="small"
             @click="store.retryFailed()"
           >
-            <template #icon><t-icon name="refresh" /></template>
+            <template #icon><KxzIcon name="refresh" /></template>
             {{ t('uploadTasks.retryFailed', { count: summary.retryable }) }}
           </t-button>
         </footer>
@@ -422,12 +422,12 @@ onBeforeUnmount(() => {
 
   &.is-brand,
   &.is-success {
-    background: color-mix(in srgb, var(--td-brand-color) 10%, transparent);
+    background: var(--app-selected);
     color: var(--td-brand-color);
   }
 
   &.is-warning {
-    background: color-mix(in srgb, var(--td-warning-color) 12%, transparent);
+    background: var(--app-status-pending-bg);
     color: var(--td-warning-color);
   }
 
@@ -497,11 +497,11 @@ onBeforeUnmount(() => {
 
   // Uploaded or uploading but not yet searchable: a moving sheen says "working".
   &.is-active {
-    background-color: color-mix(in srgb, var(--td-brand-color) 32%, transparent);
+    background-color: rgba(var(--app-ink-rgb), .32);
     background-image: linear-gradient(
       90deg,
       transparent 0%,
-      color-mix(in srgb, var(--td-brand-color) 38%, transparent) 50%,
+      rgba(var(--app-ink-rgb), .38) 50%,
       transparent 100%
     );
     background-size: 200% 100%;
@@ -561,7 +561,7 @@ onBeforeUnmount(() => {
   }
 
   .is-active i {
-    background: color-mix(in srgb, var(--td-brand-color) 45%, transparent);
+    background: rgba(var(--app-ink-rgb), .45);
   }
 
   .is-waiting i {
@@ -606,7 +606,7 @@ onBeforeUnmount(() => {
   }
 
   &.is-parsing {
-    background: color-mix(in srgb, var(--td-brand-color) 8%, transparent);
+    background: var(--app-sidebar);
 
     .t-icon {
       color: var(--td-brand-color);

@@ -15,7 +15,7 @@
 
         <div ref="cardRef" class="guide__card" :class="{ 'guide__card--center': !hole }" :style="cardStyle">
           <button type="button" class="guide__close" :aria-label="t(`${labelsPrefix}.skip`)" @click="dismiss">
-            <t-icon name="close" size="18px" />
+            <KxzIcon name="close" size="18px" />
           </button>
 
           <div class="guide__progress">
@@ -443,7 +443,7 @@ defineExpose({ open, close })
   box-sizing: border-box;
   pointer-events: none;
   border: 2px solid var(--td-brand-color);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--td-brand-color) 18%, transparent);
+  box-shadow: 0 0 0 4px rgba(var(--app-ink-rgb), 0.18);
   transition:
     top 0.28s cubic-bezier(0.4, 0, 0.2, 1),
     left 0.28s cubic-bezier(0.4, 0, 0.2, 1),
@@ -516,7 +516,7 @@ defineExpose({ open, close })
   }
 
   &.is-done {
-    background: color-mix(in srgb, var(--td-brand-color) 40%, transparent);
+    background: rgba(var(--app-ink-rgb), 0.4);
   }
 }
 

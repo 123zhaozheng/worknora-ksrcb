@@ -13,7 +13,7 @@
         :aria-label="t('system.globalSettings.audit.refresh')"
         @click="reloadAuditLog"
       >
-        <t-icon
+        <KxzIcon
           :name="auditLoading ? 'loading' : 'refresh'"
           :class="{ 'rq-refresh-spin': auditLoading }"
         />
@@ -31,14 +31,12 @@
         </t-alert>
       </div>
 
-      <div
-        v-else-if="!auditLoading && auditEntries.length === 0"
-        class="audit-page-branch audit-page-branch--empty"
-      >
-        <t-empty :description="t('system.globalSettings.audit.empty')" />
+      <div v-else-if="!auditEntries.length" class="audit-page-branch audit-page-branch--empty" role="status">
+        <t-loading v-if="auditLoading" :text="t('system.globalSettings.audit.loading')" />
+        <EmptyState v-else icon="file-paste" :title="t('system.globalSettings.audit.empty')" />
       </div>
 
-      <div v-else class="audit-scroll-area narrow-scrollbar audit-page-branch" ref="auditScrollRoot">
+      <div v-else class="audit-scroll-area narrow-scrollbar" ref="auditScrollRoot">
         <div class="data-table-shell audit-table-shell">
           <t-table
             row-key="id"
@@ -49,14 +47,14 @@
             @row-click="openAuditDetail"
           >
             <template #created_at="{ row }">
-              <div class="audit-time">
+              <button type="button" class="audit-time" @click.stop="openAuditDetail({ row })">
                 <span class="audit-time-date">{{ formatAuditDatePart(row.created_at) }}</span>
                 <span class="audit-time-clock">{{ formatAuditTimePart(row.created_at) }}</span>
-              </div>
+              </button>
             </template>
             <template #actor="{ row }">
               <div class="audit-actor">
-                <span class="audit-actor-name">
+                <span class="audit-actor-name" :title="row.actor_user_id ? auditActorLabel(row.actor_user_id) : undefined">
                   {{ row.actor_user_id ? auditActorLabel(row.actor_user_id) :
                     t('system.globalSettings.audit.systemActor') }}
                 </span>
@@ -66,21 +64,19 @@
               </div>
             </template>
             <template #action="{ row }">
-              <t-tag :theme="auditActionTheme(row.action)" size="small" variant="light-outline">
-                {{ formatAuditAction(row.action) }}
-              </t-tag>
+              <span class="audit-action">{{ formatAuditAction(row.action) }}</span>
             </template>
             <template #target="{ row }">
               <div class="audit-target">
-                <span v-if="auditTargetKey(row)" class="audit-target-key">{{ auditTargetKey(row) }}</span>
-                <span v-if="auditTargetDiff(row)" class="audit-target-diff">{{ auditTargetDiff(row) }}</span>
+                <span v-if="auditTargetKey(row)" class="audit-target-key" :title="auditTargetKey(row)">{{ auditTargetKey(row) }}</span>
+                <span v-if="auditTargetDiff(row)" class="audit-target-diff" :title="auditTargetDiff(row)">{{ auditTargetDiff(row) }}</span>
                 <span v-else-if="!auditTargetKey(row)" class="audit-target-empty">—</span>
               </div>
             </template>
             <template #outcome="{ row }">
-              <t-tag :theme="auditOutcomeTheme(row.outcome)" size="small" variant="light">
-                {{ t('system.globalSettings.audit.outcome.' + row.outcome) }}
-              </t-tag>
+              <span class="audit-outcome" :data-tone="auditOutcomeTheme(row.outcome)">
+                {{ auditOutcomeLabel(row.outcome) }}
+              </span>
             </template>
           </t-table>
         </div>
@@ -159,12 +155,10 @@
           </dl>
         </section>
 
-        <section class="setting-drawer__section">
-          <h4 class="setting-drawer__section-title">
-            {{ t('system.globalSettings.audit.expanded.details') }}
-          </h4>
+        <details v-if="selectedAuditEntry.details" :key="selectedAuditEntry.id" class="setting-drawer__section">
+          <summary class="audit-raw-summary">{{ t('system.globalSettings.audit.expanded.details') }}</summary>
           <pre class="audit-detail-json mono">{{ auditDetailsJSON(selectedAuditEntry) }}</pre>
-        </section>
+        </details>
       </template>
     </SettingDrawer>
   </div>
@@ -179,6 +173,7 @@ import {
   type AuditLog,
   type AuditOutcome,
 } from '@/api/system'
+import EmptyState from '@/components/EmptyState.vue'
 import SettingDrawer from '@/components/settings/SettingDrawer.vue'
 import { AUDIT_ACTION_I18N_ROOTS } from '@/i18n/auditActionRegistry'
 import { auditActionLabel } from '@/i18n/auditActionLabel'
@@ -208,15 +203,14 @@ const auditDetailVisible = ref(false)
 const selectedAuditEntry = ref<AuditLog | null>(null)
 
 const auditColumns = computed(() => [
-  { colKey: 'created_at', title: t('system.globalSettings.audit.columns.time'), width: 120 },
-  { colKey: 'actor', title: t('system.globalSettings.audit.columns.actor'), width: 180 },
-  { colKey: 'action', title: t('system.globalSettings.audit.columns.action'), width: 150 },
+  { colKey: 'created_at', title: t('system.globalSettings.audit.columns.time'), width: '16%' },
+  { colKey: 'actor', title: t('system.globalSettings.audit.columns.actor'), width: '20%' },
+  { colKey: 'action', title: t('system.globalSettings.audit.columns.action'), width: '19%' },
   {
     colKey: 'target',
     title: t('system.globalSettings.audit.columns.target'),
-    minWidth: 240,
   },
-  { colKey: 'outcome', title: t('system.globalSettings.audit.columns.outcome'), width: 80, align: 'center' as const },
+  { colKey: 'outcome', title: t('system.globalSettings.audit.columns.outcome'), width: 112, minWidth: 96, align: 'center' as const },
 ])
 
 function formatAuditDatePart(s: string | undefined): string {
@@ -246,31 +240,21 @@ function formatAuditTimePart(s: string | undefined): string {
   }
 }
 
-function auditActionTheme(
-  action: AuditAction,
-): 'success' | 'warning' | 'danger' | 'primary' | 'default' {
-  switch (action) {
-    case 'system.admin_promoted':
-      return 'success'
-    case 'system.admin_revoked':
-    case 'system.setting_changed':
-    case 'system.queue_task_retried':
-    case 'system.queue_task_run_now':
-      return 'warning'
-    case 'system.user_password_reset':
-    case 'system.queue_task_deleted':
-    case 'system.queue_task_cancelled':
-    case 'system.queue_archived_purged':
-      return 'danger'
-    case 'rbac.access_denied':
-      return 'danger'
-    default:
-      return 'default'
-  }
+
+// Treat the wire value as untrusted: don't let it address arbitrary i18n paths.
+const knownOutcomes = new Set<AuditOutcome>(['success', 'denied', 'accepted', 'failed', 'partial', 'canceled'])
+function auditOutcomeKey(outcome: AuditOutcome): string | null {
+  const key = 'system.globalSettings.audit.outcome.' + outcome
+  return knownOutcomes.has(outcome) && te(key) ? key : null
 }
 
-function auditOutcomeTheme(o: AuditOutcome): 'success' | 'danger' | 'default' {
-  if (o === 'denied') return 'danger'
+function auditOutcomeLabel(outcome: AuditOutcome): string {
+  return t(auditOutcomeKey(outcome) ?? 'system.globalSettings.audit.unknownOutcome')
+}
+
+function auditOutcomeTheme(o: AuditOutcome): 'success' | 'danger' | 'warning' | 'default' {
+  if (o === 'denied' || o === 'failed') return 'danger'
+  if (o === 'partial' || o === 'accepted') return 'warning'
   if (o === 'success') return 'success'
   return 'default'
 }
@@ -377,23 +361,21 @@ function auditTargetDiff(row: AuditLog): string {
 }
 
 const SETTING_DIFF_MAX_LEN = 80
-function formatSettingDiff(details: Record<string, unknown>): string {
-  const fmt = (v: unknown): string => {
-    if (v === null || v === undefined) {
-      return t('system.globalSettings.audit.target.valueNull')
-    }
-    if (typeof v === 'string') return v
-    if (typeof v === 'number' || typeof v === 'boolean') return String(v)
-    try {
-      return JSON.stringify(v)
-    } catch {
-      return String(v)
-    }
+function settingValue(v: unknown): string {
+  if (v == null) return t('system.globalSettings.audit.target.valueNull')
+  if (typeof v === 'string') return v
+  try {
+    return JSON.stringify(v)
+  } catch {
+    return String(v)
   }
+}
+
+function formatSettingDiff(details: Record<string, unknown>): string {
   const truncate = (s: string): string =>
     s.length > SETTING_DIFF_MAX_LEN ? s.slice(0, SETTING_DIFF_MAX_LEN - 1) + '…' : s
-  const oldStr = truncate(fmt(details.old_value))
-  const newStr = truncate(fmt(details.new_value))
+  const oldStr = truncate(settingValue(details.old_value))
+  const newStr = truncate(settingValue(details.new_value))
   if (oldStr === newStr) return ''
   return `${oldStr} → ${newStr}`
 }
@@ -433,9 +415,17 @@ function auditSummaryFields(row: AuditLog): AuditDetailField[] {
     {
       key: 'outcome',
       label: t('system.globalSettings.audit.columns.outcome'),
-      value: t('system.globalSettings.audit.outcome.' + row.outcome),
+      value: auditOutcomeLabel(row.outcome),
     },
   ]
+
+  if (!auditOutcomeKey(row.outcome)) {
+    fields.push({
+      key: 'rawOutcome',
+      label: t('system.globalSettings.audit.drawer.rawOutcome'),
+      value: row.outcome || '—',
+    })
+  }
 
   const targetKey = auditTargetKey(row)
   if (targetKey) {
@@ -444,6 +434,15 @@ function auditSummaryFields(row: AuditLog): AuditDetailField[] {
       label: t('system.globalSettings.audit.columns.target'),
       value: targetKey,
     })
+  }
+
+  const details = auditDetailsObject(row)
+  if (row.action === 'system.setting_changed' && details && 'old_value' in details && 'new_value' in details) {
+    fields.push(
+      { key: 'oldValue', label: t('system.globalSettings.audit.drawer.oldValue'), value: settingValue(details.old_value) },
+      { key: 'newValue', label: t('system.globalSettings.audit.drawer.newValue'), value: settingValue(details.new_value) },
+    )
+    return fields
   }
 
   const diff = auditTargetDiff(row)
@@ -639,7 +638,7 @@ onUnmounted(() => {
 
 .audit-page-header h2 {
   margin: 0 0 8px;
-  font-size: var(--app-text-3xl);
+  font-size: var(--app-page-title);
   font-weight: 600;
   color: var(--td-text-color-primary);
 }
@@ -649,8 +648,8 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 20px;
-  height: 20px;
+  width: 32px;
+  height: 32px;
   padding: 0;
   border: none;
   border-radius: var(--app-radius-sm);
@@ -668,6 +667,10 @@ onUnmounted(() => {
     background: var(--td-bg-color-secondarycontainer);
   }
 
+  &:focus-visible {
+    outline: 2px solid var(--app-focus-border);
+    outline-offset: 2px;
+  }
   &:active:not(:disabled) {
     background: var(--td-bg-color-secondarycontainer);
   }
@@ -703,15 +706,17 @@ onUnmounted(() => {
 .audit-page-branch--empty {
   justify-content: center;
   align-items: center;
-  min-height: 280px;
+  flex: none;
+  padding-top: var(--app-space-6);
+  min-height: 140px;
 }
 
 .audit-scroll-area {
   flex: 1 1 auto;
   min-height: 0;
   max-height: calc(100vh - 260px);
-  overflow-x: hidden;
   overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .audit-load-sentinel {
@@ -741,9 +746,20 @@ onUnmounted(() => {
 .audit-time {
   display: flex;
   flex-direction: column;
+  align-items: flex-start;
   gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
   line-height: 1.3;
+  text-align: start;
+  cursor: pointer;
 
+  &:focus-visible {
+    outline: 2px solid var(--app-focus-border);
+    outline-offset: 2px;
+  }
   .audit-time-date {
     font-size: var(--app-text-sm);
     color: var(--td-text-color-secondary);
@@ -791,7 +807,9 @@ onUnmounted(() => {
     font-size: var(--app-text-md);
     font-weight: 500;
     color: var(--td-text-color-primary);
-    word-break: break-all;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     font-family: var(--td-font-family-mono);
   }
 
@@ -799,7 +817,9 @@ onUnmounted(() => {
     font-size: var(--app-text-sm);
     color: var(--td-text-color-secondary);
     font-family: var(--td-font-family-mono);
-    word-break: break-all;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
     line-height: 1.4;
   }
 
@@ -839,6 +859,14 @@ onUnmounted(() => {
   }
 }
 
+.audit-raw-summary {
+  color: var(--app-ink-2);
+  padding-block: var(--app-space-2);
+  cursor: pointer;
+  font-size: var(--app-text-sm);
+  &:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
+}
+
 .audit-detail-json {
   margin: 0;
   padding: 12px 14px;
@@ -872,8 +900,10 @@ onUnmounted(() => {
 
   &:deep(.t-table td),
   &:deep(.t-table th) {
-    padding-top: 14px;
-    padding-bottom: 14px;
+    padding: 8px 12px;
+    height: 40px;
+    box-sizing: border-box;
+    overflow-wrap: anywhere;
     vertical-align: middle;
   }
 }
@@ -893,5 +923,53 @@ onUnmounted(() => {
   &:deep(.t-table tbody tr:hover > td) {
     background-color: var(--td-bg-color-container-hover);
   }
+}
+
+.audit-action {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: var(--app-radius-xs);
+  background: var(--app-sidebar);
+  color: var(--app-ink-2);
+  font-size: var(--app-text-xs);
+}
+.audit-outcome {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
+  padding: 0 8px;
+  border-radius: var(--app-radius-pill);
+  background: var(--app-sidebar);
+  color: var(--app-ink-2);
+  font-size: var(--app-text-xs);
+  line-height: 1.5;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+}
+.audit-outcome::before { flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ""; }
+.audit-outcome[data-tone="success"] { color: var(--app-ink); background: var(--app-sidebar); }
+.audit-outcome[data-tone="danger"] { color: var(--app-status-danger); background: var(--app-status-danger-bg); }
+.audit-outcome[data-tone="warning"] { color: var(--app-status-pending); background: var(--app-status-pending-bg); }
+.audit-table-shell :deep(table) { width: 100%; table-layout: fixed; }
+.system-audit-log { container: audit-log / inline-size; }
+@container audit-log (max-width: 640px) {
+  .audit-table-shell :deep(thead), .audit-table-shell :deep(colgroup) { display: none; }
+  .audit-table-shell :deep(table), .audit-table-shell :deep(tbody) { display: block; }
+  .audit-table-shell :deep(tbody tr) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(96px, auto);
+    align-items: center;
+    gap: 8px;
+    padding: 12px;
+    border-bottom: 1px solid var(--app-line);
+  }
+  .audit-table-shell :deep(.t-table td) { min-width: 0; height: auto; padding: 0; border-bottom: 0; text-align: left; }
+  .audit-table-shell :deep(td:nth-child(2)) { text-align: end; }
+  .audit-table-shell :deep(td:nth-child(4)) { grid-column: 1 / -1; grid-row: 3; }
+  .audit-table-shell :deep(td:nth-child(5)) { grid-column: 2; grid-row: 2; text-align: end; }
+  .audit-time { min-height: 44px; justify-content: center; }
+  .rq-refresh { width: 44px; height: 44px; }
 }
 </style>

@@ -62,7 +62,7 @@
                 :content="t('knowledgeEditor.wikiBrowser.revertConfirm', { ver: selectedRevision.version })"
                 @confirm="doRevert">
                 <t-button size="small" variant="text" theme="warning" :loading="reverting">
-                  <template #icon><t-icon name="rollback" /></template>
+                  <template #icon><KxzIcon name="rollback" /></template>
                   {{ t('knowledgeEditor.wikiBrowser.revertBtn') }}
                 </t-button>
               </t-popconfirm>
@@ -829,7 +829,7 @@ function formatShortTime(iso?: string): string {
 }
 
 .wiki-rev-diff-line--add {
-  background: color-mix(in srgb, var(--td-brand-color) 8%, transparent);
+  background: var(--app-selected);
   color: var(--td-text-color-primary);
 }
 

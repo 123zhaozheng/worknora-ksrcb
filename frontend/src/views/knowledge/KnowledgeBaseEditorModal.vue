@@ -20,7 +20,7 @@
                 <t-tooltip :content="$t('common.copy')" placement="top">
                   <t-button theme="default" size="small" variant="text" class="kb-id-copy" :aria-label="$t('common.copy')"
                     @click="copyKbId">
-                    <t-icon name="file-copy" />
+                    <KxzIcon name="file-copy" />
                   </t-button>
                 </t-tooltip>
               </div>
@@ -29,7 +29,7 @@
             <div class="form-item">
               <label class="form-label required">{{ $t('knowledgeEditor.basic.typeLabel') }}</label>
               <span v-if="editorMode === 'edit'" class="kb-type-value">
-                <t-icon :name="formData.type === 'faq' ? 'help-circle' : 'file'" aria-hidden="true" />
+                <KxzIcon :name="formData.type === 'faq' ? 'help-circle' : 'file'" aria-hidden="true" />
                 {{ $t(formData.type === 'faq' ? 'knowledgeEditor.basic.typeFAQ' : 'knowledgeEditor.basic.typeDocument') }}
               </span>
               <t-radio-group v-else v-model="formData.type"
@@ -41,46 +41,76 @@
               <p class="form-tip">{{ $t('knowledgeEditor.basic.typeDescription') }}</p>
             </div>
 
-            <!-- 索引策略 (紧跟类型选择) -->
+            <div class="form-item" data-guide="kb-create-name">
+              <label class="form-label required">{{ $t('knowledgeEditor.basic.nameLabel') }}</label>
+              <t-input
+                v-model="formData.name"
+                :placeholder="$t('knowledgeEditor.basic.namePlaceholder')"
+                :maxlength="50"
+              />
+            </div>
+            <div class="form-item">
+              <label class="form-label">{{ $t('knowledgeEditor.basic.descriptionLabel') }}</label>
+              <t-textarea
+                v-model="formData.description"
+                :placeholder="$t('knowledgeEditor.basic.descriptionPlaceholder')"
+                :maxlength="200"
+                :autosize="{ minRows: 3, maxRows: 6 }"
+              />
+            </div>
+
+            <!-- 索引策略 -->
             <div v-if="!isFAQ" class="form-item">
               <label class="form-label required">{{ $t('knowledgeEditor.indexing.title') }}</label>
               <p class="form-tip">{{ $t('knowledgeEditor.indexing.description') }}</p>
-              <div class="indexing-checks" :class="{ 'is-locked': isIndexingLocked }"
-                data-guide="kb-create-indexing">
+              <div v-if="isIndexingLocked" class="indexing-locked-row" data-guide="kb-create-indexing">
+                <div class="indexing-locked-values">
+                  <span class="indexing-locked-item" :class="{ 'is-active': formData.indexingStrategy.vectorEnabled }"
+                    role="checkbox" aria-disabled="true" :aria-checked="formData.indexingStrategy.vectorEnabled">
+                    <KxzIcon v-if="formData.indexingStrategy.vectorEnabled" name="check-circle-filled" class="indexing-locked-icon" />
+                    <span v-else class="indexing-locked-icon indexing-locked-icon--empty" aria-hidden="true" />
+                    {{ $t('knowledgeEditor.indexing.searchTitle') }}
+                  </span>
+                  <span class="indexing-locked-item" :class="{ 'is-active': formData.indexingStrategy.wikiEnabled }"
+                    role="checkbox" aria-disabled="true" :aria-checked="formData.indexingStrategy.wikiEnabled">
+                    <KxzIcon v-if="formData.indexingStrategy.wikiEnabled" name="check-circle-filled" class="indexing-locked-icon" />
+                    <span v-else class="indexing-locked-icon indexing-locked-icon--empty" aria-hidden="true" />
+                    {{ $t('knowledgeEditor.indexing.wikiTitle') }}
+                  </span>
+                </div>
+                <p class="indexing-locked-reason">
+                  <KxzIcon name="lock-on" class="indexing-locked-reason-icon" />
+                  <span>{{ $t('knowledgeEditor.indexing.lockedTip') }}</span>
+                </p>
+              </div>
+              <div v-else class="indexing-checks" data-guide="kb-create-indexing">
                 <div
                   class="indexing-check-item"
-                  :class="{ 'is-checked': formData.indexingStrategy.vectorEnabled, 'is-disabled': isIndexingLocked }"
+                  :class="{ 'is-checked': formData.indexingStrategy.vectorEnabled }"
                   @click="toggleVectorIndexing"
                 >
                   <t-checkbox
                     :checked="formData.indexingStrategy.vectorEnabled"
-                    :disabled="isIndexingLocked"
                     class="indexing-check-box"
                   >{{ $t('knowledgeEditor.indexing.searchTitle') }}</t-checkbox>
                   <p class="indexing-check-desc">{{ $t('knowledgeEditor.indexing.searchDesc') }}</p>
                 </div>
                 <div
                   class="indexing-check-item"
-                  :class="{ 'is-checked': formData.indexingStrategy.wikiEnabled, 'is-disabled': isIndexingLocked }"
+                  :class="{ 'is-checked': formData.indexingStrategy.wikiEnabled }"
                   @click="toggleWikiIndexing"
                 >
                   <t-checkbox
                     :checked="formData.indexingStrategy.wikiEnabled"
-                    :disabled="isIndexingLocked"
                     class="indexing-check-box"
                   >
                     <span class="indexing-check-title">
                       {{ $t('knowledgeEditor.indexing.wikiTitle') }}
-                      <span class="indexing-new-badge">NEW</span>
                     </span>
                   </t-checkbox>
                   <p class="indexing-check-desc">{{ $t('knowledgeEditor.indexing.wikiDesc') }}</p>
                 </div>
               </div>
-              <p v-if="isIndexingLocked" class="locked-tip">
-                <t-icon name="lock-on" class="locked-tip-icon" />
-                <span>{{ $t('knowledgeEditor.indexing.lockedTip') }}</span>
-              </p>
             </div>
 
             <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled" class="form-item">
@@ -111,64 +141,60 @@
               <p class="form-tip granularity-hint">{{ granularityHint }}</p>
             </div>
 
-            <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled" class="form-item">
-              <label class="form-label">{{ $t('knowledgeEditor.wiki.contentInstructionsLabel') }}</label>
-              <p class="form-tip">{{ $t('knowledgeEditor.wiki.contentInstructionsTip') }}</p>
-              <div class="wiki-instructions-input">
-                <t-textarea
-                  v-model="formData.wikiConfig.contentInstructions"
-                  :placeholder="$t('knowledgeEditor.wiki.contentInstructionsPlaceholder')"
-                  :maxlength="4000"
-                  :autosize="{ minRows: 3, maxRows: 8 }"
-                />
-                <div class="wiki-instructions-footer">
-                  <AssistantActionButton class="wiki-instructions-action"
-                    :label="$t(formData.wikiConfig.contentInstructions.trim() ? 'assistant.actions.refineRules' : 'assistant.actions.writePrompt')"
-                    :query="$t(formData.wikiConfig.contentInstructions.trim() ? 'assistant.prompts.refineWikiRules' : 'assistant.prompts.writeWikiRules', { field: $t('knowledgeEditor.wiki.contentInstructionsLabel') })"
-                    :selection="{ field: $t('knowledgeEditor.wiki.contentInstructionsLabel'), text: formData.wikiConfig.contentInstructions }"
-                    :disabled="saving || loading" />
-                  <span class="wiki-instructions-counter">{{ formData.wikiConfig.contentInstructions.length }}/4000</span>
+            <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled" class="form-item wiki-rules-block">
+              <button
+                type="button"
+                class="wiki-rules-toggle"
+                :aria-expanded="wikiRulesOpen"
+                :aria-controls="wikiRulesOpen ? 'wiki-generation-rules' : undefined"
+                @click="wikiRulesOpen = !wikiRulesOpen"
+              >
+                <KxzIcon name="chevron-right" class="wiki-rules-arrow" :class="{ open: wikiRulesOpen }" />
+                <span>百科生成规则</span>
+              </button>
+              <div v-if="wikiRulesOpen" id="wiki-generation-rules" class="wiki-rules-panel">
+                <div class="form-item">
+                  <label class="form-label">{{ $t('knowledgeEditor.wiki.contentInstructionsLabel') }}</label>
+                  <p class="form-tip">{{ $t('knowledgeEditor.wiki.contentInstructionsTip') }}</p>
+                  <div class="wiki-instructions-input">
+                    <t-textarea
+                      v-model="formData.wikiConfig.contentInstructions"
+                      :placeholder="$t('knowledgeEditor.wiki.contentInstructionsPlaceholder')"
+                      :maxlength="4000"
+                      :autosize="{ minRows: 3, maxRows: 8 }"
+                    />
+                    <div class="wiki-instructions-footer">
+                      <AssistantActionButton class="wiki-instructions-action"
+                        :label="$t(formData.wikiConfig.contentInstructions.trim() ? 'assistant.actions.refineRules' : 'assistant.actions.writePrompt')"
+                        :query="$t(formData.wikiConfig.contentInstructions.trim() ? 'assistant.prompts.refineWikiRules' : 'assistant.prompts.writeWikiRules', { field: $t('knowledgeEditor.wiki.contentInstructionsLabel') })"
+                        :selection="{ field: $t('knowledgeEditor.wiki.contentInstructionsLabel'), text: formData.wikiConfig.contentInstructions }"
+                        :disabled="saving || loading" />
+                      <span class="wiki-instructions-counter">{{ formData.wikiConfig.contentInstructions.length }}/4000</span>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="form-item">
+                  <label class="form-label">{{ $t('knowledgeEditor.wiki.extractionInstructionsLabel') }}</label>
+                  <p class="form-tip">{{ $t('knowledgeEditor.wiki.extractionInstructionsTip') }}</p>
+                  <div class="wiki-instructions-input">
+                    <t-textarea
+                      v-model="formData.wikiConfig.extractionInstructions"
+                      :placeholder="$t('knowledgeEditor.wiki.extractionInstructionsPlaceholder')"
+                      :maxlength="4000"
+                      :autosize="{ minRows: 3, maxRows: 8 }"
+                    />
+                    <div class="wiki-instructions-footer">
+                      <AssistantActionButton class="wiki-instructions-action"
+                        :label="$t(formData.wikiConfig.extractionInstructions.trim() ? 'assistant.actions.refineRules' : 'assistant.actions.writePrompt')"
+                        :query="$t(formData.wikiConfig.extractionInstructions.trim() ? 'assistant.prompts.refineWikiRules' : 'assistant.prompts.writeWikiRules', { field: $t('knowledgeEditor.wiki.extractionInstructionsLabel') })"
+                        :selection="{ field: $t('knowledgeEditor.wiki.extractionInstructionsLabel'), text: formData.wikiConfig.extractionInstructions }"
+                        :disabled="saving || loading" />
+                      <span class="wiki-instructions-counter">{{ formData.wikiConfig.extractionInstructions.length }}/4000</span>
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-
-            <div v-if="!isFAQ && formData.indexingStrategy.wikiEnabled" class="form-item">
-              <label class="form-label">{{ $t('knowledgeEditor.wiki.extractionInstructionsLabel') }}</label>
-              <p class="form-tip">{{ $t('knowledgeEditor.wiki.extractionInstructionsTip') }}</p>
-              <div class="wiki-instructions-input">
-                <t-textarea
-                  v-model="formData.wikiConfig.extractionInstructions"
-                  :placeholder="$t('knowledgeEditor.wiki.extractionInstructionsPlaceholder')"
-                  :maxlength="4000"
-                  :autosize="{ minRows: 3, maxRows: 8 }"
-                />
-                <div class="wiki-instructions-footer">
-                  <AssistantActionButton class="wiki-instructions-action"
-                    :label="$t(formData.wikiConfig.extractionInstructions.trim() ? 'assistant.actions.refineRules' : 'assistant.actions.writePrompt')"
-                    :query="$t(formData.wikiConfig.extractionInstructions.trim() ? 'assistant.prompts.refineWikiRules' : 'assistant.prompts.writeWikiRules', { field: $t('knowledgeEditor.wiki.extractionInstructionsLabel') })"
-                    :selection="{ field: $t('knowledgeEditor.wiki.extractionInstructionsLabel'), text: formData.wikiConfig.extractionInstructions }"
-                    :disabled="saving || loading" />
-                  <span class="wiki-instructions-counter">{{ formData.wikiConfig.extractionInstructions.length }}/4000</span>
-                </div>
-              </div>
-            </div>
-
-            <div class="form-item" data-guide="kb-create-name">
-              <label class="form-label required">{{ $t('knowledgeEditor.basic.nameLabel') }}</label>
-              <t-input
-                v-model="formData.name"
-                :placeholder="$t('knowledgeEditor.basic.namePlaceholder')"
-                :maxlength="50"
-              />
-            </div>
-            <div class="form-item">
-              <label class="form-label">{{ $t('knowledgeEditor.basic.descriptionLabel') }}</label>
-              <t-textarea
-                v-model="formData.description"
-                :placeholder="$t('knowledgeEditor.basic.descriptionPlaceholder')"
-                :maxlength="200"
-                :autosize="{ minRows: 3, maxRows: 6 }"
-              />
             </div>
 
             <!-- AI 生成的知识库描述（仅编辑模式、文档型知识库） -->
@@ -205,7 +231,7 @@
                         theme="primary"
                         @click="handleAdoptProfileGist"
                       >
-                        <template #icon><t-icon name="enter" /></template>
+                        <template #icon><KxzIcon name="enter" /></template>
                         {{ $t('knowledgeEditor.basic.profile.adopt') }}
                       </t-button>
                       <t-button
@@ -214,7 +240,7 @@
                         :loading="generatingProfile"
                         @click="handleGenerateProfile"
                       >
-                        <template #icon><t-icon name="refresh" /></template>
+                        <template #icon><KxzIcon name="refresh" /></template>
                         {{ $t('knowledgeEditor.basic.profile.regenerate') }}
                       </t-button>
                     </div>
@@ -222,7 +248,7 @@
                 </template>
                 <template v-else>
                   <div class="kb-profile-empty">
-                    <span class="kb-profile-empty-icon"><t-icon name="ai-edit-1" /></span>
+                    <span class="kb-profile-empty-icon"><KxzIcon name="ai-edit-1" /></span>
                     <div class="kb-profile-empty-text">
                       <p>
                         {{ generatedProfile?.status === 'empty'
@@ -240,7 +266,7 @@
                       :loading="generatingProfile"
                       @click="handleGenerateProfile"
                     >
-                      <template #icon><t-icon name="ai-edit-1" /></template>
+                      <template #icon><KxzIcon name="ai-edit-1" /></template>
                       {{ $t('knowledgeEditor.basic.profile.generate') }}
                     </t-button>
                   </div>
@@ -348,17 +374,25 @@
       <!-- 多模态配置 -->
       <div v-if="!isFAQ" v-show="currentSection === 'multimodal'" class="section">
         <div v-if="formData" class="kb-multimodal-settings">
-          <div class="section-header">
+          <div v-if="formData.multimodalConfig.enabled" class="section-header">
             <h2>{{ $t('knowledgeEditor.multimodal.title') }}</h2>
             <p class="section-description">{{ $t('knowledgeEditor.multimodal.description') }}</p>
           </div>
 
           <div class="settings-group">
             <!-- 多模态开关 -->
-            <div class="setting-row" data-guide="kb-create-multimodal-toggle">
+            <div
+              class="setting-row setting-row--switch"
+              :class="{ 'setting-row--compact': !formData.multimodalConfig.enabled }"
+              data-guide="kb-create-multimodal-toggle"
+            >
               <div class="setting-info">
                 <label>{{ $t('knowledgeEditor.advanced.multimodal.label') }}</label>
-                <p class="desc">{{ $t('knowledgeEditor.advanced.multimodal.description') }}</p>
+                <p class="desc">
+                  {{ formData.multimodalConfig.enabled
+                    ? $t('knowledgeEditor.advanced.multimodal.description')
+                    : $t('knowledgeEditor.multimodal.description') }}
+                </p>
               </div>
               <div class="setting-control">
                 <t-switch
@@ -417,7 +451,7 @@
             </div>
 
             <!-- 图片向量：默认关闭，显式开启才为图片单独编码、检索时召回 -->
-            <div v-if="formData.multimodalConfig.enabled" class="setting-row">
+            <div v-if="formData.multimodalConfig.enabled" class="setting-row setting-row--switch">
               <div class="setting-info">
                 <label>{{ $t('knowledgeEditor.advanced.multimodal.imageVectorLabel') }}</label>
                 <p class="desc">{{ $t('knowledgeEditor.advanced.multimodal.imageVectorDescription') }}</p>
@@ -498,14 +532,17 @@
       <!-- 音频处理（ASR）设置 -->
       <div v-if="!isFAQ" v-show="currentSection === 'asr'" class="section">
         <div v-if="formData" class="kb-multimodal-settings">
-          <div class="section-header">
+          <div v-if="formData.asrConfig.enabled" class="section-header">
             <h2>{{ $t('knowledgeEditor.asr.title') }}</h2>
             <p class="section-description">{{ $t('knowledgeEditor.asr.description') }}</p>
           </div>
 
           <div class="settings-group">
             <!-- ASR 开关 -->
-            <div class="setting-row">
+            <div
+              class="setting-row setting-row--switch"
+              :class="{ 'setting-row--compact': !formData.asrConfig.enabled }"
+            >
               <div class="setting-info">
                 <label>{{ $t('knowledgeEditor.asr.label') }}</label>
                 <p class="desc">{{ $t('knowledgeEditor.asr.desc') }}</p>
@@ -583,16 +620,12 @@
 
     <template #footer-note>
       <p v-if="currentSection === 'governance'" class="settings-footer-note">仅保存文档治理设置，其他修改需另行保存。</p>
-      <p v-else-if="isPostCreateSession" class="settings-footer-note">
-        <t-icon name="check-circle-filled" class="settings-footer-note__icon" />
+      <p v-else-if="isPostCreateSession && !isInstantSection" class="settings-footer-note">
+        <KxzIcon name="check-circle-filled" class="settings-footer-note__icon" />
         <span>
           <strong>{{ $t('knowledgeEditor.postCreateHint.title') }}</strong>
           {{ $t('knowledgeEditor.postCreateHint.footer') }}
         </span>
-      </p>
-      <p v-if="isInstantSection" class="settings-footer-note">
-        <t-icon name="info-circle-filled" class="settings-footer-note__icon" />
-        <span>{{ $t('knowledgeEditor.footer.instantEffect') }}</span>
       </p>
     </template>
     <template #footer>
@@ -1328,6 +1361,7 @@ const handleGranularityChange = (value: string | number | boolean) => {
   }
 }
 
+const wikiRulesOpen = ref(false)
 const isIndexingLocked = computed(() => editorMode.value === 'edit' && hasFiles.value)
 
 const toggleVectorIndexing = () => {
@@ -1341,7 +1375,9 @@ const toggleVectorIndexing = () => {
 const toggleWikiIndexing = () => {
   if (!formData.value) return
   if (isIndexingLocked.value) return
-  formData.value.indexingStrategy.wikiEnabled = !formData.value.indexingStrategy.wikiEnabled
+  const next = !formData.value.indexingStrategy.wikiEnabled
+  formData.value.indexingStrategy.wikiEnabled = next
+  if (!next) wikiRulesOpen.value = false
 }
 
 const handleChunkingConfigUpdate = (config: any) => {
@@ -1967,6 +2003,7 @@ const resetState = () => {
   saving.value = false
   loading.value = false
   chunkingDirty.value = false
+  wikiRulesOpen.value = false
   kbCreatorId.value = ''
   kbTenantId.value = 0
 }
@@ -2209,6 +2246,16 @@ watch(() => chatResources.allModels, (list) => {
 }
 
 @container kb-editor (max-width: 620px) {
+  .section .indexing-locked-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .section .indexing-locked-reason {
+    justify-content: flex-start;
+    text-align: left;
+  }
+
   .section :deep(.settings-group .setting-row) {
     flex-direction: column;
     align-items: stretch;
@@ -2224,7 +2271,7 @@ watch(() => chatResources.allModels, (list) => {
     > .setting-control { justify-content: flex-start; }
     .parser-control-stack { width: 100%; }
     > .setting-control > * { max-width: 100%; }
-    &:has(> .setting-control > .t-switch:only-child) {
+    &.setting-row--switch {
       flex-direction: row;
       align-items: center;
       > .setting-info { flex: 1; }
@@ -2234,6 +2281,8 @@ watch(() => chatResources.allModels, (list) => {
 }
 
 .section {
+  width: 100%;
+  max-width: 760px;
   margin-bottom: 32px;
 
   &:last-child {
@@ -2358,6 +2407,48 @@ watch(() => chatResources.allModels, (list) => {
   word-break: break-word;
 }
 
+.wiki-rules-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  padding: var(--app-space-1) 0;
+  border: none;
+  background: transparent;
+  font-family: var(--app-font-family);
+  font-size: var(--app-text-base);
+  font-weight: 500;
+  color: var(--td-text-color-secondary);
+  cursor: pointer;
+  user-select: none;
+
+  &:hover {
+    color: var(--td-text-color-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--app-focus-border);
+    outline-offset: 2px;
+    border-radius: var(--app-radius-xs);
+  }
+}
+
+.wiki-rules-arrow {
+  font-size: var(--app-text-xl);
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform var(--app-motion-fast) ease;
+  }
+
+  &.open {
+    transform: rotate(90deg);
+  }
+}
+
+.wiki-rules-panel {
+  margin-top: 12px;
+}
+
 .indexing-checks {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
@@ -2386,45 +2477,86 @@ watch(() => chatResources.allModels, (list) => {
     background: var(--td-brand-color-light);
   }
 
-  &.is-disabled {
-    cursor: not-allowed;
-    background: var(--td-bg-color-secondarycontainer);
-
-    &:hover {
-      border-color: var(--td-component-stroke);
-    }
-
-    &.is-checked {
-      border-color: var(--td-brand-color-focus);
-      background: var(--td-brand-color-light);
-    }
-
-    &:not(.is-checked) {
-      opacity: 0.6;
-    }
-  }
-
   :deep(.t-checkbox__label) {
     font-weight: 500;
     color: var(--td-text-color-primary);
   }
 }
 
-.locked-tip {
+.indexing-locked-row {
+  box-sizing: border-box;
   display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  margin: 8px 0 0;
-  font-size: var(--app-text-sm);
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  min-height: 52px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: var(--app-radius-md);
+  background: var(--td-bg-color-secondarycontainer);
+}
+
+.indexing-locked-values {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 4px 12px;
+}
+
+.indexing-locked-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--app-text-xs);
+  line-height: 18px;
+  color: var(--td-text-color-placeholder);
+  white-space: nowrap;
+
+  &.is-active {
+    color: var(--td-text-color-primary);
+    font-weight: 500;
+  }
+}
+
+.indexing-locked-icon {
+  flex-shrink: 0;
+  font-size: var(--app-text-base);
+  color: var(--td-brand-color);
+}
+
+.indexing-locked-icon--empty {
+  box-sizing: border-box;
+  width: 14px;
+  height: 14px;
+  border: 1px solid var(--td-component-stroke);
+  border-radius: 50%;
+}
+
+.indexing-locked-reason {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--app-text-xs);
   line-height: 18px;
   color: var(--td-text-color-secondary);
+  text-align: right;
 
-  .locked-tip-icon {
-    flex-shrink: 0;
-    margin-top: 2px;
-    font-size: var(--app-text-base);
-    color: var(--td-text-color-placeholder);
+  span {
+    overflow-wrap: anywhere;
   }
+}
+
+.indexing-locked-reason-icon {
+  flex-shrink: 0;
+  font-size: var(--app-text-base);
+  color: var(--td-text-color-placeholder);
 }
 
 // 禁用内部 checkbox 自身的点击事件，统一由卡片处理
@@ -2436,20 +2568,6 @@ watch(() => chatResources.allModels, (list) => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-}
-
-.indexing-new-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 6px;
-  height: 16px;
-  border-radius: 3px;
-  font-size: var(--app-text-2xs);
-  font-weight: 600;
-  line-height: 1;
-  letter-spacing: 0.4px;
-  color: var(--td-brand-color);
-  background: var(--td-brand-color-light);
 }
 
 .indexing-check-desc {
@@ -2507,6 +2625,24 @@ watch(() => chatResources.allModels, (list) => {
 
     &:last-child {
       border-bottom: none;
+    }
+  }
+
+  .setting-row--compact {
+    align-items: center;
+    padding: var(--app-space-2) 0;
+
+    .setting-info {
+      max-width: calc(100% - 64px);
+      padding-right: var(--app-space-4);
+
+      label {
+        margin-bottom: 2px;
+      }
+    }
+
+    .setting-control {
+      min-width: 44px;
     }
   }
 

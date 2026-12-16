@@ -477,20 +477,20 @@ defineExpose({ relocate: () => applyLocate(props.locate) })
     </div>
     <Teleport :to="toolbarTarget || 'body'" :disabled="!toolbarTarget">
     <div v-if="pageCount" class="pdf-source-viewer__bar" :class="{ 'pdf-source-viewer__bar--inline':toolbarTarget }">
-      <button v-if="reading" type="button" class="reading-control" :disabled="currentPage<=1" :title="t('chat.referenceSourcePrevious')" :aria-label="t('chat.referenceSourcePrevious')" @click="turnPage(-1)"><t-icon name="chevron-left" /></button>
+      <button v-if="reading" type="button" class="reading-control" :disabled="currentPage<=1" :title="t('chat.referenceSourcePrevious')" :aria-label="t('chat.referenceSourcePrevious')" @click="turnPage(-1)"><KxzIcon name="chevron-left" /></button>
       <template v-if="locatedTargets.length > 1">
         <t-button variant="text" size="small" :disabled="selectedTarget === 0" :aria-label="t('chat.referenceSourcePrevious')" @click="jumpToTarget(selectedTarget - 1)">‹</t-button>
         <span>{{ selectedTarget + 1 }} / {{ locatedTargets.length }}</span>
         <t-button variant="text" size="small" :disabled="selectedTarget === locatedTargets.length - 1" :aria-label="t('chat.referenceSourceNext')" @click="jumpToTarget(selectedTarget + 1)">›</t-button>
       </template>
       <span class="pdf-source-viewer__page" aria-live="polite">{{ pageLabel }}</span>
-      <button v-if="reading" type="button" class="reading-control" :disabled="currentPage>=pageCount" :title="t('chat.referenceSourceNext')" :aria-label="t('chat.referenceSourceNext')" @click="turnPage(1)"><t-icon name="chevron-right" /></button>
+      <button v-if="reading" type="button" class="reading-control" :disabled="currentPage>=pageCount" :title="t('chat.referenceSourceNext')" :aria-label="t('chat.referenceSourceNext')" @click="turnPage(1)"><KxzIcon name="chevron-right" /></button>
       <t-button
         theme="default" variant="text" size="small" shape="square"
         :aria-label="t('preview.zoomOut')" :title="t('preview.zoomOut')"
         :disabled="zoom<=0.5" @click="setZoom(zoom - 0.2)"
       >
-        <template #icon><t-icon name="zoom-out" /></template>
+        <template #icon><KxzIcon name="zoom-out" /></template>
       </t-button>
       <span class="pdf-source-viewer__zoom">{{ Math.round(zoom * 100) }}%</span>
       <t-button
@@ -498,7 +498,7 @@ defineExpose({ relocate: () => applyLocate(props.locate) })
         :aria-label="t('preview.zoomIn')" :title="t('preview.zoomIn')"
         :disabled="zoom>=3" @click="setZoom(zoom + 0.2)"
       >
-        <template #icon><t-icon name="zoom-in" /></template>
+        <template #icon><KxzIcon name="zoom-in" /></template>
       </t-button>
     </div>
     </Teleport>
@@ -665,7 +665,7 @@ defineExpose({ relocate: () => applyLocate(props.locate) })
   }
 
   ::selection {
-    background: color-mix(in srgb, AccentColor, transparent 50%);
+    background: rgba(89, 77, 60, .28);
     color: transparent;
   }
 

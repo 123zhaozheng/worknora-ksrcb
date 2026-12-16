@@ -60,7 +60,7 @@ async function fixture() {
     onConfirm: (ids: string[]) => confirmations.push([...ids]),
   }) })
   app.config.globalProperties.$t = translate as typeof app.config.globalProperties.$t
-  for (const [name, type] of [['t-dialog','dialog'],['t-button','button'],['t-icon','icon']]) {
+  for (const [name, type] of [['t-dialog','dialog'],['t-button','button'],['KxzIcon','icon']]) {
     app.component(name!, vue.defineComponent({ setup: (_props,{slots}) => () => vue.h(type!,{},slots.default?.()) }))
   }
   app.mount(root)

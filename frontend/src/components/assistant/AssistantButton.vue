@@ -1,14 +1,12 @@
 <template>
   <button type="button" class="assistant-button" :class="{ 'is-icon-only': iconOnly, 'is-active': active }"
     :disabled="disabled" :aria-label="label" :title="iconOnly ? label : undefined" data-assistant-ignore>
-    <ResourceIcon type="assistant" :size="iconSize ?? (iconOnly ? 16 : 14)" />
+    <KxzIcon name="assistant" :active="active" :size="iconSize ?? (iconOnly ? 16 : 14)" />
     <span v-if="!iconOnly" class="assistant-button__label">{{ label }}</span>
   </button>
 </template>
 
 <script setup lang="ts">
-import ResourceIcon from '@/components/icons/ResourceIcon.vue'
-
 defineProps<{
   label: string
   iconOnly?: boolean

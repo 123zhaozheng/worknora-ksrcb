@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { formatFileSize } from '@/utils/files';
 import KnowledgeTagPopover from './KnowledgeTagPopover.vue';
@@ -194,6 +194,14 @@ const computeStatus = (item: KnowledgeItem): StatusInfo => {
   return { label: '--', theme: 'default' };
 };
 
+// UI tones only; keep all existing parsing labels and state precedence.
+function parseBadgeTone(item: KnowledgeItem, status: StatusInfo) {
+  if (item.parse_status === 'draft') return 'idle'
+  if (status.theme === 'success') return 'ok'
+  if (status.theme === 'danger') return 'danger'
+  if (status.theme === 'warning' || status.theme === 'primary' || status.icon === 'time') return 'pending'
+  return 'idle'
+}
 const statusByRow = computed(() => {
   const map = new Map<string, StatusInfo>();
   for (const item of props.items) map.set(item.id, computeStatus(item));
@@ -255,6 +263,16 @@ onBeforeUnmount(() => {
 // the "move to knowledge base" sub-menu next to it.
 const folderPickerItemId = ref<string | null>(null);
 
+watch([() => props.canEdit, () => props.canMutateKnowledge], ([canEdit, canMutateKnowledge]) => {
+  if (!canEdit) {
+    moreOpen.value = null;
+    folderPickerItemId.value = null;
+    tagEditorId.value = null;
+  } else if (!canMutateKnowledge) {
+    folderPickerItemId.value = null;
+  }
+});
+
 const onFolderPicked = (item: KnowledgeItem, path: string) => {
   folderPickerItemId.value = null;
   moreOpen.value = null;
@@ -279,8 +297,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 </script>
 
 <template>
-  <div class="doc-list-view" :class="{ 'is-loading': loading }">
-    <section v-if="subFolderRows.length" class="doc-section">
+  <div class="doc-list-view" :class="{ 'is-loading': loading, 'is-readonly': !canEdit, 'no-selection': !canEdit && !canDownload }" :aria-busy="!!loading">
+    <section v-if="subFolderRows.length" class="doc-section doc-folder-section">
       <h3 class="doc-section-header">
         <span>{{ t('knowledgeBase.folderTree.folderSection') }}</span>
         <span class="doc-section-count">{{ subFolderRows.length }}</span>
@@ -295,7 +313,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
           :title="folder.path"
           @click="openFolder(folder)"
         >
-          <t-icon name="folder" class="doc-folder-tile__icon" size="20px" />
+          <KxzIcon name="folder" class="doc-folder-tile__icon" size="20px" />
           <span class="doc-folder-tile__name">{{ folder.name }}</span>
           <span class="doc-folder-tile__count"
             :title="t('knowledgeBase.folderTree.countHint', { direct: folder.document_count, total: folder.total_count })">
@@ -319,7 +337,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
       <div class="cell cell-name" role="columnheader">{{ t('knowledgeBase.columnName') }}</div>
       <div class="cell cell-tags" role="columnheader">{{ t('knowledgeBase.columnTag') }}</div>
       <div class="cell cell-status" role="columnheader">{{ t('knowledgeBase.columnStatus') }}</div>
-      <div class="cell cell-actions" role="columnheader" v-if="canEdit"></div>
+      <div class="cell cell-updated" role="columnheader">{{ t('knowledgeBase.columnUpdatedAt') }}</div>
+      <div class="cell cell-actions" role="columnheader" v-if="canEdit">{{ t('knowledgeBase.columnActions') }}</div>
     </div>
 
     <div class="doc-list-body" role="rowgroup">
@@ -340,18 +359,16 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
                 @click.stop="emit('open', item)">{{ item.file_name }}</button>
             </div>
             <span class="row-file-meta">
-              <span class="row-source"><t-icon :name="getSourceInfo(item).icon" />{{ getSourceInfo(item).label }}</span>
+              <span class="row-source"><KxzIcon :name="getSourceInfo(item).icon" />{{ getSourceInfo(item).label }}</span>
               <template v-if="formatFileSize(item.file_size)">
                 <span class="meta-sep" aria-hidden="true">·</span>
                 <span>{{ formatFileSize(item.file_size) }}</span>
               </template>
-              <span class="meta-sep" aria-hidden="true">·</span>
-              <span :title="t('knowledgeBase.columnUpdatedAt')">{{ formatTime(item.updated_at) }}</span>
             </span>
             <DocumentNotices :id="item.id" />
             <button v-if="showFolderPath && item.folder_path" type="button" class="row-file-folder"
               :title="item.folder_path" @click.stop="emit('open-folder', item.folder_path)">
-              <t-icon name="folder" />
+              <KxzIcon name="folder" />
               <span>{{ item.folder_path }}</span>
             </button>
           </div>
@@ -371,7 +388,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
               </div>
               <button v-else-if="canEdit" type="button" class="row-tag-add"
                 :aria-label="t('knowledgeBase.tagAddAction')" :title="t('knowledgeBase.tagAddAction')">
-                <t-icon name="tag" size="14px" aria-hidden="true" /><t-icon name="add" size="10px" aria-hidden="true" />
+                <KxzIcon name="tag" size="14px" aria-hidden="true" /><KxzIcon name="add" size="10px" aria-hidden="true" />
               </button>
             </div>
           </KnowledgeTagPopover>
@@ -380,17 +397,16 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
         <div class="cell cell-status" role="cell">
           <StatusBadge v-if="item.parse_status === 'completed' && documentStatus(item)" :label="documentStatus(item)" :title="item.valid_through ? '有效至 ' + item.valid_through : undefined" />
           <template v-else-if="statusByRow.get(item.id) as StatusInfo | undefined">
-            <t-tag v-if="statusByRow.get(item.id)!.label !== '--'" size="small" :theme="statusByRow.get(item.id)!.theme"
-              variant="light" class="row-status-tag" :class="`status-${statusByRow.get(item.id)!.theme}`"
-              :title="statusByRow.get(item.id)!.hint">
-              <template v-if="statusByRow.get(item.id)!.icon" #icon>
-                <t-icon :name="statusByRow.get(item.id)!.icon!"
-                  :class="{ 'icon-spin': statusByRow.get(item.id)!.spin }" />
-              </template>
-              {{ statusByRow.get(item.id)!.label }}
-            </t-tag>
+            <StatusBadge v-if="statusByRow.get(item.id)!.label !== '--'"
+              :label="statusByRow.get(item.id)!.label" :tone="parseBadgeTone(item, statusByRow.get(item.id)!)"
+              :title="statusByRow.get(item.id)!.hint" />
             <span v-else class="row-muted">--</span>
           </template>
+        </div>
+
+        <div class="cell cell-updated" role="cell">
+          <time v-if="item.updated_at" :datetime="item.updated_at">{{ formatTime(item.updated_at) }}</time>
+          <span v-else class="row-muted">—</span>
         </div>
 
         <div class="cell cell-actions" role="cell" v-if="canEdit" @click.stop>
@@ -398,7 +414,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
             :on-visible-change="(v: boolean) => onMoreVisible(item.id, v)">
             <button class="row-more-btn" :class="{ active: moreOpen === item.id }" type="button"
               :aria-label="`${item.file_name} · ${t('knowledgeBase.columnActions')}`" :aria-expanded="moreOpen === item.id">
-              <t-icon name="more" size="16px" />
+              <KxzIcon name="more" size="16px" />
             </button>
             <template #content>
               <!-- Move: folder picker (must win over the normal menu while open) -->
@@ -415,7 +431,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
               <!-- Normal menu -->
               <div v-else-if="moveMenuMode === 'normal'" class="card-menu">
                 <button type="button" class="card-menu-item row-tag-menu-action" @click.stop="moreOpen = null; tagEditorId = item.id">
-                  <t-icon name="discount" class="icon" />
+                  <KxzIcon name="discount" class="icon" />
                   <span>{{ t('knowledgeBase.tagEditDialogHeading') }}</span>
                 </button>
                 <DocumentActionMenu
@@ -438,7 +454,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
               <!-- Move: target KB list -->
               <div v-else-if="moveMenuMode === 'targets'" class="card-menu move-menu">
                 <div class="move-menu-header" @click.stop="emit('move-back')">
-                  <t-icon name="chevron-left" size="16px" />
+                  <KxzIcon name="chevron-left" size="16px" />
                   <span>{{ $t('knowledgeBase.moveToKnowledgeBase') }}</span>
                 </div>
                 <div v-if="moveTargetsLoading" class="move-menu-loading">
@@ -450,7 +466,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
                 <template v-else>
                   <div v-for="kb in moveTargetKbs" :key="kb.id" class="card-menu-item"
                     @click.stop="emit('move-select-target', kb)">
-                    <t-icon class="icon" name="root-list" />
+                    <KxzIcon class="icon" name="root-list" />
                     <span class="move-target-name">{{ kb.name }}</span>
                     <span v-if="kb.knowledge_count !== undefined" class="move-target-count">{{ kb.knowledge_count }}</span>
                   </div>
@@ -460,12 +476,12 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
               <!-- Move: confirm with mode selection -->
               <div v-else-if="moveMenuMode === 'confirm'" class="card-menu move-menu">
                 <div class="move-menu-header" @click.stop="emit('move-back')">
-                  <t-icon name="chevron-left" size="16px" />
+                  <KxzIcon name="chevron-left" size="16px" />
                   <span>{{ $t('knowledgeBase.moveConfirmTitle') }}</span>
                 </div>
                 <div class="move-confirm-body">
                   <div class="move-target-info">
-                    <t-icon name="arrow-right" size="14px" />
+                    <KxzIcon name="arrow-right" size="14px" />
                     <span>{{ moveSelectedTargetName }}</span>
                   </div>
                   <div class="move-mode-item" :class="{ active: moveMode === 'reuse_vectors' }"
@@ -503,36 +519,25 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 </template>
 
 <style scoped lang="less">
-@keyframes doc-list-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
 .doc-list-view {
   display: flex;
   flex-direction: column;
   width: 100%;
-  padding-top:var(--app-space-3);
-  background: transparent;
+  --document-check-col: 24px;
+  --document-action-col: 36px;
+  min-width: 0;
+  background: var(--app-surface);
   /* 不能用 overflow:hidden，否则表头 position:sticky 相对外层滚动区失效 */
   overflow: visible;
-  animation: doc-list-fade-in 0.32s ease-out;
 }
 
 .doc-list-header,
 .doc-list-row {
   display: grid;
-  grid-template-columns: 24px minmax(0, 1fr) minmax(180px, 24%) 100px 28px;
+  grid-template-columns: var(--document-check-col) minmax(0, 1fr) minmax(72px, 16%) minmax(92px, 14%) 112px var(--document-action-col);
   align-items: center;
-  column-gap:var(--app-space-3);
-  padding:0 var(--app-space-2);
+  column-gap: var(--app-space-2);
+  padding-inline: var(--app-space-4);
 }
 
 .doc-list-sticky-sentinel {
@@ -547,42 +552,35 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   position: sticky;
   top: 0;
   z-index: 3;
-  height: 40px;
+  min-height: 36px;
   font-size: var(--app-text-sm);
   font-weight: 500;
   font-family: var(--app-font-family);
   color: var(--td-text-color-secondary);
-  background: var(--td-bg-color-container);
-  border-bottom: 0;
-  transition: border-radius var(--app-motion-fast) ease, box-shadow var(--app-motion-base) ease;
-
-  &.is-stuck {
-    border-radius: 0;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
-  }
+  background: var(--app-sidebar);
+  border-bottom: 1px solid var(--app-line);
+  &.is-stuck { border-bottom-color: var(--app-line-strong); }
 }
-
 .doc-list-body {
   display: flex;
   flex-direction: column;
-  gap:2px;
-  padding:var(--app-space-2) 0 72px;
 }
-
 .doc-section + .doc-section {
-  margin-top:var(--app-space-4);
+  margin-top: var(--app-space-3);
 }
-
 .doc-section-header {
   display: flex;
   align-items: center;
-  gap:var(--app-space-2);
-  margin:0 0 var(--app-space-2);
-  padding:0 2px;
-  color: var(--td-text-color-secondary);
+  gap: var(--app-space-2);
+  margin: 0 0 var(--app-space-2);
+  padding-inline: var(--app-space-4);
+  color: var(--app-ink-2);
   font-size: var(--app-text-sm);
-  font-weight: 500;
+  font-weight: 600;
   line-height: 20px;
+}
+.doc-folder-section {
+  padding-block-start: var(--app-space-3);
 }
 
 .doc-section-count {
@@ -593,7 +591,8 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 .doc-folder-strip {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
-  gap:var(--app-space-3);
+  gap: var(--app-space-2);
+  padding-inline: var(--app-space-4);
 }
 
 .doc-folder-tile {
@@ -601,9 +600,9 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   align-items: center;
   gap:var(--app-space-3);
   min-width: 0;
-  min-height: 48px;
-  padding:var(--app-space-3) var(--app-space-3);
-  border: 1px solid transparent;
+  min-height: 40px;
+  padding: var(--app-space-2) var(--app-space-3);
+  border: 1px solid var(--app-line);
   border-radius: var(--app-radius-md);
   background: var(--td-bg-color-secondarycontainer);
   color: inherit;
@@ -613,7 +612,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   transition: background-color var(--app-motion-base) ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--td-text-color-primary) 12%, var(--td-bg-color-secondarycontainer));
+    background: var(--app-hover);
   }
 
   &:hover .doc-folder-tile__icon {
@@ -654,15 +653,13 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
 
 .doc-list-row {
   position: relative;
-  min-height: 68px;
-  padding-top:var(--app-space-3);
-  padding-bottom:var(--app-space-3);
+  min-height: 56px;
+  padding-block: var(--app-space-2);
   box-sizing: border-box;
-  border-radius: var(--app-radius-md);
-  font-size: var(--app-text-md);
-  color: var(--td-text-color-primary);
+  border-bottom: 1px solid var(--app-line);
+  font-size: var(--app-text-base);
+  color: var(--app-ink);
   cursor: pointer;
-  transition: background-color var(--app-motion-base) ease, box-shadow var(--app-motion-base) ease, border-color var(--app-motion-base) ease;
 
   &:hover:not(.selected),
   &.menu-open:not(.selected) {
@@ -815,17 +812,6 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   color: var(--td-text-color-disabled);
 }
 
-.row-status-tag {
-  background: transparent;
-  border: 0;
-  padding:0;
-  color: var(--td-text-color-secondary);
-  &.status-success::before { content: ''; width: 5px; height: 5px; margin-right:var(--app-space-2); border-radius: 50%; background: var(--td-success-color); }
-  &.status-danger { color: var(--td-error-color); }
-  &.status-warning { color: var(--td-warning-color); }
-  &.status-primary { color: var(--td-brand-color); }
-  &.status-default { color: var(--td-text-color-placeholder); }
-}
 .row-title-line { display: flex; align-items: center; min-width: 0; }
 .row-tag-trigger { display: inline-flex; min-width: 0; max-width: 100%; }
 .row-tags { display: flex; flex-wrap: wrap; align-items: center; gap:var(--app-space-1); min-width: 0; max-width: 100%; }
@@ -875,17 +861,9 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   width: 100%; border: 0; background: transparent; text-align: left; font-family: inherit; cursor: pointer;
   &:hover { background: var(--td-bg-color-container-hover); }
 }
-.row-status-tag :deep(.t-icon) {
-  margin-right:2px;
-}
-
-.icon-spin {
-  animation: wk-spin 0.9s linear infinite;
-}
-
 .row-more-btn {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -894,8 +872,7 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   border-radius: var(--app-radius-xs);
   color: var(--td-text-color-secondary);
   cursor: pointer;
-  opacity: 0;
-  transition: opacity var(--app-motion-fast) ease, background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
+  opacity: 1;
 
   &:hover {
     background: var(--td-component-stroke);
@@ -925,47 +902,59 @@ const handleAction = (action: 'download' | 'edit' | 'reparse' | 'cancel-parse' |
   outline-offset: 3px;
   border-radius: var(--app-radius-xs);
 }
-@container doc-card-area (max-width: 720px) {
-  .doc-list-header, .doc-list-row {
-    grid-template-columns: 24px minmax(0, 1fr) 100px 28px;
-    column-gap:var(--app-space-2);
+.doc-list-header,.doc-list-row { box-sizing: border-box; }
+.doc-list-row:hover:not(.selected),.doc-list-row.menu-open:not(.selected) { background: var(--app-hover); }
+.doc-list-header { color: var(--app-ink-2); }
+.row-file-name { color: var(--app-ink); }
+.row-file-meta,.row-muted,.row-tag-add { color: var(--app-ink-2); }
+.row-file-name:hover { color: var(--app-ink); text-decoration: underline; text-underline-offset: 2px; }
+.cell-updated {
+  justify-content: flex-end;
+  font-size: var(--app-text-sm);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--app-ink-2);
+}
+.doc-list-row.selected::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 2px;
+  background: var(--app-focus-border);
+}
+.is-readonly { --document-action-col: 0px; }
+.no-selection { --document-check-col: 0px; }
+@container doc-card-area (max-width: 735px) {
+  .doc-list-header,.doc-list-row {
+    grid-template-columns: var(--document-check-col) minmax(0,1fr) minmax(92px,max-content) var(--document-action-col);
+    gap: var(--app-space-1) var(--app-space-2);
+    padding-inline: var(--app-space-3);
   }
-  .doc-list-header .cell-tags { display: none; }
-  .doc-list-row .cell-tags { grid-column: 2; grid-row: 2; padding-left:44px; }
-  .row-tags { padding-top:var(--app-space-2); }
-  .row-tag-add { margin-top:var(--app-space-2); }
+  .doc-list-header .cell-tags, .doc-list-header .cell-updated { display: none; }
+  .doc-list-row .cell-check { grid-column: 1; grid-row: 1; }
+  .doc-list-row .cell-name { grid-column: 2; grid-row: 1; align-items: flex-start; }
+  .doc-list-row .cell-tags { grid-column: 2; grid-row: 2; }
+  .doc-list-row .cell-tags:empty { display: none; }
   .cell-status { grid-column: 3; grid-row: 1; }
+  .doc-list-row .cell-updated { grid-column: 3; grid-row: 2; }
   .cell-actions { grid-column: 4; grid-row: 1; }
-  .row-file-meta { flex-wrap: wrap; gap:2px var(--app-space-2); }
+  .row-file-meta { flex-wrap: wrap; white-space: normal; }
 }
-
-/* Rows read as files rather than independent cards. Keep the tag editor and
-   parse state reachable on small screens, below the name instead of beside it. */
-.doc-list-row {min-height:56px;padding-block:var(--app-space-2);border-radius:0;border-bottom:1px solid var(--library-line);box-shadow:none}
-.doc-list-row:hover:not(.selected),.doc-list-row.menu-open:not(.selected) {background:var(--app-hover)}
-.doc-list-header {color:var(--library-muted);border-bottom:1px solid var(--library-line);border-radius:0;background:var(--library-paper)}
-.row-file-name {font-weight:500;color:var(--library-ink)}
-.row-file-meta,.row-muted,.row-tag-add {color:var(--library-muted)}
-.doc-list-view {animation:none}
-@container doc-card-area (max-width:550px) {
-  .doc-list-header,.doc-list-row {grid-template-columns:22px minmax(0,1fr) 42px;gap:3px var(--app-space-2);padding-inline:1px}
-  .doc-list-header .cell-status,.doc-list-header .cell-tags {display:none}
-  .doc-list-row .cell-check {grid-column:1;grid-row:1}
-  .doc-list-row .cell-name {grid-column:2;grid-row:1}
-  .doc-list-row .cell-actions {grid-column:3;grid-row:1;align-self:start}
-  .doc-list-row .cell-status {grid-column:2;grid-row:2;padding-left:0}
-  .doc-list-row .cell-tags {grid-column:2 / -1;grid-row:3;padding-left:0}
-  .doc-list-row .cell-name {align-items:flex-start;gap:var(--app-space-2)}
-  .row-file-name {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
-  .row-file-meta {white-space:normal;line-height:1.4}.row-file-meta .row-source{display:none}.row-source+.meta-sep{display:none}
-  .row-file-meta,.row-title-line{max-width:100%}
-  .row-more-btn {width:42px;height:44px;opacity:1}
-  .row-tags,.row-tag-add{padding-top:0;margin-top:0}
-}
-@media (hover: none) {
-  .row-more-btn { opacity: 1; }
+@container doc-card-area (max-width: 480px) {
+  .doc-list-header,.doc-list-row {
+    grid-template-columns: var(--document-check-col) minmax(0, 1fr) var(--document-action-col);
+    padding-inline: var(--app-space-2);
+  }
+  .doc-list-header .cell-status { display: none; }
+  .doc-list-row .cell-status { grid-column: 2; grid-row: 2; }
+  .doc-list-row .cell-tags { grid-column: 2 / -1; grid-row: 3; }
+  .doc-list-row .cell-updated { grid-column: 2 / -1; grid-row: 4; justify-content: flex-start; }
+  .cell-actions { grid-column: 3; }
+  .row-file-name { white-space: normal; overflow-wrap: anywhere; }
+  .row-file-meta { gap: var(--app-space-1); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .doc-list-view, .icon-spin { animation: none; }
+  .doc-folder-tile,.doc-folder-tile__icon,.row-file-folder,.row-tag-add { transition: none; }
 }
 </style>

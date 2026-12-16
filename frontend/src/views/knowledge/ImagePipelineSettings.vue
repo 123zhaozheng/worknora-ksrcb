@@ -330,7 +330,7 @@ watch(() => props.pipelineId, () => {
       <template v-if="advancedFields.length">
         <div class="image-pipeline-section">
           <button type="button" class="advanced-toggle" @click="advancedOpen = !advancedOpen">
-            <t-icon name="chevron-right" class="toggle-arrow" :class="{ open: advancedOpen }" />
+            <KxzIcon name="chevron-right" class="toggle-arrow" :class="{ open: advancedOpen }" />
             <span>{{ $t('knowledgeEditor.advanced.multimodal.advancedSettingsLabel') }}</span>
           </button>
           <div v-if="advancedOpen" class="advanced-section">
@@ -374,7 +374,7 @@ watch(() => props.pipelineId, () => {
       <template v-if="noteFields.length || hasNotesSlot">
         <div class="image-pipeline-section">
           <button type="button" class="advanced-toggle" @click="notesOpen = !notesOpen">
-            <t-icon name="chevron-right" class="toggle-arrow" :class="{ open: notesOpen }" />
+            <KxzIcon name="chevron-right" class="toggle-arrow" :class="{ open: notesOpen }" />
             <span>{{ $t('knowledgeEditor.advanced.multimodal.notesLabel') }}</span>
           </button>
           <div v-if="notesOpen" class="advanced-section">

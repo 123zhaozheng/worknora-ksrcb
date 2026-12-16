@@ -29,7 +29,7 @@
         :label="modelDisplayName(model)"
       >
         <div class="model-option">
-          <t-icon name="check-circle-filled" class="model-icon" />
+          <KxzIcon name="check-circle-filled" class="model-icon" />
           <span class="model-name">{{ modelDisplayName(model) }}</span>
           <span v-if="model.display_name" class="model-raw-name">{{ model.name }}</span>
           <t-tag v-if="model.is_builtin" size="small" theme="primary">{{ $t('model.builtinTag') }}</t-tag>
@@ -50,7 +50,7 @@
         class="add-model-option"
       >
         <div class="model-option add">
-          <t-icon name="add" class="add-icon" />
+          <KxzIcon name="add" class="add-icon" />
           <span class="model-name">{{ $t('model.addModelInSettings') }}</span>
         </div>
       </t-option>

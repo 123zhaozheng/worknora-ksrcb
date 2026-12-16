@@ -314,7 +314,7 @@ onBeforeUnmount(() => {
 
         <div class="confirm-area">
           <p v-if="saveError" class="error-note" role="alert">{{ saveError }}</p>
-          <label class="check-row">
+          <label class="check-row" :class="{ 'is-disabled': busy || !target }">
             <input v-model="acknowledged" type="checkbox" :disabled="busy || !target" />
             <span>{{ $t('bankAdmin.modelService.embeddingSwitch.acknowledge') }}</span>
           </label>
@@ -483,17 +483,12 @@ onBeforeUnmount(() => {
   font: inherit;
 }
 .field-control:focus {
-  outline: none;
-  border-color: var(--app-ink);
-  box-shadow: 0 0 0 3px var(--app-line);
-}
-@supports (color: color-mix(in srgb, red, blue)) {
-  .field-control:focus {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--app-ink) 10%, transparent);
-  }
+  border-color: var(--app-focus-border);
+  outline: 2px solid var(--app-focus-border);
+  outline-offset: 2px;
 }
 .field-control:disabled,
-.check-row:has(input:disabled) {
+.check-row.is-disabled {
   cursor: default;
   opacity: .6;
 }

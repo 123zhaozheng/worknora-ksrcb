@@ -43,7 +43,7 @@ const authStore = useAuthStore();
 // 传下来（包含 KB creator / Admin / 组织分享 editor 三种来源），未
 // 传时按更严格的 Admin 兜底，避免 Viewer 看到一个会 403 的入口。
 const canDeleteGeneratedQuestion = computed(() => {
-  if (props.canEditKB === true) return true;
+  if (typeof props.canEditKB === 'boolean') return props.canEditKB;
   return authStore.hasRole('admin');
 });
 const canEditContent = canDeleteGeneratedQuestion;
@@ -76,6 +76,7 @@ const cancelSummaryEdit = () => {
 };
 
 const saveSummary = async () => {
+  if (!canEditContent.value) return;
   summarySaving.value = true;
   try {
     const description = summaryDraft.value.trim();
@@ -153,6 +154,7 @@ const formatMetadataValue = (value: unknown) => {
 };
 
 const saveMetadata = async () => {
+  if (!canEditContent.value) return;
   try {
     const value: Record<string, unknown> = Object.fromEntries(reservedFields.value)
     for (const row of metadataDraft.value) {
@@ -180,6 +182,7 @@ const saveMetadata = async () => {
 };
 
 const refreshSummary = async () => {
+  if (!canEditContent.value) return;
   summaryRefreshing.value = true;
   try {
     const result: any = await regenerateKnowledgeSummary(props.details.id);
@@ -1218,6 +1221,7 @@ const startChunkEdit = (item: any) => {
 };
 
 const saveChunkEdit = async (item: any) => {
+  if (!canEditContent.value) return;
   if (!chunkDraft.value.trim()) {
     MessagePlugin.warning(t('knowledgeBase.chunkContentRequired'));
     return;
@@ -1239,6 +1243,7 @@ const saveChunkEdit = async (item: any) => {
 };
 
 const toggleChunkEnabled = async (item: any, isEnabled: boolean) => {
+  if (!canEditContent.value) return;
   chunkStatusLoading.value = item.id;
   try {
     const result: any = await updateDocumentChunk(props.details.id, item.id, {
@@ -1255,6 +1260,7 @@ const toggleChunkEnabled = async (item: any, isEnabled: boolean) => {
 };
 
 const retryChunkIndex = async (item: any) => {
+  if (!canEditContent.value) return;
   try {
     const result: any = await updateDocumentChunk(props.details.id, item.id, {
       expected_revision: item.content_revision || 0,
@@ -1365,6 +1371,7 @@ const revisionStatusChanged = (item: any, revisionIndex: number) => {
 };
 
 const revertChunk = async (item: any, revision: number) => {
+  if (!canEditContent.value) return;
   revertingRevision.value = `${item.id}:${revision}`;
   try {
     const result: any = await revertDocumentChunk(props.details.id, item.id, revision, item.content_revision || 0);
@@ -1422,6 +1429,7 @@ const closeQuestionComposer = (item: any) => {
 };
 
 const addQuestion = async (item: any) => {
+  if (!canEditContent.value) return;
   const question = (questionDrafts.value[item.id] || '').trim();
   if (!question) return;
   savingQuestionChunk.value = item.id;
@@ -1449,6 +1457,7 @@ const cancelQuestionEdit = () => {
 };
 
 const saveQuestionEdit = async (item: any, question: GeneratedQuestion) => {
+  if (!canEditContent.value) return;
   const value = questionEditDraft.value.trim();
   if (!value) return;
   if (value === question.question) {
@@ -1471,6 +1480,7 @@ const saveQuestionEdit = async (item: any, question: GeneratedQuestion) => {
 };
 
 const regenerateQuestions = async (item: any) => {
+  if (!canEditContent.value) return;
   regeneratingQuestionChunk.value = item.id;
   try {
     const result: any = await regenerateGeneratedQuestions(item.id);
@@ -1492,6 +1502,7 @@ const deletingQuestion = ref<{ chunkIndex: number; questionId: string } | null>(
 
 // 删除生成的问题
 const handleDeleteQuestion = async (item: any, chunkIndex: number, question: GeneratedQuestion) => {
+  if (!canEditContent.value) return;
   if (!item || !item.id) {
     MessagePlugin.error(t('common.error'));
     return;
@@ -1628,7 +1639,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
 </script>
 <template>
   <div class="doc_content" ref="mdContentWrap">
-    <ReadingDialog v-if="visible && !inspector" :title="details.title || $t('preview.tab')" :close-label="$t('common.close')" @close="handleClose">
+    <ReadingDialog v-if="visible && !inspector" :title="details.title || $t('preview.tab')" :close-label="$t('common.close')" :print-restricted="bankAccess?.output && !bankAccess.can_print" @close="handleClose">
       <template #icon><DocumentFileIcon :source-type="details.type" :file-name="headerIconFileName" /></template>
       <template #tools>
         <button v-if="canPreview() && useParsedFallback" type="button" class="reading-control" @click="useParsedFallback = false">查看原件</button>
@@ -1636,24 +1647,24 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
         <div v-if="details.id && (!canPreview() || useParsedFallback)" class="reading-controls">
           <small v-if="useParsedFallback || bankAccess?.parsed_only" class="reading-mode-label">{{ $t('preview.parsedCopy') }}</small>
           <template v-if="details.total > CHUNK_PAGE_SIZE">
-            <button class="reading-control" type="button" :aria-label="$t('chat.referenceSourcePrevious')" :disabled="props.details.chunkLoading || loadedChunkPage <= 1" @click="readChunkPage(loadedChunkPage - 1)"><t-icon name="chevron-left" /></button>
+            <button class="reading-control" type="button" :aria-label="$t('chat.referenceSourcePrevious')" :disabled="props.details.chunkLoading || loadedChunkPage <= 1" @click="readChunkPage(loadedChunkPage - 1)"><KxzIcon name="chevron-left" /></button>
             <span>{{ loadedChunkPage }} / {{ Math.ceil(details.total / CHUNK_PAGE_SIZE) }}</span>
-            <button class="reading-control" type="button" :aria-label="$t('chat.referenceSourceNext')" :disabled="props.details.chunkLoading || loadedChunkPage * CHUNK_PAGE_SIZE >= details.total" @click="readChunkPage(loadedChunkPage + 1)"><t-icon name="chevron-right" /></button>
+            <button class="reading-control" type="button" :aria-label="$t('chat.referenceSourceNext')" :disabled="props.details.chunkLoading || loadedChunkPage * CHUNK_PAGE_SIZE >= details.total" @click="readChunkPage(loadedChunkPage + 1)"><KxzIcon name="chevron-right" /></button>
           </template>
-          <button class="reading-control" type="button" :disabled="readerZoom <= 80" :aria-label="$t('preview.zoomOut')" :title="$t('preview.zoomOut')" @click="readerZoom -= 20"><t-icon name="remove" /></button>
+          <button class="reading-control" type="button" :disabled="readerZoom <= 80" :aria-label="$t('preview.zoomOut')" :title="$t('preview.zoomOut')" @click="readerZoom -= 20"><KxzIcon name="remove" /></button>
           <span>{{ readerZoom }}%</span>
-          <button class="reading-control" type="button" :disabled="readerZoom >= 180" :aria-label="$t('preview.zoomIn')" :title="$t('preview.zoomIn')" @click="readerZoom += 20"><t-icon name="add" /></button>
+          <button class="reading-control" type="button" :disabled="readerZoom >= 180" :aria-label="$t('preview.zoomIn')" :title="$t('preview.zoomIn')" @click="readerZoom += 20"><KxzIcon name="add" /></button>
         </div>
         <div class="reading-controls reading-tools-end">
           <button v-if="details.id && bankAccess?.can_print !== undefined" class="reading-control" type="button" :disabled="!bankAccess.can_print || printing"
             :title="bankAccess.can_print ? '打印当前阅读视图' : '仅管理者可打印'" @click="printView">
             {{ bankAccess.can_print ? '打印当前视图' : '打印受限' }}
           </button>
-          <button v-if="details.id && canDownloadKB && (details.type === 'file' || details.type === 'manual')" type="button" class="reading-control" :aria-label="$t('common.download')" :title="$t('common.download')" @click="downloadFile"><t-icon name="download" /></button>
-          <button v-if="details.id" type="button" class="reading-control" :aria-label="$t('knowledgeBase.detailSectionMeta')" :title="$t('knowledgeBase.detailSectionMeta')" @click="inspector=true"><t-icon name="info-circle" /></button>
+          <button v-if="details.id && canDownloadKB && (details.type === 'file' || details.type === 'manual')" type="button" class="reading-control" :aria-label="$t('common.download')" :title="$t('common.download')" @click="downloadFile"><KxzIcon name="download" /></button>
+          <button v-if="details.id" type="button" class="reading-control" :aria-label="$t('knowledgeBase.detailSectionMeta')" :title="$t('knowledgeBase.detailSectionMeta')" @click="inspector=true"><KxzIcon name="info-circle" /></button>
         </div>
       </template>
-      <ReaderLayout :documents="documents" :library-name="libraryName" :details="details" :class="{ 'print-restricted': bankAccess?.output && !bankAccess.can_print }" @select="item => emit('selectDocument', item)"
+      <ReaderLayout :documents="documents" :library-name="libraryName" :details="details" @select="item => emit('selectDocument', item)"
         :page="loadedChunkPage" :page-size="CHUNK_PAGE_SIZE" :merged="mergedPage" :render-markdown="processMarkdown" @page="readChunkPage">
       <p v-if="details.detailLoadError || (!details.detailLoading && !details.id)" class="reading-status" role="alert">{{ $t('preview.loadFailed') }}</p>
       <p v-else-if="!details.id" class="reading-status" role="status">{{ $t('preview.loading') }}</p>
@@ -1694,13 +1705,13 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
               variant="text" shape="square" theme="default" :title="$t('common.download') || 'Download'"
               @click="downloadFile()">
               <template #icon>
-                <t-icon name="download" size="16px" />
+                <KxzIcon name="download" size="16px" />
               </template>
             </t-button>
             <t-button v-if="details.id && hasTimelineSpans" class="header-action-btn trace-entry-btn" size="small"
               variant="text" shape="square" :theme="traceEntryTheme" :title="traceEntryTitle" @click="openTimeline">
               <template #icon>
-                <t-icon name="chart-line" size="16px" />
+                <KxzIcon name="chart-line" size="16px" />
               </template>
             </t-button>
 
@@ -1719,7 +1730,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
 
       <!-- 二级抽屉：完整 Langfuse-style waterfall -->
       <teleport to="body">
-        <div v-if="timelineDrawerVisible" class="trace-drawer-resize-handle"
+        <div v-if="timelineDrawerVisible" class="trace-drawer-resize-handle" :class="{ 'is-resizing': timelineDrawerResizing }"
           :style="{ right: `${timelineDrawerWidth}px` }" role="separator" aria-orientation="vertical"
           :aria-label="$t('knowledgeStages.resizeDrawer')" :title="$t('knowledgeStages.resizeDrawer')"
           @mousedown.prevent="onTraceDrawerResizeStart">
@@ -1778,7 +1789,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
             <h4 class="setting-drawer__section-title">
               <span>{{ $t('knowledgeBase.customMetadata') }}</span>
               <t-tooltip :content="$t('knowledgeBase.metadataCapabilityHint')" placement="top">
-                <t-icon name="info-circle" size="14px" class="metadata-capability-icon" />
+                <KxzIcon name="info-circle" size="14px" class="metadata-capability-icon" />
               </t-tooltip>
               <span v-if="metadataFields.length" class="metadata-count">
                 {{ metadataFields.length }}/{{ 20 - reservedFields.length }}
@@ -1786,12 +1797,12 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
             </h4>
             <t-tooltip v-if="canEditContent && !metadataEditing" :content="$t('common.edit')" placement="top">
               <t-button class="icon-action-btn" size="small" variant="text" shape="square" @click="startMetadataEdit">
-                <template #icon><t-icon name="edit" size="15px" /></template>
+                <template #icon><KxzIcon name="edit" size="15px" /></template>
               </t-button>
             </t-tooltip>
           </div>
 
-          <div v-if="!metadataEditing" class="metadata-display">
+          <div v-if="!canEditContent || !metadataEditing" class="metadata-display">
             <div v-if="metadataFields.length" class="metadata-grid">
               <div v-for="[key, value] in metadataFields" :key="key" class="metadata-item">
                 <span class="metadata-item-key">{{ key }}</span>
@@ -1799,7 +1810,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
               </div>
             </div>
             <button v-else-if="canEditContent" type="button" class="metadata-empty-action" @click="startMetadataEdit">
-              <t-icon name="add" size="15px" />
+              <KxzIcon name="add" size="15px" />
               <span>{{ $t('knowledgeBase.addMetadataField') }}</span>
             </button>
             <span v-else class="metadata-empty">{{ $t('knowledgeBase.noCustomMetadata') }}</span>
@@ -1817,12 +1828,12 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
               <t-tooltip :content="$t('common.delete')" placement="top">
                 <t-button class="icon-action-btn metadata-remove-btn" size="small" variant="text" shape="square"
                   @click="removeMetadataRow(row.id)">
-                  <template #icon><t-icon name="delete" size="15px" /></template>
+                  <template #icon><KxzIcon name="delete" size="15px" /></template>
                 </t-button>
               </t-tooltip>
             </div>
             <button v-if="metadataDraft.length + reservedFields.length < 20" type="button" class="metadata-add-row" @click="addMetadataRow">
-              <t-icon name="add" size="15px" />
+              <KxzIcon name="add" size="15px" />
               <span>{{ $t('knowledgeBase.addMetadataField') }}</span>
             </button>
             <div class="metadata-actions">
@@ -1841,9 +1852,9 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
           <div class="url_link_box">
             <a :href="isValidURL(details.source) ? details.source : 'javascript:void(0)'"
               :target="isValidURL(details.source) ? '_blank' : undefined" class="url_link">
-              <t-icon name="link" size="14px" />
+              <KxzIcon name="link" size="14px" />
               <span class="url_text">{{ details.source }}</span>
-              <t-icon name="jump" size="14px" class="jump-icon" />
+              <KxzIcon name="jump" size="14px" class="jump-icon" />
             </a>
           </div>
         </section>
@@ -1861,18 +1872,18 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
               <t-tooltip v-if="canEditSummary" :content="$t('common.edit')" placement="top">
                 <t-button class="icon-action-btn" size="small" variant="text" shape="square"
                   @click="startSummaryEdit">
-                  <template #icon><t-icon name="edit" size="15px" /></template>
+                  <template #icon><KxzIcon name="edit" size="15px" /></template>
                 </t-button>
               </t-tooltip>
               <t-tooltip :content="$t('knowledgeBase.regenerateSummary')" placement="top">
                 <t-button class="icon-action-btn" size="small" variant="text" shape="square"
                   :loading="summaryRefreshing" @click="refreshSummary">
-                  <template #icon><t-icon name="refresh" size="15px" /></template>
+                  <template #icon><KxzIcon name="refresh" size="15px" /></template>
                 </t-button>
               </t-tooltip>
             </div>
           </div>
-          <div v-if="summaryEditing" class="summary_editor">
+          <div v-if="canEditContent && summaryEditing" class="summary_editor">
             <t-textarea v-model="summaryDraft" :autosize="{ minRows: 4, maxRows: 10 }"
               :placeholder="$t('knowledgeBase.noDocumentSummary')" />
             <div class="summary_editor_actions">
@@ -1892,7 +1903,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
             }}</div>
             <div v-if="(summaryOverflow && !summaryExpanded) || summaryExpanded" class="summary_fade"
               :class="{ 'summary_fade_expanded': summaryExpanded }">
-              <t-icon :name="summaryExpanded ? 'chevron-up' : 'chevron-down'" size="14px" class="summary_fade_icon" />
+              <KxzIcon :name="summaryExpanded ? 'chevron-up' : 'chevron-down'" size="14px" class="summary_fade_icon" />
             </div>
           </div>
           <div v-else class="summary_loading">
@@ -1901,10 +1912,10 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
               <span>{{ $t('knowledgeBase.generatingSummary') }}</span>
             </template>
             <template v-else>
-              <t-icon name="file-unknown" size="18px" />
+              <KxzIcon name="file-unknown" size="18px" />
               <span>{{ $t('knowledgeBase.noDocumentSummary') }}</span>
               <t-button v-if="canEditContent" size="small" variant="text" :loading="summaryRefreshing" @click="refreshSummary">
-                <template #icon><t-icon name="refresh" size="14px" /></template>
+                <template #icon><KxzIcon name="refresh" size="14px" /></template>
                 {{ $t('knowledgeBase.generateSummary') }}
               </t-button>
             </template>
@@ -1982,7 +1993,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                       :content="$t('knowledgeBase.retryIndex')" placement="top">
                       <t-button class="icon-action-btn" size="small" theme="danger" variant="text" shape="square"
                         @click="retryChunkIndex(chunk.original)">
-                        <template #icon><t-icon name="refresh" size="15px" /></template>
+                        <template #icon><KxzIcon name="refresh" size="15px" /></template>
                       </t-button>
                     </t-tooltip>
                     <t-popup v-if="chunk.hasParent" :visible="parentContextPopup === chunk.original.id"
@@ -1991,13 +2002,13 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                       @visible-change="(visible: boolean) => setParentContextPopupVisible(chunk.original, index, visible)">
                       <t-button class="icon-action-btn" :class="{ 'is-active': parentContextPopup === chunk.original.id }"
                         size="small" variant="text" shape="square" :title="$t('knowledgeBase.viewParentContext')">
-                        <template #icon><t-icon name="git-branch" size="15px" /></template>
+                        <template #icon><KxzIcon name="git-branch" size="15px" /></template>
                       </t-button>
                       <template #content>
                         <div class="chunk-context-popup" @click.stop>
                           <div class="chunk-popup-head">
                             <div class="chunk-popup-title">
-                              <t-icon name="git-branch" size="15px" />
+                              <KxzIcon name="git-branch" size="15px" />
                               <span>{{ $t('knowledgeBase.viewParentContext') }}</span>
                             </div>
                           </div>
@@ -2018,13 +2029,13 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                       <t-button class="icon-action-btn chunk-question-entry"
                         :class="{ 'is-active': questionPopupChunk === chunk.original.id }" size="small" variant="text"
                         shape="square" :title="$t('knowledgeBase.generatedQuestions')">
-                        <template #icon><t-icon name="help-circle" size="15px" /></template>
+                        <template #icon><KxzIcon name="help-circle" size="15px" /></template>
                       </t-button>
                       <template #content>
                         <div class="chunk-questions-popup" @click.stop>
                           <div class="chunk-popup-head">
                             <div class="chunk-popup-title">
-                              <t-icon name="help-circle" size="15px" />
+                              <KxzIcon name="help-circle" size="15px" />
                               <span>{{ $t('knowledgeBase.generatedQuestions') }}</span>
                               <span class="chunk-popup-count">{{ chunk.questions.length }}</span>
                               <span v-if="hasStaleGeneratedQuestions(chunk.original)" class="chunk-question-stale-hint">
@@ -2035,14 +2046,14 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                               <t-tooltip :content="$t('knowledgeBase.addGeneratedQuestion')" placement="top">
                                 <t-button class="icon-action-btn" size="small" variant="text" shape="square"
                                   @click.stop="openQuestionComposer(chunk.original)">
-                                  <template #icon><t-icon name="add" size="15px" /></template>
+                                  <template #icon><KxzIcon name="add" size="15px" /></template>
                                 </t-button>
                               </t-tooltip>
                               <t-tooltip :content="$t('knowledgeBase.regenerateQuestions')" placement="top">
                                 <t-button class="icon-action-btn" size="small" variant="text" shape="square"
                                   :loading="regeneratingQuestionChunk === chunk.original.id"
                                   @click.stop="regenerateQuestions(chunk.original)">
-                                  <template #icon><t-icon name="refresh" size="15px" /></template>
+                                  <template #icon><KxzIcon name="refresh" size="15px" /></template>
                                 </t-button>
                               </t-tooltip>
                             </div>
@@ -2055,7 +2066,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                                 <t-button class="icon-action-btn" size="small" variant="text" shape="square"
                                   :disabled="savingQuestionChunk === chunk.original.id"
                                   @click="closeQuestionComposer(chunk.original)">
-                                  <template #icon><t-icon name="close" size="14px" /></template>
+                                  <template #icon><KxzIcon name="close" size="14px" /></template>
                                 </t-button>
                               </t-tooltip>
                               <t-button size="small" theme="primary" :loading="savingQuestionChunk === chunk.original.id"
@@ -2065,8 +2076,8 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                             </div>
                             <div v-if="chunk.questions.length" class="questions-list">
                               <div v-for="question in chunk.questions" :key="question.id" class="question-item">
-                                <span class="question-leading-icon"><t-icon name="help-circle" size="14px" /></span>
-                                <div v-if="editingQuestionKey === `${chunk.original.id}:${question.id}`" class="question-inline-editor">
+                                <span class="question-leading-icon"><KxzIcon name="help-circle" size="14px" /></span>
+                                <div v-if="canEditContent && editingQuestionKey === `${chunk.original.id}:${question.id}`" class="question-inline-editor">
                                   <t-input v-model="questionEditDraft" autofocus
                                     @enter="saveQuestionEdit(chunk.original, question)" />
                                   <t-button size="small" variant="text" @click="cancelQuestionEdit">{{ $t('common.cancel') }}</t-button>
@@ -2081,7 +2092,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                                       :content="$t('common.edit')" placement="top">
                                       <t-button class="icon-action-btn" theme="default" variant="text" shape="square"
                                         size="small" @click.stop="startQuestionEdit(chunk.original, question)">
-                                        <template #icon><t-icon name="edit" size="14px" /></template>
+                                        <template #icon><KxzIcon name="edit" size="14px" /></template>
                                       </t-button>
                                     </t-tooltip>
                                     <t-popconfirm v-if="canDeleteGeneratedQuestion && !question.id.startsWith('legacy-')"
@@ -2090,7 +2101,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                                       @confirm="handleDeleteQuestion(chunk.original, index, question)">
                                       <t-button class="icon-action-btn delete-question-btn" theme="default" variant="text"
                                         shape="square" size="small" :loading="isDeleting(index, question.id)">
-                                        <template #icon><t-icon name="delete" size="14px" /></template>
+                                        <template #icon><KxzIcon name="delete" size="14px" /></template>
                                       </t-button>
                                     </t-popconfirm>
                                   </div>
@@ -2098,7 +2109,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                               </div>
                             </div>
                             <div v-else-if="questionComposerChunk !== chunk.original.id" class="questions-empty">
-                              <t-icon name="chat-bubble-help" size="20px" />
+                              <KxzIcon name="chat-bubble-help" size="20px" />
                               <span>{{ $t('knowledgeBase.noGeneratedQuestions') }}</span>
                             </div>
                           </div>
@@ -2109,7 +2120,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                       <t-tooltip :content="$t('common.edit')" placement="top">
                         <t-button class="icon-action-btn" :class="{ 'is-active': editingChunkId === chunk.original.id }"
                           size="small" variant="text" shape="square" @click="startChunkEdit(chunk.original)">
-                          <template #icon><t-icon name="edit" size="15px" /></template>
+                          <template #icon><KxzIcon name="edit" size="15px" /></template>
                         </t-button>
                       </t-tooltip>
                       <t-popup :visible="chunkHistoryPopup === chunk.original.id" trigger="click" placement="bottom-right"
@@ -2118,14 +2129,14 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                         @visible-change="(visible: boolean) => setChunkHistoryPopupVisible(chunk.original, visible)">
                         <t-button class="icon-action-btn" :class="{ 'is-active': chunkHistoryPopup === chunk.original.id }"
                           size="small" variant="text" shape="square" :title="$t('knowledgeBase.chunkHistory')">
-                          <template #icon><t-icon name="history" size="15px" /></template>
+                          <template #icon><KxzIcon name="history" size="15px" /></template>
                         </t-button>
                         <template #content>
                           <div class="chunk-history-popup" @click.stop>
                             <div class="chunk-history-popup-head">
                               <div>
                                 <div class="chunk-history-popup-title">
-                                  <t-icon name="history" size="15px" />
+                                  <KxzIcon name="history" size="15px" />
                                   <span>{{ $t('knowledgeBase.chunkHistory') }}</span>
                                 </div>
                                 <div class="chunk-history-current">
@@ -2158,10 +2169,10 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                                   <span class="chunk-history-version">v{{ revision.revision }}</span>
                                   <span class="chunk-history-time">{{ new Date(revision.edited_at).toLocaleString() }}</span>
                                   <span v-if="revisionStatusChanged(chunk.original, revisionIndex)" class="chunk-history-status-change">
-                                    <t-icon :name="revision.is_enabled ? 'play-circle' : 'stop-circle'" size="13px" />
+                                    <KxzIcon :name="revision.is_enabled ? 'play-circle' : 'stop-circle'" size="13px" />
                                     {{ revision.is_enabled ? $t('knowledgeBase.enabledStatus') : $t('knowledgeBase.disabledStatus') }}
                                   </span>
-                                  <t-icon :name="selectedChunkRevision[chunk.original.id] === revision.revision ? 'chevron-up' : 'chevron-down'"
+                                  <KxzIcon :name="selectedChunkRevision[chunk.original.id] === revision.revision ? 'chevron-up' : 'chevron-down'"
                                     size="14px" class="chunk-history-row-chevron" />
                                 </button>
                                 <div v-if="selectedChunkRevision[chunk.original.id] === revision.revision" class="chunk-history-diff">
@@ -2176,7 +2187,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                                       <t-button class="icon-action-btn" size="small" variant="text" shape="square"
                                         :title="$t('knowledgeBase.revertRevision')"
                                         :loading="revertingRevision === `${chunk.original.id}:${revision.revision}`">
-                                        <template #icon><t-icon name="rollback" size="14px" /></template>
+                                        <template #icon><KxzIcon name="rollback" size="14px" /></template>
                                       </t-button>
                                     </t-popconfirm>
                                   </div>
@@ -2205,9 +2216,9 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
                     </template>
                   </div>
                 </div>
-                <div v-if="editingChunkId === chunk.original.id" class="chunk-editor">
+                <div v-if="canEditContent && editingChunkId === chunk.original.id" class="chunk-editor">
                   <div class="chunk-editor-label">
-                    <t-icon name="edit" size="14px" />
+                    <KxzIcon name="edit" size="14px" />
                     <span>{{ $t('knowledgeBase.editChunkContent') }}</span>
                   </div>
                   <t-textarea v-model="chunkDraft" :autosize="{ minRows: 6, maxRows: 20 }" autofocus />
@@ -3337,12 +3348,6 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
      content background need to be flushed for the timeline to fill
      edge-to-edge. -->
 <style lang="less">
-@media print {
-  body:has(.reading-dialog[open]) > :not(.reading-dialog) { display:none !important }
-  .reading-dialog[open] { width:100%; height:100%; border:none; box-shadow:none }
-  .reading-dialog .reading-toolbar,.reading-dialog .reading-titlebar button,.reading-dialog nav { display:none }
-  .reading-dialog:has(.print-restricted) { display:none !important }
-}
 .t-drawer.doc-main-drawer {
   .t-drawer__header {
     padding: 14px 18px;
@@ -3421,8 +3426,7 @@ const handleChunkPageChange = (pageInfo: { current: number }) => {
   background: var(--td-brand-color);
 }
 
-.t-drawer.kp-secondary-drawer--resizing .trace-drawer-resize-line,
-body:has(.t-drawer.kp-secondary-drawer--resizing) .trace-drawer-resize-line {
+.trace-drawer-resize-handle.is-resizing .trace-drawer-resize-line {
   opacity: 1;
   background: var(--td-brand-color);
 }

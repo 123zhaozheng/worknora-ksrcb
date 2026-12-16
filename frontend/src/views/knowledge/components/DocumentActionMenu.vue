@@ -47,25 +47,25 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
     class="doc-action-menu-item"
     @click.stop="emit('download')"
   >
-    <t-icon class="icon" name="download" />
+    <KxzIcon class="icon" name="download" />
     <span>{{ $t('common.download') }}</span>
   </div>
 
   <!-- 编辑文档 -->
   <div v-if="item.type === 'manual'" class="doc-action-menu-item" @click.stop="emit('edit')">
-    <t-icon class="icon" name="edit" />
+    <KxzIcon class="icon" name="edit" />
     <span>{{ $t('knowledgeBase.editDocument') }}</span>
   </div>
 
   <!-- 查看处理过程 -->
   <div v-if="traceVisible" class="doc-action-menu-item" @click.stop="emit('view-trace')">
-    <t-icon class="icon" name="chart-bar" />
+    <KxzIcon class="icon" name="chart-bar" />
     <span>{{ $t('knowledgeStages.viewTrace') }}</span>
   </div>
 
   <!-- 重建知识 (in-flight: no popconfirm, just emits) -->
   <div v-if="isParseInFlight" class="doc-action-menu-item" @click.stop="emit('reparse')">
-    <t-icon class="icon" name="refresh" />
+    <KxzIcon class="icon" name="refresh" />
     <span>{{ $t('knowledgeBase.rebuildDocument') }}</span>
   </div>
 
@@ -76,7 +76,7 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
     :cancel-btn="{ content: $t('common.cancel') }" placement="left"
     @confirm="emit('reparse')">
     <div class="doc-action-menu-item" @click.stop>
-      <t-icon class="icon" name="refresh" />
+      <KxzIcon class="icon" name="refresh" />
       <span>{{ $t('knowledgeBase.rebuildDocument') }}</span>
     </div>
   </t-popconfirm>
@@ -88,26 +88,26 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
     :cancel-btn="{ content: $t('common.cancel') }" placement="left"
     @confirm="emit('cancel-parse')">
     <div class="doc-action-menu-item danger" @click.stop>
-      <t-icon class="icon" name="close-circle" />
+      <KxzIcon class="icon" name="close-circle" />
       <span>{{ $t('knowledgeBase.cancelParse') }}</span>
     </div>
   </t-popconfirm>
 
   <!-- 移动到目录 -->
   <div v-if="canMutateKnowledge" class="doc-action-menu-item" @click.stop="emit('move-folder')">
-    <t-icon class="icon" name="folder" />
+    <KxzIcon class="icon" name="folder" />
     <span>{{ $t('knowledgeBase.moveToFolder.action') }}</span>
   </div>
 
   <!-- 移动到其他知识库 -->
   <div v-if="canMutateKnowledge" class="doc-action-menu-item" @click.stop="emit('move')">
-    <t-icon class="icon" name="swap" />
+    <KxzIcon class="icon" name="swap" />
     <span>{{ $t('knowledgeBase.moveDocument') }}</span>
   </div>
 
   <!-- 批量管理 -->
   <div v-if="canMutateKnowledge || canDownload" class="doc-action-menu-item" @click.stop="emit('batch-manage')">
-    <t-icon class="icon" name="queue" />
+    <KxzIcon class="icon" name="queue" />
     <span>{{ $t('menu.batchManage') }}</span>
   </div>
 
@@ -118,7 +118,7 @@ const fileName = computed(() => props.item.file_name || props.item.title || prop
     :cancel-btn="{ content: $t('common.cancel') }" placement="left"
     @confirm="emit('delete')">
     <div class="doc-action-menu-item danger" @click.stop>
-      <t-icon class="icon" name="delete" />
+      <KxzIcon class="icon" name="delete" />
       <span>{{ $t('knowledgeBase.deleteDocument') }}</span>
     </div>
   </t-popconfirm>

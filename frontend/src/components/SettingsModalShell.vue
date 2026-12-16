@@ -3,15 +3,14 @@
     <Transition name="settings-modal-shell">
       <div v-if="visible" class="settings-modal-shell settings-overlay" :class="overlayClass" :style="{ zIndex }"
         @click.self="emit('close')">
-        <div class="settings-modal" role="dialog" aria-modal="true" :aria-label="title">
+        <div ref="dialog" class="settings-modal" role="dialog" aria-modal="true" :aria-label="title"
+          :tabindex="manageFocus ? -1 : undefined" @keydown.tab="containTab">
           <div v-if="loading" class="editor-initializing" role="status" :aria-label="$t('common.loading')">
             <t-loading size="medium" :text="$t('common.loading')" />
           </div>
 
           <button class="close-btn" type="button" @click="emit('close')" :aria-label="$t('common.close')">
-            <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
-              <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-            </svg>
+            <KxzIcon name="close" size="20px" />
           </button>
 
           <div class="settings-container">
@@ -28,7 +27,7 @@
                       :data-guide="navItemGuidePrefix ? `${navItemGuidePrefix}-${item.key}` : undefined"
                       @click="emit('update:modelValue', item.key)">
                       <slot name="nav-icon" :item="item" :active="modelValue === item.key">
-                        <t-icon :name="item.icon" class="nav-icon" />
+                        <KxzIcon :name="item.icon" class="nav-icon" />
                       </slot>
                       <span class="nav-label">{{ item.label }}</span>
                       <span v-if="showBadge(item)" :class="['nav-badge', item.badgeClass]">{{ item.badge }}</span>
@@ -39,7 +38,7 @@
             </aside>
 
             <div class="settings-content">
-              <div class="settings-body">
+              <div ref="body" class="settings-body">
                 <slot />
               </div>
               <div v-if="$slots.footer || $slots['footer-note']" class="settings-footer">
@@ -57,7 +56,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { trapDialogTab } from '@/composables/useCompactViewport'
 
 /**
  * 全屏"设置类"弹窗壳：遮罩 + 1080×780 面板 + 左侧分组导航 + 右侧内容 + 可选底栏。
@@ -97,6 +97,9 @@ const props = withDefaults(
     overlayClass?: string
     navGuide?: string
     navItemGuidePrefix?: string
+    manageFocus?: boolean
+    /** Stable trigger when the original opener was a transient menu item. */
+    focusReturnFallback?: string
   }>(),
   {
     modelValue: '',
@@ -115,6 +118,50 @@ const emit = defineEmits<{
 }>()
 
 const nav = ref<HTMLElement>()
+const dialog = ref<HTMLElement>()
+const body = ref<HTMLElement>()
+let opener: HTMLElement | null = null
+let focusSession = 0
+let shouldRestore = false
+
+function isFocusTarget(element: HTMLElement | null): element is HTMLElement {
+  return !!element?.isConnected && element.tabIndex >= 0 && element.getClientRects().length > 0 &&
+    !element.matches(':disabled') && !element.closest('[hidden],[inert],[aria-hidden="true"],[aria-disabled="true"]') &&
+    getComputedStyle(element).visibility === 'visible'
+}
+
+function returnFocus() {
+  if (!shouldRestore) return
+  shouldRestore = false
+  const previous = opener
+  const session = focusSession
+  opener = null
+  void nextTick(() => {
+    if (session !== focusSession) return
+    // In the real settings route, closing also unmounts the shell and the
+    // account menu item that opened it. Wait for the route DOM to settle.
+    const fallback = props.focusReturnFallback
+    const options = [previous, ...(fallback ? document.querySelectorAll<HTMLElement>(fallback) : [])]
+    options.some(element => {
+      if (!isFocusTarget(element)) return false
+      element.focus({ preventScroll: true })
+      return document.activeElement === element
+    })
+  })
+}
+watch(() => props.visible, async visible => {
+  if (!props.manageFocus) return
+  if (!visible) { returnFocus(); return }
+  const session = ++focusSession
+  shouldRestore = true
+  opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  await nextTick()
+  if (session === focusSession && props.visible) dialog.value?.focus({ preventScroll: true })
+}, { immediate: true })
+onBeforeUnmount(returnFocus)
+function containTab(event: KeyboardEvent) {
+  if (props.manageFocus && dialog.value) trapDialogTab(event, dialog.value, dialog.value)
+}
 function revealSection() {
   const strip = nav.value
   const current = strip?.querySelector<HTMLElement>('[aria-current="page"]')
@@ -134,7 +181,10 @@ watch(nav, (element, _, onCleanup) => {
   observer.observe(element)
   onCleanup(() => observer.disconnect())
 }, { flush: 'post' })
-watch(() => props.modelValue, revealSection, { flush: 'post' })
+watch(() => props.modelValue, () => {
+  revealSection()
+  if (props.manageFocus && body.value) body.value.scrollTop = 0
+}, { flush: 'post' })
 
 function showBadge(item: SettingsModalNavItem): boolean {
   if (item.badge == null || item.badge === '') return false
@@ -148,7 +198,7 @@ function showBadge(item: SettingsModalNavItem): boolean {
   position: fixed;
   // Stops at a docked assistant panel.
   inset: 0 var(--assistant-dock-width, 0px) 0 0;
-  background: color-mix(in srgb, var(--app-ink) 32%, transparent);
+  background: rgba(28, 27, 26, .32);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -261,7 +311,7 @@ function showBadge(item: SettingsModalNavItem): boolean {
 
     &::-webkit-scrollbar-thumb {
       background: var(--td-gray-color-5);
-      border-radius: 3px;
+      border-radius: var(--app-radius-xs);
     }
 
     &::-webkit-scrollbar-thumb:hover {
@@ -379,7 +429,7 @@ function showBadge(item: SettingsModalNavItem): boolean {
 
     &::-webkit-scrollbar-thumb {
       background: var(--td-gray-color-5);
-      border-radius: 3px;
+      border-radius: var(--app-radius-xs);
     }
 
     &::-webkit-scrollbar-thumb:hover {
@@ -431,12 +481,16 @@ function showBadge(item: SettingsModalNavItem): boolean {
   }
 }
 
+@media (max-width: 720px), (pointer: coarse) {
+  .settings-modal-shell .close-btn { width: 44px; height: 44px; top: 8px; right: 8px; }
+}
+
 // 窄屏：设置铺满全屏，分类导航改为顶部可横向滚动的一行。
 @media (max-width: 720px) {
   .settings-modal-shell.settings-overlay { padding: 0; }
   .settings-modal-shell {
     .settings-modal { max-width: none; height: 100%; max-height: none; border: 0; border-radius: 0; }
-    .close-btn { top: var(--app-space-2); right: var(--app-space-2); }
+    .close-btn { top: 2px; right: var(--app-space-2); }
     .settings-container { flex-direction: column; }
     .settings-sidebar { width: auto; border-right: 0; border-bottom: 1px solid var(--app-line); }
     .sidebar-header { min-height: 48px; padding: var(--app-space-2) var(--app-space-4) 0; }
@@ -462,5 +516,52 @@ function showBadge(item: SettingsModalNavItem): boolean {
     transform: scale(0.95);
     opacity: 0;
   }
+}
+
+// The wider bank console is opt-in. Existing library editors keep the shared shell dimensions.
+.bank-settings-overlay {
+  .settings-modal { max-width: 1060px; height: 760px; box-sizing: border-box; }
+  @media (min-width: 721px) {
+    &.bank-settings-compact .settings-modal { height: 580px; }
+  }
+  &.bank-settings-wide .settings-modal { max-width: 1320px; height: 860px; }
+  &.bank-settings-single {
+    .settings-modal { max-width: 680px; height: 480px; }
+    .settings-sidebar { display: none; }
+  }
+  .settings-modal:focus { outline: none; }
+  .settings-sidebar { width: 224px; background: var(--app-sidebar); }
+  .settings-content { background: var(--app-bg); }
+  .settings-nav, .settings-body { overscroll-behavior: contain; }
+  .nav-group-title { color: var(--app-ink-2); font-size: var(--app-text-xs); font-weight: 500; }
+  .close-btn:focus-visible { outline-color: var(--app-focus-border); }
+}
+.bank-settings-overlay.settings-modal-shell-leave-active {
+  transition: opacity var(--app-motion-instant) var(--app-ease-out);
+  .settings-modal { transition: none; }
+}
+.bank-settings-overlay.settings-modal-shell-leave-to .settings-modal {
+  transform: none;
+  opacity: 1;
+}
+@media (max-width: 720px) {
+  .bank-settings-overlay {
+    .settings-modal, &.bank-settings-wide .settings-modal, &.bank-settings-single .settings-modal {
+      max-width: none;
+      height: 100%;
+    }
+    .settings-sidebar { width: auto; }
+    .settings-nav {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+      align-content: start;
+      max-height: 136px;
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bank-settings-overlay.settings-modal-shell-leave-active { transition: none; }
 }
 </style>

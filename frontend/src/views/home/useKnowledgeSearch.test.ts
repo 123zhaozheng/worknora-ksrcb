@@ -36,7 +36,7 @@ interface SetupOptions {
     fileTypes?: string[],
     options?: { signal?: AbortSignal },
   ) => Promise<SearchPage>
-  overview?: { recent: Library[] }
+  overview?: { recent: Library[] } & Partial<Record<Space, { total: number }>>
 }
 
 function setup(t: TestContext, options: SetupOptions = {}) {
@@ -114,6 +114,20 @@ test('ask is default, blank shows recent navigation, and typing never queries do
   await switchScope('department')
   assert.equal(searchKnowledge.mock.calls.length, 0)
   assert.equal(search.files.value.length, 0)
+})
+
+test('only confirmed zero totals across all spaces collapse the search controls', async t => {
+  const overview = { recent: [], personal: { total: 1 }, department: { total: 0 }, plaza: { total: 0 } }
+  const { search, open, switchScope } = setup(t, { overview })
+  await open()
+  assert.equal(search.emptyCatalog.value, false)
+  await switchScope('plaza')
+  assert.equal(search.emptyCatalog.value, false)
+  overview.personal.total = 0
+  await switchScope('all')
+  assert.equal(search.emptyCatalog.value, true)
+  await switchScope('personal')
+  assert.equal(search.emptyCatalog.value, false)
 })
 
 test('document mode filters only trimmed real title in scope, dedupes, and walks raw pages', async t => {

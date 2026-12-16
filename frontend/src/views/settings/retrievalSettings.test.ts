@@ -48,7 +48,7 @@ async function settings(context: TestContext, options: { failModels?: boolean; f
   const vm = mounted.vm.$.setupState
   await flush()
   const render = host.evaluate(template.code, { vue }).render
-  const html = () => renderToString(vue.createSSRApp({ render: () => render(vm, []) }).component('t-icon', () => null))
+  const html = () => renderToString(vue.createSSRApp({ render: () => render(vm, []) }).component('KxzIcon', () => null))
   return { vm, get, put, success, policy, html, close: mounted.close, dialog: () => dialog }
 }
 

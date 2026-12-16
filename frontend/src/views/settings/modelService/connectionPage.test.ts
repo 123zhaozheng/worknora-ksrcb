@@ -423,3 +423,53 @@ test('连接页兼容真实 M1 响应：旧模型只读、向量锁和扁平密�
   assert.equal(post.mock.callCount(), 4)
   assert.deepEqual(plain(post.mock.calls[3].arguments[1]), { id: 'vision-1' })
 })
+
+test('模型页汇总用途、连接和密钥草稿；取消离开保留，写入中不允许丢弃', async context => {
+  const host = vueFixture(context)
+  const get = async () => ({ success: true, data: [] })
+  const request = { get }
+  const api = host.evaluate(apiSource, { '@/utils/request': request })
+  const hook = host.evaluate(hookSource, { vue, '@/api/bankModelService': api })
+  let prompt!: { onConfirm: () => void; onClose: () => void }
+  const { vm } = host.component(pageFile, {
+    'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
+    './useModelService': hook,
+    '@/api/bankModelService': api,
+    '@/utils/request': request,
+    '@/stores/auth': { useAuthStore: () => ({ isSystemAdmin: true }) },
+    '@/stores/modelProviders': { useModelProvidersStore: () => ({ ensureLoaded: async () => {} }) },
+    '@/stores/modelProvidersState': {},
+    'vue-router': { useRoute: () => ({ query: {} }) },
+    'tdesign-vue-next': {
+      DialogPlugin: { confirm: (options: typeof prompt) => {
+        prompt = options
+        return { destroy() {} }
+      } },
+    },
+  })
+  await settle()
+  assert.equal(vm.confirmLeave(), true)
+  vm.slotsBar = { dirty: true, saving: false, reset() { vm.slotsBar.dirty = false } }
+  const pending = vm.confirmLeave()
+  assert.equal(vm.confirmLeave(), pending)
+  prompt.onClose()
+  assert.equal(await pending, false)
+  assert.equal(vm.defaultsDirty, true)
+  vm.slotsBar.saving = true
+  assert.equal(vm.confirmLeave(), false)
+  vm.slotsBar.saving = false
+  vm.reset()
+  assert.equal(vm.confirmLeave(), true)
+  vm.detail = { keyEditing: true, keyBusy: false, cancelKeyEditor() { vm.detail.keyEditing = false } }
+  const discard = vm.confirmLeave()
+  prompt.onConfirm()
+  assert.equal(await discard, true)
+  vm.reset()
+  assert.equal(vm.confirmLeave(), true)
+  vm.connections = [makeConnection()]
+  await vm.selectConnection(vm.connections[0].id)
+  vm.draft.display_name = '未保存的连接名称'
+  assert.equal(vm.detailDirty, true)
+  vm.reset()
+  assert.equal(vm.confirmLeave(), true)
+})

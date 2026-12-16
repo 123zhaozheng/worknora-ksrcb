@@ -484,6 +484,12 @@ function buildParams(): ImageListParams {
 // A query owns all of its appended pages; stale responses cannot replace it.
 let listToken = 0
 let queryParams: ImageListParams = {}
+// Keep controls mounted during the keyword/source debounce. An empty filtered
+// response is not proof that the whole library has no images.
+const queryHadFilter = ref(false)
+const emptyGallery = computed(() => configLoaded.value && page.value > 0 &&
+  !loading.value && !error.value && !isNarrowed.value && !queryHadFilter.value &&
+  total.value === 0 && items.value.length === 0)
 
 async function fetchNextPage(): Promise<boolean> {
   if (!props.knowledgeBaseId) return false
@@ -538,6 +544,7 @@ function resetResults() {
 function reload() {
   resetResults()
   queryParams = buildParams()
+  queryHadFilter.value = isNarrowed.value
   return fetchNextPage()
 }
 
@@ -700,7 +707,7 @@ watch(
     <PreviewWatermark v-if="watermark" />
     <!-- Same shape as the documents tab: what is listed on the left, the
          controls that narrow and order it on the right. -->
-    <div class="ig-toolbar">
+    <div v-if="!emptyGallery" class="ig-toolbar">
       <div class="ig-toolbar__summary">
         <span class="ig-toolbar__title">{{ t(`${NS}.allImages`) }}</span>
         <span v-if="configLoaded || total" class="ig-toolbar__count">
@@ -719,7 +726,7 @@ watch(
           @input="onSearchInput"
           @clear="onSearchNow"
         >
-          <template #prefix-icon><t-icon name="search" size="16px" /></template>
+          <template #prefix-icon><KxzIcon name="search" size="16px" /></template>
         </t-input>
 
         <t-popup
@@ -787,7 +794,7 @@ watch(
                   <div class="ig-attr__name">
                     {{ attrLabel(attr) }}
                     <t-tooltip v-if="attrDescription(attr)" :content="attrDescription(attr)">
-                      <t-icon name="help-circle" size="14px" class="ig-attr__help" />
+                      <KxzIcon name="help-circle" size="14px" class="ig-attr__help" />
                     </t-tooltip>
                   </div>
                   <!-- A value list gets one row per value with the three
@@ -859,7 +866,7 @@ watch(
                     @click="selectSortField(attr.id)"
                   >
                     <span>{{ attrLabel(attr) }}</span>
-                    <t-icon v-if="sortBy === attr.id" name="check" size="14px" />
+                    <KxzIcon v-if="sortBy === attr.id" name="check" size="14px" />
                   </button>
                 </div>
               </section>
@@ -877,7 +884,7 @@ watch(
                     @click="selectSortOrder(order)"
                   >
                     <span>{{ t(order === 'asc' ? `${NS}.orderAsc` : `${NS}.orderDesc`) }}</span>
-                    <t-icon v-if="sortOrder === order" name="check" size="14px" />
+                    <KxzIcon v-if="sortOrder === order" name="check" size="14px" />
                   </button>
                 </div>
               </section>
@@ -923,7 +930,7 @@ watch(
                 @error="onThumbError(img.id)"
               />
               <div v-else-if="thumbBroken[img.id]" class="ig-card__broken">
-                <t-icon name="image-error" size="20px" />
+                <KxzIcon name="image-error" size="20px" />
                 <span>{{ t(`${NS}.imageLoadError`) }}</span>
               </div>
               <span v-if="imagePage(img) !== null" class="ig-card__page">
@@ -938,7 +945,7 @@ watch(
                 {{ img.caption || t(`${NS}.noCaption`) }}
               </div>
               <div class="ig-card__source" :title="sourceLabel(img)">
-                <t-icon name="file" size="14px" />
+                <KxzIcon name="file" size="14px" />
                 <span>{{ sourceLabel(img) }}</span>
               </div>
             </div>
@@ -1313,7 +1320,7 @@ watch(
   transition: border-color var(--app-motion-base) ease, box-shadow var(--app-motion-base) ease;
 
   &:hover {
-    border-color: color-mix(in srgb, var(--td-component-stroke) 55%, var(--td-brand-color));
+    border-color: var(--app-line-strong);
     box-shadow: 0 4px 14px rgb(0 0 0 / 7%);
 
     .ig-card__thumb img { transform: scale(1.03); }

@@ -20,6 +20,11 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ select: [document: DocumentRow]; page: [page: number] }>()
 const info = computed(() => props.details.documentInfo ?? {})
+const department = computed(() => info.value.responsible_department || info.value['责任部门'] || info.value.department)
+const effectiveDate = computed(() => info.value.effective_from || info.value['生效日期'])
+const versionLabel = computed(() => [
+  info.value.document_version || info.value['版本'], info.value.document_number || info.value['文号'],
+].filter(Boolean).join(' / '))
 const status = computed(() => documentStatus(info.value))
 const directory = computed(() => {
   const rows = [...(props.documents ?? [])].filter(row => row.parse_status !== 'draft')
@@ -108,7 +113,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="reader-layout">
+  <div class="reader-layout" :class="{ 'has-outline': headings.length }">
     <nav class="directory" aria-label="文档目录">
       <h3>{{ libraryName || '文档目录' }}</h3>
       <template v-for="(row, index) in directory" :key="row.id">
@@ -117,22 +122,22 @@ onBeforeUnmount(() => {
         </p>
         <button :aria-current="row.id === details.id ? 'page' : undefined" :title="row.file_name || row.title"
           @click="row.id !== details.id && $emit('select', row)">
-          <t-icon name="file" size="14px" /> <span>{{ row.file_name || row.title }}</span>
+          <KxzIcon name="file" size="14px" /> <span>{{ row.file_name || row.title }}</span>
         </button>
       </template>
     </nav>
     <section class="reading-body">
       <div v-if="details.id" class="facts">
-        <span>责任部门 <b>{{ info.responsible_department || info['责任部门'] || info.department || '未标注' }}</b></span>
-        <span>生效 <b>{{ info.effective_from || info['生效日期'] || '—' }}</b></span>
+        <span v-if="department">责任部门 <b>{{ department }}</b></span>
+        <span v-if="effectiveDate">生效 <b>{{ effectiveDate }}</b></span>
         <DocumentNotices :id="details.id" reader :completed="details.parse_status === 'completed'" :updated-at="details.updated_at" />
-        <span>版本 / 文号 <code>{{ [info.document_version || info['版本'], info.document_number || info['文号']].filter(Boolean).join(' / ') || '—' }}</code></span>
+        <span v-if="versionLabel">版本 / 文号 <code>{{ versionLabel }}</code></span>
         <span v-if="info.document_issuer">发文单位 <b>{{ info.document_issuer }}</b></span>
         <span v-if="info.valid_through">有效至 <b>{{ info.valid_through }}</b></span>
         <StatusBadge v-if="status" :label="status" />
         <span v-if="sourceNotice" role="status">{{ sourceNotice }}</span>
       </div>
-      <div ref="paper" class="paper" :class="{ script: /话术/.test(details.title) }"><slot /></div>
+      <div ref="paper" class="paper"><slot /></div>
     </section>
     <nav v-if="headings.length" class="outline" aria-label="本页大纲">
       <h3>本页大纲</h3>
@@ -145,21 +150,106 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.reader-layout,.reading-body{display:flex;min-width:0;height:100%;font-size:var(--app-text-base);line-height:1.65}
-.reading-body{flex:1;flex-direction:column}
-.paper{position:relative;min-height:0;flex:1}
-.script :deep(.reading-paper){padding:var(--app-space-5);border-radius:var(--app-radius-xl);border:1px solid var(--app-line);background:var(--app-surface)}
-nav{width:240px;box-sizing:border-box;overflow:auto;padding:var(--app-space-3);background:var(--app-surface);border-right:1px solid var(--app-line)}
-.outline{width:220px;background:var(--app-bg);border-left:1px solid var(--app-line);border-right:0}
-h3,p{margin:var(--app-space-2);overflow-wrap:anywhere;font-size:var(--app-text-sm);color:var(--app-ink-2)}
-button{display:flex;gap:var(--app-space-2);align-items:center;width:100%;min-height:34px;padding-inline:var(--app-space-2);font:inherit;color:inherit;background:transparent;border:0;border-radius:var(--app-radius-md);cursor:pointer;text-align:left}
-button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-button:hover{background:var(--app-hover)}
-button[aria-current]{background:var(--app-selected);font-weight:500}
-.facts{display:flex;flex-wrap:wrap;align-items:center;gap:var(--app-space-1) var(--app-space-4);padding:var(--app-space-2) var(--app-space-4);border-bottom:1px solid var(--app-line);font-size:var(--app-text-sm);color:var(--app-ink-2);max-height:28%;overflow:auto;overflow-wrap:anywhere}
-b,code{color:var(--app-ink);font-weight:500;font-variant-numeric:tabular-nums}
-code{font-family:var(--app-font-family-mono)}
-:global(::highlight(knowledge-source)){background:var(--app-source-highlight-bg);color:var(--app-ink)}
-@media(max-width:1150px){.outline{display:none}}
-@media(max-width:900px){.directory{display:none}.facts{padding:var(--app-space-2);column-gap:var(--app-space-2)}}
+.reader-layout {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  height: 100%;
+  min-width: 0;
+  font-size: var(--app-text-base);
+  line-height: 1.55;
+}
+.reader-layout.has-outline { grid-template-columns: 260px minmax(0, 1fr) 200px; }
+.reading-body { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.paper { position: relative; min-height: 0; flex: 1; }
+nav {
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: var(--app-space-3);
+  background: var(--app-bg);
+}
+.directory { border-inline-end: 1px solid var(--app-line); }
+.outline { border-inline-start: 1px solid var(--app-line); }
+nav h3 {
+  margin: 0 0 8px;
+  padding: 4px 8px;
+  font-size: var(--app-text-sm);
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--app-ink);
+  overflow-wrap: anywhere;
+}
+nav p {
+  margin: 12px 8px 4px;
+  font-size: var(--app-text-xs);
+  color: var(--app-ink-2);
+  overflow-wrap: anywhere;
+}
+nav button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: var(--app-radius-md);
+  background: transparent;
+  color: var(--app-ink-2);
+  font: inherit;
+  font-size: var(--app-text-sm);
+  line-height: 1.55;
+  text-align: start;
+  cursor: pointer;
+}
+nav button :deep(.t-icon) { flex: none; }
+nav button span { min-width: 0; overflow-wrap: anywhere; }
+nav button[aria-current] { background: var(--app-sidebar); color: var(--app-ink); font-weight: 600; }
+nav button[aria-current]::before {
+  content: '';
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block: 6px;
+  width: 2px;
+  border-radius: calc(var(--app-radius-xs) / 2);
+  background: var(--app-ink);
+}
+nav button:focus-visible { outline:2px solid var(--app-focus-border); outline-offset:-2px; }
+@media (hover: hover) { nav button:hover { background: var(--app-hover); } }
+/* An empty notices component may stay mounted for late governance updates. */
+.facts:empty { display: none; }
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--app-line);
+  background: var(--app-surface);
+  color: var(--app-ink-2);
+  font-size: var(--app-text-sm);
+  line-height: 20px;
+  max-height: 28%;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+b,code { color: var(--app-ink); font-weight: 500; font-variant-numeric: tabular-nums; }
+code { font-family: var(--app-font-family-mono); }
+:global(::highlight(knowledge-source)) { background:var(--app-source-highlight-bg); color:var(--app-ink); }
+@media(max-width:1150px) {
+  .reader-layout.has-outline { grid-template-columns: 220px minmax(0,1fr); }
+  .reader-layout { grid-template-columns: 220px minmax(0,1fr); }
+  .outline { display:none; }
+}
+@media(max-width:900px) {
+  .reader-layout,.reader-layout.has-outline { grid-template-columns: minmax(0,1fr); }
+  .directory { display:none; }
+  .facts { padding:8px;column-gap:8px; }
+}
+@media print {
+  .reader-layout,.reader-layout.has-outline {display:block;height:auto}
+  .facts{max-height:none}
+}
 </style>

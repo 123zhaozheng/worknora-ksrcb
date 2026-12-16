@@ -21,8 +21,15 @@ const EXEMPT_FILES = new Set(['assets/theme/theme.css'])
 
 const RULES = [
   {
+    name: 'chrome-109-color-and-motion',
+    why: 'Chrome 109 关键颜色和动画不得依赖更新语法；主题令牌同样需要兼容',
+    pattern: /\b(?:color-mix|oklch|oklab|light-dark)\s*\(|@starting-style\b/gi,
+    baseline: 0,
+    includeTheme: true,
+  },
+  {
     name: 'brand-rgba',
-    why: '品牌色透明叠加请用 color-mix(in srgb, var(--td-brand-color) N%, transparent)，否则深色模式不跟随',
+    why: '品牌色透明叠加只用 Chrome 109 可解析的色值或主题中成对配置的 rgb token',
     pattern: /rgba\(\s*7\s*,\s*192\s*,\s*95\s*,/g,
     baseline: 0,
   },
@@ -52,7 +59,7 @@ const RULES = [
   },
   {
     name: 'motion-literal',
-    why: '过渡时长请用 var(--app-motion-instant|fast|base|slow)（120/150/200/300ms）',
+    why: '过渡时长请用 var(--app-motion-instant|fast|base|slow)（120–160ms）',
     pattern: /transition[^;{]*?(?<![\d.])(?:0?\.\d+s|\d+ms)/g,
     baseline: 25,
   },
@@ -110,7 +117,7 @@ const sources = (() => {
   for (const dir of SCAN_DIRS) {
     for (const file of walk(join(SRC_ROOT, dir))) {
       const rel = relative(SRC_ROOT, file).replaceAll('\\', '/')
-      if (!EXEMPT_FILES.has(rel)) list.push({ rel, text: stripComments(readFileSync(file, 'utf8')) })
+      list.push({ rel, text: stripComments(readFileSync(file, 'utf8')) })
     }
   }
   return list
@@ -119,6 +126,7 @@ const sources = (() => {
 function findMatches(rule) {
   const hits = []
   for (const { rel, text } of sources) {
+    if (!rule.includeTheme && EXEMPT_FILES.has(rel)) continue
     for (const m of text.matchAll(rule.pattern)) {
       const line = text.slice(0, m.index).split('\n').length
       const snippet = text.split('\n')[line - 1].trim().slice(0, 100)

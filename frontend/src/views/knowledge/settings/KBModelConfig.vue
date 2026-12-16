@@ -41,20 +41,15 @@
         </div>
         <div class="setting-control setting-control--stacked">
           <ModelSelector
-            ref="embeddingSelectorRef"
+            v-if="!embeddingLocked"
             model-type="Embedding"
             :selected-model-id="config.embeddingModelId"
             :all-models="allModels"
-            :disabled="ragEnabled && hasFiles"
             :clearable="ragEnabled === false && wikiEnabled"
             @update:selected-model-id="handleEmbeddingChange"
             @add-model="handleAddModel('embedding')"
             :placeholder="$t('knowledgeEditor.models.embeddingPlaceholder')"
           />
-          <p v-if="ragEnabled && hasFiles" class="locked-hint">
-            <t-icon name="lock-on" class="locked-hint-icon" />
-            <span>{{ $t('knowledgeEditor.models.embeddingLocked') }}</span>
-          </p>
           <div class="embedding-summary" role="status" aria-live="polite">
             <div class="embedding-summary-main">
               <span class="embedding-summary-label">{{ $t('bankAdmin.modelService.knowledgeModel.embeddingLabelWithColon') }}</span>
@@ -67,6 +62,10 @@
               <strong :title="embeddingName">{{ embeddingName }}</strong>
               <span v-if="embeddingDimension" class="embedding-summary-dimension">· {{ embeddingDimension }}</span>
             </div>
+            <p v-if="embeddingLocked" class="locked-hint">
+              <KxzIcon name="lock-on" class="locked-hint-icon" />
+              <span>{{ $t('knowledgeEditor.models.embeddingLocked') }}</span>
+            </p>
             <p v-if="differsFromDefault" class="embedding-difference">
               {{ $t('bankAdmin.modelService.knowledgeModel.differs') }}<template v-if="defaultSummary">（{{ $t('bankAdmin.modelService.knowledgeModel.defaultLabel') }}{{ defaultSummary }}）</template>
             </p>
@@ -136,7 +135,7 @@ const { t } = useI18n()
 const defaults = useLibraryModels(get)
 
 const llmSelectorRef = ref<InstanceType<typeof ModelSelector>>()
-const embeddingSelectorRef = ref<InstanceType<typeof ModelSelector>>()
+const embeddingLocked = computed(() => props.ragEnabled && props.hasFiles)
 
 const embeddingModel = computed(() => (props.allModels || []).find(model =>
   model?.id === props.config.embeddingModelId))
@@ -307,6 +306,7 @@ const handleAddModel = (subSection: string) => {
 }
 
 .embedding-summary {
+  box-sizing: border-box;
   display: grid;
   gap: var(--app-space-1);
   width: 100%;

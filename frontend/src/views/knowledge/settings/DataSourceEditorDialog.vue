@@ -1719,7 +1719,7 @@ const drawerConfirmText = computed(() => {
     v-model:visible="visible"
     :title="drawerTitle"
     :description="drawerDescription"
-    :class="[form.type ? `datasource-editor-drawer datasource-editor-drawer--${form.type}` : 'datasource-editor-drawer', { 'ds-fixed-step': step === 2 && !isGitLabConnector(form.type) }]"
+    :class="[form.type ? `datasource-editor-drawer datasource-editor-drawer--${form.type}` : 'datasource-editor-drawer', { 'ds-fixed-step': step === 2 && !isGitLabConnector(form.type), 'has-datasource-logo': form.type && getDatasourceIconUrl(form.type) }]"
     :hide-footer="step === 0"
     :confirm-text="drawerConfirmText"
     :confirm-loading="submitting || (step === 1 && testing)"
@@ -1742,12 +1742,12 @@ const drawerConfirmText = computed(() => {
       </t-button>
       <t-button variant="outline" :loading="testing" @click="testConnection">
         <template #icon>
-          <t-icon
+          <KxzIcon
             v-if="!testing && testResult === 'success'"
             name="check-circle-filled"
             class="status-icon available"
           />
-          <t-icon
+          <KxzIcon
             v-else-if="!testing && testResult === 'error'"
             name="close-circle-filled"
             class="status-icon unavailable"
@@ -1782,7 +1782,7 @@ const drawerConfirmText = computed(() => {
         :class="['ds-step', { active: step === i, done: step > i }]"
       >
         <span class="ds-step-num">
-          <t-icon v-if="step > i" name="check" class="ds-step-check" />
+          <KxzIcon v-if="step > i" name="check" class="ds-step-check" />
           <template v-else>{{ i + 1 }}</template>
         </span>
         <span class="ds-step-title">{{ title }}</span>
@@ -1823,11 +1823,11 @@ const drawerConfirmText = computed(() => {
           :aria-expanded="prereqExpanded"
           @click="prereqExpanded = !prereqExpanded"
         >
-          <t-icon name="info-circle-filled" size="15px" class="ds-setup-guide__icon" />
+          <KxzIcon name="info-circle-filled" size="15px" class="ds-setup-guide__icon" />
           <span class="ds-setup-guide__summary">
             {{ t(`datasource.prereqBarText_${form.type}`, t('datasource.prereqBarText')) }}
           </span>
-          <t-icon
+          <KxzIcon
             :name="prereqExpanded ? 'chevron-up' : 'chevron-down'"
             size="14px"
             class="ds-setup-guide__chevron"
@@ -1870,7 +1870,7 @@ const drawerConfirmText = computed(() => {
             class="doc-link ds-setup-guide__link"
           >
             {{ t(`datasource.prereqOpenConsole_${form.type}`, t('datasource.prereqOpenConsole')) }}
-            <t-icon name="link" class="link-icon" />
+            <KxzIcon name="link" class="link-icon" />
           </a>
         </div>
       </div>
@@ -1879,7 +1879,7 @@ const drawerConfirmText = computed(() => {
         <h4 class="setting-drawer__section-title">{{ t('datasource.sectionBasic') }}</h4>
 
         <div v-if="currentDef?.docUrl" class="inline-alert">
-          <t-icon name="info-circle-filled" class="inline-alert__icon" />
+          <KxzIcon name="info-circle-filled" class="inline-alert__icon" />
           <span class="inline-alert__text">{{ t('datasource.docHint') }}</span>
           <a
             :href="currentDef.docUrl"
@@ -1888,7 +1888,7 @@ const drawerConfirmText = computed(() => {
             class="inline-alert__action doc-link"
           >
             {{ t('datasource.openDoc') }}
-            <t-icon name="link" class="link-icon" />
+            <KxzIcon name="link" class="link-icon" />
           </a>
         </div>
 
@@ -1923,7 +1923,7 @@ const drawerConfirmText = computed(() => {
             :title="pendingRemoveCredentials ? '' : t('credential.configured')"
           >
             <template v-if="pendingRemoveCredentials">
-              <t-icon name="error-circle-filled" class="credential-status-icon warn" />
+              <KxzIcon name="error-circle-filled" class="credential-status-icon warn" />
               <span class="credential-faux-text danger">{{ t('credential.confirmRemovePrompt') }}</span>
               <div class="credential-actions">
                 <t-button size="small" variant="text" @click="cancelPendingRemoveCredentials">
@@ -1942,7 +1942,7 @@ const drawerConfirmText = computed(() => {
               </div>
             </template>
             <template v-else>
-              <t-icon name="check-circle-filled" class="credential-status-icon success" />
+              <KxzIcon name="check-circle-filled" class="credential-status-icon success" />
               <span class="credential-faux-text">{{ t('credential.configured') }}</span>
               <div class="credential-actions">
                 <t-button size="small" variant="text" @click="enterReplaceCredentials">
@@ -1965,7 +1965,7 @@ const drawerConfirmText = computed(() => {
             class="credential-faux-input is-empty"
             @click="enterReplaceCredentials"
           >
-            <t-icon name="lock-on" class="credential-status-icon muted" />
+            <KxzIcon name="lock-on" class="credential-status-icon muted" />
             <span class="credential-faux-text muted">{{ t('credential.unconfigured') }}</span>
             <div class="credential-actions">
               <t-button size="small" variant="text" theme="primary" @click.stop="enterReplaceCredentials">
@@ -1992,7 +1992,7 @@ const drawerConfirmText = computed(() => {
               <div class="custom-headers-header">
                 <label class="form-label" style="margin-bottom: 0;">{{ t(field.labelKey) }}</label>
                 <t-button variant="text" size="small" theme="primary" @click="addRssAuthHeader">
-                  <template #icon><t-icon name="add" /></template>
+                  <template #icon><KxzIcon name="add" /></template>
                   {{ t('model.editor.customHeadersAdd') }}
                 </t-button>
               </div>
@@ -2021,7 +2021,7 @@ const drawerConfirmText = computed(() => {
                     :aria-label="t('common.delete')"
                     @click="removeRssAuthHeader(idx)"
                   >
-                    <t-icon name="close" />
+                    <KxzIcon name="close" />
                   </t-button>
                 </div>
               </div>
@@ -2046,7 +2046,7 @@ const drawerConfirmText = computed(() => {
                 autocomplete="off"
                 spellcheck="false"
               >
-                <template v-if="field.secret" #prefix-icon><t-icon name="lock-on" /></template>
+                <template v-if="field.secret" #prefix-icon><KxzIcon name="lock-on" /></template>
               </t-input>
               <p v-if="field.hintKey" class="form-desc">{{ t(field.hintKey) }}</p>
             </template>
@@ -2081,7 +2081,7 @@ const drawerConfirmText = computed(() => {
           <div v-for="(project, index) in gitlabProjects" :key="index" class="gitlab-project-row">
             <div class="gitlab-project-row__header">
               <strong>{{ t('datasource.gitlab.project') }} {{ index + 1 }}</strong>
-              <t-button variant="text" size="small" theme="danger" @click="removeGitLabProject(index)"><t-icon name="delete" /></t-button>
+              <t-button variant="text" size="small" theme="danger" @click="removeGitLabProject(index)"><KxzIcon name="delete" /></t-button>
             </div>
             <label class="form-label required">{{ t('datasource.gitlab.projectId') }}</label>
             <t-input v-model="project.project_id" :placeholder="t('datasource.gitlab.projectIdPlaceholder')" />
@@ -2090,7 +2090,7 @@ const drawerConfirmText = computed(() => {
             <label class="form-label">{{ t('datasource.gitlab.paths') }}</label>
             <t-textarea v-model="project.pathsText" :placeholder="t('datasource.gitlab.pathsPlaceholder')" :autosize="{ minRows: 2, maxRows: 5 }" />
           </div>
-          <t-button variant="outline" @click="addGitLabProject"><template #icon><t-icon name="add" /></template>{{ t('datasource.gitlab.addProject') }}</t-button>
+          <t-button variant="outline" @click="addGitLabProject"><template #icon><KxzIcon name="add" /></template>{{ t('datasource.gitlab.addProject') }}</t-button>
         </div>
       </template>
       <template v-else>
@@ -2105,7 +2105,7 @@ const drawerConfirmText = computed(() => {
         <label class="drive-folder-input__label required">
           {{ t('datasource.drive.folderTokenLabel') }}
           <t-tooltip :content="t('datasource.drive.rootNotSupportedHint')" placement="top">
-            <t-icon name="help-circle" class="drive-folder-input__help" />
+            <KxzIcon name="help-circle" class="drive-folder-input__help" />
           </t-tooltip>
         </label>
         <div class="drive-folder-input__row">
@@ -2166,24 +2166,10 @@ const drawerConfirmText = computed(() => {
               :class="{ 'is-checked': resourceRowState(u.external_id) === 'checked' }"
               aria-hidden="true"
             >
-              <svg
-                v-if="resourceRowState(u.external_id) === 'checked'"
-                width="10"
-                height="10"
-                viewBox="0 0 12 12"
-                fill="none"
-              >
-                <path
-                  d="M10 3L4.5 8.5L2 6"
-                  stroke="#fff"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
+              <KxzIcon v-if="resourceRowState(u.external_id) === 'checked'" name="check" size="12px" style="color:var(--app-surface)" />
             </span>
             <span class="resource-picker__icon" aria-hidden="true">
-              <t-icon name="file" size="16px" />
+              <KxzIcon name="file" size="16px" />
             </span>
             <span class="resource-picker__label">
               <span
@@ -2223,7 +2209,7 @@ const drawerConfirmText = computed(() => {
               @click.stop="toggleExpand(r.external_id)"
             >
               <t-loading v-if="loadingChildrenIds.has(r.external_id)" size="12px" />
-              <t-icon
+              <KxzIcon
                 v-else
                 :name="expandedResourceIds.has(r.external_id) ? 'chevron-down' : 'chevron-right'"
                 size="12px"
@@ -2238,24 +2224,10 @@ const drawerConfirmText = computed(() => {
               }"
               aria-hidden="true"
             >
-              <svg
-                v-if="resourceRowState(r.external_id) === 'checked'"
-                width="10"
-                height="10"
-                viewBox="0 0 12 12"
-                fill="none"
-              >
-                <path
-                  d="M10 3L4.5 8.5L2 6"
-                  stroke="#fff"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                />
-              </svg>
+              <KxzIcon v-if="resourceRowState(r.external_id) === 'checked'" name="check" size="12px" style="color:var(--app-surface)" />
             </span>
             <span class="resource-picker__icon" aria-hidden="true">
-              <t-icon :name="resourceIconName(r)" size="16px" />
+              <KxzIcon :name="resourceIconName(r)" size="16px" />
             </span>
             <span class="resource-picker__label">
               <span class="resource-picker__name" :title="r.name || t('datasource.untitled')">
@@ -2278,7 +2250,7 @@ const drawerConfirmText = computed(() => {
         </div>
       </div>
       <div v-else class="ds-resource-empty">
-        <t-icon name="info-circle" size="32px" style="color: var(--td-warning-color); margin-bottom: 8px;" />
+        <KxzIcon name="info-circle" size="32px" style="color: var(--td-warning-color); margin-bottom: 8px;" />
         <p class="ds-empty-title">{{ t('datasource.noResources') }}</p>
         <p class="ds-empty-desc">{{ t(`datasource.noResourcesDesc_${form.type}`, t('datasource.noResourcesDesc')) }}</p>
         <div class="ds-guide-steps">
@@ -2307,7 +2279,7 @@ const drawerConfirmText = computed(() => {
             class="doc-link"
           >
             {{ t('datasource.permissionDocLink') }}
-            <t-icon name="link" class="link-icon" />
+            <KxzIcon name="link" class="link-icon" />
           </a>
         </div>
       </div>
@@ -2528,12 +2500,12 @@ const drawerConfirmText = computed(() => {
 
 .ds-step.active .ds-step-num {
   background: var(--td-brand-color);
-  color: #fff;
+  color: var(--app-surface);
   border-color: var(--td-brand-color);
 }
 
 .ds-step.done .ds-step-num {
-  background: color-mix(in srgb, var(--td-brand-color) 12%, transparent);
+  background: var(--app-selected);
   color: var(--td-brand-color);
   border-color: transparent;
 }
@@ -3085,7 +3057,7 @@ const drawerConfirmText = computed(() => {
 
 .resource-picker__expand:hover,
 .resource-picker__expand:focus-visible {
-  background: color-mix(in srgb, var(--td-text-color-placeholder) 12%, transparent);
+  background: #8A85801F;
   color: var(--td-text-color-secondary);
   outline: none;
 }
@@ -3151,7 +3123,7 @@ const drawerConfirmText = computed(() => {
   padding: 2px 5px;
   border-radius: var(--app-radius-xs);
   color: var(--td-text-color-placeholder);
-  background: color-mix(in srgb, var(--td-text-color-placeholder) 8%, transparent);
+  background: #8A858014;
 }
 
 .resource-picker__type--unavailable {
@@ -3376,7 +3348,7 @@ const drawerConfirmText = computed(() => {
   Drawer header logo — same white badge as the data-source list cards.
 -->
 <style lang="less">
-.datasource-editor-drawer .setting-drawer__header-icon:has(.datasource-header-icon__img) {
+.datasource-editor-drawer.has-datasource-logo .setting-drawer__header-icon {
   background: var(--td-bg-color-container);
   box-shadow: inset 0 0 0 1px var(--td-component-stroke);
 }

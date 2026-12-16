@@ -11,7 +11,7 @@ import type { ImageAsset, ImageListParams, ImageListResult } from '@/api/image-g
 const source = readFileSync(new URL('./ImageGallery.vue', import.meta.url), 'utf8')
   .split('<script setup lang="ts">')[1].split('</script>')[0]
 const compiled = ts.transpileModule(`${source}\nexport {
-  items, page, total, loading, error, keyword, hasMore, viewerIndex, viewerOpen,
+  items, page, total, loading, error, keyword, hasMore, viewerIndex, viewerOpen, emptyGallery,
   reload, loadMore, openViewer, onViewerLoadMore, initGallery,
   resolveImageSrc, thumbUrls, sortBy, sortOrder, imagePage, attrRows,
 }`, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
@@ -80,6 +80,25 @@ function setup(proxyImages = false, sortIDs: string[] = []) {
 }
 
 const settleImages = () => new Promise<void>(resolve => setImmediate(resolve))
+
+test('only an unfiltered zero hides gallery controls when clearing a debounced query', async () => {
+  const { state, respond } = setup()
+  const first = state.initGallery()
+  await settleImages()
+  respond(0, ['a'], 1)
+  await first
+  state.keyword.value = '无匹配'
+  const filtered = state.reload()
+  respond(1, [], 0)
+  await filtered
+  state.keyword.value = ''
+  assert.equal(state.emptyGallery.value, false)
+  const restored = state.reload()
+  assert.equal(state.emptyGallery.value, false)
+  respond(2, [], 0)
+  await restored
+  assert.equal(state.emptyGallery.value, true)
+})
 
 test('scroll appends unique images, serializes requests, and stops at the total', async () => {
   const { state, calls, respond, ids } = setup()

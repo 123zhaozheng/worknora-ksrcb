@@ -2,7 +2,6 @@
   <div class="user-profile">
     <div class="section-header">
       <h2>我的账号</h2>
-
     </div>
 
     <!-- Loading -->
@@ -50,21 +49,16 @@
       <!-- 修改密码 -->
       <div class="setting-row">
         <div class="setting-info">
-          <label>{{ $t('userProfile.changePassword.label') }}</label>
-          <p class="desc">
+          <label>{{ $t('bankAdmin.login.password') }}</label>
+        </div>
+        <div class="setting-control setting-password">
+          <p id="password-impact" class="desc">
             {{ oidcOnlyLogin
               ? $t('userProfile.changePassword.oidcOnlyDescription')
               : $t('userProfile.changePassword.description') }}
           </p>
-        </div>
-        <div class="setting-control">
-          <template v-if="oidcOnlyLogin">
-            <span class="info-value info-value--muted">—</span>
-          </template>
-          <template v-else>
-            <span class="info-value password-mask" aria-hidden="true">••••••••</span>
-            <AppIconButton class="edit-btn" icon="edit-1" placement="top"
-              :label="$t('userProfile.changePassword.label')" @click="passwordDialogVisible = true" />
+          <template v-if="!oidcOnlyLogin">
+            <t-button aria-describedby="password-impact" variant="outline" @click="passwordDialogVisible = true">{{ $t('userProfile.changePassword.label') }}</t-button>
             <t-dialog attach="body" placement="center" :visible="passwordDialogVisible" destroy-on-close
               :header="$t('userProfile.changePassword.label')" width="min(440px, calc(100vw - 32px))"
               :close-on-overlay-click="!passwordSubmitting" :close-on-esc-keydown="!passwordSubmitting"
@@ -119,7 +113,6 @@
 
 <script setup lang="ts">
 import { ref, reactive, computed, onMounted, watch } from 'vue'
-import AppIconButton from '@/components/AppIconButton.vue'
 import { useRouter } from 'vue-router'
 import { MessagePlugin } from 'tdesign-vue-next'
 import type { FormInstanceFunctions, FormRule } from 'tdesign-vue-next'
@@ -276,6 +269,7 @@ onMounted(loadInfo)
 
 .user-profile {
   width: 100%;
+  max-width: 640px;
 }
 
 .section-header {
@@ -314,23 +308,14 @@ onMounted(loadInfo)
   .info-value {
     font-size: var(--app-text-base);
     color: var(--td-text-color-primary);
-    text-align: right;
-    word-break: break-word;
+    text-align: left;
+    overflow-wrap: anywhere;
   }
 
   .info-value--muted {
     color: var(--td-text-color-placeholder);
   }
 
-  .edit-btn {
-    --app-icon-button: var(--app-control-h);
-    flex-shrink: 0;
-  }
-}
-
-.password-mask {
-  letter-spacing: 0.12em;
-  color: var(--td-text-color-secondary);
 }
 
 @media (max-width: 720px) {
@@ -354,5 +339,25 @@ onMounted(loadInfo)
       margin-bottom:var(--app-space-1);
     }
   }
+}
+
+.section-header :deep(h2) {
+  font-size: var(--app-page-title);
+  line-height: 1.3;
+  color: var(--app-ink);
+}
+.settings-group {
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface);
+  box-shadow: none;
+}
+.setting-row { display: grid; grid-template-columns: minmax(80px, 20%) minmax(0, 1fr); }
+.setting-info, .setting-control { max-width: none; }
+.setting-control { justify-content: flex-start; }
+.setting-password { align-items: center; flex-wrap: wrap; gap: var(--app-space-3); }
+.setting-password .desc { margin: 0; color: var(--app-ink-2); font-size: var(--app-text-sm); }
+@media (max-width: 480px) {
+  .setting-row { grid-template-columns: minmax(0, 1fr); gap: var(--app-space-1); }
 }
 </style>

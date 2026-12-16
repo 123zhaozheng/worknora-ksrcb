@@ -997,13 +997,13 @@ onUnmounted(() => {
             :aria-label="htmlViewMode === 'render' ? $t('preview.htmlSource') : $t('preview.htmlRendered')"
             @click="htmlViewMode = htmlViewMode === 'render' ? 'source' : 'render'"
           >
-            <template #icon><t-icon :name="htmlViewMode === 'render' ? 'code' : 'browse'" /></template>
+            <template #icon><KxzIcon :name="htmlViewMode === 'render' ? 'code' : 'browse'" /></template>
           </t-button>
           <t-button theme="default" variant="text" size="small" shape="square" :aria-pressed="isFullscreen"
             :title="isFullscreen ? $t('preview.exitFullscreen') : $t('preview.fullscreen')"
             :aria-label="isFullscreen ? $t('preview.exitFullscreen') : $t('preview.fullscreen')"
             @click="toggleFullscreen">
-            <template #icon><t-icon :name="isFullscreen ? 'fullscreen-exit' : 'fullscreen'" /></template>
+            <template #icon><KxzIcon :name="isFullscreen ? 'fullscreen-exit' : 'fullscreen'" /></template>
           </t-button>
         </div>
       </div>
@@ -1017,7 +1017,7 @@ onUnmounted(() => {
 
     <!-- Error -->
     <div v-else-if="error" class="preview-error">
-      <t-icon name="error-circle" size="48px" />
+      <KxzIcon name="error-circle" size="48px" />
       <p>{{ error }}</p>
       <t-button theme="primary" size="small" @click="loadedForId = ''; loadPreview()">
         {{ $t('preview.retry') }}
@@ -1026,7 +1026,7 @@ onUnmounted(() => {
 
     <!-- Unsupported -->
     <div v-else-if="previewType === 'unsupported'" class="preview-unsupported">
-      <t-icon name="file-unknown" size="48px" />
+      <KxzIcon name="file-unknown" size="48px" />
       <p>{{ $t('preview.unsupported') }}</p>
       <p class="unsupported-hint">{{ $t('preview.unsupportedHint') }}</p>
     </div>
@@ -1112,7 +1112,7 @@ onUnmounted(() => {
     <!-- Audio -->
     <div v-else-if="previewType === 'audio' && blobUrl" class="preview-audio">
       <div class="audio-wrapper">
-        <t-icon name="sound" size="48px" />
+        <KxzIcon name="sound" size="48px" />
         <p class="audio-filename">{{ fileName }}</p>
         <audio ref="previewContent" controls :src="blobUrl" class="audio-element">
           {{ $t('preview.audioNotSupported') }}
@@ -1449,7 +1449,7 @@ onUnmounted(() => {
       max-width: 100%;
       max-height: calc(100vh - 280px);
       border-radius: @border-radius;
-      box-shadow: 0 2px 12px color-mix(in srgb, var(--td-brand-color) 8%, transparent);
+      box-shadow: 0 2px 12px rgba(var(--app-ink-rgb), .08);
       object-fit: contain;
     }
     .image-info { font-size: var(--app-text-sm); color: @text-tertiary; }
@@ -1620,7 +1620,12 @@ onUnmounted(() => {
   li { margin: 4px 0; line-height: 1.75; }
   li > ul, li > ol { margin: 4px 0; padding-left: 24px; }
   li > p { margin: 4px 0; }
-  ul li:has(> .task-checkbox) { list-style: none; }
+  :where(li) > .task-checkbox:first-child {
+    margin-inline-start: -23px;
+    margin-inline-end: 9px;
+    background: var(--reader-surface, var(--td-bg-color-container));
+    box-shadow: 0 0 0 2px var(--reader-surface, var(--td-bg-color-container));
+  }
   .task-checkbox {
     display: inline-block;
     width: 14px;

@@ -28,6 +28,8 @@ const busy = ref(false)
 const failures = ref(0)
 const queueFailed = ref(false)
 const inspected = ref(0)
+const noScope = computed(() => !busy.value && !failures.value && !queueFailed.value && !inspected.value &&
+  !queue.value.length && !grants.value.length && !files.value.length)
 const historyVisible = ref(false)
 const auth = useAuthStore()
 const answerHistory = shallowRef<Answer[]>([])
@@ -154,12 +156,13 @@ function openSpace() {
       <button :aria-pressed="historyVisible" @click="historyVisible = true">问答审计</button>
     </div>
     <template v-if="historyVisible">
-      <p>显示本人最近 20 次提问中仍可查看的记录。来源权限或版本变更后，相关记录可能隐藏。</p>
+      <p v-if="answerHistory.length">显示本人最近 20 次提问中仍可查看的记录。来源权限或版本变更后，相关记录可能隐藏。</p>
       <p v-if="historyLoading" role="status">正在核对来源权限…</p>
       <p v-else-if="historyFailed" role="alert">问答记录暂时不可用，请刷新重试。</p>
-      <div v-else-if="!answerHistory.length" class="empty">
-        <t-icon name="history" /> 暂无可查看的问答记录。
-        <button @click="ui.closeSettings(); router.push({name:'home'})">前往提问</button>
+      <div v-else-if="!answerHistory.length" class="no-scope">
+        <KxzIcon name="history" size="32px" aria-hidden="true" />
+        <strong>暂无可查看的问答记录</strong>
+        <t-button theme="primary" @click="ui.closeSettings(); router.push({name:'home'})">前往提问</t-button>
       </div>
       <details v-for="entry in answerHistory" :key="entry.id" class="record" :class="{restricted:entry.print_restricted}">
         <summary>{{ entry.question }} <time>{{ new Date(entry.time).toLocaleString('zh-CN', { hour12: false }) }}</time></summary>
@@ -187,13 +190,18 @@ function openSpace() {
         <PreviewWatermark v-if="entry.watermarked" />
       </details>
     </template>
+    <div v-else-if="noScope" class="no-scope">
+      <KxzIcon name="task-checked" size="32px" aria-hidden="true" />
+      <strong>暂无可治理的知识库</strong>
+      <t-button theme="primary" @click="openSpace">查看知识库</t-button>
+    </div>
     <template v-else>
       <p v-if="busy" role="status">正在核对可管理的授权和文档…</p>
       <p v-else>当前账号可编辑 {{ inspected }} 个知识库。仅检查可管理的授权和可编辑库中的文档。</p>
       <p v-if="failures" class="warning" role="alert">有 {{ failures }} 项数据未能读取，筛查结果可能不完整。请刷新重试。</p>
       <h3>入库复核队列</h3>
       <div v-if="queueFailed" class="empty" role="alert">待办读取失败 <button @click="load">重试</button></div>
-      <div v-else-if="!queue.length && !busy" class="empty"><t-icon name="task-checked" /> 当前没有需要你复核的文档。<button @click="openSpace">查看知识库</button></div>
+      <div v-else-if="!queue.length && !busy" class="empty"><KxzIcon name="task-checked" /> 当前没有需要你复核的文档。<button @click="openSpace">查看知识库</button></div>
       <div v-for="item in queue" :key="item.kb_id" class="queue">
         <strong>{{ item.name }}</strong><StatusBadge label="待复核" /><span>{{ item.review }} 篇</span>
         <button @click="openLibrary(item.kb_id, {tab:'management',docFilter:'review'})">进入复核</button>
@@ -203,7 +211,7 @@ function openSpace() {
         <h3>权限过宽的知识库</h3>
         <p>按广场权限上限与部门默认权限筛查。部门授权高于默认值时，需人工核对。</p>
         <table aria-label="权限过宽的知识库">
-          <thead><tr><th>知识库</th><th>授权对象</th><th>当前权限</th><th>核对原因</th></tr></thead>
+          <thead v-if="grants.length"><tr><th>知识库</th><th>授权对象</th><th>当前权限</th><th>核对原因</th></tr></thead>
           <tbody>
             <tr v-for="row in grants" :key="row.grant.id">
               <td><button @click="openLibrary(row.kb.kb_id, {tab:'access'})">{{ row.kb.name }}</button></td>
@@ -217,7 +225,7 @@ function openSpace() {
           <p v-if="group.rows === stale">仅检查开启复核提醒的知识库。按各库周期计算，超过下次复核日才标记。{{ undated ? `${undated} 篇缺少日期，未纳入判断。` : '' }}</p>
           <p v-else>仅列出开启提醒且文档与知识库均未指定责任人的条目。</p>
           <table :aria-label="group.title">
-            <thead><tr><th>文档</th><th>所属知识库</th><th>上次复核</th><th>下次复核</th></tr></thead>
+            <thead v-if="group.rows.length"><tr><th>文档</th><th>所属知识库</th><th>上次复核</th><th>下次复核</th></tr></thead>
             <tbody>
               <tr v-for="row in group.rows" :key="row.file.id">
                 <td><button @click="openLibrary(row.kb.kb_id, {knowledge_id:row.file.id})">{{ row.file.title || row.file.file_name || '未命名文档' }}</button></td>
@@ -239,7 +247,7 @@ header,.queue,.switcher,.empty{display:flex;align-items:center;flex-wrap:wrap;ga
 header{justify-content:space-between}
 h2,h3,strong{font-weight:600;margin:0}
 h2{font-size:var(--app-page-title)}
-h3{font-size:var(--app-text-base);margin:var(--app-space-4) 0 var(--app-space-1)}
+h3{font-size:var(--app-text-lg);margin:var(--app-space-5) 0 var(--app-space-2)}
 .governance p,.empty,.queue,time,table{font-size:var(--app-text-sm);color:var(--app-ink-2)}
 .governance p{margin:var(--app-space-1) 0 var(--app-space-2)}
 .governance .warning{color:var(--app-status-pending)}
@@ -261,4 +269,15 @@ th{background:var(--app-surface);font-weight:500}
 td[colspan] button{margin-left:var(--app-space-3)}
 .app-skeleton{height:84px}
 @media(max-width:560px){th,td{padding-inline:2px}time{display:block;float:none}}
+
+.switcher { margin: 16px 0; gap: 16px; }
+.switcher button { min-height: 40px; padding: 0 4px; }
+.governance button:focus-visible, .governance summary:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
+.governance table { background: var(--app-surface); }
+.governance table th { background: var(--app-sidebar); }
+.governance th, .governance td { min-height: 36px; padding: 8px; }
+.queue, .record { padding-block: 12px; }
+.empty { padding-block: 8px; }
+.no-scope { display: grid; justify-items: center; gap: var(--app-space-4); padding-block: 52px; text-align: center; color: var(--app-ink-2); }
+.no-scope strong { color: var(--app-ink); font-size: var(--app-text-lg); font-weight: 500; }
 </style>

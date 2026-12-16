@@ -52,7 +52,7 @@ const steps = computed<Step[]>(() => {
     { title: t('bankAdmin.status.stepSubmit'), content: formatDateTime(a.created_at), status: 'finish' },
     { title: approverText.value, content: a.status === 'pending' ? '' : decided, status: a.status === 'pending' ? 'process' : a.status === 'rejected' ? 'error' : 'finish' },
     a.status === 'rejected'
-      ? { title: t('bankAdmin.status.stepRejected'), content: a.comment || '', status: 'error' }
+      ? { title: t('bankAdmin.status.stepRejected'), status: 'error' }
       : { title: a.status === 'approved' ? t('bankAdmin.status.stepApproved') : t('bankAdmin.status.stepActivate'), content: a.status === 'approved' ? decided : '', status: a.status === 'approved' ? 'finish' : 'default' },
   ]
 })
@@ -60,11 +60,10 @@ const desc = computed(() => app.value ? t(`bankAdmin.status.${app.value.status}D
 </script>
 
 <template>
-  <main class="status-page">
-    <AuthBrandPanel />
-    <section class="status-page__main" aria-labelledby="status-title">
-      <router-link v-if="app?.status !== 'approved'" class="status-link" to="/login">{{ t('bankAdmin.status.toLogin') }}</router-link>
-      <div class="status-card app-enter">
+  <main class="status-page auth-screen">
+    <section class="status-page__main auth-stack" aria-labelledby="status-title">
+      <div class="status-card auth-frame">
+        <AuthBrandPanel />
         <div class="status-card__head">
           <div>
             <h1 id="status-title">{{ t('bankAdmin.status.title') }}</h1>
@@ -77,11 +76,11 @@ const desc = computed(() => app.value ? t(`bankAdmin.status.${app.value.status}D
           <span class="app-skeleton" style="width:80%" /><span class="app-skeleton" style="width:55%" /><span class="app-skeleton" style="width:65%" />
         </div>
         <div v-else-if="problem === 'missing'" class="status-notice" role="alert">
-          <t-icon name="search-error" size="20px" aria-hidden="true" /><p>{{ t('bankAdmin.status.notFound') }}</p>
+          <KxzIcon name="search-error" size="20px" aria-hidden="true" /><p>{{ t('bankAdmin.status.notFound') }}</p>
         </div>
         <template v-else>
           <div v-if="problem === 'failed'" class="status-notice" role="alert">
-            <t-icon name="error-circle" size="20px" aria-hidden="true" /><p>{{ t('bankAdmin.common.loadFailed') }}</p>
+            <KxzIcon name="error-circle" size="20px" aria-hidden="true" /><p>{{ t('bankAdmin.common.loadFailed') }}</p>
           </div>
           <template v-if="app">
             <p class="status-desc">{{ desc }}</p>
@@ -91,53 +90,47 @@ const desc = computed(() => app.value ? t(`bankAdmin.status.${app.value.status}D
               <div><dt>{{ t('bankAdmin.status.department') }}</dt><dd>{{ app.department_name || '—' }}</dd></div>
               <div><dt>{{ t('bankAdmin.status.submittedAt') }}</dt><dd class="num">{{ formatDateTime(app.created_at) }}</dd></div>
               <div v-if="app.decided_at"><dt>{{ t('bankAdmin.status.decidedAt') }}</dt><dd class="num">{{ formatDateTime(app.decided_at) }}</dd></div>
-              <div v-if="app.comment" class="wide"><dt>{{ t('bankAdmin.status.comment') }}</dt><dd>{{ app.comment }}</dd></div>
+              <div v-if="app.comment" class="wide" :class="{ 'status-reason': app.status === 'rejected' }"><dt>{{ t('bankAdmin.status.comment') }}</dt><dd>{{ app.comment }}</dd></div>
             </dl>
           </template>
         </template>
 
         <div class="status-actions">
-          <t-button v-if="app?.status === 'approved'" theme="primary" @click="$router.push('/login')"><template #icon><t-icon name="login" /></template>{{ t('bankAdmin.status.toLogin') }}</t-button>
-          <t-button v-else-if="app?.status === 'rejected' || problem === 'missing'" theme="primary" variant="outline" @click="$router.push({ name: 'register' })">{{ t('bankAdmin.status.registerAgain') }}</t-button>
-          <t-button v-if="problem !== 'missing'" variant="outline" :loading="loading" @click="load(true)"><template #icon><t-icon name="refresh" /></template>{{ t('bankAdmin.common.refresh') }}</t-button>
+          <t-button v-if="app?.status === 'approved'" theme="primary" @click="$router.push('/login')"><template #icon><KxzIcon name="login" /></template>{{ t('bankAdmin.status.toLogin') }}</t-button>
+          <t-button v-else-if="app?.status === 'rejected' || problem === 'missing'" theme="primary" @click="$router.push({ name: 'register' })">{{ t('bankAdmin.status.registerAgain') }}</t-button>
+          <t-button v-if="problem !== 'missing'" variant="outline" :loading="loading" @click="load(true)"><template #icon><KxzIcon name="refresh" /></template>{{ t('bankAdmin.common.refresh') }}</t-button>
           <span v-if="app?.status === 'pending'" class="status-actions__note">{{ t('bankAdmin.status.bookmark') }}</span>
         </div>
+        <p v-if="app?.status !== 'approved'" class="auth-secondary-text"><router-link to="/login">{{ t('bankAdmin.status.toLogin') }}</router-link></p>
       </div>
-      <p class="status-help">{{ t('bankAdmin.register.help') }}</p>
+      <p class="auth-help-text">{{ t('bankAdmin.register.help') }}</p>
     </section>
   </main>
 </template>
 
+<style scoped src="./authFrame.css"></style>
 <style scoped>
-.status-page{box-sizing:border-box;display:grid;grid-template-columns:minmax(0,45fr) minmax(0,55fr);min-height:100vh;background:var(--app-bg);color:var(--app-ink)}
-.status-page__main{box-sizing:border-box;display:grid;grid-template-rows:40px minmax(0,1fr) auto;grid-template-areas:"top" "card" "foot";min-height:100vh;padding:var(--app-space-6) clamp(var(--app-space-8),4.4vw,calc(var(--app-space-10) * 2))}
-.status-card{grid-area:card;align-self:center;justify-self:center;margin:var(--app-space-6) 0;box-sizing:border-box;width:min(100%,480px);padding:var(--app-space-8);border:1px solid var(--app-line);border-radius:var(--app-radius-xl);background:var(--app-surface);box-shadow:var(--app-elev-1)}
-.status-card__head{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--app-space-3)}
-h1{margin:0;font-size:var(--app-page-title);font-weight:600;line-height:1.3;letter-spacing:-.005em}
-.status-card__sub{margin:var(--app-space-1) 0 0;color:var(--app-ink-3);font-size:var(--app-text-sm);font-family:var(--app-font-family-mono);letter-spacing:.02em}
-.status-desc{margin:var(--app-space-5) 0 var(--app-space-6);color:var(--app-ink-2);line-height:22px}
-.status-steps{margin-bottom:var(--app-space-6)}
-.status-grid{display:grid;grid-template-columns:1fr 1fr;gap:var(--app-space-4) var(--app-space-6);margin:0;padding:var(--app-space-5) 0 0;border-top:1px solid var(--app-line)}
-.status-grid .wide{grid-column:1 / -1}
-dt{color:var(--app-ink-3);font-size:var(--app-text-sm);margin-bottom:2px}
-dd{margin:0;color:var(--app-ink);overflow-wrap:anywhere;line-height:22px}
-.num{font-variant-numeric:tabular-nums}
-.status-actions{display:flex;flex-wrap:wrap;align-items:center;gap:var(--app-space-3);margin-top:var(--app-space-6);padding-top:var(--app-space-5);border-top:1px solid var(--app-line)}
-.status-link{grid-area:top;align-self:center;justify-self:end;color:var(--app-ink);font-weight:500;text-decoration:underline;text-decoration-color:var(--app-line-strong);text-underline-offset:3px;transition:text-decoration-color var(--app-motion-fast) var(--app-ease-out)}
-.status-link:hover{text-decoration-color:var(--app-ink)}
-.status-link:focus-visible{outline:2px solid var(--td-brand-color);outline-offset:2px}
-.status-actions__note{margin-left:auto;color:var(--app-ink-3);font-size:var(--app-text-sm)}
-.status-help{grid-area:foot;justify-self:end;margin:0;color:var(--app-ink-3);font-size:var(--app-text-sm)}
-.status-skeleton{display:grid;gap:var(--app-space-3);margin-top:var(--app-space-6)}
-.status-skeleton span{display:block;height:14px}
-.status-notice{display:flex;gap:var(--app-space-3);align-items:flex-start;margin-top:var(--app-space-5);padding:var(--app-space-3) var(--app-space-4);border:1px solid var(--app-line);border-radius:var(--app-radius-lg);background:var(--app-sidebar);color:var(--app-ink-2)}
-.status-notice p{margin:0;line-height:22px}
-@media (max-width:768px){
-  .status-page{grid-template-columns:1fr;grid-template-rows:auto 1fr}
-  .status-page__main{min-height:0;grid-template-rows:auto auto auto;grid-template-areas:"card" "top" "foot";align-content:start;padding:var(--app-space-5) var(--app-space-4) var(--app-space-8)}
-  .status-card{align-self:start;width:100%;margin:0;padding:var(--app-space-5)}
-  .status-link{justify-self:center;margin-top:var(--app-space-5);min-height:44px;display:inline-flex;align-items:center}
-  .status-help{justify-self:center;margin-top:var(--app-space-2);text-align:center}
-  .status-grid{grid-template-columns:1fr}
+.status-card__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--app-space-2); }
+.status-card__sub { margin: var(--app-space-1) 0 0; color: var(--app-ink-2); font-size: var(--app-text-sm); font-variant-numeric: tabular-nums; }
+.status-desc { margin: var(--app-space-4) 0; color: var(--app-ink-2); font-size: var(--app-text-base); line-height: 22px; }
+.status-steps { margin-bottom: var(--app-space-4); }
+.status-grid {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: var(--app-space-3) var(--app-space-4);
+  margin: 0;
+  padding: var(--app-space-4) 0 0;
+  border-top: 1px solid var(--app-line);
 }
+.status-grid .wide { grid-column: 1 / -1; }
+.status-grid .status-reason dd { color: var(--app-status-danger); }
+dt { color: var(--app-ink-2); font-size: var(--app-text-sm); }
+dd { margin: 2px 0 0; color: var(--app-ink); overflow-wrap: anywhere; line-height: 22px; }
+.num { font-variant-numeric: tabular-nums; }
+.status-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--app-space-2); margin-top: var(--app-space-4); }
+.status-actions__note { color: var(--app-ink-2); font-size: var(--app-text-sm); }
+.status-skeleton { display: grid; gap: var(--app-space-3); margin-top: var(--app-space-4); }
+.status-skeleton span { display: block; height: 14px; }
+.status-notice { display: flex; gap: var(--app-space-2); align-items: flex-start; margin-top: var(--app-space-4); padding: var(--app-space-3); border-radius: var(--app-radius-lg); background: var(--app-sidebar); color: var(--app-ink-2); }
+.status-notice p { margin: 0; line-height: 22px; }
 </style>

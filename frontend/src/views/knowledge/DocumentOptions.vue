@@ -14,13 +14,13 @@ function preset(mask: number) {
         :key="item.value" :variant="(policy & POLICY_FEATURES) === item.value ? 'base' : 'outline'"
         :theme="(policy & POLICY_FEATURES) === item.value ? 'primary' : 'default'" :aria-pressed="(policy & POLICY_FEATURES) === item.value"
         @click="preset(item.value)">
-        <template #icon><t-icon :name="item.icon" /></template>{{ item.label }}
+        <template #icon><KxzIcon :name="item.icon" /></template>{{ item.label }}
       </t-button>
     </div>
     <p v-if="presetsOnly">时效资料仅开启有效期管理。制度规范同时开启有效期管理、版本管理和入库复核。</p>
     <div v-else class="feature-list">
       <div v-for="f in features" :key="f.bit" class="feature">
-        <t-icon :name="f.icon" size="18px" />
+        <KxzIcon :name="f.icon" size="18px" />
         <div><strong>{{ f.label }}</strong><p>{{ f.help }}</p></div>
         <t-switch :aria-label="f.label" :value="!!(policy & f.bit)" @change="preset((policy & POLICY_FEATURES) ^ f.bit)" />
       </div>

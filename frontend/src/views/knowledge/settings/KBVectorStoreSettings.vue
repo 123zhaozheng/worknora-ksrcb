@@ -2,7 +2,7 @@
   <div class="kb-vector-store-settings">
     <div class="section-header">
       <h2>{{ $t('kbSettings.vectorStore.title') }}</h2>
-      <p class="section-description">{{ $t('kbSettings.vectorStore.description') }}</p>
+      <p v-if="props.mode === 'create'" class="section-description">{{ $t('kbSettings.vectorStore.description') }}</p>
     </div>
 
     <div v-if="props.mode === 'create' && loading" class="loading-inline">
@@ -76,7 +76,7 @@
             v-if="props.boundStatus === 'unavailable'"
             class="option-hint change-warning"
           >
-            <t-icon name="error-circle" class="option-hint-icon" />
+            <KxzIcon name="error-circle" class="option-hint-icon" />
             <span>{{ $t('kbSettings.vectorStore.unavailableHint') }}</span>
           </p>
         </div>

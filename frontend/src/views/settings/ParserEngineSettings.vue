@@ -1,11 +1,11 @@
 <template>
   <div class="parser-engine-settings">
-    <div class="section-header">
-      <h2>{{ $t('settings.parser.title') }}</h2>
+    <header class="section-header">
+      <h2>{{ $t('bankAdmin.settings.navParser') }}</h2>
       <p class="section-description">
         {{ $t('settings.parser.description') }}
       </p>
-    </div>
+    </header>
 
     <div v-if="loading" class="loading-state">
       <t-loading size="small" />
@@ -103,12 +103,7 @@
       @confirm="onSave"
       @cancel="drawerVisible = false"
     >
-      <!--
-        Header icon — 与列表卡片同款 monogram 徽章：首字母 + per-engine 配色，
-        通过 .parser-engine-drawer--{name} .setting-drawer__header-icon 在
-        非 scoped 块里覆盖背景与文字色。Parser 引擎没有真实 logo，所以这
-        里只渲染字母；存储引擎那边走的是 logo 图片/mask，pattern 一致。
-      -->
+      <!-- Header icon 与列表共用中性首字母 monogram。 -->
       <template v-if="currentEngine" #headerIcon>
         <span class="header-icon__text">{{ engineInitial(currentEngine.Name) }}</span>
       </template>
@@ -126,7 +121,7 @@
           class="doc-link doc-link--inline"
         >
           {{ engineDocLabel(currentEngine.Name) }}
-          <t-icon name="link" class="link-icon" />
+          <KxzIcon name="link" class="link-icon" />
         </a>
       </template>
       <!--
@@ -137,9 +132,9 @@
       <template v-if="needsTestButton" #footer-left>
         <t-button variant="outline" :loading="checking" @click="onCheck">
           <template #icon>
-            <t-icon v-if="!checking && saveSuccess && checkMessage" name="check-circle-filled"
+            <KxzIcon v-if="!checking && saveSuccess && checkMessage" name="check-circle-filled"
               class="status-icon available" />
-            <t-icon v-else-if="!checking && checkMessage && !saveSuccess" name="close-circle-filled"
+            <KxzIcon v-else-if="!checking && checkMessage && !saveSuccess" name="close-circle-filled"
               class="status-icon unavailable" />
           </template>
           {{ checking ? $t('settings.parser.checking', $t('settings.parser.testConnection')) : $t('settings.parser.testConnection') }}
@@ -218,7 +213,7 @@
               :placeholder="$t('settings.parser.mineruServerApiKeyPlaceholder')"
               clearable
             >
-              <template #prefix-icon><t-icon name="lock-on" /></template>
+              <template #prefix-icon><KxzIcon name="lock-on" /></template>
             </t-input>
             <p class="form-desc">{{ $t('settings.parser.mineruServerApiKeyHint') }}</p>
           </div>
@@ -399,8 +394,7 @@ const drawerTitle = computed(() => {
   return currentEngine.value ? getEngineDisplayName(currentEngine.value.Name) : ''
 })
 
-// SettingDrawer 头部图标走 #headerIcon 槽（首字母 monogram + per-engine
-// 配色，与列表卡片完全一致），不再需要 t-icon name 兜底。
+// 头部图标使用首字母 monogram，样式见非 scoped 块。
 
 // Whether the footer test-connection button should appear. Engines without
 // configurable fields and that aren't the builtin DocReader (whose connection
@@ -666,14 +660,6 @@ onMounted(loadAll)
   }
 }
 
-// ---- 引擎卡片布局 ----
-.engine-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-  gap: 12px;
-  margin-top: 24px;
-}
-
 // 与 ModelSettings / WebSearchSettings / McpSettings 同形的提供者卡片。
 // 这里整张卡是一个 button —— 单击即打开配置抽屉；active 状态用品牌色描边。
 .engine-card {
@@ -739,15 +725,17 @@ onMounted(loadAll)
   background: var(--td-bg-color-secondarycontainer);
 
   &--on {
-    color: var(--td-success-color-7);
+    color: var(--app-status-ok);
+    background: var(--app-status-ok-bg);
 
-    .engine-card__status-dot { background: var(--td-success-color); }
+    .engine-card__status-dot { background: currentColor; }
   }
 
   &--err {
-    color: var(--td-error-color-7);
+    color: var(--app-status-danger);
+    background: var(--app-status-danger-bg);
 
-    .engine-card__status-dot { background: var(--td-error-color); }
+    .engine-card__status-dot { background: currentColor; }
   }
 
   &--help {
@@ -1004,7 +992,7 @@ onMounted(loadAll)
   }
 }
 
-// ---- Header 图标的首字母 monogram（per-engine 配色见非 scoped 块）----
+// Header 图标首字母 monogram（配色见非 scoped 块）
 .header-icon__text {
   font-size: var(--app-text-lg);
   font-weight: 600;
@@ -1014,6 +1002,7 @@ onMounted(loadAll)
 // ── 列表化：解析引擎是一组同类记录，放在一块平面上逐行展示；
 //    字母徽标统一为中性色，可用 / 不可用靠状态点和文字表达。
 .engine-cards {
+  margin-top: var(--app-space-4);
   display: flex;
   flex-direction: column;
   gap: 0;
@@ -1034,6 +1023,7 @@ onMounted(loadAll)
   background: transparent;
 
   &:last-child { border-bottom: 0; }
+  &:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: -4px; }
 
   &:hover,
   &:focus-visible,
@@ -1056,32 +1046,13 @@ onMounted(loadAll)
 .engine-cards .engine-card__desc { color: var(--app-ink-3); }
 </style>
 
-<!--
-  Non-scoped block: per-engine header-icon coloring. Keep these rules global
-  so they always apply
-  regardless of whether the drawer panel inherits the parent's scoped
-  data attributes. Each rule mirrors the matching .engine-card--{name}
-  .engine-card__badge from the scoped block above.
--->
+<!-- TDesign 抽屉传送到 body，用公共类统一中性图标。 -->
 <style lang="less">
-.parser-engine-drawer--builtin .setting-drawer__header-icon,
-.parser-engine-drawer--weknoracloud .setting-drawer__header-icon {
-  background: color-mix(in srgb, var(--td-brand-color) 12%, transparent);
-  color: #07C05F;
+.parser-engine-drawer.setting-drawer .setting-drawer__header-icon,
+.parser-engine-settings .engine-card__badge {
+  background: var(--app-sidebar);
+  color: var(--app-ink);
 }
-.parser-engine-drawer--simple .setting-drawer__header-icon {
-  background: rgba(70, 70, 70, 0.1);
-  color: #464646;
-}
-.parser-engine-drawer--markitdown .setting-drawer__header-icon {
-  background: rgba(0, 137, 255, 0.12);
-  color: #0089FF;
-}
-.parser-engine-drawer--mineru .setting-drawer__header-icon,
-.parser-engine-drawer--mineru_cloud .setting-drawer__header-icon,
-.parser-engine-drawer--paddleocr_vl .setting-drawer__header-icon,
-.parser-engine-drawer--paddleocr_vl_cloud .setting-drawer__header-icon {
-  background: rgba(98, 53, 187, 0.12);
-  color: #6235BB;
-}
+.parser-engine-settings .engine-card__header { flex-wrap: wrap; }
+.parser-engine-settings .section-header h2 { font-size: var(--app-page-title); }
 </style>

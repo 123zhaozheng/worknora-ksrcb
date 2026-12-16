@@ -567,7 +567,7 @@ onBeforeUnmount(() => {
           {{ $t('modelSettings.service.common.vectorUnavailable', { count: usedLibraries }) }}
         </p>
         <p v-if="isLockedVector" class="warning lock-line" role="status">
-          <t-icon name="lock-on" size="16px" aria-hidden="true" />{{ lockMessage }}
+          <KxzIcon name="lock-on" size="16px" aria-hidden="true" />{{ lockMessage }}
         </p>
 
         <section class="panel">
@@ -673,7 +673,7 @@ onBeforeUnmount(() => {
         </section>
 
         <button type="button" class="advanced-toggle" :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">
-          <t-icon name="chevron-right" size="16px" :class="{ open: advancedOpen }" aria-hidden="true" />
+          <KxzIcon name="chevron-right" size="16px" :class="{ open: advancedOpen }" aria-hidden="true" />
           <span>{{ $t('modelSettings.service.params.advanced') }}</span>
         </button>
         <section v-if="advancedOpen" class="panel advanced-body">

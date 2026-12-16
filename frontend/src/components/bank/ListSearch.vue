@@ -23,11 +23,11 @@ function onKey(event: KeyboardEvent) {
 
 <template>
   <div class="list-search" role="search" :aria-label="placeholder" @click.self="field?.focus()">
-    <t-icon name="search" size="16px" />
+    <KxzIcon name="search" size="16px" />
     <input ref="field" v-model="query" type="text" inputmode="search" :placeholder="placeholder" :aria-label="placeholder"
       autocomplete="off" @keydown="onKey" />
     <button v-if="query" type="button" :aria-label="t('bankHome.search.clear')" @click="clear">
-      <t-icon name="close-circle" size="15px" />
+      <KxzIcon name="close-circle" size="15px" />
     </button>
   </div>
 </template>

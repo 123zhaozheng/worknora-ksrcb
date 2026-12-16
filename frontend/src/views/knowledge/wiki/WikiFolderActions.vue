@@ -8,21 +8,21 @@
     :overlay-class-name="popupOverlayClass" @visible-change="onVisibleChange">
     <span :class="['wiki-directory-action', 'wiki-directory-action--reveal', { 'is-open': open }]"
       :title="t('knowledgeEditor.wikiBrowser.folderActions')" @click.stop @dragstart.prevent.stop>
-      <t-icon name="more" />
+      <KxzIcon name="more" />
     </span>
     <template #content>
       <div class="wiki-folder-menu" @click.stop>
         <div v-if="mode === 'menu'" class="popup-menu">
           <div class="popup-menu-item" @click="enterMode('create')">
-            <t-icon name="folder-add" class="menu-icon" />
+            <KxzIcon name="folder-add" class="menu-icon" />
             <span>{{ t('knowledgeEditor.wikiBrowser.newSubfolder') }}</span>
           </div>
           <div class="popup-menu-item" @click="emitRename">
-            <t-icon name="edit" class="menu-icon" />
+            <KxzIcon name="edit" class="menu-icon" />
             <span>{{ t('knowledgeEditor.wikiBrowser.renameFolder') }}</span>
           </div>
           <div class="popup-menu-item delete" @click="enterMode('delete')">
-            <t-icon name="delete" class="menu-icon" />
+            <KxzIcon name="delete" class="menu-icon" />
             <span>{{ t('knowledgeEditor.wikiBrowser.deleteFolder') }}</span>
           </div>
         </div>

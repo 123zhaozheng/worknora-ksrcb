@@ -56,7 +56,8 @@ const offset = computed(() => circumference.value * (1 - Math.min(1, Math.max(0,
 }
 
 .progress-ring-track {
-  stroke: color-mix(in srgb, currentColor 18%, transparent);
+  stroke: currentColor;
+  stroke-opacity: .18;
 }
 
 .progress-ring-value {

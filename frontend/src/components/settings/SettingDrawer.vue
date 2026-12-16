@@ -16,7 +16,7 @@
         <div class="setting-drawer__header">
           <div v-if="$slots.headerIcon || icon" class="setting-drawer__header-icon">
             <slot name="headerIcon">
-              <t-icon v-if="icon" :name="icon" />
+              <KxzIcon v-if="icon" :name="icon" />
             </slot>
           </div>
           <div class="setting-drawer__header-text">
@@ -35,7 +35,7 @@
                 :aria-pressed="maximized"
                 @click="maximized = !maximized"
               >
-                <t-icon :name="maximized ? 'fullscreen-exit' : 'fullscreen'" />
+                <KxzIcon :name="maximized ? 'fullscreen-exit' : 'fullscreen'" />
               </button>
             </t-tooltip>
             <AppIconButton v-if="maximized || drawerWidthPx >= viewportWidth - 40" icon="close"
@@ -337,7 +337,7 @@ const handleCancel = () => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--td-brand-color) 10%, transparent);
+  background: var(--app-sidebar);
   color: var(--td-brand-color);
   font-size: var(--app-text-lg);
   transition: background var(--app-motion-base) ease;
@@ -383,7 +383,8 @@ const handleCancel = () => {
 
   &:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--td-brand-color) 25%, transparent);
+    outline: 2px solid var(--app-focus-border);
+    outline-offset: 2px;
   }
 }
 
@@ -427,21 +428,6 @@ const handleCancel = () => {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  /* The Body is the entry-animation host. Children (.form-item) get
-     a subtle staggered slide-in to echo the model-card hover transform. */
-  animation: setting-drawer-body-in 0.28s ease both;
-}
-
-@keyframes setting-drawer-body-in {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
 }
 
 /* ---------- Sections (consumed by ModelEditorDialog & friends) ---------- */
@@ -451,36 +437,13 @@ const handleCancel = () => {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  animation: setting-drawer-section-in 0.32s ease both;
-
   &:first-child {
     padding-top: 0;
-    animation-delay: 0.04s;
-  }
-
-  &:nth-child(2) {
-    animation-delay: 0.08s;
-  }
-
-  &:nth-child(3) {
-    animation-delay: 0.12s;
   }
 
   &:last-child {
     border-bottom: none;
     padding-bottom: 0;
-  }
-}
-
-@keyframes setting-drawer-section-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -547,7 +510,8 @@ const handleCancel = () => {
 .setting-drawer {
   max-width: 100vw;
 
-  .t-drawer__content {
+  .t-drawer__content-wrapper {
+    transition-duration: var(--app-motion-fast);
     min-width: 0;
     max-width: 100vw;
     overflow-x: hidden;
@@ -560,6 +524,8 @@ const handleCancel = () => {
     padding: 10px 18px;
     border-bottom: 1px solid var(--td-component-stroke);
   }
+
+  .t-drawer__mask { transition-duration: var(--app-motion-fast); }
 
   .t-drawer__body {
     padding: 16px 18px;
@@ -589,7 +555,7 @@ const handleCancel = () => {
   /* The handle is teleported separately from TDesign's sliding panel. Move it
      along the same path instead of letting it flash at the panel's final left
      edge while the drawer is still entering from the right. */
-  animation: setting-drawer-resize-handle-in 0.28s cubic-bezier(0.38, 0, 0.24, 1) both;
+  animation: setting-drawer-resize-handle-in var(--app-motion-fast) cubic-bezier(0.38, 0, 0.24, 1) both;
 }
 
 @keyframes setting-drawer-resize-handle-in {
@@ -617,7 +583,14 @@ const handleCancel = () => {
   background: var(--td-brand-color);
 }
 
-.t-drawer.setting-drawer--resizing .t-drawer__content {
-  transition: none !important;
+.t-drawer.setting-drawer--resizing .t-drawer__content-wrapper {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setting-drawer .t-drawer__content-wrapper,
+  .setting-drawer .t-drawer__mask,
+  .setting-drawer-resize-line { transition: none; }
+  .setting-drawer-resize-handle { animation: none; }
 }
 </style>

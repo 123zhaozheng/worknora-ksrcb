@@ -119,13 +119,14 @@ export default {
       modifiedAt: '上次修改：{value}',
       tagInputPlaceholder: '回车添加条目，例：example.com / *.foo.com / 10.0.0.0/8',
       audit: {
-        tabLabel: '审计日志',
-        description: '记录平台级操作：系统设置变更、系统管理员授予/回收、配额批量同步等。按时间倒序展示。',
+        tabLabel: '操作日志',
+        description: '按时间倒序查看系统设置、管理员权限和配额等变更。',
         refresh: '刷新',
         retry: '重试',
         loading: '加载中...',
         end: '已经到底了。',
-        empty: '暂无平台级审计事件。',
+        empty: '暂无平台级审计事件',
+        unknownOutcome: '未知结果',
         forbidden: '无权查看平台审计日志。',
         systemActor: '系统',
         drawer: {
@@ -133,6 +134,9 @@ export default {
           sectionIdentifiers: '关联标识',
           sectionRequest: '请求信息',
           targetChange: '变更内容',
+          rawOutcome: '原始结果',
+          oldValue: '变更前',
+          newValue: '变更后',
           requestMethod: '请求方法'
         },
         expanded: {
@@ -152,7 +156,11 @@ export default {
         },
         outcome: {
           success: '成功',
-          denied: '拒绝'
+          denied: '拒绝',
+          accepted: '已受理',
+          failed: '失败',
+          partial: '部分完成',
+          canceled: '已取消'
         },
         action: {
           'system.setting_changed': '系统设置变更',

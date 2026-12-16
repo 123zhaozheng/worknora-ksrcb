@@ -83,7 +83,7 @@ async function save() {
 .tag-popover-panel { width: min(232px, calc(100vw - 48px)); }
 .tag-popover-panel :deep(.knowledge-tag-picker) { margin-top: 0; gap: 6px; }
 .tag-popover-panel :deep(.tag-picker-list) { max-height: min(160px, 28vh); }
-.tag-popover-panel :deep(.tag-picker-list:has(.tag-picker-empty)) { max-height: none; }
+.tag-popover-panel :deep(.tag-picker-list.is-empty) { max-height: none; }
 .tag-popover-panel :deep(.tag-picker-empty) { padding: 6px 2px; }
 .tag-popover-footer {
   display: flex; align-items: center; gap: 4px; margin-top: 8px; padding-top: 8px;

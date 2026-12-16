@@ -1,7 +1,7 @@
 <template>
   <div class="folder-picker">
     <div v-if="showBack" class="folder-picker__header" @click.stop="emit('back')">
-      <t-icon name="chevron-left" size="16px" />
+      <KxzIcon name="chevron-left" size="16px" />
       <span>{{ t('knowledgeBase.moveToFolder.action') }}</span>
     </div>
 
@@ -16,7 +16,7 @@
           :title="row.path || undefined"
           @click.stop="choose(row.path)"
         >
-          <t-icon :name="row.isRoot ? 'folder-open' : 'folder'" class="folder-picker__icon" />
+          <KxzIcon :name="row.isRoot ? 'folder-open' : 'folder'" class="folder-picker__icon" />
           <span class="folder-picker__name">{{ row.label }}</span>
           <button
             type="button"
@@ -29,9 +29,9 @@
               : t('knowledgeBase.moveToFolder.newFolderAddUnder', { folder: row.label })"
             @click.stop="startCreatingUnder(row.path)"
           >
-            <t-icon name="folder-add" />
+            <KxzIcon name="folder-add" />
           </button>
-          <t-icon v-if="effectiveCurrentPath === row.path" name="check" class="folder-picker__current" />
+          <KxzIcon v-if="effectiveCurrentPath === row.path" name="check" class="folder-picker__current" />
         </div>
 
         <div
@@ -40,7 +40,7 @@
           :style="{ '--folder-picker-depth': row.depth }"
           @click.stop
         >
-          <t-icon name="folder" class="folder-picker__icon" />
+          <KxzIcon name="folder" class="folder-picker__icon" />
           <input
             ref="newFolderInputRef"
             v-model.trim="newFolderName"

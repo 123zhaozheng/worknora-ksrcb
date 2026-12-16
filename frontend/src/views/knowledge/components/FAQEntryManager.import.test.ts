@@ -48,7 +48,7 @@ function fixture(listEntries?: (query: { page: number }) => Promise<unknown>, ed
       return { default: {} }
     },
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
-    window: { addEventListener() {}, removeEventListener() {} },
+    window: { addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout },
     requestAnimationFrame: (callback: () => void) => { callback(); return 0 },
     setTimeout, clearTimeout, setInterval, clearInterval, console,
   })
@@ -67,6 +67,24 @@ function fixture(listEntries?: (query: { page: number }) => Promise<unknown>, ed
   app.mount({})
   return { vm: instance.value, requests, close: () => app.unmount() }
 }
+
+test('FAQ empty onboarding requires a successful unfiltered zero; clearing a search keeps the input', async t => {
+  const f = fixture(async () => ({ data: { data: [], total: 0 } }), false)
+  t.after(f.close)
+  assert.equal(f.vm.emptyFaq, false)
+  f.vm.entrySearchKeyword = '柜面'
+  await Vue.nextTick()
+  await f.vm.loadEntries()
+  assert.equal(f.vm.emptyFaq, false)
+  f.vm.entrySearchKeyword = ''
+  await Vue.nextTick()
+  assert.equal(f.vm.emptyFaq, false)
+  await f.vm.loadEntries()
+  assert.equal(f.vm.emptyFaq, true)
+  assert.equal(f.vm.faqCreateOptions.length, 0)
+  f.vm.entryLoadFailed = true
+  assert.equal(f.vm.emptyFaq, false)
+})
 
 test('FAQ saves pending answers, similar questions and exceptions without requiring a click on +', async t => {
   const f = fixture()
@@ -136,6 +154,7 @@ test('a stale FAQ response cannot replace newer results or restart empty paginat
   resolveFirst({ data: { data: [{ id: 99 }], total: 10 } })
   await pending
   assert.equal(f.vm.entries.length, 0)
+  assert.equal(f.vm.emptyFaq, false)
   assert.equal(f.vm.hasMore, false)
   assert.equal(f.vm.loading, false)
 })

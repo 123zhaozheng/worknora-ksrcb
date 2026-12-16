@@ -130,10 +130,10 @@ async function save() {
       <div v-if="canGovern && kbId && visible" :inert="saving">
         <button v-if="!governanceOnly && governance?.ready" type="button" class="governance-toggle"
           :aria-expanded="governanceExpanded" :disabled="busy" @click="governanceExpanded = !governanceExpanded">
-          <t-icon name="file-setting" size="18px" aria-hidden="true" />
+          <KxzIcon name="file-setting" size="18px" aria-hidden="true" />
           <span>文档治理</span>
           <small v-if="governance.dirty">未保存</small>
-          <t-icon :name="governanceExpanded ? 'chevron-up' : 'chevron-down'" aria-hidden="true" />
+          <KxzIcon :name="governanceExpanded ? 'chevron-up' : 'chevron-down'" aria-hidden="true" />
         </button>
         <DocumentGovernance v-show="governanceExpanded || !governance?.ready" ref="governance" :kb-id="kbId" @saved="saved" />
       </div>

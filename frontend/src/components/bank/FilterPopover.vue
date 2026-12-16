@@ -149,7 +149,7 @@ defineExpose({ show, close, activeCount })
     <button ref="trigger" type="button" class="fp-trigger" :class="{ 'is-open': open, 'is-active': activeCount > 0 }"
       :disabled="disabled" aria-haspopup="dialog" :aria-expanded="open" :aria-controls="open ? uid : undefined"
       :aria-label="triggerLabel" :title="triggerLabel" @click="toggle">
-      <t-icon name="filter" size="16px" />
+      <KxzIcon name="filter" size="16px" />
       <span v-if="activeCount > 0" class="fp-dot" aria-hidden="true" />
     </button>
     <Teleport to="body">
@@ -220,7 +220,7 @@ defineExpose({ show, close, activeCount })
 .fp-pop-enter-from,.fp-pop-leave-to{opacity:0;transform:translateY(-4px) scale(.97)}
 
 @media (max-width:480px){
-  .fp-backdrop{display:block;position:fixed;inset:0;z-index:var(--z-popover);background:color-mix(in srgb,var(--app-ink) 28%,transparent)}
+  .fp-backdrop{display:block;position:fixed;inset:0;z-index:var(--z-popover);background:rgba(var(--app-ink-rgb), 0.28)}
   .fp-backdrop-enter-active,.fp-backdrop-leave-active{transition:opacity var(--app-motion-base) var(--app-ease-out)}
   .fp-backdrop-enter-from,.fp-backdrop-leave-to{opacity:0}
   .fp-panel{top:auto;left:0;right:0;bottom:0;width:auto;max-height:min(82dvh,640px);border-radius:var(--app-radius-xl) var(--app-radius-xl) 0 0;border-bottom:0;transform-origin:bottom center;padding-bottom:env(safe-area-inset-bottom)}

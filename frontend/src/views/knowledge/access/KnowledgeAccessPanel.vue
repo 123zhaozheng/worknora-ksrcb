@@ -255,7 +255,7 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
 <template>
   <div class="kb-access" :aria-busy="loading">
     <button v-if="props.backLabel" type="button" class="kb-access__back" @click="emit('back')">
-      <t-icon name="chevron-left" size="15px" />{{ props.backLabel }}
+      <KxzIcon name="chevron-left" size="15px" />{{ props.backLabel }}
     </button>
 
     <div v-if="loading && !access && !mine" class="kb-access__grid" role="status" :aria-label="t('bankShare.common.loading')">
@@ -271,7 +271,7 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
       <div class="kb-access__aside"><div class="access-panel"><i class="app-skeleton sk-line sk-line--title" /><i v-for="i in 4" :key="i" class="app-skeleton sk-line sk-line--md" /></div></div>
     </div>
     <div v-else-if="loadError" class="kb-access__state" role="alert">
-      <span class="state-icon"><t-icon name="error-circle" size="20px" /></span>
+      <span class="state-icon"><KxzIcon name="error-circle" size="20px" /></span>
       <p>{{ loadError }}</p>
       <t-button variant="outline" @click="load()">{{ t('bankShare.common.retry') }}</t-button>
     </div>
@@ -292,12 +292,12 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
           </div>
           <ul class="readonly-caps" :aria-label="t('bankShare.readonly.capsLabel')">
             <li v-for="c in capabilities" :key="c.level" :class="{ 'is-on': c.on }">
-              <t-icon :name="c.on ? 'check' : 'close'" size="14px" aria-hidden="true" />
+              <KxzIcon :name="c.on ? 'check' : 'close'" size="14px" aria-hidden="true" />
               <span>{{ c.text }}</span>
               <span class="sr-only">{{ c.on ? t('bankShare.readonly.capOn') : t('bankShare.readonly.capOff') }}</span>
             </li>
           </ul>
-          <p v-if="effective?.watermark" class="readonly-flag"><t-icon name="secured" size="14px" />{{ t('bankShare.readonly.watermarkOn') }}</p>
+          <p v-if="effective?.watermark" class="readonly-flag"><KxzIcon name="secured" size="14px" />{{ t('bankShare.readonly.watermarkOn') }}</p>
           <p v-if="effective?.can_preview && effective.can_print === false" class="readonly-flag">应用内打印受限</p>
           <div class="readonly-scale">
             <h3 class="readonly-scale__title">{{ t('bankShare.readonly.scaleTitle') }}</h3>
@@ -328,7 +328,7 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
           </div>
 
           <p v-if="!canManage && myLevel" class="access-note">
-            <t-icon name="info-circle" size="16px" />{{ t('bankShare.readonly.canReshare', { level: t(`bankSpace.level.${myLevel}`) }) }}
+            <KxzIcon name="info-circle" size="16px" />{{ t('bankShare.readonly.canReshare', { level: t(`bankSpace.level.${myLevel}`) }) }}
           </p>
 
           <!-- Members and groups -->
@@ -336,24 +336,24 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
             <header class="access-panel__head">
               <div class="access-panel__title">
                 <h2 id="kb-access-members-title">{{ t('bankShare.members.title') }}</h2>
-                <t-tooltip :content="t('bankShare.members.helper')"><t-icon name="info-circle" size="14px" class="title-info" tabindex="0" :aria-label="t('bankShare.members.helper')" /></t-tooltip>
+                <t-tooltip :content="t('bankShare.members.helper')"><span class="title-info" role="img" data-kxz-action tabindex="0" :aria-label="t('bankShare.members.helper')"><KxzIcon name="info-circle" size="14px" /></span></t-tooltip>
               </div>
               <t-button v-if="canGrant && memberGrants.length" variant="outline" @click="openDialog('members')">
-                <template #icon><t-icon name="add" /></template>{{ t('bankShare.members.add') }}
+                <template #icon><KxzIcon name="add" /></template>{{ t('bankShare.members.add') }}
               </t-button>
             </header>
             <div v-if="!memberGrants.length" class="access-empty">
-              <span class="state-icon"><t-icon name="usergroup" size="20px" /></span>
+              <span class="state-icon"><KxzIcon name="usergroup" size="20px" /></span>
               <strong>{{ t('bankShare.members.empty') }}</strong>
               <t-button v-if="canGrant" variant="outline" @click="openDialog('members')">
-                <template #icon><t-icon name="add" /></template>{{ t('bankShare.members.add') }}
+                <template #icon><KxzIcon name="add" /></template>{{ t('bankShare.members.add') }}
               </t-button>
             </div>
             <TransitionGroup v-else tag="ul" name="grant" class="grant-list" :class="{ 'app-stagger': staggering }">
               <li v-for="(g, i) in memberGrants" :key="g.id" class="grant-row app-reveal-host" :style="{ '--i': i }"
                 :class="{ 'is-busy': busy[g.id], 'app-flash': flashed[g.id], 'is-open': openMenu.endsWith(`:${g.id}`) }">
                 <span class="subject-avatar" :class="g.subject.type === 'group' ? 'is-group' : avatarTone(g.subject.name)" aria-hidden="true">
-                  <t-icon v-if="g.subject.type === 'group'" name="usergroup" size="16px" />
+                  <KxzIcon v-if="g.subject.type === 'group'" name="usergroup" size="16px" />
                   <template v-else>{{ initials(g.subject.name) }}</template>
                 </span>
                 <span class="grant-row__name">
@@ -363,10 +363,10 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
                 </span>
                 <span class="grant-row__flags">
                   <t-tooltip v-if="g.watermark" :content="t('bankShare.ladder.watermark')">
-                    <span class="flag-icon" role="img" tabindex="0" :aria-label="t('bankShare.ladder.watermarkTitle')"><t-icon name="secured" size="15px" /></span>
+                    <span class="flag-icon" role="img" tabindex="0" :aria-label="t('bankShare.ladder.watermarkTitle')"><KxzIcon name="secured" size="15px" /></span>
                   </t-tooltip>
                   <t-tooltip v-if="g.reshare" :content="t('bankShare.ladder.reshare')">
-                    <span class="flag-icon" role="img" tabindex="0" :aria-label="t('bankShare.ladder.reshareTitle')"><t-icon name="share-1" size="15px" /></span>
+                    <span class="flag-icon" role="img" tabindex="0" :aria-label="t('bankShare.ladder.reshareTitle')"><KxzIcon name="share-1" size="15px" /></span>
                   </t-tooltip>
                 </span>
                 <span class="grant-row__by" :title="shortTime(g.created_at)">{{ t('bankShare.members.grantedBy', { name: g.created_by_name || '—' }) }}</span>
@@ -375,14 +375,14 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
                     :visible="openMenu === `level:${g.id}`" @visible-change="(v: boolean) => onMenu(`level:${g.id}`, v)">
                     <button type="button" class="level-trigger" :disabled="busy[g.id]" aria-haspopup="listbox"
                       :aria-expanded="openMenu === `level:${g.id}`" :aria-label="`${t('bankShare.members.changeLevel')}：${t(`bankSpace.level.${g.level}`)}`">
-                      <AccessLevelTag :level="g.level" exact /><t-icon name="chevron-down" size="14px" class="level-trigger__chevron" />
+                      <AccessLevelTag :level="g.level" exact /><KxzIcon name="chevron-down" size="14px" class="level-trigger__chevron" />
                     </button>
                     <template #content>
                       <div class="kb-access-menu" role="listbox" :aria-label="t('bankShare.members.changeLevel')">
                         <button v-for="o in levelOptions" :key="o.value" type="button" role="option" class="kb-access-menu__item"
                           :class="{ 'is-active': o.value === g.level }" :aria-selected="o.value === g.level" @click="pickLevel(g, o.value)">
                           <span class="kb-access-menu__text"><strong>{{ o.label }}</strong><small>{{ t(`bankSpace.levelHint.${o.value}`) }}</small></span>
-                          <t-icon v-if="o.value === g.level" name="check" size="16px" class="kb-access-menu__check" />
+                          <KxzIcon v-if="o.value === g.level" name="check" size="16px" class="kb-access-menu__check" />
                         </button>
                       </div>
                     </template>
@@ -394,7 +394,7 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
                     :visible="openMenu === `more:${g.id}`" @visible-change="(v: boolean) => onMenu(`more:${g.id}`, v)">
                     <t-tooltip :content="t('bankShare.members.options')">
                       <t-button variant="text" shape="square" size="small" :disabled="busy[g.id]" :aria-label="t('bankShare.members.options')">
-                        <template #icon><t-icon name="ellipsis" /></template>
+                        <template #icon><KxzIcon name="ellipsis" /></template>
                       </t-button>
                     </t-tooltip>
                     <template #content>
@@ -411,7 +411,7 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
                         <span class="kb-access-menu__sep" aria-hidden="true" />
                         <button type="button" class="kb-access-menu__item is-danger" :disabled="busy[g.id]"
                           @click="openMenu = ''; removeGrant(g, t('bankShare.common.removed'), t('bankShare.members.removeConfirm', { name: g.subject.name }))">
-                          <t-icon name="delete" size="16px" /><span>{{ t('bankShare.members.removeAccess') }}</span>
+                          <KxzIcon name="delete" size="16px" /><span>{{ t('bankShare.members.removeAccess') }}</span>
                         </button>
                       </div>
                     </template>
@@ -427,7 +427,7 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
               <div class="access-panel__title">
                 <h2 id="kb-access-dept-title">{{ t('bankShare.department.title') }}</h2>
                 <span v-if="canManage" class="title-note">{{ t('bankShare.dialog.modes.department.caption') }}</span>
-                <t-tooltip v-else :content="t('bankShare.department.reshareOnly')"><t-icon name="info-circle" size="14px" class="title-info" tabindex="0" :aria-label="t('bankShare.department.reshareOnly')" /></t-tooltip>
+                <t-tooltip v-else :content="t('bankShare.department.reshareOnly')"><span class="title-info" role="img" data-kxz-action tabindex="0" :aria-label="t('bankShare.department.reshareOnly')"><KxzIcon name="info-circle" size="14px" /></span></t-tooltip>
               </div>
               <StatusBadge v-if="showDeptRequest && deptRequest" :tone="requestTone(deptRequest)"
                 :title="requestStatusLabel(deptRequest)" :label="deptPending ? '审批中' : requestStatusLabel(deptRequest)" />
@@ -435,7 +435,7 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
             </header>
             <TransitionGroup v-if="departmentGrants.length" tag="ul" name="grant" class="grant-list">
               <li v-for="g in departmentGrants" :key="g.id" class="grant-row grant-row--plain app-reveal-host">
-                <span class="subject-avatar is-group" aria-hidden="true"><t-icon name="building-1" size="16px" /></span>
+                <span class="subject-avatar is-group" aria-hidden="true"><KxzIcon name="building-1" size="16px" /></span>
                 <span class="grant-row__name">
                   <strong>{{ t('bankShare.department.sharedTo', { name: g.subject.name }) }}</strong>
                   <small>{{ [g.subject.detail, g.watermark ? t('bankSpace.watermark') : '', t('bankShare.members.grantedBy', { name: g.created_by_name || '—' })].filter(Boolean).join(' · ') }}</small>
@@ -481,7 +481,7 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
               </div>
             </div>
             <div v-if="!departmentGrants.length && !showDeptRequest" class="state-block">
-              <span class="state-icon"><t-icon name="building-1" size="18px" /></span>
+              <span class="state-icon"><KxzIcon name="building-1" size="18px" /></span>
               <span class="state-block__text"><strong>{{ t('bankShare.department.emptyTitle') }}</strong></span>
               <t-button v-if="canManage" variant="outline" @click="openDialog('department')">{{ t('bankShare.department.apply') }}</t-button>
             </div>
@@ -493,13 +493,13 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
               <div class="access-panel__title">
                 <h2 id="kb-access-plaza-title">{{ t('bankShare.plaza.title') }}</h2>
                 <span v-if="canManage" class="title-note">{{ t('bankShare.dialog.modes.plaza.caption') }}</span>
-                <t-tooltip v-else :content="t('bankShare.plaza.reshareOnly')"><t-icon name="info-circle" size="14px" class="title-info" tabindex="0" :aria-label="t('bankShare.plaza.reshareOnly')" /></t-tooltip>
+                <t-tooltip v-else :content="t('bankShare.plaza.reshareOnly')"><span class="title-info" role="img" data-kxz-action tabindex="0" :aria-label="t('bankShare.plaza.reshareOnly')"><KxzIcon name="info-circle" size="14px" /></span></t-tooltip>
               </div>
               <StatusBadge v-if="showPlazaRequest && plazaRequest" :tone="requestTone(plazaRequest)"
                 :title="requestStatusLabel(plazaRequest)" :label="plazaPending ? '审批中' : requestStatusLabel(plazaRequest)" />
             </header>
             <div v-if="plazaGrant" class="grant-row grant-row--plain grant-row--single app-reveal-host">
-              <span class="subject-avatar is-group" aria-hidden="true"><t-icon name="internet" size="16px" /></span>
+              <span class="subject-avatar is-group" aria-hidden="true"><KxzIcon name="internet" size="16px" /></span>
               <span class="grant-row__name">
                 <strong>{{ t('bankShare.plaza.published') }}</strong>
                 <small v-if="plazaGrant.category || plazaGrant.watermark">{{ [plazaGrant.category, plazaGrant.watermark ? t('bankSpace.watermark') : ''].filter(Boolean).join(' · ') }}</small>
@@ -537,7 +537,7 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
               </div>
             </div>
             <div v-if="!plazaGrant && !showPlazaRequest" class="state-block">
-              <span class="state-icon"><t-icon name="internet" size="18px" /></span>
+              <span class="state-icon"><KxzIcon name="internet" size="18px" /></span>
               <span class="state-block__text">
                 <strong>{{ t('bankShare.plaza.emptyTitle') }}</strong>
                 <small v-if="policy && canManage">{{ t('bankShare.plaza.maxLevel', { level: t(`bankSpace.level.${policy.plaza_max_level}`) }) }}<template v-if="policy.plaza_watermark"> · {{ t('bankShare.plaza.forcedWatermark') }}</template></small>
@@ -609,7 +609,7 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
 .access-panel__head h2{margin:0;font-size:var(--app-text-md);font-weight:600;color:var(--app-ink)}
 .access-panel__title{display:flex;align-items:center;flex-wrap:wrap;gap:var(--app-space-1) var(--app-space-2);min-width:0;min-height:32px}
 .title-note{color:var(--app-ink-3);font-size:var(--app-text-sm)}
-.title-info{color:var(--app-ink-3);cursor:help;border-radius:var(--app-radius-pill)}
+.title-info{display:inline-flex;color:var(--app-ink-3);cursor:help;border-radius:var(--app-radius-pill)}
 .title-info:hover,.title-info:focus-visible{color:var(--app-ink)}
 .title-info:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:2px}
 .kb-access__grid.is-readonly{grid-template-columns:minmax(0,1fr)}
@@ -663,11 +663,11 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
 .level-trigger__chevron{color:var(--app-ink-3)}
 .remove-button{color:var(--app-ink-3)}
 .remove-button:hover{color:var(--app-status-danger)}
-.subject-avatar{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:50%;font-size:var(--app-text-xs);font-weight:600;letter-spacing:.02em;color:var(--app-ink-2);background:var(--app-sidebar)}
-.subject-avatar.tone-0{background:color-mix(in srgb,var(--app-ink) 6%,var(--app-surface))}
-.subject-avatar.tone-1{background:color-mix(in srgb,var(--app-ink) 10%,var(--app-surface))}
-.subject-avatar.tone-2{background:color-mix(in srgb,var(--app-ink) 15%,var(--app-surface))}
-.subject-avatar.tone-3{background:color-mix(in srgb,var(--app-ink) 21%,var(--app-surface));color:var(--app-ink)}
+.subject-avatar{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:50%;font-size:var(--app-text-xs);font-weight:600;letter-spacing:.02em;color:var(--app-ink);background:var(--app-sidebar)}
+.subject-avatar.tone-0{background:rgba(var(--app-ink-rgb), .06)}
+.subject-avatar.tone-1{background:rgba(var(--app-ink-rgb), .09)}
+.subject-avatar.tone-2{background:rgba(var(--app-ink-rgb), .12)}
+.subject-avatar.tone-3{background:rgba(var(--app-ink-rgb), .16);color:var(--app-ink)}
 .subject-avatar.is-group{border-radius:var(--app-radius-md);background:var(--app-surface);border:1px solid var(--app-line);box-sizing:border-box}
 .grant-enter-active{transition:opacity var(--app-motion-base) var(--app-ease-out),transform var(--app-motion-base) var(--app-ease-out)}
 .grant-enter-from{opacity:0;transform:translateY(var(--app-space-1))}
@@ -692,7 +692,7 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
 .timeline__step.is-done .timeline__dot{border-color:var(--app-ink);background:var(--app-ink)}
 .timeline__step.is-done::before{background:var(--app-ink)}
 .timeline__step.is-done strong,.timeline__step.is-current strong,.timeline__step.is-rejected strong{color:var(--app-ink)}
-.timeline__step.is-current .timeline__dot{border-color:var(--app-status-pending);background:var(--app-status-pending);box-shadow:0 0 0 3px color-mix(in srgb,var(--app-status-pending) 22%,transparent)}
+.timeline__step.is-current .timeline__dot{border-color:var(--app-status-pending);background:var(--app-status-pending);box-shadow:0 0 0 3px #B4530938}
 .timeline__step.is-rejected .timeline__dot{border-color:var(--app-status-danger);background:var(--app-status-danger)}
 .request-block__actions{display:flex;justify-content:flex-end;gap:var(--app-space-2)}
 .state-block{display:flex;align-items:center;gap:var(--app-space-3);padding-top:var(--app-space-4);border-top:1px solid var(--app-line)}

@@ -8,7 +8,7 @@ const icon = { personal: 'user', department: 'building', plaza: 'internet' } as 
 </script>
 <template>
   <span class="space-label" :title="t(`bankSpace.space.${props.space}`)">
-    <t-icon :name="icon[props.space]" size="16px" /><span v-if="!props.iconOnly">{{ t(`bankSpace.space.${props.space}`) }}</span>
+    <KxzIcon :name="icon[props.space]" size="16px" /><span v-if="!props.iconOnly">{{ t(`bankSpace.space.${props.space}`) }}</span>
   </span>
 </template>
 <style scoped>

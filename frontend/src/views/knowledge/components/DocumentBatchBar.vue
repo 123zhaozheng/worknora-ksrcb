@@ -58,7 +58,7 @@ const folderPickerVisible = ref(false);
                 :disabled="count === 0 || count > 200 || deleteLoading || reparseLoading || tagLoading || downloadLoading"
                 @click="emit('download')"
                 :aria-label="t(downloadLoading ? 'knowledgeBase.batchDownloading' : 'knowledgeBase.batchDownload')">
-                <template #icon><t-icon name="download" size="14px" /></template>
+                <template #icon><KxzIcon name="download" size="14px" /></template>
                 <span class="batch-action-label">{{ t(downloadLoading ? 'knowledgeBase.batchDownloading' : 'knowledgeBase.batchDownload') }}</span>
               </t-button>
             </span>
@@ -70,7 +70,7 @@ const folderPickerVisible = ref(false);
             <t-button theme="default" variant="outline" size="small"
               :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="reparseLoading" @click.stop
               :aria-label="t('knowledgeBase.rebuildDocument')" :title="t('knowledgeBase.rebuildDocument')">
-              <template #icon><t-icon name="refresh" size="14px" /></template>
+              <template #icon><KxzIcon name="refresh" size="14px" /></template>
               <span class="batch-action-label">{{ t('knowledgeBase.rebuildDocument') }}</span>
             </t-button>
           </t-popconfirm>
@@ -79,7 +79,7 @@ const folderPickerVisible = ref(false);
             :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="tagLoading"
             @click="emit('batchTag')"
             :aria-label="t('knowledgeBase.batchTag')" :title="t('knowledgeBase.batchTag')">
-            <template #icon><t-icon name="tag" size="14px" /></template>
+            <template #icon><KxzIcon name="tag" size="14px" /></template>
             <span class="batch-action-label">{{ t('knowledgeBase.batchTag') }}</span>
           </t-button>
 
@@ -88,7 +88,7 @@ const folderPickerVisible = ref(false);
             <t-button theme="default" variant="outline" size="small"
               :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading"
               :aria-label="t('knowledgeBase.moveToFolder.action')" :title="t('knowledgeBase.moveToFolder.action')">
-              <template #icon><t-icon name="folder" size="14px" /></template>
+              <template #icon><KxzIcon name="folder" size="14px" /></template>
               <span class="batch-action-label">{{ t('knowledgeBase.moveToFolder.action') }}</span>
             </t-button>
             <template #content>
@@ -105,7 +105,7 @@ const folderPickerVisible = ref(false);
             <t-button theme="danger" variant="outline" size="small"
               :disabled="count === 0 || deleteLoading || reparseLoading || tagLoading || downloadLoading" :loading="deleteLoading" @click.stop
               :aria-label="t('knowledgeBase.batchDelete')" :title="t('knowledgeBase.batchDelete')">
-              <template #icon><t-icon name="delete" size="14px" /></template>
+              <template #icon><KxzIcon name="delete" size="14px" /></template>
               <span class="batch-action-label">{{ t('knowledgeBase.batchDelete') }}</span>
             </t-button>
           </t-popconfirm>

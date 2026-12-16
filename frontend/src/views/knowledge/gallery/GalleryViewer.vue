@@ -347,7 +347,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
           <div class="igv-tools">
             <t-tooltip :content="t(`${NS}.zoomOut`)">
               <button type="button" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.zoomOut`)" @click="zoomOut">
-                <t-icon name="zoom-out" />
+                <KxzIcon name="zoom-out" />
               </button>
             </t-tooltip>
             <t-tooltip :content="t(`${NS}.zoomReset`)">
@@ -355,7 +355,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </t-tooltip>
             <t-tooltip :content="t(`${NS}.zoomIn`)">
               <button type="button" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.zoomIn`)" @click="zoomIn">
-                <t-icon name="zoom-in" />
+                <KxzIcon name="zoom-in" />
               </button>
             </t-tooltip>
             <t-tooltip :content="t(`${NS}.actualSize`)">
@@ -363,29 +363,29 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             </t-tooltip>
             <t-tooltip :content="t(`${NS}.rotate`)">
               <button type="button" class="igv-tool" :disabled="!loaded" :aria-label="t(`${NS}.rotate`)" @click="rotate">
-                <t-icon name="rotation" />
+                <KxzIcon name="rotation" />
               </button>
             </t-tooltip>
             <span class="igv-tools__sep" />
             <t-tooltip :content="t(`${NS}.download`)">
               <button type="button" class="igv-tool" :disabled="!src" :aria-label="t(`${NS}.download`)" @click="download">
-                <t-icon name="download" />
+                <KxzIcon name="download" />
               </button>
             </t-tooltip>
             <t-tooltip v-if="!watermark" :content="t(`${NS}.openOriginal`)">
               <button type="button" class="igv-tool" :disabled="!src" :aria-label="t(`${NS}.openOriginal`)" @click="openOriginal">
-                <t-icon name="jump" />
+                <KxzIcon name="jump" />
               </button>
             </t-tooltip>
             <t-tooltip :content="t(`${NS}.toggleInfo`)">
               <button type="button" class="igv-tool" :class="{ 'is-on': showInfo }" :aria-pressed="showInfo" :aria-label="t(`${NS}.toggleInfo`)" @click="toggleInfo">
-                <t-icon name="info-circle" />
+                <KxzIcon name="info-circle" />
               </button>
             </t-tooltip>
             <span class="igv-tools__sep" />
             <t-tooltip :content="t(`${NS}.viewerClose`)">
               <button type="button" class="igv-tool" :aria-label="t(`${NS}.viewerClose`)" @click="emit('close')">
-                <t-icon name="close" />
+                <KxzIcon name="close" />
               </button>
             </t-tooltip>
           </div>
@@ -416,16 +416,16 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             @error="onImgError"
           />
           <div v-if="failed" class="igv-state">
-            <t-icon name="image-error" size="32px" />
+            <KxzIcon name="image-error" size="32px" />
             <span>{{ t(`${NS}.imageLoadError`) }}</span>
           </div>
           <t-loading v-else-if="!loaded || loading" class="igv-state" size="medium" />
 
           <button type="button" class="igv-nav igv-nav--prev" :disabled="!hasPrev || loading" :aria-label="t(`${NS}.prev`)" @click.stop="prev">
-            <t-icon name="chevron-left" size="24px" />
+            <KxzIcon name="chevron-left" size="24px" />
           </button>
           <button type="button" class="igv-nav igv-nav--next" :disabled="!hasNext || loading" :aria-label="t(`${NS}.next`)" @click.stop="next">
-            <t-icon name="chevron-right" size="24px" />
+            <KxzIcon name="chevron-right" size="24px" />
           </button>
         </div>
 
@@ -457,7 +457,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   @click="captionExpanded = !captionExpanded"
                 >
                   <span>{{ t(`${NS}.caption`) }}</span>
-                  <t-icon :name="captionExpanded ? 'chevron-down' : 'chevron-right'" size="14px" aria-hidden="true" />
+                  <KxzIcon :name="captionExpanded ? 'chevron-down' : 'chevron-right'" size="14px" aria-hidden="true" />
                 </button>
               </h3>
               <div v-if="current.caption" class="igv-section__actions">
@@ -470,10 +470,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   :disabled="captionEditor?.editing"
                   @click="captionExpanded = true; captionEditor?.beginEdit()"
                 >
-                  <t-icon name="edit" size="14px" aria-hidden="true" />
+                  <KxzIcon name="edit" size="14px" aria-hidden="true" />
                 </button>
                 <button type="button" class="igv-section-action" :title="t(`${NS}.copy`)" :aria-label="`${t(`${NS}.copy`)} ${t(`${NS}.caption`)}`" @click="copyText(current.caption)">
-                  <t-icon name="file-copy" size="14px" aria-hidden="true" />
+                  <KxzIcon name="file-copy" size="14px" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -497,7 +497,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   @click="ocrExpanded = !ocrExpanded"
                 >
                   <span>{{ t(`${NS}.ocr`) }}</span>
-                  <t-icon :name="ocrExpanded ? 'chevron-down' : 'chevron-right'" size="14px" aria-hidden="true" />
+                  <KxzIcon :name="ocrExpanded ? 'chevron-down' : 'chevron-right'" size="14px" aria-hidden="true" />
                 </button>
               </h3>
               <div v-if="current.ocr_text" class="igv-section__actions">
@@ -510,10 +510,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
                   :disabled="ocrEditor?.editing"
                   @click="ocrExpanded = true; ocrEditor?.beginEdit()"
                 >
-                  <t-icon name="edit" size="14px" aria-hidden="true" />
+                  <KxzIcon name="edit" size="14px" aria-hidden="true" />
                 </button>
                 <button type="button" class="igv-section-action" :title="t(`${NS}.copy`)" :aria-label="`${t(`${NS}.copy`)} ${t(`${NS}.ocr`)}`" @click="copyText(current.ocr_text)">
-                  <t-icon name="file-copy" size="14px" aria-hidden="true" />
+                  <KxzIcon name="file-copy" size="14px" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -543,7 +543,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
             <dt>{{ t(`${NS}.source`) }}</dt>
             <dd>
               <button type="button" class="igv-source" :title="t(`${NS}.openSource`)" @click="emit('open-source', current.knowledge_id)">
-                <t-icon name="file" size="14px" />
+                <KxzIcon name="file" size="14px" />
                 <span>{{ current.source_name || current.knowledge_id }}</span>
               </button>
             </dd>

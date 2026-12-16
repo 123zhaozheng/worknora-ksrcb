@@ -11,7 +11,7 @@ const endpoint = '/api/v1/bank/space/admin/retrieval'
 const modes = { hybrid: '混合', keyword: '关键词', vector: '向量' } as const
 const fields = [
   { key: 'recall', label: '召回深度', min: 10, max: 100, step: 1 },
-  { key: 'top_k', label: '保留条数 · Top K', min: 1, max: 10, step: 1 },
+  { key: 'top_k', label: '保留条数', min: 1, max: 10, step: 1 },
   { key: 'threshold', label: '重排阈值', min: 0, max: 1, step: 0.01 },
 ] as const
 type Field = typeof fields[number]
@@ -172,16 +172,16 @@ defineExpose({ dirty, saving, reset, confirmLeave })
         <div class="bank-row bank-row--inline">
           <div class="bank-row__text">
             <label class="bank-row__title" for="retrieval-rerank">启用重排</label>
-            <span class="bank-row__desc">{{ draft.rerank ? '使用重排模型对候选片段重新评分。' : '按原召回顺序取 Top K，召回深度和阈值暂不生效。' }}</span>
+            <span class="bank-row__desc">{{ draft.rerank ? '使用重排模型对候选片段重新评分。' : '按原召回顺序保留片段，召回深度和阈值暂不生效。' }}</span>
           </div>
           <input id="retrieval-rerank" v-model="draft.rerank" type="checkbox" role="switch" :disabled="disabled" />
         </div>
-        <div v-for="field in fields" :key="field.key" class="bank-row bank-row--inline">
+        <div v-for="field in fields" :key="field.key" class="bank-row bank-row--inline parameter-row">
           <div class="bank-row__text">
             <label class="bank-row__title" :for="`retrieval-${field.key}`">{{ field.label }}</label>
             <span :id="`hint-${field.key}`" class="bank-row__desc">
-              <template v-if="field.key === 'recall'">仅开启重排时有效。MatchCount 是上游召回预算，重排池最多 50 条，实际数量可能更少。</template>
-              <template v-else-if="field.key === 'top_k'">每个向量模型分组、每个检索词在{{ draft.rerank ? '重排后' : '原召回顺序下' }}最多保留的片段数。</template>
+              <template v-if="field.key === 'recall'">仅开启重排时有效，最多重排 50 条。</template>
+              <template v-else-if="field.key === 'top_k'">每组、每个检索词最多保留的片段数。</template>
               <template v-else>允许设为 0。无匹配时系统可能降低阈值或保留首条，并在答案中提示。</template>
             </span>
           </div>
@@ -200,10 +200,15 @@ defineExpose({ dirty, saving, reset, confirmLeave })
         {{ invalid.label }}须为 {{ invalid.min }} 至 {{ invalid.max }} 之间的{{ invalid.key === 'threshold' ? '数值' : '整数' }}。
         {{ !draft.rerank && invalid.key !== 'top_k' ? '请开启重排后修正或撤销修改。' : '' }}
       </div>
+      <details class="parameter-help">
+        <summary>检索参数说明</summary>
+        <p>召回深度（MatchCount）是上游召回预算，重排池最多 50 条，实际数量可能更少。</p>
+        <p>保留条数（Top K）是每个向量模型分组、每个检索词在{{ draft.rerank ? '重排后' : '原召回顺序下' }}最多保留的片段数。</p>
+      </details>
       <div class="model-heading">
         <h3>全行默认模型</h3>
         <button id="retrieval-models" type="button" :disabled="saving" @click="$emit('models')">
-          前往模型服务更换<t-icon name="chevron-right" size="14px" aria-hidden="true" />
+          前往模型服务更换<KxzIcon name="chevron-right" size="14px" aria-hidden="true" />
         </button>
       </div>
       <div v-if="modelError" class="notice" role="alert">
@@ -235,13 +240,17 @@ defineExpose({ dirty, saving, reset, confirmLeave })
 }
 .bank-row { padding-block:var(--app-space-3) }
 .bank-row__desc { display:block; margin-top:2px }
+.parameter-help { margin-top: var(--app-space-2); color: var(--app-ink-2); font-size: var(--app-text-sm); }
+.parameter-help summary { width: fit-content; padding-block: var(--app-space-1); cursor: pointer; }
+.parameter-help p { margin: var(--app-space-1) 0; }
+.parameter-help summary:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
 .number-control, .modes { flex:none; display:grid; width:248px; max-width:100%; align-items:center }
 .modes { grid-template-columns:repeat(3,1fr); background:var(--app-hover); border-radius:var(--app-radius-md); padding:3px; box-sizing:border-box }
 .modes label { position:relative }
 .modes input { position:absolute; inset:0; width:100%; height:100%; opacity:0; margin:0; cursor:pointer }
 .modes span { display:block; padding:4px; text-align:center; color:var(--app-ink-2); border-radius:var(--app-radius-sm) }
-.modes input:checked + span { background:var(--app-bg); color:var(--app-ink); box-shadow:var(--app-elev-1); font-weight:500 }
-.modes input:focus-visible + span, button:focus-visible, input:not([type=radio]):focus-visible { outline:2px solid var(--app-ink); outline-offset:2px }
+.modes input:checked + span { background:var(--app-bg); color:var(--app-ink); font-weight:500 }
+.modes input:focus-visible + span, button:focus-visible, input:not([type=radio]):focus-visible { outline:2px solid var(--app-focus-border); outline-offset:2px }
 input { margin:0; accent-color:var(--app-ink); cursor:pointer }
 input[type=checkbox] {
   appearance:none; flex:none; width:36px; height:20px; border-radius:var(--app-radius-pill);
@@ -288,5 +297,12 @@ footer button { min-height:32px }
   .model-summary { grid-template-columns:minmax(0,1fr) }
   .model-summary div+div { border:0; border-top:1px solid var(--app-line) }
   footer span { order:-1; flex-basis:100% }
+}
+
+.retrieval-head h2 { margin: 0 0 4px; font-size: var(--app-page-title); line-height: 1.3; }
+.model-heading > button { color: var(--app-focus-border); }
+.risk { padding: 8px 12px; margin-top: 8px; border-radius: var(--app-radius-md); background: var(--app-sidebar); }
+@container bank-settings (max-width: 540px) {
+  .bank-row.parameter-row { flex-direction: column; }
 }
 </style>

@@ -28,7 +28,7 @@ test('新建仅渲染三个轻量预设，编辑保留三个独立策略位，�
   const options = host.evaluate(script.content, { vue, './documentPolicy': policy }).default
   const render = (presetsOnly: boolean, modelValue: number) => {
     const app = vue.createSSRApp(options, { presetsOnly, modelValue })
-    for (const tag of ['t-button', 't-icon', 't-switch', 't-select']) {
+    for (const tag of ['t-button', 'KxzIcon', 't-switch', 't-select']) {
       app.component(tag, vue.defineComponent({ setup: (_, { slots }) => () => vue.h(tag, slots.default?.()) }))
     }
     return renderToString(app)
@@ -51,6 +51,7 @@ for (const department of [false, true]) {
     }))
     const get = context.mock.fn(async (_url: string) => ({ success: true, data: modelUsage }))
     const { vm } = fixture(context).component(new URL('./CreateLibraryDialog.vue', import.meta.url), {
+      'vue-router': { useRouter: () => ({ resolve: () => ({ href: '/platform/settings?section=models' }) }) },
       '@/stores/auth': { useAuthStore: () => ({ currentUserId: 'owner' }) },
       '@/utils/request': { get },
       '@/api/knowledge-base': { createKnowledgeBase: create },

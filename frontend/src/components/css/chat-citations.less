@@ -50,7 +50,7 @@
   // 引用标签只用浅底色区分，不加描边，避免像按钮一样抢正文
   :deep(.citation-kb),
   :deep(.citation-web) {
-    background: color-mix(in srgb, var(--td-text-color-primary) 6%, transparent);
+    background: rgba(var(--app-ink-rgb), 0.06);
     color: var(--td-text-color-secondary);
     border: 0;
     cursor: pointer;
@@ -62,7 +62,7 @@
 
   :deep(.citation-kb:hover),
   :deep(.citation-web:hover) {
-    background: color-mix(in srgb, var(--td-text-color-primary) 10%, transparent);
+    background: rgba(var(--app-ink-rgb), 0.1);
     color: var(--td-text-color-primary);
   }
 

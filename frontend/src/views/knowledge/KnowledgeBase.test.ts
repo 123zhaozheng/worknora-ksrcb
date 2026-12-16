@@ -6,7 +6,11 @@ import * as vue from 'vue'
 import * as stall from '../../utils/knowledgeProcessingStall.ts'
 import { change, fixture, flush } from '../../test-utils/vueFixture.ts'
 
-async function setup(t: TestContext, translate = (key: string, _params?: unknown) => key) {
+const editableAccess = { can_preview: true, can_download: true, can_manage: true, can_edit: true }
+const readonlyAccess = { can_preview: true, can_download: true, can_manage: false, can_edit: false }
+
+async function setup(t: TestContext, options: { access?: () => Promise<any>; permission?: string; hasRole?: (role: string) => boolean } = {}) {
+  const translate = (key: string, _params?: unknown) => key
   const f = fixture(t)
   const route = vue.reactive({ params: { kbId: 'kb' }, query: {} })
   const hook = {
@@ -20,7 +24,17 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     return { success: true, data: hook.cardList.value.filter(card => ids.includes(card.id)).map(card => ({ ...card })) }
   })
   const fetchKnowledgeBaseById = t.mock.fn(async (_id: string, _force: boolean) => ({ id: 'kb', type: 'document' }))
-  const myAccess = t.mock.fn(async () => ({ can_preview: true, can_download: true, can_manage: true, can_edit: true }))
+  const myAccess = t.mock.fn(options.access ?? (async () => editableAccess))
+  const uploadOpen = t.mock.fn(async () => ({ mode: 'manual' as const }))
+  const api = {
+    batchReparseKnowledge: t.mock.fn(async () => ({ success: true })),
+    moveKnowledgeToFolder: t.mock.fn(async () => ({ success: true })),
+    renameKnowledgeFolder: t.mock.fn(async () => ({ success: true, data: { moved_count: 1 } })),
+    reparseKnowledge: t.mock.fn(async () => ({ success: true })),
+    delKnowledgeDetails: t.mock.fn(async () => ({ success: true })),
+    updateKnowledgeTagBatch: t.mock.fn(async () => ({ success: true })),
+    createKnowledgeFromURL: t.mock.fn(async () => ({ success: true })),
+  }
   let settle: () => void = () => {}
   const waitForKnowledgeDeletion = t.mock.fn((_ids: string[]) => new Promise<string>((resolve) => {
     settle = () => resolve('completed')
@@ -32,15 +46,15 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     'tdesign-vue-next': { MessagePlugin: { success() {}, error() {}, info() {}, warning() {} } },
     '@/hooks/useKnowledgeBase': () => hook,
     '@/components/bank/documentNotices': { provideNotices: () => ({}) },
-    '@/api/bankSpace': { bankSpace: { myAccess } },
+    '@/api/bankSpace': { bankSpace: { myAccess, access: async () => ({ can_reshare: false }) } },
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {} }) },
-    '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], getKBPermission: () => 'owner' }) },
-    '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },
+    '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], getKBPermission: () => options.permission ?? 'owner' }) },
+    '@/stores/auth': { useAuthStore: () => ({ hasRole: (role: string) => options.hasRole ? options.hasRole(role) : true }) },
     '@/stores/chatResources': { useChatResourcesStore: () => ({
       fetchKnowledgeBaseById, rawKnowledgeBases: [], async ensureKnowledgeBases() {},
     }) },
     '@/stores/editorResources': { useEditorResourcesStore: () => ({ parserEngines: [], async ensureParserEngines() {} }) },
-    '@/stores/uploadConfirm': { useUploadConfirmStore: () => ({}) },
+    '@/stores/uploadConfirm': { useUploadConfirmStore: () => ({ open: uploadOpen }) },
     '@/stores/uploadTasks': { useUploadTasksStore: () => ({}) },
     '@/hooks/useMarqueeSelect': { useMarqueeSelect: () => ({}) },
     '@/composables/useAssistantPageContext': { useAssistantPageContext() {} },
@@ -49,8 +63,8 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
     '@/utils/knowledgeProcessingStall': stall, '@/api/wiki': {}, '@/api/knowledge-base': {},
     '@/api/knowledge-base/index': {
       listKnowledgeFolders, listKnowledgeTags: async () => ({ data: { data: [], total: 0 } }),
-      batchReparseKnowledge: async () => ({ success: true }),
       batchQueryKnowledge,
+      ...api,
     },
   })
   await flush()
@@ -60,9 +74,35 @@ async function setup(t: TestContext, translate = (key: string, _params?: unknown
   fetchKnowledgeBaseById.mock.resetCalls()
   return {
     ...f, ...page, route, hook, myAccess, listKnowledgeFolders, fetchKnowledgeBaseById, waitForKnowledgeDeletion, batchQueryKnowledge,
+    uploadOpen, api,
     settleDeletion: () => settle(),
   }
 }
+
+test('empty library actions wait for the current grant, storage and unfiltered folder counts', async t => {
+  const { vm, hook } = await setup(t)
+  hook.cardList.value = []
+  hook.total.value = 0
+  vm.folderTree = { folders: [], total_document_count: 0, root_document_count: 0 }
+  assert.equal(vm.emptyLibrary, true)
+  assert.equal(vm.needsStorageSetup, true)
+  assert.equal(vm.showUpload, false)
+  vm.kbInfo.storage_backend_id = 'local'
+  assert.equal(vm.needsStorageSetup, false)
+  assert.equal(vm.showUpload, true)
+  vm.accessLoading = true
+  assert.equal(vm.showUpload, false)
+  vm.accessLoading = false
+  vm.accessFailed = true
+  assert.equal(vm.showUpload, false)
+  assert.equal(vm.emptyLibrary, false)
+  vm.accessFailed = false
+  vm.selectedFolderPath = 'branch'
+  assert.equal(vm.emptyLibrary, false)
+  vm.selectedFolderPath = ''
+  vm.docSearchKeyword = '流程'
+  assert.equal(vm.emptyLibrary, false)
+})
 
 test('原件受限时隐藏图册，刷新失败时关闭阅读器并保留水印', async context => {
   const { vm, myAccess } = await setup(context)
@@ -390,4 +430,128 @@ test('does not loop on an empty page and retries the same page on scroll', async
   f.vm.handleScroll()
   await flush()
   assert.deepEqual(f.hook.getKnowled.mock.calls.map(call => call.arguments[0]?.page), [2, 2])
+})
+
+test('suspended, failed and recovered access gate edits and pending confirmations', async t => {
+  let resolveAccess!: (value: unknown) => void
+  const f = await setup(t, { access: () => new Promise(resolve => { resolveAccess = resolve }) })
+  Object.assign(f.vm.kbInfo, { storage_backend_id: 'local', summary_model_id: 'llm', embedding_model_id: 'emb' })
+  const dropped = { detail: { kbId: 'kb', files: [{ name: 'a.txt' }] } }
+  assert.equal(f.vm.accessReady, false)
+  assert.equal(f.vm.canEdit, false)
+  assert.equal(f.vm.canMutateKnowledge, false)
+  assert.equal(f.vm.ensureDocumentKbReady(), false)
+  f.vm.handleKnowledgeFileDrop(dropped)
+  assert.equal(f.uploadOpen.mock.callCount(), 0)
+
+  resolveAccess(editableAccess)
+  await flush()
+  assert.equal(f.vm.accessReady, true)
+  assert.equal(f.vm.canEdit, true)
+  assert.equal(f.vm.canMutateKnowledge, true)
+  assert.equal(f.vm.ensureDocumentKbReady(), true)
+  f.vm.handleKnowledgeFileDrop(dropped)
+  await flush()
+  assert.equal(f.uploadOpen.mock.callCount(), 1)
+
+  let fail = true
+  f.myAccess.mock.mockImplementation(async () => {
+    if (fail) throw { $httpStatus: 503 }
+    return editableAccess
+  })
+  f.vm.selectedIds = new Set(['doc'])
+  f.vm.batchMode = true
+  f.vm.batchTagDialogVisible = true
+  f.vm.onBankAccessChanged()
+  await flush()
+  assert.equal(f.vm.selectedIds.size, 0)
+  assert.equal(f.vm.batchMode, false)
+  assert.equal(f.vm.batchTagDialogVisible, false)
+  assert.equal(f.vm.canManage, false)
+  assert.equal(f.vm.canShareLibrary, false)
+  assert.equal(f.vm.accessFailed, true)
+  assert.equal(f.vm.accessReady, false)
+  assert.equal(f.vm.canEdit, false)
+  assert.equal(f.vm.canMutateKnowledge, false)
+  assert.equal(f.vm.ensureDocumentKbReady(), false)
+  f.vm.selectedIds = new Set(['doc'])
+  await f.vm.confirmBatchReparse()
+  await f.vm.moveKnowledgeIntoFolder(['doc'], 'folder')
+  await f.vm.handleFolderRename({ from: 'docs', to: 'archive' })
+  f.vm.confirmDeleteKnowledge(0, f.hook.cardList.value[0])
+  await f.vm.submitReparse('doc')
+  await f.vm.onBatchTagConfirm([])
+  await f.vm.handleUploadConfirmResult({ mode: 'file', files: [], urls: ['https://example.com'] })
+  assert.equal(f.api.batchReparseKnowledge.mock.callCount(), 0)
+  assert.equal(f.api.moveKnowledgeToFolder.mock.callCount(), 0)
+  assert.equal(f.api.renameKnowledgeFolder.mock.callCount(), 0)
+  assert.equal(f.api.delKnowledgeDetails.mock.callCount(), 0)
+  assert.equal(f.api.reparseKnowledge.mock.callCount(), 0)
+  assert.equal(f.api.updateKnowledgeTagBatch.mock.callCount(), 0)
+  assert.equal(f.api.createKnowledgeFromURL.mock.callCount(), 0)
+
+  fail = false
+  f.vm.onBankAccessChanged()
+  await flush()
+  assert.equal(f.vm.accessReady, true)
+  assert.equal(f.vm.canEdit, true)
+  assert.equal(f.vm.canMutateKnowledge, true)
+  f.vm.selectedIds = new Set(['doc'])
+  await f.vm.confirmBatchReparse()
+  await f.vm.moveKnowledgeIntoFolder(['doc'], 'folder')
+  await f.vm.submitReparse('doc')
+  assert.equal(f.api.batchReparseKnowledge.mock.callCount(), 1)
+  assert.equal(f.api.moveKnowledgeToFolder.mock.callCount(), 1)
+  assert.equal(f.api.reparseKnowledge.mock.callCount(), 1)
+})
+
+test('explicit readonly keeps read access while hiding edits', async t => {
+  const readonly = await setup(t, { access: async () => readonlyAccess })
+  assert.equal(readonly.vm.accessReady, true)
+  assert.equal(readonly.vm.canEdit, false)
+  assert.equal(readonly.vm.canMutateKnowledge, false)
+  assert.equal(readonly.vm.canDownloadKnowledge, true)
+  assert.equal(readonly.vm.ensureDocumentKbReady(), false)
+})
+
+test('native initial 404 keeps fallback edit permissions', async t => {
+  const native = await setup(t, { access: async () => { throw { $httpStatus: 404 } } })
+  assert.equal(native.vm.bankAccess, null)
+  assert.equal(native.vm.accessFailed, false)
+  assert.equal(native.vm.accessReady, true)
+  assert.equal(native.vm.canEdit, true)
+  assert.equal(native.vm.canMutateKnowledge, true)
+})
+
+test('editor-only grants keep single-document edits without enabling move or batch mutations', async t => {
+  const f = await setup(t, { permission: 'editor', hasRole: () => false })
+  assert.equal(f.vm.canEdit, true)
+  assert.equal(f.vm.canMutateKnowledge, false)
+  f.vm.selectedIds = new Set(['doc'])
+  await f.vm.submitReparse('doc')
+  await f.vm.moveKnowledgeIntoFolder(['doc'], 'folder')
+  await f.vm.confirmBatchReparse()
+  assert.equal(f.api.reparseKnowledge.mock.callCount(), 1)
+  assert.equal(f.api.moveKnowledgeToFolder.mock.callCount(), 0)
+  assert.equal(f.api.batchReparseKnowledge.mock.callCount(), 0)
+})
+
+test('route switches lock edits until the new grant resolves', async t => {
+  const f = await setup(t)
+  let resolveAccess!: (value: unknown) => void
+  f.myAccess.mock.mockImplementationOnce(() => new Promise(resolve => { resolveAccess = resolve }))
+  f.route.params.kbId = 'other'
+  assert.equal(f.vm.accessReady, false)
+  assert.equal(f.vm.canEdit, false)
+  assert.equal(f.vm.canMutateKnowledge, false)
+  await flush()
+  assert.equal(f.vm.accessReady, false)
+  f.vm.selectedIds = new Set(['doc'])
+  await f.vm.confirmBatchReparse()
+  assert.equal(f.api.batchReparseKnowledge.mock.callCount(), 0)
+  resolveAccess(editableAccess)
+  await flush()
+  assert.equal(f.vm.accessReady, true)
+  assert.equal(f.vm.canEdit, true)
+  assert.equal(f.vm.canMutateKnowledge, true)
 })

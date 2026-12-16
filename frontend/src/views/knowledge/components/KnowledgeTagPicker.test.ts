@@ -74,7 +74,7 @@ async function fixture() {
     onChanged: (payload: unknown) => changes.push(payload),
   }) })
   app.config.globalProperties.$t = translate as typeof app.config.globalProperties.$t
-  for (const [name, type] of [['t-input', 'input'], ['t-button', 'button'], ['t-checkbox', 'checkbox'], ['t-popconfirm', 'popconfirm'], ['t-tooltip', 'tooltip'], ['t-icon', 'icon'], ['t-loading', 'loading']]) {
+  for (const [name, type] of [['t-input', 'input'], ['t-button', 'button'], ['t-checkbox', 'checkbox'], ['t-popconfirm', 'popconfirm'], ['t-tooltip', 'tooltip'], ['KxzIcon', 'icon'], ['t-loading', 'loading']]) {
     app.component(name!, vue.defineComponent({ setup: (_props, { slots }) => () => vue.h(type!, {}, slots.default?.()) }))
   }
   app.component('t-popup', vue.defineComponent({

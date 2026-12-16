@@ -11,7 +11,7 @@
       :role="graphAvailability === 'loading' ? 'status' : 'alert'"
     >
       <span class="graph-disabled-icon">
-        <t-icon :name="graphAvailability === 'loading' ? 'info-circle' : 'chart-bubble'" />
+        <KxzIcon :name="graphAvailability === 'loading' ? 'info-circle' : 'chart-bubble'" />
       </span>
       <div class="graph-disabled-text">
         <p>{{ graphAvailabilityMessage }}</p>
@@ -32,7 +32,7 @@
         variant="outline"
         @click="handleOpenGraphGuide"
       >
-        <template #icon><t-icon name="help-circle" /></template>
+        <template #icon><KxzIcon name="help-circle" /></template>
         {{ t('graphSettings.howToEnable') }}
       </t-button>
     </div>
@@ -99,7 +99,7 @@
             />
           </div>
           <div v-if="!modelStatus.llm.available" class="control-tip">
-            <t-icon name="info-circle" class="tip-icon" />
+            <KxzIcon name="info-circle" class="tip-icon" />
             <span>{{ t('graphSettings.completeModelConfig') }}</span>
           </div>
         </div>
@@ -135,7 +135,7 @@
             />
           </div>
           <div v-if="!modelStatus.llm.available" class="control-tip">
-            <t-icon name="info-circle" class="tip-icon" />
+            <KxzIcon name="info-circle" class="tip-icon" />
             <span>{{ t('graphSettings.completeModelConfig') }}</span>
           </div>
         </div>
@@ -151,7 +151,7 @@
           <div class="node-list">
             <div v-for="(node, nodeIndex) in localGraphExtract.nodes" :key="nodeIndex" class="node-item">
               <div class="node-header">
-                <t-icon name="user" class="node-icon" />
+                <KxzIcon name="user" class="node-icon" />
                 <t-input
                   v-model="node.name"
                   :placeholder="t('graphSettings.nodeNamePlaceholder')"
@@ -223,7 +223,7 @@
                   :label="node.name"
                 />
               </t-select>
-              <t-icon name="arrow-right" class="relation-arrow" />
+              <KxzIcon name="arrow-right" class="relation-arrow" />
               <t-select
                 v-model="relation.type"
                 :placeholder="t('graphSettings.selectRelationType')"
@@ -240,7 +240,7 @@
                   :label="tag"
                 />
               </t-select>
-              <t-icon name="arrow-right" class="relation-arrow" />
+              <KxzIcon name="arrow-right" class="relation-arrow" />
               <t-select
                 v-model="relation.node2"
                 :placeholder="t('graphSettings.selectEntity')"

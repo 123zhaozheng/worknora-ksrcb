@@ -82,6 +82,9 @@ async function setup(t: TestContext, initialRows: Row[] = [row('doc')]) {
     'tdesign-vue-next': { MessagePlugin: messages },
     '@/hooks/useKnowledgeBase': () => hook,
     '@/components/bank/documentNotices': { provideNotices: () => ({}) },
+    '@/api/bankSpace': {
+      bankSpace: { myAccess: async () => ({ can_preview: true, can_download: true, can_manage: true, can_edit: true }) },
+    },
     '@/stores/ui': { useUIStore: () => ({ clearSelectedTagIds() {} }) },
     '@/stores/organization': { useOrganizationStore: () => ({ sharedKnowledgeBases: [], getKBPermission: () => 'owner' }) },
     '@/stores/auth': { useAuthStore: () => ({ hasRole: () => true }) },

@@ -6,15 +6,17 @@ import { modelRows, useLibraryModels } from './bankLibraryModels'
 
 type SlotKey = 'text' | 'embedding' | 'rerank'
 
-const props = defineProps<{ models: ReturnType<typeof useLibraryModels>; title: string; disabled: boolean }>()
+const props = withDefaults(defineProps<{
+  models: ReturnType<typeof useLibraryModels>
+  title: string
+  disabled: boolean
+  isAdmin?: boolean
+}>(), { isAdmin: false })
 const defaults = useLibraryModels(async (url, config) => (await import('@/utils/request')).get(url, config))
 const notice = ref<HTMLElement>()
 const slotKeys: readonly SlotKey[] = ['text', 'embedding', 'rerank']
 const { t } = useI18n()
 
-const message = computed(() => props.models.failed
-  ? t('bankAdmin.modelService.librarySummary.loadFailed')
-  : props.models.blocked || props.models.change)
 const rows = computed(() => props.models.usage
   ? modelRows(props.models.usage).map((row, index) => ({
     ...row,
@@ -24,6 +26,18 @@ const rows = computed(() => props.models.usage
       : row.label,
   }))
   : [])
+const missingRows = computed(() => {
+  const missing = rows.value.filter(row => props.models.usage?.[row.key]?.source === 'missing')
+  return missing.length > 1 ? missing : []
+})
+const visibleRows = computed(() => rows.value.filter(row => !missingRows.value.includes(row)))
+const missingRowLabel = computed(() => missingRows.value.map(row => row.label).join('、'))
+const message = computed(() => {
+  if (props.models.failed) return t('bankAdmin.modelService.librarySummary.loadFailed')
+  if (!props.models.blocked) return props.models.change
+  if (!props.isAdmin) return props.models.blocked
+  return `先在设置 → 模型服务配置${props.models.missingRequired.join('和')}模型。`
+})
 const embedding = computed(() => props.models.usage?.embedding)
 const globalDefault = computed(() => {
   const slot = defaults.usage?.embedding
@@ -74,8 +88,8 @@ watch(() => props.models.usage, usage => {
             : $t('bankAdmin.modelService.librarySummary.refresh') }}
       </button>
     </header>
-    <dl v-if="models.usage">
-      <div v-for="row in rows" :key="row.key">
+    <dl v-if="rows.length">
+      <div v-for="row in visibleRows" :key="row.key">
         <dt>{{ row.label }}</dt>
         <dd>
           <BankModelIcon
@@ -86,6 +100,10 @@ watch(() => props.models.usage, usage => {
           <span v-else-if="row.dimension" class="embedding-dimension">· {{ row.dimension }}</span>
         </dd>
         <dd :class="{ 'is-unavailable': row.unavailable }">{{ row.source }}</dd>
+      </div>
+      <div v-if="missingRows.length" class="is-grouped">
+        <dt>未配置</dt>
+        <dd class="grouped-missing"><span :title="missingRowLabel">{{ missingRowLabel }}</span></dd>
       </div>
     </dl>
     <p v-if="differsFromDefault" class="embedding-compare" role="status">
@@ -158,6 +176,12 @@ dl > div {
   align-items: center;
   padding-block: 2px;
 }
+dl > div.is-grouped {
+  grid-template-columns: 5em minmax(0, 1fr);
+}
+.is-grouped dt {
+  color: var(--app-status-pending);
+}
 dd {
   min-width: 0;
 }
@@ -166,6 +190,10 @@ dd span {
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--app-ink);
+}
+.grouped-missing span {
+  overflow: visible;
+  white-space: normal;
 }
 .embedding-dimension {
   overflow: visible;

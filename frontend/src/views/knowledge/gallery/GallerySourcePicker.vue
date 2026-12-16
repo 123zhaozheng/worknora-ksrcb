@@ -221,11 +221,11 @@ function formatTime(raw: string): string {
       class="gsp-search"
       @change="(v: string) => onKeywordChange(String(v ?? ''))"
     >
-      <template #prefix-icon><t-icon name="search" size="16px" /></template>
+      <template #prefix-icon><KxzIcon name="search" size="16px" /></template>
     </t-input>
 
     <div v-if="overflown" class="gsp-overflow-hint" role="status">
-      <t-icon name="info-circle" size="14px" />
+      <KxzIcon name="info-circle" size="14px" />
       <span>
         {{
           keyword.trim()

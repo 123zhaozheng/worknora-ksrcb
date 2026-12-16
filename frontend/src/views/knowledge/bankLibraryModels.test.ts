@@ -47,22 +47,26 @@ const usage: libraryModels.ModelUsage = {
 
 function dialog(context: TestContext, department = false) {
   const host = fixture(context)
-  const auth = vue.reactive({ currentUserId: 'owner', effectiveTenantId: 1 })
+  const auth = vue.reactive({ currentUserId: 'owner', effectiveTenantId: 1, isSystemAdmin: false })
   const me = vue.ref({ user_id: 'owner', administered_departments: [{ id: 'first' }, { id: 'other/&' }] })
   const get = context.mock.fn(async (_url: string, _config: { signal: AbortSignal }) => ({ success: true, data: usage }))
   const create = context.mock.fn(async (_body: Record<string, unknown>) => ({ success: true, data: { id: 'kb' }, kb_id: 'kb' }))
   const onClose = context.mock.fn(), onSuccess = context.mock.fn()
+  const router = {
+    resolve: context.mock.fn((_route: unknown) => ({ href: '/platform/settings?section=models' })),
+  }
   const mounted = host.component(new URL('./CreateLibraryDialog.vue', import.meta.url), {
+    'vue-router': { useRouter: () => router },
     '@/stores/auth': { useAuthStore: () => auth },
     '@/utils/request': { get },
     '@/api/knowledge-base': { createKnowledgeBase: create },
     '@/api/bankSpace': { useBankMe: () => ({ me, ensure() {} }), bankSpace: { createDepartmentLibrary: create } },
   }, { department, onClose, onSuccess })
   mounted.vm.name = '流程制度'
-  return { ...mounted, auth, me, get, create, onClose, onSuccess }
+  return { ...mounted, auth, me, get, create, onClose, onSuccess, router }
 }
 
-test('摘要仅显示脱敏名称、维度和来源，明确重排在提问时解析', async context => {
+function summaryRenderer(context: TestContext) {
   const { descriptor } = parse(readFileSync(new URL('./LibraryModelSummary.vue', import.meta.url), 'utf8'))
   const script = compileScript(descriptor, { id: 'summary', inlineTemplate: true })
   const summary = fixture(context).evaluate(script.content, {
@@ -72,13 +76,19 @@ test('摘要仅显示脱敏名称、维度和来源，明确重排在提问时�
     '@/components/BankModelIcon.vue': { __esModule: true, default: () => vue.h('svg') },
     '@/utils/request': { get: async () => ({ success: true, data: usage }) },
   }).default
-  const render = (data: libraryModels.ModelUsage) => {
+  return (data: libraryModels.ModelUsage, isAdmin = false, missingRequired: string[] = []) => {
+    const blocked = missingRequired.length ? `${missingRequired.join('、')}模型未就绪，请联系管理员。` : ''
     const app = vue.createSSRApp(summary, {
-      title: '模型使用情况', disabled: false, models: { usage: data },
+      title: '预计使用的模型', disabled: false, isAdmin,
+      models: { usage: data, blocked, missingRequired, failed: false, change: '', loading: false },
     })
     app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN } }))
     return renderToString(app)
   }
+}
+
+test('摘要仅显示脱敏名称、维度和来源，明确重排在提问时解析', async context => {
+  const render = summaryRenderer(context)
   const html = await render({ ...usage, text: { source: 'bound', name: '历史文本模型' } })
   assert.match(html, /<dt>文本<\/dt>.*历史文本模型.*本库绑定.*<dt>本库向量模型<\/dt>.*向量乙.*1024 维.*全行默认.*<dt>提问时重排<\/dt>.*未配置/s)
   assert.doesNotMatch(html, /<dt>向量<\/dt>/)
@@ -87,6 +97,31 @@ test('摘要仅显示脱敏名称、维度和来源，明确重排在提问时�
   const failed = await render({ ...usage, rerank: { source: 'unavailable', error: 'private-error' } })
   assert.match(failed, /工作区默认.*提问时重排.*不可用/s)
   assert.doesNotMatch(failed, /private-error|text-id/)
+})
+
+test('缺模型合并未配置行并保留可用配置，管理员与员工指引分开', async context => {
+  const render = summaryRenderer(context)
+  const missing: libraryModels.ModelUsage = {
+    text: { source: 'missing' },
+    embedding: { source: 'missing' },
+    rerank: { source: 'missing' },
+  }
+  const admin = await render(missing, true, ['文本', '向量'])
+  assert.equal(admin.match(/未配置/g)?.length, 1)
+  assert.match(admin, /<dt>未配置<\/dt>.*文本、本库向量模型、提问时重排/s)
+  assert.match(admin, /先在设置 → 模型服务配置文本和向量模型。/)
+  assert.doesNotMatch(admin, /请联系管理员/)
+  const staff = await render(missing, false, ['文本', '向量'])
+  assert.match(staff, /文本、向量模型未就绪，请联系管理员。/)
+  assert.doesNotMatch(staff, /先在设置/)
+  const partial = await render({
+    text: { id: 'text-id', name: '文本甲', source: 'workspace' },
+    embedding: { source: 'missing' },
+    rerank: { source: 'missing' },
+  }, true, ['向量'])
+  assert.equal(partial.match(/未配置/g)?.length, 1)
+  assert.match(partial, /<dt>文本<\/dt>.*文本甲.*工作区默认.*<dt>未配置<\/dt>.*本库向量模型、提问时重排/s)
+  assert.match(partial, /先在设置 → 模型服务配置向量模型。/)
 })
 
 test('库摘要仅在绑定时核对全行默认，刷新与失败重试不沿用旧默认', async context => {
@@ -255,13 +290,14 @@ test('复核期间切换部门不创建，目标部门缺少向量模型时阻�
   await flush()
   const pending = vm.submit()
   get.mock.mockImplementationOnce(async () => ({
-    success: true, data: { ...usage, embedding: { source: 'missing' } },
+    success: true, data: { ...usage, text: { source: 'bank', name: '已配置文本' }, embedding: { source: 'missing' } },
   }))
   vm.departmentId = 'other/&'
   await pending
   await flush()
   assert.equal(get.mock.calls[1].arguments[1].signal.aborted, true)
-  assert.match(vm.models.blocked, /向量/)
+  assert.deepEqual(vm.models.missingRequired, ['向量'])
+  assert.equal(vm.models.blocked, '向量模型未就绪，请联系管理员。')
   assert.equal(vm.canCreate, false)
   await vm.submit()
   assert.equal(create.mock.callCount(), 0)
@@ -326,4 +362,38 @@ test('部门库写入后切换工作区，迟到的成功响应不会跳转', as
   assert.equal(create.mock.callCount(), 1)
   assert.equal(onClose.mock.callCount(), 1)
   assert.equal(onSuccess.mock.callCount(), 0)
+})
+
+test('管理员缺必需模型时另页打开模型服务，刷新模型后仍可使用建库草稿', async context => {
+  const { vm, auth, get, onClose, router } = dialog(context)
+  await flush()
+  const missing: libraryModels.ModelUsage = {
+    text: { source: 'missing' },
+    embedding: { source: 'missing' },
+    rerank: { source: 'missing' },
+  }
+  get.mock.mockImplementation(async () => ({ success: true, data: missing }))
+  auth.isSystemAdmin = true
+  vm.name = '保留草稿'
+  await vm.models.refresh()
+  await flush()
+  assert.equal(vm.canCreate, false)
+  assert.equal(vm.modelSetupRequired, true)
+  assert.equal(vm.modelSettingsHref, '/platform/settings?section=models')
+  auth.isSystemAdmin = false
+  await flush()
+  assert.equal(vm.modelSetupRequired, false)
+  auth.isSystemAdmin = true
+  await flush()
+  assert.deepEqual(structuredClone(router.resolve.mock.calls[0].arguments[0]), { name: 'settings', query: { section: 'models' } })
+  get.mock.mockImplementation(async () => ({ success: true, data: usage }))
+  await vm.models.refresh()
+  assert.equal(vm.modelSetupRequired, false)
+  assert.equal(vm.canCreate, true)
+  assert.equal(onClose.mock.callCount(), 0)
+  assert.equal(vm.name, '保留草稿')
+  const { descriptor } = parse(readFileSync(new URL('./CreateLibraryDialog.vue', import.meta.url), 'utf8'))
+  const template = descriptor.template?.content ?? ''
+  assert.match(template, /<LibraryModelSummary[^>]*:is-admin="isAdmin"/)
+  assert.match(template, /<t-button v-if="modelSetupRequired"[^>]*:href="modelSettingsHref"[^>]*target="_blank"[^>]*rel="noopener"/)
 })

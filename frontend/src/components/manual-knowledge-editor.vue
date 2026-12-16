@@ -1016,7 +1016,7 @@ onBeforeUnmount(() => {
         />
         <div class="doc-meta">
           <t-tooltip :content="$t('manualEditor.form.knowledgeBaseLabel')" placement="top">
-            <t-icon name="folder" class="doc-meta__icon" />
+            <KxzIcon name="folder" class="doc-meta__icon" />
           </t-tooltip>
           <t-select
             class="doc-meta__kb"
@@ -1052,7 +1052,7 @@ onBeforeUnmount(() => {
                       @mousedown.prevent
                       @click="handleToolbarAction(btn.action)"
                     >
-                      <t-icon :name="btn.icon" size="18px" />
+                      <KxzIcon :name="btn.icon" size="18px" />
                     </button>
                   </t-tooltip>
                 </template>
@@ -1066,7 +1066,7 @@ onBeforeUnmount(() => {
                 >
                   <button type="button" class="toolbar-menu-btn" @mousedown.prevent>
                     <span>{{ group.menu.label }}</span>
-                    <t-icon name="chevron-down" class="toolbar-menu-btn__caret" />
+                    <KxzIcon name="chevron-down" class="toolbar-menu-btn__caret" />
                   </button>
                 </t-dropdown>
               </div>
@@ -1093,7 +1093,7 @@ onBeforeUnmount(() => {
                 :aria-label="$t('manualEditor.shortcuts.title')"
                 @mousedown.prevent
               >
-                <t-icon name="keyboard" />
+                <KxzIcon name="keyboard" />
               </button>
             </t-tooltip>
             <div class="view-switch" role="group" :aria-label="$t('manualEditor.view.groupLabel')">
@@ -1110,7 +1110,7 @@ onBeforeUnmount(() => {
                   @mousedown.prevent
                   @click="setViewMode(option.value)"
                 >
-                  <t-icon :name="option.icon" />
+                  <KxzIcon :name="option.icon" />
                   <span class="view-switch__label">{{ option.label }}</span>
                 </button>
               </t-tooltip>
@@ -1423,7 +1423,8 @@ onBeforeUnmount(() => {
 
   &:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--td-brand-color) 25%, transparent);
+    outline: 2px solid var(--app-focus-border);
+    outline-offset: 2px;
   }
 }
 
@@ -1450,7 +1451,8 @@ onBeforeUnmount(() => {
 
   &:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--td-brand-color) 25%, transparent);
+    outline: 2px solid var(--app-focus-border);
+    outline-offset: 2px;
   }
 }
 
@@ -1483,7 +1485,8 @@ onBeforeUnmount(() => {
 
   &:focus-visible {
     outline: none;
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--td-brand-color) 25%, transparent);
+    outline: 2px solid var(--app-focus-border);
+    outline-offset: 2px;
   }
 }
 
@@ -1532,7 +1535,8 @@ onBeforeUnmount(() => {
 
 .toolbar-btn:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--td-brand-color) 25%, transparent);
+  outline: 2px solid var(--app-focus-border);
+  outline-offset: 2px;
 }
 
 .toolbar-btn:active {

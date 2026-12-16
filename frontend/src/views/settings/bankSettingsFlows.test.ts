@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import test from 'node:test'
 import {reactive} from 'vue'
 import {fixture,flush} from '../../test-utils/vueFixture.ts'
@@ -12,6 +13,7 @@ const toasts:string[]=[]
 const tdesign={'tdesign-vue-next':{MessagePlugin:{success:(m:string)=>toasts.push('ok:'+m),error:(m:string)=>toasts.push('err:'+m),warning:(m:string)=>toasts.push('warn:'+m),info:()=>{}},DialogPlugin:{confirm:()=>({destroy(){}})}}}
 const nav={'./bankNavigation':{bankSection,bankSections,BANK_GROUP_LABEL}}
 const settings={registration_requires_approval:true,approver_rule:'department_first',escalate_after_days:3,plaza_max_level:'read',plaza_watermark:true,department_default_level:'read'}
+const registrationSource=readFileSync(registration,'utf8')
 
 test('verified current browser administrator, not a local role flag, selects a settings section',async t=>{
   const route=reactive({path:'/platform/settings',query:{section:'bank-registration',tab:'obsolete'}})
@@ -54,6 +56,61 @@ test('registration settings save only when dirty and adopt the server reply',asy
   fail=true;await vm.save();assert.equal(vm.dirty,true);assert.equal(writes.length,0)
   fail=false;await vm.save();assert.equal(writes[0].plaza_max_level,'download');assert.equal(vm.dirty,false)
   vm.draft.escalate_after_days=7;vm.reset();assert.equal(vm.dirty,false);assert.equal(vm.draft.escalate_after_days,3)
+})
+
+test('registration settings keep the draft on failed slow save and retry successfully',async t=>{
+  let rejectWrite!:(reason?:unknown)=>void
+  const writes:any[]=[]
+  const api={bankSpace:{admin:{
+    settings:async()=>({...settings}),
+    departments:async()=>[],
+    saveSettings:async(body:any)=>{
+      writes.push(body)
+      if(writes.length===1)return new Promise((_resolve,reject)=>{rejectWrite=reject})
+      return {...body}
+    },
+  }}}
+  const {vm}=fixture(t).component(registration,{...i18n,...tdesign,'@/api/bankSpace':api});await flush()
+  assert.match(registrationSource,/v-model="draft\.approver_rule"[^>]*:disabled="saving"/)
+  assert.match(registrationSource,/v-model="draft\.escalate_after_days"[^>]*:disabled="saving \|\| draft\.approver_rule === 'system_admin_only'"/)
+  assert.match(registrationSource,/v-model="draft\.plaza_max_level"[^>]*:disabled="saving"/)
+  assert.match(registrationSource,/v-model="draft\.department_default_level"[^>]*:disabled="saving"/)
+  assert.match(registrationSource,/v-if="original && dirty" class="bank-savebar"/)
+  vm.draft.department_default_level='download'
+  const pending=vm.save()
+  assert.equal(vm.saving,true)
+  assert.equal(vm.dirty,true)
+  await vm.save()
+  assert.equal(writes.length,1)
+  rejectWrite({status:500})
+  await pending
+  await flush()
+  assert.equal(vm.saving,false)
+  assert.equal(vm.dirty,true)
+  assert.equal(vm.draft.department_default_level,'download')
+  vm.draft.approver_rule='system_admin_only'
+  await vm.save()
+  assert.equal(writes.length,2)
+  assert.equal(writes[1].department_default_level,'download')
+  assert.equal(writes[1].approver_rule,'system_admin_only')
+  assert.equal(vm.dirty,false)
+  assert.equal(vm.original.approver_rule,'system_admin_only')
+})
+
+test('registration admin summary handles empty enabled departments without changing configured copy',async t=>{
+  const api={bankSpace:{admin:{settings:async()=>({...settings}),departments:async()=>[]}}}
+  const {vm}=fixture(t).component(registration,{...i18n,...tdesign,'@/api/bankSpace':api});await flush()
+  assert.equal(vm.departmentAdminSummary,'尚无在用部门')
+  assert.equal(vm.departmentAdminAction,'前往bankAdmin.settings.navDepartments')
+  vm.departments=[{id:'off',name:'停用部门',enabled:false,member_count:1,admins:[]}]
+  assert.equal(vm.departmentAdminSummary,'尚无在用部门')
+  assert.equal(vm.departmentAdminAction,'前往bankAdmin.settings.navDepartments')
+  vm.departments=[{id:'missing',name:'零售金融部',enabled:true,member_count:3,admins:[]}]
+  assert.equal(vm.departmentAdminSummary,'bankAdmin.settings.registration.adminsMissing')
+  assert.equal(vm.departmentAdminAction,'bankAdmin.settings.departments.setAdmins')
+  vm.departments=[{id:'set',name:'信息科技部',enabled:true,member_count:3,admins:[{}]}]
+  assert.equal(vm.departmentAdminSummary,'bankAdmin.settings.registration.adminsAllSet')
+  assert.equal(vm.departmentAdminAction,'bankAdmin.settings.departments.setAdmins')
 })
 
 test('department add is acknowledged only after the write and trims the name',async t=>{

@@ -11,9 +11,9 @@
       <t-button variant="outline" @click="checkRemoteAPI" :loading="checking"
         :disabled="saving || credentialWrites > 0 || !formData.modelName || (!formData.baseUrl && formData.provider !== 'weknoracloud') || (formData.provider === 'weknoracloud' && wkcCredentialState !== 'configured')">
         <template #icon>
-          <t-icon v-if="!checking && remoteChecked && remoteAvailable" name="check-circle-filled"
+          <KxzIcon v-if="!checking && remoteChecked && remoteAvailable" name="check-circle-filled"
             class="status-icon available" />
-          <t-icon v-else-if="!checking && remoteChecked && !remoteAvailable" name="close-circle-filled"
+          <KxzIcon v-else-if="!checking && remoteChecked && !remoteAvailable" name="close-circle-filled"
             class="status-icon unavailable" />
         </template>
         {{ checking ? $t('model.editor.testing') : $t('model.editor.testConnection') }}
@@ -63,7 +63,7 @@
             :aria-checked="activeModelType === opt.value"
             @click="selectModelType(opt.value)"
           >
-            <t-icon :name="opt.icon" class="model-type-option__icon" />
+            <KxzIcon :name="opt.icon" class="model-type-option__icon" />
             <span class="model-type-option__label">{{ opt.label }}</span>
           </button>
         </div>
@@ -90,7 +90,7 @@
               :aria-checked="formData.source === 'remote'"
               @click="formData.source = 'remote'"
             >
-              <t-icon name="cloud" class="source-option__icon" />
+              <KxzIcon name="cloud" class="source-option__icon" />
               <span class="source-option__label">{{ $t('model.editor.sourceRemote') }}</span>
             </button>
             <button
@@ -103,7 +103,7 @@
               :aria-checked="formData.source === 'local'"
               @click="formData.source = 'local'"
             >
-              <t-icon name="server" class="source-option__icon" />
+              <KxzIcon name="server" class="source-option__icon" />
               <span class="source-option__label">{{ $t('model.editor.sourceLocal') }}</span>
             </button>
           </div>
@@ -122,7 +122,7 @@
           <!-- Ollama不可用时的提示信息 -->
           <div v-if="shouldShowOllamaUnavailableTip(formData.source, activeModelType, ollamaServiceStatus)"
             class="ollama-unavailable-tip">
-            <t-icon name="error-circle-filled" class="tip-icon" />
+            <KxzIcon name="error-circle-filled" class="tip-icon" />
             <span class="tip-text">{{ $t('model.editor.ollamaUnavailable') }}</span>
           </div>
         </div>
@@ -138,7 +138,7 @@
               <!-- 已下载的模型 -->
               <t-option v-for="model in filteredOllamaModels" :key="model.name" :value="model.name" :label="model.name">
                 <div class="model-option">
-                  <t-icon name="check-circle-filled" class="downloaded-icon" />
+                  <KxzIcon name="check-circle-filled" class="downloaded-icon" />
                   <span class="model-name">{{ model.name }}</span>
                   <span class="model-size">{{ formatModelSize(model.size) }}</span>
                 </div>
@@ -148,7 +148,7 @@
               <t-option v-if="showDownloadOption" :value="`__download__${searchKeyword}`"
                 :label="$t('model.editor.downloadLabel', { keyword: searchKeyword })" class="download-option">
                 <div class="model-option download">
-                  <t-icon name="download" class="download-icon" />
+                  <KxzIcon name="download" class="download-icon" />
                   <span class="model-name">{{ $t('model.editor.downloadLabel', { keyword: searchKeyword }) }}</span>
                 </div>
               </t-option>
@@ -156,7 +156,7 @@
               <!-- 下载进度后缀 -->
               <template v-if="downloading" #suffix>
                 <div class="download-suffix">
-                  <t-icon name="loading" class="spinning" />
+                  <KxzIcon name="loading" class="spinning" />
                   <span class="progress-text">{{ downloadProgress.toFixed(1) }}%</span>
                 </div>
               </template>
@@ -165,7 +165,7 @@
             <!-- 刷新按钮 -->
             <t-button variant="text" size="small" :loading="loadingOllamaModels" @click="refreshOllamaModels"
               class="refresh-btn">
-              <t-icon name="refresh" />
+              <KxzIcon name="refresh" />
               {{ $t('model.editor.refreshList') }}
             </t-button>
           </div>
@@ -217,7 +217,7 @@
             <p v-if="vendorDocLink" class="form-desc provider-doc-link">
               <a :href="vendorDocLink" target="_blank" rel="noopener noreferrer">
                 {{ $t('model.editor.providerDocs', { provider: selectedProviderDisplayLabel }) }}
-                <t-icon name="jump" size="12px" />
+                <KxzIcon name="jump" size="12px" />
               </a>
             </p>
           </div>
@@ -226,20 +226,20 @@
           <template v-if="formData.provider === 'weknoracloud'">
             <!-- 凭证已配置 -->
             <div v-if="wkcCredentialState === 'configured'" class="weknoracloud-hint weknoracloud-hint--ok">
-              <t-icon name="check-circle-filled" class="hint-icon hint-icon--ok" />
+              <KxzIcon name="check-circle-filled" class="hint-icon hint-icon--ok" />
               <div>
                 {{ $t('settings.weknoraCloud.modelHintConfigured') }}
                 <a href="https://developers.weixin.qq.com/doc/aispeech/knowledge/atomic_capability/atomic_interface.html"
                   target="_blank" rel="noopener noreferrer" class="doc-link">
                   {{ $t('settings.weknoraCloud.modelHintDocsLink') }}
-                  <t-icon name="link" class="link-icon" />
+                  <KxzIcon name="link" class="link-icon" />
                 </a>
               </div>
             </div>
 
             <!-- 未配置 / 失效 -->
             <div v-else-if="wkcCredentialState !== 'loading'" class="weknoracloud-hint weknoracloud-hint--warn">
-              <t-icon name="error-circle-filled" class="hint-icon hint-icon--warn" />
+              <KxzIcon name="error-circle-filled" class="hint-icon hint-icon--warn" />
               <div style="flex: 1;">
                 <template v-if="wkcCredentialState === 'expired'">
                   {{ $t('settings.weknoraCloud.credentialExpired') }}
@@ -252,7 +252,7 @@
 
             <!-- 加载中 -->
             <div v-else class="weknoracloud-hint">
-              <t-icon name="loading" class="spinning hint-icon hint-icon--loading" />
+              <KxzIcon name="loading" class="spinning hint-icon hint-icon--loading" />
               <span>{{ $t('settings.weknoraCloud.checkingStatus') }}</span>
             </div>
           </template>
@@ -338,7 +338,7 @@
             <t-input v-else v-model="formData.apiKey" type="password"
               :placeholder="apiKeyPlaceholder"
               class="api-key-input" autocomplete="new-password" spellcheck="false">
-              <template #prefix-icon><t-icon name="lock-on" /></template>
+              <template #prefix-icon><KxzIcon name="lock-on" /></template>
             </t-input>
             <p v-if="apiKeyHint" class="form-desc">{{ apiKeyHint }}</p>
           </div>
@@ -351,7 +351,7 @@
             <label class="form-label" :class="{ required: secretExtraField.required }">{{ extraFieldDisplayLabel(secretExtraField) }}</label>
             <t-input v-model="formData.appSecret" type="password"
               :placeholder="secretExtraField.placeholder || ''" autocomplete="new-password" spellcheck="false">
-              <template #prefix-icon><t-icon name="lock-on" /></template>
+              <template #prefix-icon><KxzIcon name="lock-on" /></template>
             </t-input>
             <p v-if="secretExtraField.placeholder" class="form-desc">{{ secretExtraField.placeholder }}</p>
           </div>
@@ -376,7 +376,7 @@
             <t-input v-else-if="field.type === 'password'" :model-value="formData.extraConfig[field.key] || ''"
               type="password" :placeholder="extraFieldDisplayPlaceholder(field)" autocomplete="new-password" spellcheck="false"
               @update:model-value="(v: string) => setExtraConfig(field.key, v)">
-              <template #prefix-icon><t-icon name="lock-on" /></template>
+              <template #prefix-icon><KxzIcon name="lock-on" /></template>
             </t-input>
             <t-input v-else :model-value="formData.extraConfig[field.key] || ''"
               :placeholder="extraFieldDisplayPlaceholder(field)"
@@ -388,7 +388,7 @@
             <div class="custom-headers-header">
               <label class="form-label" style="margin-bottom: 0;">{{ $t('model.editor.customHeadersLabel') }}</label>
               <t-button variant="text" size="small" theme="primary" @click="addCustomHeader">
-                <template #icon><t-icon name="add" /></template>
+                <template #icon><KxzIcon name="add" /></template>
                 {{ $t('model.editor.customHeadersAdd') }}
               </t-button>
             </div>
@@ -401,7 +401,7 @@
                   class="custom-header-value" />
                 <t-button variant="text" shape="square" size="small" class="custom-header-remove"
                   @click="removeCustomHeader(idx)" :aria-label="$t('common.delete')">
-                  <t-icon name="close" />
+                  <KxzIcon name="close" />
                 </t-button>
               </div>
             </div>
@@ -416,9 +416,9 @@
           <div v-if="showResolvedPanel" class="form-item">
             <div class="resolved-panel" aria-live="polite">
               <div class="resolved-panel__header">
-                <t-icon name="system-code" class="resolved-panel__icon" />
+                <KxzIcon name="system-code" class="resolved-panel__icon" />
                 <span class="resolved-panel__title">{{ $t('model.editor.resolved.title') }}</span>
-                <t-icon v-if="resolving" name="loading" class="spinning resolved-panel__loading" />
+                <KxzIcon v-if="resolving" name="loading" class="spinning resolved-panel__loading" />
               </div>
               <p v-if="!resolved && !resolving && !resolveFailed" class="form-desc">{{ $t('model.editor.resolved.empty') }}</p>
               <!-- 后端错误体形态不固定，取不到可读文案时只显示标题，不显示 [object Object] -->
@@ -488,7 +488,7 @@
             <!-- Ollama 本地模型：自动检测维度按钮 -->
             <t-button v-if="formData.source === 'local' && formData.modelName" variant="text" size="small"
               :loading="checking" @click="checkOllamaDimension" class="dimension-check-btn">
-              <t-icon name="refresh" />
+              <KxzIcon name="refresh" />
               {{ $t('model.editor.checkDimension') }}
             </t-button>
           </div>
@@ -557,7 +557,7 @@
         -->
         <template v-if="formData.source === 'remote' && formData.provider !== 'weknoracloud'">
           <button type="button" class="advanced-toggle" :aria-expanded="advancedOpen" @click="advancedOpen = !advancedOpen">
-            <t-icon name="chevron-right" class="toggle-arrow" :class="{ open: advancedOpen }" />
+            <KxzIcon name="chevron-right" class="toggle-arrow" :class="{ open: advancedOpen }" />
             <span>{{ $t('model.editor.advanced.toggle') }}</span>
           </button>
 
@@ -606,7 +606,7 @@
                 {{ $t('model.editor.advanced.compat.desc') }}
                 <a :href="COMPAT_DOC_URL" target="_blank" rel="noopener noreferrer" class="compat-doc-link">
                   {{ $t('model.editor.advanced.compat.docLink') }}
-                  <t-icon name="jump" size="12px" />
+                  <KxzIcon name="jump" size="12px" />
                 </a>
               </p>
             </div>
@@ -2643,7 +2643,7 @@ const handleCancel = () => {
       top: 0;
       bottom: 0;
       width: var(--progress, 0%);
-      background: linear-gradient(90deg, color-mix(in srgb, var(--td-brand-color) 8%, transparent), color-mix(in srgb, var(--td-brand-color) 15%, transparent));
+      background: var(--app-sidebar);
       transition: width var(--app-motion-slow) ease;
       z-index: 0;
       border-radius: 5px 0 0 5px;
@@ -2987,12 +2987,12 @@ const handleCancel = () => {
     transition: all var(--app-motion-base) ease;
 
     &:hover {
-      background: color-mix(in srgb, var(--td-brand-color) 8%, transparent) !important;
+      background: var(--app-hover) !important;
       color: var(--td-brand-color-active) !important;
     }
 
     &:active {
-      background: color-mix(in srgb, var(--td-brand-color) 12%, transparent) !important;
+      background: var(--app-selected) !important;
     }
 
     .t-icon {

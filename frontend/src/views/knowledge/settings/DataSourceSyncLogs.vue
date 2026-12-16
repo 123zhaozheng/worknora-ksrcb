@@ -207,7 +207,7 @@ const groupedLogs = computed(() => {
             :loading="loading"
             @click="fetchLogs"
           >
-            <template #icon><t-icon name="refresh" /></template>
+            <template #icon><KxzIcon name="refresh" /></template>
           </t-button>
         </t-tooltip>
       </div>
@@ -216,7 +216,7 @@ const groupedLogs = computed(() => {
     <div v-if="loading" style="text-align:center;padding:60px"><t-loading /></div>
 
     <div v-else-if="logs.length === 0" class="logs-empty">
-      <t-icon name="root-list" size="40px" />
+      <KxzIcon name="root-list" size="40px" />
       <p>{{ t('datasource.noLogs') }}</p>
     </div>
 
@@ -255,7 +255,7 @@ const groupedLogs = computed(() => {
             <!-- Dot -->
             <div class="tl-dot-col">
               <span class="tl-dot" :style="{ background: statusColor(log.status) }">
-                <t-icon v-if="log.status === 'running'" name="loading" size="10px" class="tl-spin" />
+                <KxzIcon v-if="log.status === 'running'" name="loading" size="10px" class="tl-spin" />
               </span>
               <span class="tl-line"></span>
             </div>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
-import { MessagePlugin } from 'tdesign-vue-next'
+import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import { useRoute } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import UsageSlotBar from './UsageSlotBar.vue'
@@ -207,7 +207,7 @@ function defaultUrlFor(id: string) {
 
 const addBasePreview = computed(() => {
   const base = normalizeBase(addForm.base_url)
-  return base ? `${base}/models` : '—'
+  return base ? `${base}/models` : ''
 })
 
 function connectionContainsModel(connection: Connection, modelId: string) {
@@ -272,13 +272,55 @@ async function retryLoad() {
   if (list) applyInitialLocation()
 }
 
-function selectConnection(id: string) {
-  if (!service.selectConnection(id)) return
+const slotsBar = ref<InstanceType<typeof UsageSlotBar>>()
+const detail = ref<InstanceType<typeof ProviderDetail>>()
+const defaultsDirty = computed(() => !!slotsBar.value?.dirty)
+const detailDirty = computed(() => dirty.value || !!detail.value?.keyEditing)
+const hasDraft = computed(() => defaultsDirty.value || detailDirty.value)
+const isSaving = computed(() => saving.value || !!slotsBar.value?.saving || !!detail.value?.keyBusy || addSaving.value)
+
+let pendingLeave: Promise<boolean> | undefined
+function confirmLeave() {
+  if (isSaving.value) return false
+  if (!hasDraft.value) return true
+  if (pendingLeave) return pendingLeave
+  pendingLeave = new Promise<boolean>(resolve => {
+    const dialog = DialogPlugin.confirm({
+      header: t('common.unsavedChanges.title'),
+      body: t('common.unsavedChanges.body'),
+      theme: 'warning',
+      confirmBtn: { content: t('common.unsavedChanges.discard'), theme: 'danger' },
+      cancelBtn: t('common.unsavedChanges.keepEditing'),
+      onConfirm: () => finish(true),
+      onClose: () => finish(false),
+    })
+    function finish(leave: boolean) {
+      pendingLeave = undefined
+      resolve(leave && !isSaving.value)
+      dialog.destroy()
+    }
+  })
+  return pendingLeave
+}
+
+function reset() {
+  slotsBar.value?.reset()
+  detail.value?.cancelKeyEditor()
+  resetDraft()
+}
+defineExpose({ dirty: hasDraft, saving: isSaving, reset, confirmLeave })
+
+async function selectConnection(id: string) {
+  // Defaults belong to the whole bank. Only the detail draft would be lost
+  // on provider change; the default selection must survive this operation.
+  if (id === selectedId.value || isSaving.value) return
+  if (detailDirty.value && !await confirmLeave()) return
+  if (unmounted || isSaving.value || !service.selectConnection(id)) return
   activeModelId.value = ''
 }
 
 function openAddDialog(preset?: AddPreset) {
-  if (!authStore.isSystemAdmin || addSaving.value) return
+  if (!authStore.isSystemAdmin || isSaving.value || detailDirty.value) return
   const provider = preset?.provider || 'generic'
   addForm.provider = provider
   addForm.display_name = preset?.display_name ?? (provider === 'generic' ? '' : displayProviderLabel(provider))
@@ -629,9 +671,10 @@ useAssistantDataChange(() => {
         <h2 id="model-service-title">{{ $t('bankAdmin.modelService.page.title') }}</h2>
         <p>{{ $t('bankAdmin.modelService.page.subtitle') }}</p>
       </div>
-      <t-button v-if="isAdmin" id="model-discovery-open" data-guide="settings-add-model" theme="primary"
-        :disabled="initialLoading || loading || saving || addSaving" @click="openAddDialog()">
-        <template #icon><t-icon name="add" /></template>{{ $t('bankAdmin.modelService.page.addProvider') }}
+      <t-button v-if="isAdmin && connections.length" id="model-discovery-open" data-guide="settings-add-model"
+        theme="default" variant="outline"
+        :disabled="initialLoading || loading || isSaving || detailDirty" @click="openAddDialog()">
+        <template #icon><KxzIcon name="add" /></template>{{ $t('bankAdmin.modelService.page.addProvider') }}
       </t-button>
     </header>
 
@@ -640,7 +683,7 @@ useAssistantDataChange(() => {
     </div>
     <template v-else>
       <div class="model-service__usage">
-        <UsageSlotBar :connections="connections" @refresh="handleUsageRefresh" />
+        <UsageSlotBar ref="slotsBar" :connections="connections" @refresh="handleUsageRefresh" />
       </div>
 
       <div v-if="initialLoading" class="model-service__loading" role="status"
@@ -666,13 +709,14 @@ useAssistantDataChange(() => {
             {{ $t('bankAdmin.modelService.common.reload') }}
           </t-button>
         </div>
-        <div class="model-service__grid" data-guide="settings-models">
+        <div class="model-service__grid" :class="{ 'model-service__grid--first': !connections.length }" data-guide="settings-models">
           <ProviderList :connections="connections" :providers="providerOptions" :selected-id="selectedId"
-            :disabled="loading || saving || addSaving || togglingIds.length > 0" :toggling-ids="togglingIds"
+            :disabled="loading || isSaving || detailDirty || togglingIds.length > 0" :toggling-ids="togglingIds"
             @select="selectConnection" @toggle="onListToggle" @add="openAddDialog()"
             @add-provider="provider => openAddDialog({ provider })" />
           <div class="model-service__detail">
-            <ProviderDetail v-if="selected" :key="selected.id" :connection="selected"
+            <ProviderDetail v-if="selected" ref="detail" :key="selected.id" :connection="selected"
+              :defaults-dirty="defaultsDirty"
               :model-id="activeModelId || undefined" :draft="draft" :dirty="dirty"
               :saving="saving || togglingIds.includes(selectedId)" :loading="loading" :deleting="deleting"
               :error="error" :conflict="conflict" :credential-targets="credentialTargets"
@@ -681,10 +725,17 @@ useAssistantDataChange(() => {
               @save="saveSelectedDetails" @reset="resetDraft" @toggle="onDetailToggle"
               @delete="deleteSelectedConnection" @refresh="refreshFromDetail"
               @new-connection="openAddDialog" />
-            <div v-else class="model-service__empty">
-              {{ connections.length
-                ? $t('bankAdmin.modelService.page.selectHint')
-                : $t('bankAdmin.modelService.page.noConnectionsHint') }}
+            <div v-else-if="connections.length" class="model-service__empty">
+              {{ $t('bankAdmin.modelService.page.selectHint') }}
+            </div>
+            <div v-else class="model-service__first">
+              <span class="first-icon"><KxzIcon name="server" size="26px" aria-hidden="true" /></span>
+              <h3>{{ $t('bankAdmin.modelService.providerList.empty') }}</h3>
+              <p>{{ $t('bankAdmin.modelService.providerList.emptyHint') }}</p>
+              <t-button id="model-discovery-open" data-guide="settings-add-model" theme="primary"
+                :disabled="loading || isSaving" @click="openAddDialog()">
+                <template #icon><KxzIcon name="add" /></template>{{ $t('bankAdmin.modelService.page.addProvider') }}
+              </t-button>
             </div>
           </div>
         </div>
@@ -712,7 +763,7 @@ useAssistantDataChange(() => {
           <span>{{ $t('bankAdmin.modelService.common.apiBaseUrl') }}</span>
           <input v-model="addForm.base_url" type="url" inputmode="url" spellcheck="false" autocomplete="off"
             :placeholder="$t('bankAdmin.modelService.common.baseUrlPlaceholder')" :disabled="addSaving" />
-          <small>{{ $t('bankAdmin.modelService.common.willRequest', { url: addBasePreview }) }}</small>
+          <small v-if="addBasePreview">{{ $t('bankAdmin.modelService.common.willRequest', { url: addBasePreview }) }}</small>
         </label>
         <label class="field">
           <span>{{ $t('bankAdmin.modelService.page.addKey') }}</span>
@@ -766,7 +817,7 @@ useAssistantDataChange(() => {
   width: 100%;
   min-width: 0;
   container-type: inline-size;
-  padding-bottom: var(--app-space-6);
+  padding-bottom: var(--app-space-4);
   color: var(--app-ink);
 }
 
@@ -780,7 +831,6 @@ useAssistantDataChange(() => {
 
 .model-service__header h2 {
   margin: 0;
-  font-family: var(--app-font-serif);
   font-size: var(--app-page-title);
   font-weight: 600;
   line-height: 1.3;
@@ -805,7 +855,7 @@ useAssistantDataChange(() => {
 
 .model-service__grid {
   display: grid;
-  grid-template-columns: minmax(200px, 236px) minmax(0, 1fr);
+  grid-template-columns: minmax(208px, 26%) minmax(0, 1fr);
   gap: var(--app-space-4);
   align-items: start;
   min-width: 0;
@@ -821,7 +871,7 @@ useAssistantDataChange(() => {
   gap: var(--app-space-3);
   padding: var(--app-space-8) var(--app-space-4);
   border: 1px dashed var(--app-line-strong);
-  border-radius: var(--app-radius-xl);
+  border-radius: var(--app-radius-lg);
   color: var(--app-ink-2);
   font-size: var(--app-text-sm);
   text-align: center;
@@ -851,13 +901,15 @@ useAssistantDataChange(() => {
 
 .model-service__loading-grid {
   display: grid;
-  grid-template-columns: minmax(200px, 236px) minmax(0, 1fr);
+  grid-template-columns: minmax(208px, 26%) minmax(0, 1fr);
   gap: var(--app-space-4);
 }
 
 .model-service__loading-grid span {
   min-height: 180px;
 }
+
+.add-form { padding: var(--app-space-1); }
 
 .add-form,
 .conflict-dialog {
@@ -890,7 +942,7 @@ useAssistantDataChange(() => {
 .field select {
   box-sizing: border-box;
   width: 100%;
-  min-height: 36px;
+  min-height: 32px;
   padding: 0 var(--app-space-3);
   border: 1px solid var(--app-line-strong);
   border-radius: var(--app-radius-md);
@@ -901,7 +953,7 @@ useAssistantDataChange(() => {
 
 .field input:focus-visible,
 .field select:focus-visible {
-  outline: 2px solid var(--app-ink);
+  outline: 2px solid var(--app-focus-border);
   outline-offset: 2px;
 }
 
@@ -920,11 +972,9 @@ useAssistantDataChange(() => {
   color: var(--app-status-danger);
 }
 
-@supports (color: color-mix(in srgb, red, blue)) {
-  .model-service__alert,
-  .notice--error {
-    border-color: color-mix(in srgb, var(--app-status-danger) 35%, var(--app-line));
-  }
+.model-service__alert,
+.notice--error {
+  border-color: var(--app-line);
 }
 
 .dialog-actions {
@@ -964,7 +1014,7 @@ useAssistantDataChange(() => {
   color: var(--app-ink-2);
 }
 
-@container (max-width: 660px) {
+@container (max-width: 640px) {
   .model-service__header {
     flex-wrap: wrap;
   }
@@ -985,5 +1035,64 @@ useAssistantDataChange(() => {
   .field select {
     min-height: 44px;
   }
+}
+
+.model-service__header { align-items: center; }
+.model-service__header p { max-width: 56ch; }
+.model-service__first {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--app-space-2);
+  min-height: 240px;
+  height: 100%;
+  padding: var(--app-space-6);
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface);
+  box-sizing: border-box;
+  text-align: center;
+}
+.model-service__first .first-icon {
+  display: grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: var(--app-space-2);
+  background: var(--app-sidebar);
+  border-radius: var(--app-radius-xl);
+}
+.model-service__first h3 {
+  font-size: var(--app-text-lg);
+  font-weight: 600;
+  margin: 0;
+}
+.model-service__first p {
+  font-size: var(--app-text-base);
+  color: var(--app-ink-2);
+  margin: 0 0 var(--app-space-2);
+}
+@media (min-width: 1060px) and (min-height: 690px) {
+  .model-service {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    padding-bottom: 0;
+  }
+  .model-service__header { min-height: 52px; margin-bottom: var(--app-space-2); }
+  .model-service__grid {
+    flex: 1;
+    min-height: 240px;
+    grid-template-rows: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .model-service__detail { min-height: 0; }
+}
+@container (max-width: 640px) {
+  .model-service__grid--first .model-service__detail { order: -1; }
+}
+@media (max-width: 720px) {
+  .model-service__first .t-button { min-height: 44px; }
 }
 </style>

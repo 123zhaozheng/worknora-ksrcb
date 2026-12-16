@@ -14,7 +14,7 @@
             :aria-label="t('knowledgeBase.folderTree.collapse')"
             @click="emit('update:collapsed', true)"
           >
-            <t-icon name="chevron-left-double" size="15px" />
+            <KxzIcon name="chevron-left-double" size="15px" />
           </button>
         </t-tooltip>
       </template>
@@ -25,7 +25,7 @@
           :aria-label="t('knowledgeBase.folderTree.expand')"
           @click="emit('update:collapsed', false)"
         >
-          <t-icon name="chevron-right-double" size="15px" />
+          <KxzIcon name="chevron-right-double" size="15px" />
         </button>
       </t-tooltip>
     </div>
@@ -50,6 +50,7 @@
           :style="{ '--kb-folder-depth': row.depth }"
           :title="row.kind === 'root' ? t('knowledgeBase.folderTree.rootRowTip') : row.path"
           role="button"
+          :aria-current="selectedPath === row.path ? 'location' : undefined"
           tabindex="0"
           @click="emit('select', row.path)"
           @keydown.enter.self="emit('select', row.path)"
@@ -68,11 +69,11 @@
               : 'knowledgeBase.folderTree.expandFolder')"
             @click.stop="toggle(row.path)"
           >
-            <t-icon :name="isExpanded(row.path) ? 'chevron-down' : 'chevron-right'" />
+            <KxzIcon :name="isExpanded(row.path) ? 'chevron-down' : 'chevron-right'" />
           </span>
           <span v-else class="kb-folder-row__toggle-placeholder" aria-hidden="true" />
 
-          <t-icon
+          <KxzIcon
             :name="row.kind === 'root' || (row.hasChildren && isExpanded(row.path)) ? 'folder-open' : 'folder'"
             class="kb-folder-row__icon"
           />
@@ -113,12 +114,12 @@
                   :aria-label="t('knowledgeBase.columnActions')"
                   @click.stop
                 >
-                  <t-icon name="more" />
+                  <KxzIcon name="more" />
                 </button>
                 <template #content>
                   <div class="popup-menu kb-folder-row__menu" @click.stop>
                     <div class="popup-menu-item" @click="onFolderMenuRename(row)">
-                      <t-icon name="edit" class="menu-icon" />
+                      <KxzIcon name="edit" class="menu-icon" />
                       <span>{{ t('knowledgeBase.folderTree.rename') }}</span>
                     </div>
                   </div>
@@ -254,22 +255,21 @@ watch(
 .kb-folder-tree {
   /* Cap indent so a 8–10 level path still has room for the folder name.
      Past this depth the chevron already shows the parent/child relation. */
-  --kb-folder-indent: 12px;
+  --kb-folder-indent: 16px;
   --kb-folder-indent-max: 2;
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  width: 240px;
+  width: clamp(172px, 19cqi, 220px);
   min-height: 0;
-  padding-right:var(--app-space-3);
-  margin-right:var(--app-space-4);
-  border-right: 1px solid var(--td-component-stroke);
+  padding-inline: var(--app-space-2);
+  border-inline-end: 1px solid var(--app-line);
+  background: var(--app-bg);
   box-sizing: border-box;
 
   &.is-collapsed {
     width: auto;
-    padding-right:var(--app-space-2);
-    margin-right:var(--app-space-2);
+    padding-inline:var(--app-space-2);
   }
 }
 
@@ -278,8 +278,8 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap:var(--app-space-2);
-  height: 32px;
-  padding-bottom:var(--app-space-4);
+  min-height: 48px;
+  padding-inline: var(--app-space-1);
   flex-shrink: 0;
 }
 
@@ -305,8 +305,8 @@ watch(
 
 .kb-folder-tree__icon-btn {
   flex-shrink: 0;
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
   padding:0;
   border: 0;
   border-radius: var(--app-radius-sm);
@@ -329,7 +329,8 @@ watch(
   min-height: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  padding:var(--app-space-2) 0 var(--app-space-3);
+  padding: 0 0 var(--app-space-3);
+  overscroll-behavior: contain;
   scrollbar-width: thin;
 
   &::-webkit-scrollbar {
@@ -363,43 +364,41 @@ watch(
   text-align: left;
   cursor: pointer;
   user-select: none;
-  transition: background var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
+  transition: background-color var(--app-motion-fast) ease;
 
   &:hover {
     background: var(--td-bg-color-container-hover);
   }
 
   &:focus-visible {
-    outline: none;
     outline: 2px solid var(--app-focus-border);
-    outline-offset: 2px;
+    outline-offset: -2px;
   }
 
   &.active {
-    height: auto;
+    position: relative;
     min-height: 32px;
-    align-items: flex-start;
-    padding-top:var(--app-space-2);
-    padding-bottom:var(--app-space-2);
-    background: var(--app-selection-bg);
+    background: var(--app-sidebar);
 
-    .kb-folder-row__label,
-    .kb-folder-row__icon {
-      color: var(--td-brand-color);
+    &::before {
+      content: '';
+      position: absolute;
+      inset-inline-start: 0;
+      inset-block: 6px;
+      width: 2px;
+      border-radius: calc(var(--app-radius-xs) / 2);
+      background: var(--app-ink);
     }
+    height: auto;
+    padding-block: var(--app-space-1);
     .kb-folder-row__label {
-      font-weight: 500;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
       white-space: normal;
-      overflow: visible;
-      text-overflow: unset;
       overflow-wrap: anywhere;
-      line-height: 18px;
-    }
-    .kb-folder-row__toggle,
-    .kb-folder-row__toggle-placeholder,
-    .kb-folder-row__icon,
-    .kb-folder-row__trailing {
-      margin-top:1px;
+      color: var(--app-ink);
+      font-weight: 600;
     }
   }
 
@@ -530,5 +529,8 @@ watch(
   font-family: var(--app-font-family);
   font-size: var(--app-text-md);
   outline: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .kb-folder-row,.kb-folder-row__more,.kb-folder-tree__icon-btn { transition: none; }
 }
 </style>

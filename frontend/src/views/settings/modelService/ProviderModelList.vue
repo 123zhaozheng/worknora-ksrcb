@@ -34,6 +34,7 @@ const props = defineProps<{
   connection: Connection
   modelId?: string
   disabled?: boolean
+  secondaryAction?: boolean
 }>()
 const emit = defineEmits<{ refresh: [] }>()
 const { t } = useI18n()
@@ -419,7 +420,7 @@ onBeforeUnmount(() => {
         <span>{{ $t('modelSettings.service.list.modelCount', { count: connection.models.length }) }}</span>
       </div>
       <div class="head-actions">
-        <button type="button" class="secondary-btn" :disabled="!canEdit" @click="openPanel('fetch')">
+        <button type="button" class="secondary-btn" :class="{ 'fetch-primary': !secondaryAction && canEdit }" :disabled="!canEdit" @click="openPanel('fetch')">
           {{ $t('modelSettings.service.fetch.title') }}
         </button>
         <button type="button" class="secondary-btn" :disabled="!canEdit" @click="openPanel('manual')">
@@ -461,7 +462,7 @@ onBeforeUnmount(() => {
                   {{ $t('modelSettings.service.list.defaultSlots', { labels: slotLabels(model) }) }}
                 </span>
                 <span v-if="isLockedVector(model)" class="lock-badge">
-                  <t-icon name="lock-on" size="12px" aria-hidden="true" />{{ lockText(model) }}
+                  <KxzIcon name="lock-on" size="12px" aria-hidden="true" />{{ lockText(model) }}
                 </span>
               </div>
             </div>
@@ -672,7 +673,6 @@ onBeforeUnmount(() => {
 }
 .models-title h3 {
   margin: 0;
-  font-family: var(--app-font-serif);
   font-size: var(--app-text-lg);
   font-weight: 600;
 }
@@ -684,7 +684,7 @@ onBeforeUnmount(() => {
   color: var(--app-ink-2);
   font-size: var(--app-text-sm);
 }
-.head-actions { margin-left: auto; }
+.head-actions { margin-left: auto; flex-wrap: wrap; }
 .model-group { display: grid; gap: var(--app-space-2); }
 .model-group h4 {
   display: flex;
@@ -736,8 +736,18 @@ onBeforeUnmount(() => {
   color: var(--app-ink-2);
   font-size: var(--app-text-sm);
 }
-.check-status.ok { color: var(--app-status-ok); }
-.check-status.bad { color: var(--app-status-danger); }
+.check-status {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  padding: 2px var(--app-space-2);
+  border-radius: var(--app-radius-pill);
+  background: var(--app-sidebar);
+  font-size: var(--app-text-xs);
+}
+.check-status::before { width: 6px; height: 6px; border-radius: 50%; background: currentColor; content: ""; }
+.check-status.ok { background: var(--app-status-ok-bg); color: var(--app-status-ok); }
+.check-status.bad { background: var(--app-status-danger-bg); color: var(--app-status-danger); }
 .badge,
 .lock-badge,
 .bindings span {
@@ -751,7 +761,7 @@ onBeforeUnmount(() => {
   font-size: var(--app-text-xs);
   white-space: nowrap;
 }
-.lock-badge { background: var(--app-status-pending-bg); color: var(--app-status-pending); }
+.lock-badge { color: var(--app-ink-2); }
 .row-actions { flex-wrap: wrap; justify-content: flex-end; }
 .link-btn,
 .secondary-btn,
@@ -768,7 +778,10 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .secondary-btn {
-  min-height: 34px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  min-height: 32px;
   padding-inline: var(--app-space-3);
   border: 1px solid var(--app-line-strong);
   background: var(--app-bg);
@@ -777,7 +790,7 @@ onBeforeUnmount(() => {
 .link-btn.danger { color: var(--app-status-danger); }
 button:disabled { opacity: .55; cursor: default; }
 button:focus-visible,
-summary:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
+summary:focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
 .row-error,
 .warning,
 .notice {
@@ -855,8 +868,21 @@ pre {
   .model-row { grid-template-columns: minmax(0, 1fr); padding-inline: var(--app-space-3); }
   .row-actions { justify-content: flex-start; }
   .release-entry { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 720px) {
   .link-btn,
   .secondary-btn,
   .danger-btn { min-height: 44px; }
+}
+
+.fetch-primary {
+  border-color: var(--app-ink);
+  background: var(--app-ink);
+  color: var(--app-surface);
+}
+@media (hover: hover) {
+  .fetch-primary:hover { opacity: .88; }
+  .secondary-btn:not(.fetch-primary):not(:disabled):hover,
+  .link-btn:not(:disabled):hover { background: var(--app-hover); }
 }
 </style>

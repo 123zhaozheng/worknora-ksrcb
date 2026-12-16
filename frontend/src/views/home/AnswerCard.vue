@@ -213,14 +213,14 @@ onBeforeUnmount(() => {
   <section class="answer" :class="{ restricted: answer?.print_restricted }"
     :aria-label="answer?.generated_answer ? 'AI 归纳与原文摘答' : '原文摘答'" :aria-busy="pending" aria-live="polite">
     <div v-if="answer?.generated_answer" class="generated-answer" aria-label="AI 归纳">
-      <header>
-        <strong>AI 归纳</strong>
-        <span>由全行默认模型根据下方原文引用生成，请核对原文。</span>
-      </header>
+      <details class="model-note">
+        <summary><strong>AI 归纳</strong> · 请核对原文</summary>
+        由全行默认模型根据下方原文引用生成。
+      </details>
       <p class="generated-text">{{ answer.generated_answer }}</p>
     </div>
     <header>
-      <strong>原文摘答</strong>
+      <strong :class="{ 'print-or-reader': answer?.generated_answer }">原文摘答</strong>
       <span v-if="pending">{{ progressMessage || (answer ? '正在继续生成并核对引用…' : '正在检索当前范围内有权限的文档，核对原文和版本…') }}</span>
       <button v-if="pending" type="button" class="link" @click="stop">停止生成</button>
       <template v-else-if="failureMessage || stopped">
@@ -231,7 +231,7 @@ onBeforeUnmount(() => {
         <span>检索未完成，暂时无法判断是否有依据。</span>
         <button type="button" class="link" @click="emit('retry')">重试</button>
       </template>
-      <span v-else-if="citations.length">基于你有权限的 {{ sourceCount }} 篇文档</span>
+      <span v-else-if="citations.length">基于权限范围内的 {{ sourceCount }} 篇文档</span>
       <span v-else-if="answer.outcome === 'related'">找到相关文档，原文依据不足。请补充产品、版本或期限。</span>
       <span v-else>在你有权限的范围内未找到依据。</span>
       <StatusBadge v-if="answer?.classification" :label="answer.classification" title="已启用密级的引用中最高级别" />
@@ -244,16 +244,17 @@ onBeforeUnmount(() => {
     </p>
     <p v-if="answer?.partial && answer.outcome !== 'unavailable'" class="warning">部分来源未完成检索，结果可能不完整。</p>
     <p v-if="rankingNotice(answer)" :class="answer?.degraded ? 'warning' : 'notice'">{{ rankingNotice(answer) }}</p>
-    <p v-if="answer?.rerank_model?.name && answer.rerank_outcome !== 'no_candidates'" class="notice rank">
-      <span>{{ answer.rerank_outcome === 'ok' ? '本次重排' : '重排配置' }}</span>
-      <span>{{ answer.rerank_model.name }}</span>
-      <span>{{ answer.rerank_model.source === 'tenant' ? '工作区指定' : answer.rerank_model.source === 'bank' ? '全行默认' : '自动选择' }}</span>
-      <span v-if="answer.retrieval" title="每个模型组、每个检索词的正文返回上限">Top K {{ answer.retrieval.top_k }}</span>
-    </p>
     <p v-if="missingParts(answer)" class="notice">{{ missingParts(answer) }}缺少明确依据，仅列出已核实的原文。</p>
     <div v-for="({ document: doc, citation }, index) in citations" :key="`${citation.chunk_id}:${citation.start}`" class="claim">
-      <span class="quotation">{{ citation.sentence }}</span>
-      <AnswerSource :doc="doc" :citation="citation" :number="index + 1" @navigate="emit('navigate')" />
+      <span class="quotation" :class="{ 'print-or-reader': answer?.generated_answer }">{{ citation.sentence }}</span>
+      <AnswerSource :doc="doc" :citation="citation" :number="index + 1" @navigate="emit('navigate')">
+        <template #reference="{ readable }">
+          <span class="source-number">来源 {{ index + 1 }}</span>
+          <span class="source-name">{{ doc.title }}</span>
+          <span v-if="readable">片段 {{ citation.chunk_index + 1 }}</span>
+          <span v-else>{{ doc.readable ? '已脱敏' : '仅检索' }}</span>
+        </template>
+      </AnswerSource>
     </div>
     <template v-if="answer?.outcome === 'related'">
       <AnswerSource v-for="doc in answer.documents" :key="doc.id" :doc="doc" @navigate="emit('navigate')" />
@@ -270,20 +271,97 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-@media print{.answer.restricted{display:none}}
-.answer{position:relative;margin:var(--app-space-1);padding:var(--app-space-3) var(--app-space-4);background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-lg);font-size:var(--app-text-base);line-height:1.7;overflow-wrap:anywhere}
-header,.feedback{display:flex;align-items:center;gap:var(--app-space-2);flex-wrap:wrap;color:var(--app-ink-2);font-size:var(--app-text-sm)}
-strong{font-size:var(--app-text-base);color:var(--app-ink);font-weight:600}
-.generated-answer{margin-bottom:var(--app-space-3);padding-bottom:var(--app-space-3);border-bottom:1px solid var(--app-line)}
-.generated-text{margin:var(--app-space-2) 0 0;color:var(--app-ink);white-space:pre-wrap}
-.claim,.warning,.feedback{margin:var(--app-space-2) 0 0}
-.warning{color:var(--app-status-pending);font-size:var(--app-text-sm)}
-.notice{color:var(--app-ink-2);font-size:var(--app-text-sm);margin:var(--app-space-2) 0 0}
-.rank{display:flex;flex-wrap:wrap;gap:var(--app-space-2)}
-.rank span:nth-child(2){font-weight:500;color:var(--app-ink)}
-.quotation{white-space:pre-wrap}
-button{font:inherit;cursor:pointer;color:inherit;border:0;background:none;padding:0}
-.link{font-weight:500;color:var(--app-ink);text-decoration:underline;text-underline-offset:3px}
-.feedback button{border:1px solid var(--app-line-strong);border-radius:var(--app-radius-md);padding:2px var(--app-space-2)}
-.feedback button:hover,.feedback button[aria-pressed=true]{background:var(--app-selected);color:var(--app-ink)}
+@media print { .answer.restricted { display: none; } }
+.answer {
+  position: relative;
+  margin-block-start: var(--app-space-3);
+  padding: var(--app-space-3) var(--app-space-4);
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface);
+  font-size: var(--app-text-base);
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+header, .feedback {
+  display: flex;
+  align-items: baseline;
+  gap: var(--app-space-2);
+  flex-wrap: wrap;
+  color: var(--app-ink-2);
+  font-size: var(--app-text-sm);
+}
+strong { color: var(--app-ink); font-size: var(--app-text-base); font-weight: 600; }
+.generated-answer {
+  margin-block-end: var(--app-space-3);
+  padding: var(--app-space-3);
+  border-radius: var(--app-radius-md);
+  background: var(--app-sidebar);
+}
+.generated-text { margin: var(--app-space-2) 0 0; color: var(--app-ink); white-space: pre-wrap; }
+.claim, .notice, .warning, .feedback { margin: var(--app-space-2) 0 0; }
+.notice, .warning {
+  padding: var(--app-space-2);
+  border-radius: var(--app-radius-sm);
+  background: var(--app-sidebar);
+  color: var(--app-ink-2);
+  font-size: var(--app-text-sm);
+}
+.claim { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--app-space-1); }
+.quotation { color: var(--app-ink); }
+.model-note { color: var(--app-ink-2); font-size: var(--app-text-sm); }
+.model-note summary { width: fit-content; cursor: pointer; }
+.model-note summary:focus-visible { outline: 2px solid var(--app-ink); outline-offset: 2px; }
+/* The source button reveals the original quotation on hover, focus or tap.
+   Preserve the full excerpt for screen readers and authorized print output. */
+@media screen {
+  .print-or-reader { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+.claim :deep(.answer-source) { min-width: 0; max-width: 100%; }
+.claim :deep(.reference) {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  margin: 0;
+  min-height: 32px;
+  max-width: 100%;
+  padding-inline: var(--app-space-2);
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-sm);
+  text-align: start;
+  background: var(--app-surface);
+  color: var(--app-ink-2);
+}
+.claim :deep(.reference:hover) { background: var(--app-hover); }
+.source-number { font-variant-numeric: tabular-nums; }
+.source-name { color: var(--app-ink); overflow-wrap: anywhere; text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 720px), (pointer: coarse) {
+  .claim :deep(.reference), .answer .feedback button, .answer .link { min-height: 44px; }
+}
+.link {
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--app-ink);
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.feedback button {
+  min-height: 28px;
+  padding-inline: var(--app-space-2);
+  border: 1px solid var(--app-line-strong);
+  border-radius: var(--app-radius-md);
+  background: var(--app-surface);
+  color: var(--app-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.feedback button:hover { background: var(--app-hover); }
+.feedback button[aria-pressed="true"] { border-color: var(--app-focus-border); background: var(--app-selected); font-weight: 600; }
+.feedback button:disabled { cursor: default; opacity: .65; }
+:is(.link, .feedback button):focus-visible { outline: 2px solid var(--app-focus-border); outline-offset: 2px; }
 </style>

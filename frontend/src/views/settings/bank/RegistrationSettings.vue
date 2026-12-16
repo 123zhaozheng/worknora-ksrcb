@@ -24,7 +24,17 @@ const ruleOptions = computed(() => [
   { value: 'system_admin_only', label: t('bankAdmin.settings.registration.ruleSystemOnly') },
 ])
 const escalateOptions = computed(() => ESCALATE.map(n => ({ value: n, label: n ? t('bankAdmin.settings.registration.escalateDays', { n }) : t('bankAdmin.settings.registration.escalateNever') })))
-const withoutAdmin = computed(() => (departments.value ?? []).filter(d => d.enabled && !d.admins.length))
+const enabledDepartments = computed(() => (departments.value ?? []).filter(d => d.enabled))
+const withoutAdmin = computed(() => enabledDepartments.value.filter(d => !d.admins.length))
+const departmentAdminSummary = computed(() => {
+  if (withoutAdmin.value.length) {
+    return t('bankAdmin.settings.registration.adminsMissing', { names: withoutAdmin.value.map(d => d.name).join('、') })
+  }
+  return enabledDepartments.value.length ? t('bankAdmin.settings.registration.adminsAllSet') : '尚无在用部门'
+})
+const departmentAdminAction = computed(() => enabledDepartments.value.length
+  ? t('bankAdmin.settings.departments.setAdmins')
+  : `前往${t('bankAdmin.settings.navDepartments')}`)
 
 function adopt(s: BankSettings) { original.value = { ...s }; Object.assign(draft, s) }
 async function load() {
@@ -77,7 +87,7 @@ defineExpose({ dirty, saving, save, reset, load, confirmLeave })
 </script>
 
 <template>
-  <section class="bank-settings" aria-labelledby="bank-reg-title">
+  <section class="bank-settings settings-registration" aria-labelledby="bank-reg-title">
     <header class="bank-settings__head">
       <h2 id="bank-reg-title" class="bank-settings__title">{{ t('bankAdmin.settings.registration.title') }}</h2>
     </header>
@@ -86,8 +96,8 @@ defineExpose({ dirty, saving, save, reset, load, confirmLeave })
       <div v-for="n in 4" :key="n" class="bank-row"><span class="bank-row__text"><span class="app-skeleton bank-skel" style="width:160px" /><span class="app-skeleton bank-skel" style="width:260px;margin-top:8px" /></span><span class="app-skeleton bank-skel" style="width:120px;height:28px" /></div>
     </div>
     <div v-else-if="failed && !original" class="bank-state bank-state--block" role="alert">
-      <span class="bank-glyph" aria-hidden="true"><t-icon name="error-circle" size="20px" /></span><p>{{ t('bankAdmin.common.loadFailed') }}</p>
-      <t-button variant="outline" @click="load"><template #icon><t-icon name="refresh" /></template>{{ t('bankAdmin.common.retry') }}</t-button>
+      <span class="bank-glyph" aria-hidden="true"><KxzIcon name="error-circle" size="20px" /></span><p>{{ t('bankAdmin.common.loadFailed') }}</p>
+      <t-button variant="outline" @click="load"><template #icon><KxzIcon name="refresh" /></template>{{ t('bankAdmin.common.retry') }}</t-button>
     </div>
 
     <div v-else-if="original" class="reg-body">
@@ -95,22 +105,24 @@ defineExpose({ dirty, saving, save, reset, load, confirmLeave })
       <div class="bank-group">
         <div class="bank-row bank-row--inline">
           <span class="bank-row__text"><span id="rs-approval" class="bank-row__title">{{ t('bankAdmin.settings.registration.requireApproval') }}</span><span class="bank-row__desc">{{ t('bankAdmin.settings.registration.requireApprovalDesc') }}</span></span>
-          <span class="bank-row__control"><t-switch v-model="draft.registration_requires_approval" aria-labelledby="rs-approval" /></span>
+          <span class="bank-row__control"><t-switch v-model="draft.registration_requires_approval" role="switch"
+            :aria-checked="draft.registration_requires_approval" :disabled="saving" :aria-disabled="saving"
+            :tabindex="saving ? -1 : 0" aria-labelledby="rs-approval" /></span>
         </div>
         <div class="bank-row">
           <span class="bank-row__text"><span id="rs-rule" class="bank-row__title">{{ t('bankAdmin.settings.registration.approverRule') }}</span></span>
-          <span class="bank-row__control"><t-select v-model="draft.approver_rule" :options="ruleOptions" class="reg-select-wide" aria-labelledby="rs-rule" /></span>
+          <span class="bank-row__control"><t-select v-model="draft.approver_rule" :options="ruleOptions" :disabled="saving" class="reg-select-wide" aria-labelledby="rs-rule" /></span>
         </div>
         <div class="bank-row">
           <span class="bank-row__text"><span id="rs-escalate" class="bank-row__title">{{ t('bankAdmin.settings.registration.escalate') }}</span><span class="bank-row__desc">{{ t('bankAdmin.settings.registration.escalateDesc') }}</span></span>
-          <span class="bank-row__control"><t-select v-model="draft.escalate_after_days" :options="escalateOptions" :disabled="draft.approver_rule === 'system_admin_only'" class="reg-select-wide" aria-labelledby="rs-escalate" /></span>
+          <span class="bank-row__control"><t-select v-model="draft.escalate_after_days" :options="escalateOptions" :disabled="saving || draft.approver_rule === 'system_admin_only'" class="reg-select-wide" aria-labelledby="rs-escalate" /></span>
         </div>
         <div v-if="departments && draft.approver_rule === 'department_first'" class="bank-row">
           <span class="bank-row__text"><span class="bank-row__title">{{ t('bankAdmin.settings.registration.admins') }}</span>
-            <span class="bank-row__desc">{{ withoutAdmin.length ? t('bankAdmin.settings.registration.adminsMissing', { names: withoutAdmin.map(d => d.name).join('、') }) : t('bankAdmin.settings.registration.adminsAllSet') }}</span></span>
+            <span class="bank-row__desc">{{ departmentAdminSummary }}</span></span>
           <span class="bank-row__control">
             <span v-if="withoutAdmin.length" class="bank-warn">{{ t('bankAdmin.settings.departments.noAdmin') }}</span>
-            <t-button variant="outline" size="small" @click="openDepartments">{{ t('bankAdmin.settings.departments.setAdmins') }}<template #suffix><t-icon name="chevron-right" /></template></t-button>
+            <t-button class="reg-departments-link" variant="outline" size="small" :disabled="saving" @click="openDepartments">{{ departmentAdminAction }}<template #suffix><KxzIcon name="chevron-right" /></template></t-button>
           </span>
         </div>
       </div>
@@ -119,63 +131,100 @@ defineExpose({ dirty, saving, save, reset, load, confirmLeave })
       <div class="bank-group">
         <div class="bank-row">
           <span class="bank-row__text"><span class="bank-row__title">{{ t('bankAdmin.settings.registration.shareDepartment') }}</span></span>
-          <span class="bank-row__control bank-row__value"><t-icon name="usergroup" size="14px" aria-hidden="true" />{{ t('bankAdmin.settings.registration.shareDepartmentValue') }}</span>
+          <span class="bank-row__control bank-row__value"><KxzIcon name="usergroup" size="14px" aria-hidden="true" />{{ t('bankAdmin.settings.registration.shareDepartmentValue') }}</span>
         </div>
         <div class="bank-row">
           <span class="bank-row__text"><span class="bank-row__title">{{ t('bankAdmin.settings.registration.sharePlaza') }}</span></span>
-          <span class="bank-row__control bank-row__value"><t-icon name="user-safety" size="14px" aria-hidden="true" />{{ t('bankAdmin.settings.registration.sharePlazaValue') }}</span>
+          <span class="bank-row__control bank-row__value"><KxzIcon name="user-safety" size="14px" aria-hidden="true" />{{ t('bankAdmin.settings.registration.sharePlazaValue') }}</span>
         </div>
         <div class="bank-row">
           <span class="bank-row__text"><span id="rs-plaza-max" class="bank-row__title">{{ t('bankAdmin.settings.registration.plazaMax') }}</span></span>
           <span class="bank-row__control">
-            <t-radio-group v-model="draft.plaza_max_level" variant="default-filled" class="reg-seg" aria-labelledby="rs-plaza-max">
+            <t-radio-group v-model="draft.plaza_max_level" :disabled="saving" variant="default-filled" class="reg-seg" aria-labelledby="rs-plaza-max">
               <t-radio-button v-for="l in LEVELS" :key="l" :value="l">{{ t(`bankSpace.level.${l}`) }}</t-radio-button>
             </t-radio-group>
           </span>
         </div>
         <div class="bank-row bank-row--inline">
           <span class="bank-row__text"><span id="rs-plaza-wm" class="bank-row__title">{{ t('bankAdmin.settings.registration.plazaWatermark') }}</span></span>
-          <span class="bank-row__control"><t-switch v-model="draft.plaza_watermark" aria-labelledby="rs-plaza-wm" /></span>
+          <span class="bank-row__control"><t-switch v-model="draft.plaza_watermark" role="switch"
+            :aria-checked="draft.plaza_watermark" :disabled="saving" :aria-disabled="saving"
+            :tabindex="saving ? -1 : 0" aria-labelledby="rs-plaza-wm" /></span>
         </div>
         <div class="bank-row">
           <span class="bank-row__text"><span id="rs-dept-level" class="bank-row__title">{{ t('bankAdmin.settings.registration.departmentDefault') }}</span><span class="bank-row__desc">{{ t('bankAdmin.settings.registration.departmentDefaultDesc') }}</span></span>
           <span class="bank-row__control">
-            <t-radio-group v-model="draft.department_default_level" variant="default-filled" class="reg-seg" aria-labelledby="rs-dept-level">
+            <t-radio-group v-model="draft.department_default_level" :disabled="saving" variant="default-filled" class="reg-seg" aria-labelledby="rs-dept-level">
               <t-radio-button v-for="l in LEVELS" :key="l" :value="l">{{ t(`bankSpace.level.${l}`) }}</t-radio-button>
             </t-radio-group>
           </span>
         </div>
       </div>
 
-      <Transition name="bank-savebar">
-        <div v-if="dirty" class="bank-savebar" role="region" :aria-label="t('bankAdmin.settings.registration.unsaved')">
-          <span class="bank-savebar__text"><span class="bank-savebar__dot" aria-hidden="true" />{{ t('bankAdmin.settings.registration.unsaved') }}</span>
-          <t-button variant="text" :disabled="saving" @click="reset">{{ t('bankAdmin.common.cancel') }}</t-button>
-          <t-button theme="primary" :loading="saving" @click="save">{{ t('bankAdmin.common.saveChanges') }}</t-button>
-        </div>
-      </Transition>
+    </div>
+    <div v-if="original && dirty" class="bank-savebar" role="region" :aria-label="t('bankAdmin.settings.registration.unsaved')">
+        <span class="bank-savebar__text"><span class="bank-savebar__dot" aria-hidden="true" />{{ t('bankAdmin.settings.registration.unsaved') }}</span>
+        <t-button variant="text" :disabled="saving" @click="reset">{{ t('bankAdmin.common.cancel') }}</t-button>
+        <t-button theme="primary" :loading="saving" @click="save">{{ t('bankAdmin.common.saveChanges') }}</t-button>
     </div>
   </section>
 </template>
 
 <style scoped src="./bankSettings.css"></style>
 <style scoped>
-.reg-body{position:relative}
+.settings-registration {
+  display: grid;
+  height: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.reg-body {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 2px var(--app-space-3);
+  scroll-padding-block: var(--app-space-3);
+}
+.reg-body .bank-group-title:not(:first-of-type) { margin-top: var(--app-space-5); }
+.reg-body .bank-row { padding-block: var(--app-space-2); }
 .reg-select-wide{width:280px}
 /* Selects and segmented controls share one 280px column so their right and left edges line up. */
-.reg-seg{display:flex;width:280px;max-width:100%;border-radius:var(--app-radius-pill);background:var(--app-hover)}
-.reg-seg :deep(.t-radio-group__bg-block){border-radius:var(--app-radius-pill);background:var(--app-surface);box-shadow:var(--app-elev-1)}
-.reg-seg :deep(.t-radio-button){flex:1;justify-content:center;border-radius:var(--app-radius-pill)}
+.reg-seg{display:flex;width:280px;max-width:100%;border-radius:var(--app-radius-md);background:var(--app-sidebar)}
+.reg-seg :deep(.t-radio-group__bg-block){border-radius:var(--app-radius-md);background:var(--app-surface)}
+.reg-seg :deep(.t-radio-button){flex:1;justify-content:center;border-radius:var(--app-radius-md)}
 .reg-seg :deep(.t-radio-button.t-is-checked){color:var(--app-ink);font-weight:500}
-.bank-savebar{position:sticky;bottom:var(--app-space-4);z-index:2;display:flex;align-items:center;gap:var(--app-space-2);margin:var(--app-space-6) 0 0 auto;width:fit-content;max-width:100%;box-sizing:border-box;padding:var(--app-space-2) var(--app-space-2) var(--app-space-2) var(--app-space-4);border:1px solid var(--app-line);border-radius:var(--app-radius-xl);background:var(--app-surface);box-shadow:var(--app-elev-3)}
-.bank-savebar__text{display:inline-flex;align-items:center;gap:var(--app-space-2);margin-right:var(--app-space-4);color:var(--app-ink-2);font-size:var(--app-text-md);white-space:nowrap}
-.bank-savebar__dot{width:6px;height:6px;border-radius:var(--app-radius-pill);background:var(--app-status-pending)}
-.bank-savebar-enter-active{transition:opacity var(--app-motion-base) var(--app-ease-out),transform var(--app-motion-base) var(--app-ease-spring)}
-.bank-savebar-leave-active{transition:opacity var(--app-motion-fast) var(--app-ease-out),transform var(--app-motion-fast) var(--app-ease-out)}
-.bank-savebar-enter-from,.bank-savebar-leave-to{opacity:0;transform:translateY(12px)}
-@container bank-settings (max-width:660px){
-  .reg-select-wide,.reg-seg{width:100%}
-  .bank-savebar{width:auto;margin-left:0;bottom:var(--app-space-3)}
-  .bank-savebar__text{flex:1;margin-right:0}
+.bank-savebar {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  min-height: 64px;
+  padding-block: var(--app-space-2);
+  border-top: 1px solid var(--app-line);
 }
+.bank-savebar__text {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  margin-right: auto;
+  color: var(--app-ink-2);
+  font-size: var(--app-text-md);
+}
+.bank-savebar__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--app-radius-pill);
+  background: var(--app-status-pending);
+}
+@container bank-settings (max-width: 660px) {
+  .reg-select-wide, .reg-seg { width: 100%; }
+  .bank-savebar__text { flex: 1; }
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .reg-departments-link { min-width: 44px; min-height: 44px; }
+  .bank-savebar :deep(.t-button) { min-height: 44px; }
+}
+.reg-seg :deep(.t-radio-button) { min-width: 0; }
+.reg-seg :deep(.t-radio-group__bg-block) { transition: none; }
 </style>

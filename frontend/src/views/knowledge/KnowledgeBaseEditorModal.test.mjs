@@ -74,3 +74,60 @@ test('Wiki auto-generation setting defaults on, loads from the KB, and is submit
   assert.match(source, /knowledgeEditor\.wiki\.autoGenerateLabel/)
   assert.match(source, /knowledgeEditor\.wiki\.autoGenerateTip/)
 })
+
+test('basic info places name and description ahead of indexing and Wiki rules', () => {
+  const basic = source.match(/<!-- 基本信息 -->([\s\S]*?)<!-- 模型配置 -->/)?.[1]
+  assert.ok(basic)
+  const type = basic.indexOf('knowledgeEditor.basic.typeDescription')
+  const name = basic.indexOf('data-guide="kb-create-name"')
+  const description = basic.indexOf('knowledgeEditor.basic.descriptionLabel')
+  const indexing = basic.indexOf('knowledgeEditor.indexing.title')
+  assert.ok(type >= 0 && name > type && description > name && indexing > description)
+})
+
+test('locked indexing strategies render a compact read-only row with the lock reason', () => {
+  const lockedStart = source.indexOf('v-if="isIndexingLocked" class="indexing-locked-row"')
+  const unlockedStart = source.indexOf('v-else class="indexing-checks"')
+  assert.ok(lockedStart >= 0 && unlockedStart > lockedStart)
+  const lockedRow = source.slice(lockedStart, unlockedStart)
+  assert.match(lockedRow, /knowledgeEditor\.indexing\.searchTitle/)
+  assert.match(lockedRow, /knowledgeEditor\.indexing\.wikiTitle/)
+  assert.match(lockedRow, /knowledgeEditor\.indexing\.lockedTip/)
+  assert.doesNotMatch(lockedRow, /@click|t-checkbox/)
+  const rowStyle = source.match(/^\.indexing-locked-row \{([\s\S]*?)^\}/m)?.[1]
+  assert.ok(rowStyle)
+  assert.match(rowStyle, /min-height: 52px/)
+})
+
+test('Wiki long-form rules stay collapsed until 百科生成规则 is expanded', () => {
+  assert.match(source, /const wikiRulesOpen = ref\(false\)/)
+  const reset = source.match(/const resetState = \(\) => \{([\s\S]*?)\n\}/)?.[1]
+  assert.ok(reset)
+  assert.match(reset, /wikiRulesOpen\.value = false/)
+
+  const block = source.match(/class="form-item wiki-rules-block"([\s\S]*?)<!-- AI 生成的知识库描述/)?.[1]
+  assert.ok(block)
+  assert.match(block, /:aria-expanded="wikiRulesOpen"/)
+  assert.match(block, /<span>百科生成规则<\/span>/)
+  const panel = block.match(/<div v-if="wikiRulesOpen" id="wiki-generation-rules" class="wiki-rules-panel">([\s\S]*)$/)?.[1]
+  assert.ok(panel)
+  assert.match(panel, /v-model="formData\.wikiConfig\.contentInstructions"/)
+  assert.match(panel, /v-model="formData\.wikiConfig\.extractionInstructions"/)
+  assert.match(panel, /:maxlength="4000"/)
+})
+
+test('image and audio off states keep one compact switch row within bounded content width', () => {
+  const multimodal = source.match(/<!-- 多模态配置 -->([\s\S]*?)<!-- 音频处理（ASR）设置 -->/)?.[1]
+  const asr = source.match(/<!-- 音频处理（ASR）设置 -->([\s\S]*?)<!-- 知识图谱 -->/)?.[1]
+  assert.ok(multimodal && asr)
+  assert.match(multimodal, /<div v-if="formData\.multimodalConfig\.enabled" class="section-header">/)
+  assert.match(multimodal, /'setting-row--compact': !formData\.multimodalConfig\.enabled/)
+  assert.match(multimodal, /knowledgeEditor\.multimodal\.description/)
+  assert.match(asr, /<div v-if="formData\.asrConfig\.enabled" class="section-header">/)
+  assert.match(asr, /'setting-row--compact': !formData\.asrConfig\.enabled/)
+  assert.match(asr, /knowledgeEditor\.asr\.desc/)
+
+  const sectionStyle = source.match(/\.section \{([\s\S]*?)\n\}/)?.[1]
+  assert.ok(sectionStyle)
+  assert.match(sectionStyle, /max-width: 760px/)
+})

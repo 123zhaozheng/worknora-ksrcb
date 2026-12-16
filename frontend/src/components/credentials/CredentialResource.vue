@@ -54,7 +54,7 @@
           :title="pendingRemove[field.key] ? '' : t('credential.configured')"
         >
           <template v-if="pendingRemove[field.key]">
-            <t-icon name="error-circle-filled" class="status-icon warn" />
+            <KxzIcon name="error-circle-filled" class="status-icon warn" />
             <span class="credential-faux-text danger">{{ t('credential.confirmRemovePrompt') }}</span>
             <div class="credential-actions">
               <t-button size="small" variant="text" @click="cancelPendingRemove(field.key)">
@@ -68,7 +68,7 @@
             </div>
           </template>
           <template v-else>
-            <t-icon name="check-circle-filled" class="status-icon success" />
+            <KxzIcon name="check-circle-filled" class="status-icon success" />
             <span class="credential-faux-text">{{ t('credential.configured') }}</span>
             <div class="credential-actions">
               <t-button size="small" variant="text" @click="enterEdit(field.key)">
@@ -98,11 +98,11 @@
             of asking them to glance at a global toast somewhere else.
           -->
           <template v-if="inlineToast[field.key]?.kind === 'removed'">
-            <t-icon name="check-circle-filled" class="status-icon success" />
+            <KxzIcon name="check-circle-filled" class="status-icon success" />
             <span class="credential-faux-text">{{ t('credential.removedToast') }}</span>
           </template>
           <template v-else>
-            <t-icon name="lock-on" class="status-icon muted" />
+            <KxzIcon name="lock-on" class="status-icon muted" />
             <span class="credential-faux-text muted">{{ t('credential.unconfigured') }}</span>
             <div class="credential-actions">
               <t-button size="small" variant="text" theme="primary" @click.stop="enterEdit(field.key)">
@@ -119,7 +119,7 @@
           <t-input v-model="drafts[field.key]" type="password"
             :placeholder="field.placeholder ?? t('credential.inputPlaceholder')" :autocomplete="'new-password'"
             class="credential-edit-input" @enter="onSave(field)">
-            <template #prefix-icon><t-icon name="lock-on" /></template>
+            <template #prefix-icon><KxzIcon name="lock-on" /></template>
           </t-input>
           <div class="credential-edit-actions">
             <t-button size="small" variant="text" @click="cancelEdit(field.key)">

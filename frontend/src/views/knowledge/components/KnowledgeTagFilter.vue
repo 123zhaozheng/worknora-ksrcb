@@ -67,7 +67,7 @@ const manage = () => {
           <t-input v-model.trim="search" size="small"
             :placeholder="$t('knowledgeBase.tagSearchPlaceholder')" clearable>
             <template #prefix-icon>
-              <t-icon name="search" size="14px" />
+              <KxzIcon name="search" size="14px" />
             </template>
           </t-input>
         </div>
@@ -121,7 +121,7 @@ const manage = () => {
         @mouseenter="hovered = true"
         @mouseleave="hovered = false">
         <span class="doc-tag-filter-trigger__prefix" aria-hidden="true">
-          <t-icon name="discount" size="16px" />
+          <KxzIcon name="discount" size="16px" />
         </span>
         <span class="doc-tag-filter-trigger__label">{{ label }}</span>
         <span class="doc-tag-filter-trigger__suffix">
@@ -132,9 +132,9 @@ const manage = () => {
             @click.stop="clear"
             @mousedown.stop
           >
-            <t-icon name="close-circle-filled" class="t-input__suffix-clear" />
+            <KxzIcon name="close-circle-filled" class="t-input__suffix-clear" />
           </span>
-          <t-icon
+          <KxzIcon
             v-else
             name="chevron-down"
             size="16px"
@@ -306,9 +306,9 @@ const manage = () => {
 }
 
 .tag-filter-chip.active {
-  border-color: color-mix(in srgb, var(--td-brand-color) 35%, var(--td-component-stroke));
+  border-color: var(--app-line-strong);
   color: var(--td-brand-color);
-  background-color: color-mix(in srgb, var(--td-brand-color) 6%, transparent);
+  background-color: var(--app-selected);
 }
 
 .tag-filter-chip__label {
@@ -404,16 +404,17 @@ const manage = () => {
   color: var(--td-text-color-primary);
 }
 .tag-filter-panel--documents .tag-filter-chip:focus-visible {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--td-component-stroke) 60%, transparent);
+  outline: 2px solid var(--app-focus-border);
+  outline-offset: 2px;
 }
 .tag-filter-panel--documents .tag-filter-chip.active {
   font-weight: 500;
 }
 .tag-filter-panel--documents .tag-filter-chip.active .tag-filter-chip__count {
-  color: color-mix(in srgb, var(--td-brand-color) 72%, var(--td-text-color-secondary));
+  color: var(--app-ink);
 }
 .tag-filter-panel--documents .tag-filter-chip.active:hover {
-  background-color: color-mix(in srgb, var(--td-brand-color) 10%, transparent);
+  background-color: var(--app-selected);
 }
 .tag-filter-panel--documents .tag-filter-chip__label {
   min-width: 0;

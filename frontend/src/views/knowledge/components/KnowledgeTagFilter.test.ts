@@ -82,7 +82,7 @@ function fixture(variant: 'documents' | 'faq') {
       value: props.modelValue, onInput: (value: string) => emit('update:modelValue', value),
     }),
   }))
-  for (const [name, type] of [['t-button', 'button'], ['t-icon', 'icon'], ['t-skeleton', 'skeleton']]) {
+  for (const [name, type] of [['t-button', 'button'], ['KxzIcon', 'icon'], ['t-skeleton', 'skeleton']]) {
     app.component(name!, vue.defineComponent({ setup: (_props, { slots }) => () => vue.h(type!, {}, slots.default?.()) }))
   }
   app.mount(root)

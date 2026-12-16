@@ -85,7 +85,7 @@ export const SANS_STACKS: Record<FontKey, string> = {
 
 export const MONO_STACKS: Record<MonoFontKey, string> = {
   system:
-    'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace',
+    'var(--app-system-mono-font-family)',
   // Mac
   menlo: 'Menlo, Monaco, Consolas, "Courier New", monospace',
   monaco: 'Monaco, Menlo, Consolas, "Courier New", monospace',

@@ -12,7 +12,7 @@
       class="debug-trigger"
       @click="open = true"
     >
-      <template #icon><play-circle-icon /></template>
+      <template #icon><KxzIcon name="play-circle" /></template>
       {{ $t('knowledgeEditor.chunking.debug.toggle') }}
     </t-button>
 
@@ -62,7 +62,7 @@
               :disabled="!sample || sample.length === 0"
               @click.prevent.stop="runPreview"
             >
-              <template #icon><play-circle-icon /></template>
+              <template #icon><KxzIcon name="play-circle" /></template>
               {{ $t('knowledgeEditor.chunking.debug.runButton') }}
             </t-button>
           </div>
@@ -77,7 +77,7 @@
 
         <!-- Error block: prominent so it can't be missed when an API call fails. -->
         <div v-else-if="error" class="debug-error">
-          <error-circle-icon class="error-icon" />
+          <KxzIcon name="error-circle" class="error-icon" />
           <div>
             <strong>{{ $t('knowledgeEditor.chunking.debug.errorPrefix') }}</strong>
             <span>{{ error }}</span>
@@ -196,7 +196,7 @@
                 <span v-if="c.context_header" class="chunk-context-pill" :title="c.context_header">
                   {{ c.context_header }}
                 </span>
-                <chevron-down-icon class="chunk-toggle" :class="{ open: expandedChunks.has(c.seq) }" />
+                <KxzIcon name="chevron-down" class="chunk-toggle" :class="{ open: expandedChunks.has(c.seq) }" />
               </button>
               <div class="chunk-body" :class="{ collapsed: !expandedChunks.has(c.seq) }">
                 <pre class="chunk-text">{{ c.content }}</pre>
@@ -213,11 +213,6 @@
 import { ref, computed, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
-import {
-  ChevronDownIcon,
-  PlayCircleIcon,
-  ErrorCircleIcon,
-} from 'tdesign-icons-vue-next'
 import { previewChunking } from '@/api/chunker'
 import type { PreviewChunkingRequest, PreviewChunkingResponse, StrategyTier } from '@/types/chunker'
 import AssistantActionButton from '@/components/assistant/AssistantActionButton.vue'

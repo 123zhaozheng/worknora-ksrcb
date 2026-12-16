@@ -26,7 +26,7 @@
       >
         <div class="setting-info">
           <label class="group-label">
-            <t-icon v-if="!embedded" :name="group.icon" class="group-icon" />
+            <KxzIcon v-if="!embedded" :name="group.icon" class="group-icon" />
             {{ group.label }}
           </label>
           <div class="ext-tags">

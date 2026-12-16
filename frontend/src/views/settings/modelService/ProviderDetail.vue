@@ -45,6 +45,7 @@ const props = withDefaults(defineProps<{
   modelId?: string
   draft: Draft
   dirty?: boolean
+  defaultsDirty?: boolean
   saving?: boolean
   loading?: boolean
   deleting?: boolean
@@ -57,6 +58,7 @@ const props = withDefaults(defineProps<{
   checkConnection: (signal: AbortSignal) => Promise<CheckOutcome>
 }>(), {
   dirty: false,
+  defaultsDirty: false,
   saving: false,
   loading: false,
   deleting: false,
@@ -131,7 +133,6 @@ const keyStatus = computed(() => {
     : t('bankAdmin.modelService.providerDetail.keyConfigured')
 })
 const headerMeta = computed(() => [
-  scopeLabel.value,
   t('bankAdmin.modelService.common.modelCount', { count: totalModelCount.value }),
   props.connection.last_fetch_at
     ? t('bankAdmin.modelService.providerDetail.lastFetch', {
@@ -304,6 +305,9 @@ function cancelKeyEditor() {
   keyMode.value = 'all'
   confirmTargets.value = null
 }
+
+// Expose only editor flags, never the value of the password field.
+defineExpose({ keyEditing, keyBusy, cancelKeyEditor })
 
 async function submitKey() {
   if (props.dirty) {
@@ -484,15 +488,20 @@ onBeforeUnmount(() => {
       <div class="detail-identity">
         <BankModelIcon :provider="connection.provider" :size="28" />
         <div class="detail-identity__text">
-          <h3>{{ connection.display_name.trim() || connection.provider }}</h3>
-          <p>{{ headerMeta }}</p>
+          <div class="detail-identity__title">
+            <h3>{{ connection.display_name.trim() || connection.provider }}</h3>
+            <span class="detail-scope">{{ scopeLabel }}</span>
+            <span class="detail-meta">{{ headerMeta }}</span>
+          </div>
         </div>
       </div>
       <div class="detail-toggle">
         <span>{{ connection.enabled
           ? $t('bankAdmin.modelService.providerDetail.enabled')
           : $t('bankAdmin.modelService.providerDetail.disabled') }}</span>
-        <t-switch :value="connection.enabled" :loading="saving" :disabled="!isEditable || saving || loading"
+        <t-switch role="switch" :aria-checked="connection.enabled"
+                :aria-disabled="!isEditable || !!saving || !!loading" :tabindex="!isEditable || !!saving || !!loading ? -1 : 0"
+                :value="connection.enabled" :loading="saving" :disabled="!isEditable || saving || loading"
           :aria-label="toggleLabel(connection.display_name || connection.provider, connection.enabled)"
           @change="toggleEnabled" />
       </div>
@@ -512,32 +521,38 @@ onBeforeUnmount(() => {
           {{ $t('bankAdmin.modelService.providerDetail.nameInvalid') }}
         </small>
       </label>
-      <label class="field">
+      <div v-if="addressInputDisabled" class="field">
+        <span>{{ $t('bankAdmin.modelService.common.apiBaseUrl') }}</span>
+        <div class="notice notice--lock">
+          <KxzIcon name="lock-on" size="16px" aria-hidden="true" />
+          <div>
+            <strong>{{ draft.base_url || '—' }}</strong>
+            <p v-if="addressLockedByUsage">{{ $t('bankAdmin.modelService.providerDetail.addressVectorLock') }}</p>
+            <p v-else-if="addressLockedByKey && isEditable">
+              {{ $t('bankAdmin.modelService.providerDetail.addressKeyLock') }}
+              <button type="button" class="inline-action" :disabled="dirty || keyEditing || saving || keyBusy" @click="createNewConnection">
+                {{ $t('bankAdmin.modelService.providerDetail.newConnection') }}
+              </button>
+            </p>
+          </div>
+        </div>
+      </div>
+      <label v-else class="field">
         <span>{{ $t('bankAdmin.modelService.common.apiBaseUrl') }}</span>
         <input v-model="draft.base_url" type="url" inputmode="url" spellcheck="false" autocomplete="off"
-          :placeholder="$t('bankAdmin.modelService.common.baseUrlPlaceholder')"
-          :disabled="fieldsDisabled || addressInputDisabled" />
-        <small class="field-hint">
+          :placeholder="$t('bankAdmin.modelService.common.baseUrlPlaceholder')" :disabled="fieldsDisabled" />
+        <small v-if="previewUrl" class="field-hint">
           {{ $t('bankAdmin.modelService.common.willRequest', { url: previewUrl }) }}
         </small>
         <small v-if="!baseValid" class="field-error">
           {{ $t('bankAdmin.modelService.common.baseRequired') }}
         </small>
       </label>
-      <p v-if="addressLockedByUsage" class="notice notice--lock">
-        {{ $t('bankAdmin.modelService.providerDetail.addressVectorLock') }}
-      </p>
-      <p v-else-if="addressLockedByKey && isEditable" class="notice notice--lock">
-        {{ $t('bankAdmin.modelService.providerDetail.addressKeyLock') }}
-        <button type="button" class="inline-action" @click="createNewConnection">
-          {{ $t('bankAdmin.modelService.providerDetail.newConnection') }}
-        </button>
-      </p>
       <div v-if="dirty" class="form-actions">
         <t-button theme="default" variant="text" :disabled="saving" @click="emit('reset')">
           {{ $t('bankAdmin.modelService.common.undo') }}
         </t-button>
-        <t-button theme="primary" type="submit" :loading="saving" :disabled="!canSave">
+        <t-button :theme="defaultsDirty ? 'default' : 'primary'" type="submit" :loading="saving" :disabled="!canSave">
           {{ $t('bankAdmin.modelService.providerDetail.save') }}
         </t-button>
       </div>
@@ -608,7 +623,7 @@ onBeforeUnmount(() => {
             :placeholder="$t('bankAdmin.modelService.providerDetail.keyPlaceholder')"
             :aria-label="$t('bankAdmin.modelService.providerDetail.keyPlaceholder')"
             :disabled="keyBusy" @input="onKeyInput" />
-          <t-button type="submit" theme="primary" :loading="keyBusy" :disabled="!keyEntered || keyBusy || saving || loading">
+          <t-button type="submit" :theme="defaultsDirty ? 'default' : 'primary'" :loading="keyBusy" :disabled="!keyEntered || keyBusy || saving || loading">
             {{ keySubmitLabel }}
           </t-button>
           <t-button theme="default" variant="text" :disabled="keyBusy" @click="cancelKeyEditor">
@@ -678,7 +693,7 @@ onBeforeUnmount(() => {
 
     <section class="connection-models" :aria-label="$t('bankAdmin.modelService.providerDetail.modelsLabel')">
       <ProviderModelList :key="connection.id" :connection="connection" :model-id="modelId"
-        :disabled="modelsDisabled" @refresh="handleModelsRefresh" />
+        :disabled="modelsDisabled" :secondary-action="defaultsDirty || dirty || keyEditing" @refresh="handleModelsRefresh" />
     </section>
 
     <footer v-if="isEditable && connection.scope === 'workspace'" class="danger-zone">
@@ -704,7 +719,10 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .provider-detail {
+  container: provider-detail / inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
   gap: var(--app-space-4);
   box-sizing: border-box;
   width: 100%;
@@ -713,8 +731,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
   padding: var(--app-space-4);
   border: 1px solid var(--app-line);
-  border-radius: var(--app-radius-xl);
-  background: var(--app-bg);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-surface);
   color: var(--app-ink);
   font-size: var(--app-text-base);
 }
@@ -752,16 +770,23 @@ onBeforeUnmount(() => {
 .detail-identity h3 {
   margin: 0;
   overflow-wrap: anywhere;
-  font-family: var(--app-font-serif);
   font-size: var(--app-text-lg);
   font-weight: 600;
 }
 
-.detail-identity p {
-  margin: 2px 0 0;
+.detail-identity__title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--app-space-2); }
+.detail-meta {
   color: var(--app-ink-2);
   font-size: var(--app-text-sm);
-  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.detail-scope {
+  padding: 2px var(--app-space-2);
+  border-radius: var(--app-radius-pill);
+  background: var(--app-sidebar);
+  color: var(--app-ink-2);
+  font-size: var(--app-text-xs);
 }
 
 .detail-toggle {
@@ -771,7 +796,7 @@ onBeforeUnmount(() => {
 }
 
 .detail-bank-note {
-  margin: -4px 0 0;
+  margin: -8px 0 0;
 }
 
 .detail-form,
@@ -809,7 +834,7 @@ onBeforeUnmount(() => {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
-  min-height: 36px;
+  min-height: 32px;
   padding: 0 var(--app-space-3);
   border: 1px solid var(--app-line-strong);
   border-radius: var(--app-radius-md);
@@ -827,7 +852,7 @@ onBeforeUnmount(() => {
 .field input:focus-visible,
 .key-form input:focus-visible,
 .inline-action:focus-visible {
-  outline: 2px solid var(--app-ink);
+  outline: 2px solid var(--app-focus-border);
   outline-offset: 2px;
 }
 
@@ -871,9 +896,15 @@ onBeforeUnmount(() => {
 }
 
 .notice--lock {
-  border-color: var(--app-line-strong);
-  color: var(--app-ink);
+  display: flex;
+  gap: var(--app-space-2);
+  align-items: flex-start;
+  background: var(--app-sidebar);
+  color: var(--app-ink-2);
 }
+.notice--lock .t-icon { flex: none; margin-top: 2px; }
+.notice--lock strong { color: var(--app-ink); font-weight: 500; }
+.notice--lock div { min-width: 0; }
 
 .notice--error {
   border-color: var(--app-line-strong);
@@ -889,16 +920,7 @@ onBeforeUnmount(() => {
   border-color: var(--app-line-strong);
 }
 
-@supports (color: color-mix(in srgb, red, blue)) {
-  .notice--error,
-  .notice.is-bad {
-    border-color: color-mix(in srgb, var(--app-status-danger) 35%, var(--app-line));
-  }
 
-  .notice.is-ok {
-    border-color: color-mix(in srgb, var(--app-status-ok) 35%, var(--app-line));
-  }
-}
 
 .notice p {
   margin: 0;
@@ -1112,11 +1134,30 @@ onBeforeUnmount(() => {
   color: var(--app-status-danger);
 }
 
-@container (max-width: 560px) {
+@media (min-width: 1060px) and (min-height: 690px) {
   .provider-detail {
-    padding: var(--app-space-3);
+    height: 100%;
+    overflow-y: auto;
+    padding-top: 0;
+    overscroll-behavior: contain;
+    scroll-padding-block-start: 72px;
   }
-
+  .detail-head {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--app-surface);
+    border-bottom: 1px solid var(--app-line);
+    min-height: 52px;
+    padding-block: var(--app-space-1);
+    box-sizing: border-box;
+  }
+}
+@media (max-width: 720px) {
+  .provider-detail { padding: var(--app-space-3); }
+}
+@container provider-detail (max-width: 560px) {
+  .detail-meta { flex-basis: 100%; }
   .result-list li {
     flex-direction: column;
     gap: var(--app-space-1);
@@ -1140,5 +1181,9 @@ onBeforeUnmount(() => {
   .key-form input {
     min-height: 44px;
   }
+}
+
+.detail-toggle :deep(.t-switch.t-is-checked) {
+  background-color: var(--app-ink);
 }
 </style>

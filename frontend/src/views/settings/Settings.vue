@@ -1,23 +1,27 @@
 <template>
-  <SettingsModalShell :visible="visible" :model-value="section" title="设置" @close="shell.requestClose">
+  <SettingsModalShell :visible="visible" :model-value="section" title="设置" :overlay-class="shellClass" manage-focus
+    focus-return-fallback="button[data-guide='user-menu'], button.platform-nav-trigger" @close="shell.requestClose">
     <template #nav>
       <template v-for="(item,index) in items" :key="item.key">
         <div v-if="index===0 || items[index-1].group!==item.group" class="nav-group-title">{{ t(BANK_GROUP_LABEL[item.group]) }}</div>
         <button type="button" class="bank-nav" :data-section="item.key"
           :aria-current="section===item.key?'page':undefined" @click="requestSection(item.key)">
-          <t-icon :name="item.icon" size="16px" aria-hidden="true"/><span class="bank-nav__label">{{ t(item.labelKey) }}</span>
+          <KxzIcon :name="item.icon" :active="section === item.key" size="16px"/><span class="bank-nav__label">{{ t(item.labelKey) }}</span>
         </button>
       </template>
     </template>
     <div v-if="checking" class="bank-panel" role="status">正在加载…</div>
-    <div v-else class="bank-panel app-enter" :key="auth.currentUserId + ':' + auth.effectiveTenantId + ':' + section">
+    <div v-else class="bank-panel" @keydown="onSwitchKey" :class="{
+        'bank-panel--registration': section === 'bank-registration',
+        'bank-panel--models': section === 'models',
+      }" :key="auth.currentUserId + ':' + auth.effectiveTenantId + ':' + section">
       <UserProfile v-if="section==='userprofile'" />
       <template v-else-if="isAdmin">
         <RegistrationSettings v-if="section==='bank-registration'" ref="editable" />
         <DepartmentSettings v-else-if="section==='bank-departments'" />
         <MemberSettings v-else-if="section==='bank-members'" />
         <GovernanceSettings v-else-if="section==='bank-governance'" />
-        <ModelSettings v-else-if="section==='models'" />
+        <ModelSettings v-else-if="section==='models'" ref="editable" />
         <RetrievalSettings v-else-if="section==='retrieval'" ref="editable" @models="requestSection('models')" />
         <ParserEngineSettings v-else-if="section==='parser'" />
         <SystemAuditLog v-else-if="section==='system-audit-log'" />
@@ -26,6 +30,7 @@
   </SettingsModalShell>
 </template>
 <script setup lang="ts">
+import KxzIcon from '@/components/KxzIcon.vue'
 import { computed, onUnmounted, ref, watch, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -61,9 +66,28 @@ watch([visible,()=>auth.currentUserId,()=>auth.effectiveTenantId,()=>auth.isSyst
   finally { if(turn===epoch) checking.value=false }
 },{immediate:true,flush:'sync'})
 const local=ref<unknown>('userprofile')
-const editable = ref<InstanceType<typeof RegistrationSettings> | InstanceType<typeof RetrievalSettings>>()
+const editable = ref<InstanceType<typeof RegistrationSettings> | InstanceType<typeof RetrievalSettings> | InstanceType<typeof ModelSettings>>()
 const items=computed(()=>bankSections(isAdmin.value))
 const section=computed(()=>bankSection(route.path==='/platform/settings'?route.query.section:local.value,isAdmin.value))
+const shellClass = computed(() => {
+  if (!checking.value && items.value.length === 1) return 'bank-settings-overlay bank-settings-single'
+  if (!checking.value && ['userprofile', 'bank-departments', 'bank-members'].includes(section.value)) {
+    return 'bank-settings-overlay bank-settings-compact'
+  }
+  if (section.value === 'models' || section.value === 'system-audit-log') {
+    return 'bank-settings-overlay bank-settings-wide'
+  }
+  return 'bank-settings-overlay'
+})
+// The bundled TDesign switch renders a div. Forward keyboard activation
+// to that same element so its existing disabled/loading checks still apply.
+function onSwitchKey(event: KeyboardEvent) {
+  if (event.defaultPrevented || ![' ', 'Enter'].includes(event.key)) return
+  const target = event.target
+  if (!(target instanceof HTMLElement) || !target.matches('.t-switch[role="switch"]')) return
+  event.preventDefault()
+  if (!event.repeat && target.getAttribute('aria-disabled') !== 'true') target.click()
+}
 function select(key:unknown) {
   // MCP 只有一个入口：旧的「连接授权」书签转到连接器。
   if(key==='integration-mcpserver'){ ui.closeSettings(); void router.replace('/platform/connectors'); return }
@@ -90,6 +114,11 @@ const removeGuard = router.beforeEach((to, from) => {
   return editable.value.confirmLeave()
 })
 onUnmounted(removeGuard)
+// UserMenu also sets the overlay flag. Do not leave it covering the previous
+// page after Back, and do not clear it on an aborted navigation.
+watch(() => route.path, (path, previous) => {
+  if (previous === '/platform/settings' && path !== previous && ui.showSettingsModal) ui.closeSettings()
+}, { flush: 'sync' })
 function shortcut(event:Event) { if(visible.value) void requestSection((event as CustomEvent).detail?.section) }
 onMounted(()=>window.addEventListener('settings-nav',shortcut))
 onUnmounted(()=>{++epoch;window.removeEventListener('settings-nav',shortcut)})
@@ -119,4 +148,47 @@ const shell=useModalShell({visible:()=>visible.value && !editable.value?.saving,
 .bank-panel>section>:deep(h2),.bank-panel>section>h2{margin:0 0 var(--app-space-1);font-size:var(--app-page-title);font-weight:600;line-height:1.3;color:var(--app-ink)}
 .bank-panel>section>p{margin:0 0 var(--app-space-6);color:var(--app-ink-2);line-height:22px}
 @media (max-width:720px){.bank-panel{padding:var(--app-space-5) var(--app-space-4) var(--app-space-8)}.bank-nav{flex:none;width:auto;min-height:44px;white-space:nowrap;margin-bottom:0}}
+
+.bank-nav {
+  min-height: 36px;
+  border: 1px solid transparent;
+  margin-bottom: 2px;
+  color: var(--app-ink-2);
+  transition: none;
+}
+.bank-nav .t-icon { color: var(--app-ink-2); transition: none; }
+.bank-nav[aria-current] {
+  background: var(--app-surface);
+  border-color: var(--app-line);
+  font-weight: 500;
+}
+.bank-nav:focus-visible { outline-color: var(--app-focus-border); }
+.bank-panel :deep(.t-switch[role="switch"]:focus-visible) {
+  outline: 2px solid var(--app-focus-border);
+  outline-offset: 2px;
+}
+.bank-panel {
+  max-width: 840px;
+  padding: var(--app-space-6) 56px var(--app-space-6) var(--app-space-6);
+}
+.bank-settings-wide .bank-panel { max-width: none; }
+.bank-panel--registration {
+  flex: 1;
+  min-height: 0;
+  padding-bottom: 0;
+}
+@media (min-width: 1060px) and (min-height: 690px) {
+  .bank-panel--models {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
+}
+@media (max-width: 720px) {
+  .bank-panel { padding: 20px 16px 24px; }
+  .bank-nav { width: 100%; min-height: 44px; padding-inline: 8px; }
+  .bank-panel--registration { padding-bottom: 0; }
+  .bank-settings-single .bank-panel { padding-top: var(--app-space-4); }
+}
 </style>

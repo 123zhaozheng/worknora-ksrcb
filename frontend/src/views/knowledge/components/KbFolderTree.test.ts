@@ -120,7 +120,7 @@ async function renderTree(props: Record<string, unknown>): Promise<string> {
   app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN } }))
   // The TDesign widgets are registered globally by the app; empty shells keep
   // the rendered row markup readable here.
-  for (const name of ['t-icon', 't-tooltip', 't-popup', 't-skeleton']) {
+  for (const name of ['KxzIcon', 't-tooltip', 't-popup', 't-skeleton']) {
     app.component(name, defineComponent({ setup: (_, { slots }) => () => h('span', slots.default?.()) }))
   }
   return renderToString(app)

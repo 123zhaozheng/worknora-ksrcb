@@ -8,6 +8,7 @@ import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
 import { bankSpace, useBankMe, type GroupDetail, type GroupSummary } from '@/api/bankSpace'
 import AccessLevelTag from '@/components/bank/AccessLevelTag.vue'
 import AppIconButton from '@/components/AppIconButton.vue'
+import EmptyState from '@/components/EmptyState.vue'
 import MemberPicker from '@/components/bank/MemberPicker.vue'
 import { errorText, httpStatus, initials, type PickedSubject } from '@/components/bank/shareModel'
 
@@ -84,7 +85,7 @@ async function loadDetail(id: string) {
 }
 void loadGroups()
 watch(selectedId, id => void loadDetail(id), { immediate: true })
-onBeforeUnmount(() => { detailController?.abort(); flashTimers.forEach(clearTimeout) })
+onBeforeUnmount(() => detailController?.abort())
 
 function select(id: string, replace = false) {
   const target = { name: 'userGroups', params: id ? { groupId: id } : {} }
@@ -138,17 +139,19 @@ async function saveRename() {
     MessagePlugin.error(`${t('bankShare.common.saveFailed')}${errorText(e) ? `：${errorText(e)}` : ''}`)
   } finally { setBusy(`rename:${d.id}`, false) }
 }
-function confirm(body: string, run: () => Promise<void>) {
-  const dlg = DialogPlugin.confirm({
-    header: t('bankShare.common.confirm'), body, theme: 'warning', placement: 'center',
-    confirmBtn: { content: t('bankShare.common.confirm'), theme: 'danger' }, cancelBtn: t('bankShare.common.cancel'),
+function confirm(label: string, body: string, run: () => Promise<void>) {
+  const options = {
+    role: 'alertdialog', 'aria-modal': true, 'aria-label': label,
+    header: label, body, theme: 'danger' as const, placement: 'center' as const,
+    confirmBtn: { content: label, theme: 'danger' as const }, cancelBtn: t('bankShare.common.cancel'),
     onConfirm: async () => { dlg.destroy(); await run() }, onClose: () => dlg.destroy(),
-  })
+  }
+  const dlg = DialogPlugin.confirm(options)
 }
 function dissolve() {
   const d = detail.value
   if (!d) return
-  confirm(t('bankShare.groups.dissolveConfirm', { name: d.name }), async () => {
+  confirm(t('bankShare.groups.dissolve'), t('bankShare.groups.dissolveConfirm', { name: d.name }), async () => {
     setBusy('dissolve', true)
     try {
       await bankSpace.deleteGroup(d.id)
@@ -194,7 +197,6 @@ async function changeRole(m: Member, role: 'maintainer' | 'member') {
   swap(role); setBusy(m.user_id, true)
   try {
     await bankSpace.setGroupMemberRole(d.id, m.user_id, role)
-    flash(m.user_id)
     MessagePlugin.success(t('bankShare.groups.roleChanged'))
   } catch (e) {
     swap(m.role)
@@ -206,7 +208,7 @@ async function changeRole(m: Member, role: 'maintainer' | 'member') {
 function removeMember(m: Member) {
   const d = detail.value
   if (!d) return
-  confirm(t('bankShare.groups.removeMemberConfirm', { name: m.name }), async () => {
+  confirm(t('bankShare.groups.removeMember'), t('bankShare.groups.removeMemberConfirm', { name: m.name }), async () => {
     const before = d.members
     detail.value = { ...d, members: d.members.filter(x => x.user_id !== m.user_id) }
     setBusy(m.user_id, true)
@@ -232,21 +234,6 @@ const avatarTone = (name: string) => {
   for (const ch of name || '') h = (h * 31 + ch.charCodeAt(0)) >>> 0
   return `tone-${h % 4}`
 }
-// app-flash on a member row after its role was saved.
-const flashed = ref<Record<string, boolean>>({})
-const flashTimers = new Map<string, ReturnType<typeof setTimeout>>()
-function flash(id: string) {
-  const { [id]: _was, ...rest } = flashed.value
-  flashed.value = rest
-  clearTimeout(flashTimers.get(id))
-  void nextTick(() => requestAnimationFrame(() => {
-    flashed.value = { ...flashed.value, [id]: true }
-    flashTimers.set(id, setTimeout(() => {
-      const { [id]: _done, ...left } = flashed.value
-      flashed.value = left; flashTimers.delete(id)
-    }, 1000))
-  }))
-}
 const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId }, query: { tab: 'access' } })
 </script>
 
@@ -254,10 +241,10 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
   <div class="user-groups" :class="{ 'has-selection': !!selectedId }">
     <header class="user-groups__head">
       <h1 class="user-groups__title">{{ t('bankShare.groups.title') }}<span v-if="!listLoading && groups.length" class="user-groups__count">{{ groups.length }}</span></h1>
-      <t-button v-if="groups.length" theme="primary" @click="openCreate"><template #icon><t-icon name="add" /></template>{{ t('bankShare.groups.create') }}</t-button>
+      <t-button v-if="groups.length" theme="primary" @click="openCreate"><template #icon><KxzIcon name="add" /></template>{{ t('bankShare.groups.create') }}</t-button>
     </header>
 
-    <div class="user-groups__body app-enter" :class="{ 'is-empty': !groups.length && !selectedId }">
+    <div class="user-groups__body" :class="{ 'is-empty': !groups.length && !selectedId }">
       <nav class="group-list" :aria-label="t('bankShare.groups.title')">
         <div v-if="listLoading" class="group-list__items" role="status" :aria-label="t('bankShare.common.loading')">
           <div v-for="i in 3" :key="i" class="group-item group-item--skeleton"><i class="app-skeleton sk-box" /><span class="sk-lines"><i class="app-skeleton sk-line" /><i class="app-skeleton sk-line sk-line--short" /></span></div>
@@ -266,30 +253,29 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
           <p class="muted">{{ listError }}</p>
           <t-button variant="outline" size="small" @click="loadGroups">{{ t('bankShare.common.retry') }}</t-button>
         </div>
-        <div v-else-if="!groups.length" class="group-empty">
-          <span class="state-icon"><t-icon name="usergroup" size="20px" /></span>
-          <strong>{{ t('bankShare.groups.empty') }}</strong>
+        <EmptyState v-else-if="!groups.length" role="status" icon="usergroup" :title="t('bankShare.groups.empty')"
+          description="把经常一起查阅资料的同事放在一组，共享时即可选择整个组。">
           <t-button theme="primary" @click="openCreate">{{ t('bankShare.groups.create') }}</t-button>
-        </div>
-        <ul v-else class="group-list__items app-stagger">
-          <li v-for="(g, i) in groups" :key="g.id" :style="{ '--i': i }">
+        </EmptyState>
+        <ul v-else class="group-list__items">
+          <li v-for="g in groups" :key="g.id">
             <button type="button" class="group-item" :class="{ 'is-active': g.id === selectedId }" :aria-current="g.id === selectedId ? 'true' : undefined" @click="select(g.id)">
-              <span class="group-badge" aria-hidden="true"><t-icon name="usergroup" size="16px" /></span>
+              <span class="group-badge" aria-hidden="true"><KxzIcon name="usergroup" size="16px" /></span>
               <span class="group-item__text">
                 <span class="group-item__name">{{ g.name }}</span>
                 <span class="group-item__meta">{{ t('bankShare.groups.memberCount', { count: g.member_count }) }}<template v-if="g.my_role === 'member' && g.owner_name"> · {{ t('bankShare.groups.createdBy', { name: g.owner_name }) }}</template></span>
               </span>
               <span v-if="g.my_role === 'maintainer'" class="role-pill">{{ t('bankShare.groups.role.maintainer') }}</span>
-              <t-icon name="chevron-right" size="16px" class="group-item__chevron" />
+              <KxzIcon name="chevron-right" size="16px" class="group-item__chevron" />
             </button>
           </li>
         </ul>
       </nav>
 
       <main v-if="groups.length || selectedId" class="group-detail">
-        <button v-if="selectedId" type="button" class="group-detail__back" @click="select('', true)"><t-icon name="chevron-left" size="15px" />{{ t('bankShare.groups.back') }}</button>
+        <button v-if="selectedId" type="button" class="group-detail__back" @click="select('', true)"><KxzIcon name="chevron-left" size="15px" />{{ t('bankShare.groups.back') }}</button>
         <div v-if="!selectedId" class="group-detail__state">
-          <span class="state-icon"><t-icon name="usergroup" size="20px" /></span>
+          <span class="state-icon"><KxzIcon name="usergroup" size="20px" /></span>
           <p class="muted">{{ t('bankShare.groups.noneSelected') }}</p>
         </div>
         <div v-else-if="detailLoading && !detail" class="group-panel" role="status" :aria-label="t('bankShare.common.loading')">
@@ -297,16 +283,16 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
           <div v-for="i in 3" :key="i" class="sk-row"><i class="app-skeleton sk-avatar" /><i class="app-skeleton sk-line" /></div>
         </div>
         <div v-else-if="detailError" class="group-detail__state" role="alert">
-          <span class="state-icon"><t-icon name="error-circle" size="20px" /></span>
+          <span class="state-icon"><KxzIcon name="error-circle" size="20px" /></span>
           <p class="muted">{{ detailError }}</p>
           <t-button variant="outline" size="small" @click="loadDetail(selectedId)">{{ t('bankShare.common.retry') }}</t-button>
         </div>
         <template v-else-if="detail">
-          <section :key="detail.id" class="group-panel app-enter" aria-labelledby="group-detail-title">
+          <section :key="detail.id" class="group-panel" aria-labelledby="group-detail-title">
             <header class="group-head">
-              <span class="group-badge group-badge--lg" aria-hidden="true"><t-icon name="usergroup" size="20px" /></span>
+              <span class="group-badge group-badge--lg" aria-hidden="true"><KxzIcon name="usergroup" size="20px" /></span>
               <div class="group-head__text">
-                <div ref="groupTitle" class="group-title app-reveal-host" @keydown.esc="renaming && cancelRename()">
+                <div ref="groupTitle" class="group-title" @keydown.esc="renaming && cancelRename()">
                   <template v-if="renaming">
                     <t-input v-model="renameValue" autofocus :maxlength="50" class="group-title__input" :aria-label="t('bankShare.groups.rename')" @enter="saveRename" />
                     <AppIconButton icon="check" :label="t('common.save')" :disabled="!renameValue.trim()" @click="saveRename" />
@@ -314,7 +300,7 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
                   </template>
                   <template v-else>
                     <h2 id="group-detail-title" :title="detail.name" @dblclick="canMaintain && !busy[`rename:${detail.id}`] && startRename()">{{ detail.name }}</h2>
-                    <AppIconButton v-if="canMaintain" icon="edit-1" size="16px" class="app-reveal group-title__edit"
+                    <AppIconButton v-if="canMaintain" icon="edit-1" size="16px" class="group-title__edit"
                       :label="t('bankShare.groups.rename')" :disabled="busy[`rename:${detail.id}`]" @click="startRename" />
                   </template>
                 </div>
@@ -327,21 +313,25 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
             </header>
 
             <div v-if="canMaintain" class="group-add">
-              <label class="group-add__label">{{ t('bankShare.groups.addMember') }}</label>
-              <MemberPicker v-model="picked" :with-groups="false" :multiple="false" :exclude="excludeKeys" :placeholder="t('bankShare.groups.addMemberPlaceholder')" />
+              <label id="group-add-label" class="group-add__label">{{ t('bankShare.groups.addMember') }}</label>
+              <MemberPicker v-model="picked" aria-labelledby="group-add-label" :with-groups="false" :multiple="false" :exclude="excludeKeys" :placeholder="t('bankShare.groups.addMemberPlaceholder')" />
             </div>
-            <p v-else class="group-note"><t-icon name="info-circle" size="16px" />{{ t('bankShare.groups.readOnly') }}</p>
+            <p v-else class="group-note"><KxzIcon name="info-circle" size="16px" />{{ t('bankShare.groups.readOnly') }}</p>
 
-            <div class="member-table" role="table" :aria-label="t('bankShare.groups.colMember')">
+            <p v-if="memberRows.length === 1 && canMaintain" class="group-owner">
+              <KxzIcon name="user-add" size="16px" aria-hidden="true" />
+              <span>{{ memberRows[0].name }}{{ memberRows[0].department_name ? ' · ' + memberRows[0].department_name : '' }} 创建了此组，可在上方搜索并添加同事。</span>
+            </p>
+            <div v-else class="member-table" role="table" :aria-label="t('bankShare.groups.colMember')">
               <div class="member-row member-row--head" role="row">
                 <span role="columnheader">{{ t('bankShare.groups.colMember') }}</span>
                 <span role="columnheader">{{ t('bankShare.groups.colDept') }}</span>
                 <span role="columnheader">{{ t('bankShare.groups.colRole') }}</span>
-                <span role="columnheader" class="sr-only">{{ t('bankShare.groups.colActions') }}</span>
+                <span role="columnheader"><span class="sr-only">{{ t('bankShare.groups.colActions') }}</span></span>
               </div>
-              <TransitionGroup name="member" tag="div" role="rowgroup">
-                <div v-for="m in memberRows" :key="m.user_id" class="member-row app-reveal-host" role="row"
-                  :class="{ 'is-busy': busy[m.user_id], 'app-flash': flashed[m.user_id] }">
+              <div role="rowgroup">
+                <div v-for="m in memberRows" :key="m.user_id" class="member-row" role="row"
+                  :class="{ 'is-busy': busy[m.user_id] }">
                   <span class="member-row__who" role="cell">
                     <span class="subject-avatar" :class="avatarTone(m.name)" aria-hidden="true">{{ initials(m.name) }}</span>
                     <span class="member-row__name">
@@ -352,17 +342,14 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
                   <span class="member-row__dept" role="cell">{{ m.department_name || '—' }}</span>
                   <span class="member-row__role" role="cell">
                     <span v-if="m.isOwner" class="role-text">{{ t('bankShare.groups.role.owner') }}</span>
-                    <t-select v-else-if="canMaintain" :value="m.role" :options="roleOptions" size="small" borderless class="member-row__select" :disabled="busy[m.user_id]"
+                    <t-select v-else-if="canMaintain" :value="m.role" :options="roleOptions" class="member-row__select" :disabled="busy[m.user_id]"
                       :aria-label="`${m.name} ${t('bankShare.groups.colRole')}`" @change="(v: unknown) => changeRole(m, v as 'maintainer' | 'member')" />
                     <span v-else class="role-text">{{ t(`bankShare.groups.role.${m.role}`) }}</span>
                   </span>
                   <span class="member-row__actions" role="cell">
-                    <t-button v-if="canMaintain && !m.isOwner" variant="text" size="small" class="app-reveal remove-button" :disabled="busy[m.user_id]" @click="removeMember(m)">{{ t('bankShare.groups.removeMember') }}</t-button>
+                    <t-button v-if="canMaintain && !m.isOwner" variant="text" size="small" class="remove-button" :disabled="busy[m.user_id]" @click="removeMember(m)">{{ t('bankShare.groups.removeMember') }}</t-button>
                   </span>
                 </div>
-              </TransitionGroup>
-              <div v-if="memberRows.length <= 1" class="member-table__empty">
-                <t-icon name="user-add" size="16px" /><span>{{ t('bankShare.groups.membersEmpty') }}</span>
               </div>
             </div>
           </section>
@@ -373,17 +360,17 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
               <span v-if="detail.libraries.length" class="group-panel__count">{{ t('bankShare.groups.librariesCount', { count: detail.libraries.length }) }}</span>
             </header>
             <div v-if="!detail.libraries.length" class="library-empty">
-              <span class="state-icon"><t-icon name="folder" size="18px" /></span>
+              <span class="state-icon"><KxzIcon name="folder" size="18px" /></span>
               <span class="library-empty__text"><strong>{{ t('bankShare.groups.librariesEmpty') }}</strong></span>
               <RouterLink :to="{name:'spaceLibraries',params:{space:'personal'}}">前往个人知识库设置共享</RouterLink>
             </div>
-            <ul v-else class="library-list app-stagger">
-              <li v-for="(lib, i) in detail.libraries" :key="lib.kb_id" :style="{ '--i': i }">
+            <ul v-else class="library-list">
+              <li v-for="lib in detail.libraries" :key="lib.kb_id">
                 <router-link :to="kbLink(lib.kb_id)" class="library-link" :aria-label="t('bankShare.groups.openLibrary', { name: lib.name })">
-                  <span class="library-link__icon" aria-hidden="true"><t-icon name="folder" size="16px" /></span>
+                  <span class="library-link__icon" aria-hidden="true"><KxzIcon name="folder" size="16px" /></span>
                   <span class="library-link__name">{{ lib.name }}</span>
                   <AccessLevelTag :level="lib.level" />
-                  <t-icon name="chevron-right" size="16px" class="library-link__chevron" />
+                  <KxzIcon name="chevron-right" size="16px" class="library-link__chevron" />
                 </router-link>
               </li>
             </ul>
@@ -398,7 +385,7 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
       </main>
     </div>
 
-    <t-dialog attach="body" placement="center" v-model:visible="createVisible" :header="t('bankShare.groups.createTitle')" width="min(420px, 94vw)"
+    <t-dialog attach="body" placement="center" role="dialog" aria-modal="true" :aria-label="t('bankShare.groups.createTitle')" v-model:visible="createVisible" :header="t('bankShare.groups.createTitle')" width="min(400px, 94vw)"
       :close-on-overlay-click="!creating" :close-on-esc-keydown="!creating" destroy-on-close dialog-class-name="group-create-dialog"
       @opened="createField?.focus()">
       <form class="create-form" @submit.prevent="create">
@@ -410,7 +397,7 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
       </form>
       <template #footer>
         <div class="create-actions">
-          <t-button variant="text" :disabled="creating" @click="createVisible = false">{{ t('bankShare.common.cancel') }}</t-button>
+          <t-button variant="outline" :disabled="creating" @click="createVisible = false">{{ t('bankShare.common.cancel') }}</t-button>
           <t-button theme="primary" :loading="creating" @click="create">{{ t('bankShare.groups.create') }}</t-button>
         </div>
       </template>
@@ -419,101 +406,99 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
 </template>
 
 <style scoped>
-.user-groups{box-sizing:border-box;width:100%;max-width:calc(1200px + 2 * var(--app-page-pad));margin:0 auto;padding:var(--app-space-8) var(--app-page-pad) var(--app-space-10);display:flex;flex-direction:column;gap:var(--app-space-5);height:100%;overflow-y:auto}
+.user-groups{box-sizing:border-box;width:100%;max-width:calc(1200px + 2 * var(--app-page-pad));margin:0 auto;padding:24px var(--app-page-pad);display:flex;flex-direction:column;gap:16px;height:100%;min-width:0;overflow:auto}
 .user-groups__head{display:flex;align-items:center;justify-content:space-between;gap:var(--app-space-4)}
-.user-groups__title{display:flex;align-items:baseline;gap:var(--app-space-2);margin:0;font-size:var(--app-page-title);font-weight:600;color:var(--app-ink)}
-.user-groups__count{color:var(--app-ink-3);font-size:var(--app-text-lg);font-weight:400;font-variant-numeric:tabular-nums}
-.muted{margin:0;color:var(--app-ink-3);font-size:var(--app-text-sm)}
+.user-groups__title{display:flex;align-items:baseline;gap:var(--app-space-2);margin:0;font-size:var(--app-page-title);line-height:28px;font-weight:600;color:var(--app-ink)}
+.user-groups__count{color:var(--app-ink-2);font-size:var(--app-text-lg);font-weight:400;font-variant-numeric:tabular-nums}
+.muted{margin:0;color:var(--app-ink-2);font-size:var(--app-text-sm)}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .tabular{font-variant-numeric:tabular-nums}
 .user-groups__body.is-empty{grid-template-columns:minmax(0,1fr)}
-.user-groups__body{display:grid;grid-template-columns:300px minmax(0,1fr);gap:var(--app-space-5);align-items:start}
-.state-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border-radius:50%;background:var(--app-sidebar);color:var(--app-ink-2)}
+.user-groups__body{display:grid;grid-template-columns:minmax(220px,26%) minmax(0,1fr);gap:16px;align-items:start}
+.state-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:40px;height:40px;border-radius:var(--app-radius-lg);background:var(--app-sidebar);color:var(--app-ink-2)}
 
 /* list */
-.group-list{position:sticky;top:0;border-right:1px solid var(--app-line);padding-right:var(--app-space-3)}
+.group-list{position:sticky;top:0;min-width:0;max-height:100%;border:1px solid var(--app-line);border-radius:var(--app-radius-lg);background:var(--app-surface);overflow:auto}
 .group-list__state{display:flex;flex-direction:column;align-items:flex-start;gap:var(--app-space-2);padding:var(--app-space-4)}
-.group-list__items{list-style:none;margin:0;padding:var(--app-space-1);display:flex;flex-direction:column;gap:2px}
-.group-item{display:flex;align-items:center;gap:var(--app-space-3);width:100%;min-height:56px;padding:var(--app-space-2) var(--app-space-3);border:0;border-radius:var(--app-radius-md);background:none;color:var(--app-ink);font:inherit;text-align:left;cursor:pointer;transition:background-color var(--app-motion-fast) var(--app-ease-out)}
+.group-list__items{list-style:none;margin:0;padding:4px;display:flex;flex-direction:column}
+.group-list__items li+li{border-top:1px solid var(--app-line)}
+.group-item{position:relative;display:flex;align-items:center;gap:var(--app-space-3);width:100%;min-height:56px;padding:var(--app-space-2) var(--app-space-3);border:0;border-radius:var(--app-radius-md);background:none;color:var(--app-ink);font:inherit;text-align:left;cursor:pointer;transition:background-color var(--app-motion-fast) var(--app-ease-out)}
 .group-item:hover{background:var(--app-hover)}
-.group-item:focus-visible{outline:2px solid var(--app-ink);outline-offset:-2px}
-.group-item.is-active{background:var(--app-selected)}
+.group-item:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:-2px;transition:none}
+.group-item.is-active{background:var(--app-sidebar)}
+.group-item.is-active::before{content:'';position:absolute;inset:4px auto 4px 0;width:3px;border-radius:calc(var(--app-radius-xs) / 2);background:var(--app-ink)}
 .group-item.is-active .group-item__name{font-weight:600}
-.group-item.is-active .group-badge{border-color:transparent;background:transparent;color:var(--app-ink)}
+.group-item.is-active .group-badge{background:var(--app-surface);color:var(--app-ink)}
 .group-item__text{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0}
 .group-item__name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
-.group-item__meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--app-text-sm);color:var(--app-ink-3);font-variant-numeric:tabular-nums}
+.group-item__meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--app-text-sm);color:var(--app-ink-2);font-variant-numeric:tabular-nums}
 .group-item__chevron{flex:none;color:var(--app-ink-3);display:none}
-.group-badge{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;box-sizing:border-box;border:1px solid var(--app-line);border-radius:var(--app-radius-md);background:var(--app-surface);color:var(--app-ink-2);transition:background-color var(--app-motion-fast) var(--app-ease-out),color var(--app-motion-fast) var(--app-ease-out)}
+.group-badge{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;box-sizing:border-box;border:1px solid var(--app-line);border-radius:var(--app-radius-md);background:var(--app-surface);color:var(--app-ink-2);transition:background-color var(--app-motion-fast) var(--app-ease-out)}
 .group-badge--lg{width:44px;height:44px;border-radius:var(--app-radius-lg);background:var(--app-sidebar);border-color:transparent}
 .role-pill{display:inline-flex;align-items:center;flex:none;height:22px;padding:0 var(--app-space-2);border-radius:var(--app-radius-pill);border:1px solid var(--app-line);color:var(--app-ink-2);font-size:var(--app-text-xs);font-weight:500;white-space:nowrap}
 .role-text{display:inline-flex;align-items:center;min-height:28px;padding:0 var(--app-space-2);font-size:var(--app-text-sm);color:var(--app-ink-2)}
-.group-empty{display:flex;flex-direction:column;align-items:center;gap:var(--app-space-2);padding:var(--app-space-8) var(--app-space-4);text-align:center}
-.group-empty strong{font-weight:500;color:var(--app-ink)}
 
 /* detail */
-.group-detail{display:flex;flex-direction:column;gap:var(--app-space-4);min-width:0}
+.group-detail{display:flex;flex-direction:column;gap:16px;min-width:0;padding:16px;border:1px solid var(--app-line);border-radius:var(--app-radius-lg);background:var(--app-surface)}
 .group-detail__back{display:none;align-items:center;gap:2px;padding:2px 0;border:0;background:none;color:var(--app-ink-2);font:inherit;font-size:var(--app-text-sm);cursor:pointer;align-self:flex-start;min-height:44px}
-.group-detail__state{display:flex;flex-direction:column;align-items:center;gap:var(--app-space-3);padding:var(--app-space-10) var(--app-space-4);border:1px dashed var(--app-line-strong);border-radius:var(--app-radius-xl);color:var(--app-ink-3)}
-.group-panel{display:flex;flex-direction:column;gap:var(--app-space-3);padding:var(--app-space-2) 0}
+.group-detail__state{display:flex;flex-direction:column;align-items:center;gap:var(--app-space-3);padding:var(--app-space-10) var(--app-space-4);color:var(--app-ink-2)}
+.group-panel{display:flex;flex-direction:column;gap:12px;min-width:0}
 .group-panel__head{display:flex;align-items:center;justify-content:space-between;gap:var(--app-space-3)}
-.group-panel__head h3{margin:0;font-size:var(--app-text-md);font-weight:600;color:var(--app-ink)}
-.group-panel__count{font-size:var(--app-text-sm);color:var(--app-ink-3);font-variant-numeric:tabular-nums}
+.group-panel__head h3{margin:0;font-size:var(--app-text-lg);line-height:22px;font-weight:600;color:var(--app-ink)}
+.group-panel__count{font-size:var(--app-text-sm);color:var(--app-ink-2);font-variant-numeric:tabular-nums}
 .group-head{display:flex;align-items:center;gap:var(--app-space-4)}
 .group-head__text{display:flex;flex-direction:column;gap:var(--app-space-1);min-width:0;flex:1}
 .group-title{--app-icon-button:32px;display:flex;align-items:center;gap:var(--app-space-1);min-height:32px}
-.group-title h2{margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--app-text-xl);font-weight:600;color:var(--app-ink)}
+.group-title h2{margin:0;min-width:0;overflow-wrap:anywhere;font-size:var(--app-page-title);line-height:28px;font-weight:600;color:var(--app-ink)}
 .group-title__input{min-width:0;max-width:320px}
 .group-title__edit{color:var(--app-ink-3)}
-.group-head__meta{display:flex;flex-wrap:wrap;gap:var(--app-space-1) var(--app-space-2);margin:0;font-size:var(--app-text-sm);color:var(--app-ink-3)}
-.group-add{display:flex;flex-direction:column;gap:var(--app-space-2);max-width:480px}
+.group-head__meta{display:flex;flex-wrap:wrap;gap:var(--app-space-1) var(--app-space-2);margin:0;font-size:var(--app-text-sm);color:var(--app-ink-2)}
+.group-add{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:8px 12px;width:min(100%,360px)}
 .group-add__label{font-size:var(--app-text-sm);font-weight:500;color:var(--app-ink-2)}
 .group-note{display:flex;align-items:center;gap:var(--app-space-2);margin:0;padding:var(--app-space-2) var(--app-space-3);border-radius:var(--app-radius-md);background:var(--app-sidebar);color:var(--app-ink-2);font-size:var(--app-text-sm)}
 
 .member-table{container:group-members / inline-size;display:flex;flex-direction:column}
-.member-row{display:grid;grid-template-columns:minmax(160px,1.5fr) minmax(100px,1fr) 128px 64px;align-items:center;gap:var(--app-space-3);min-height:var(--app-row-h);padding:0 var(--app-space-2);margin:0 calc(-1 * var(--app-space-2));border-bottom:1px solid var(--app-line);border-radius:var(--app-radius-md);transition:background-color var(--app-motion-fast) var(--app-ease-out),opacity var(--app-motion-fast) var(--app-ease-out)}
+.member-row{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr) 108px 52px;align-items:center;gap:var(--app-space-3);min-height:40px;padding:4px 8px;box-sizing:border-box;border-bottom:1px solid var(--app-line);transition:background-color var(--app-motion-fast) ease-out}
 .member-row:not(.member-row--head):hover{background:var(--app-hover)}
 .member-row:not(.member-row--head):last-child{border-bottom:0}
-.member-row--head{min-height:32px;border-radius:0;color:var(--app-ink-3);font-size:var(--app-text-xs);font-weight:500}
+.member-row--head{min-height:36px;border-radius:var(--app-radius-sm) var(--app-radius-sm) 0 0;background:var(--app-sidebar);color:var(--app-ink-2);font-size:var(--app-text-sm);font-weight:500}
 .member-row.is-busy{opacity:.65}
 .member-row__who{display:flex;align-items:center;gap:var(--app-space-3);min-width:0}
 .member-row__name{display:flex;flex-direction:column;min-width:0}
 .member-row__name strong{display:flex;align-items:center;gap:var(--app-space-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:var(--app-ink)}
 .member-row__name strong span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.member-row__name em{font-style:normal;font-size:var(--app-text-xs);font-weight:500;color:var(--app-ink-3);padding:0 6px;border-radius:var(--app-radius-pill);background:var(--app-sidebar)}
-.member-row__dept-narrow{display:none;font-size:var(--app-text-sm);color:var(--app-ink-3)}
-.member-row__dept{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--app-text-sm);color:var(--app-ink-2)}
-.member-row__select{width:116px}
+.member-row__name em{font-style:normal;font-size:var(--app-text-xs);font-weight:500;color:var(--app-ink-2);padding:0 6px;border-radius:var(--app-radius-pill);background:var(--app-sidebar)}
+.member-row__dept-narrow{display:none;font-size:var(--app-text-sm);color:var(--app-ink-2)}
+.member-row__dept{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--app-text-sm);color:var(--app-ink-2)}
+.member-row__select{width:100%;min-width:0}
 .member-row__actions{display:flex;justify-content:flex-end}
-.remove-button{color:var(--app-ink-3)}
+.remove-button{color:var(--app-ink-2)}
 .remove-button:hover{color:var(--app-status-danger)}
-.member-table__empty{display:flex;align-items:center;gap:var(--app-space-2);padding:var(--app-space-4) 0 0;color:var(--app-ink-3);font-size:var(--app-text-sm)}
+.group-owner{display:flex;align-items:center;gap:var(--app-space-2);margin:0;overflow-wrap:anywhere;color:var(--app-ink-2);font-size:var(--app-text-sm)}
 .subject-avatar{display:inline-flex;align-items:center;justify-content:center;flex:none;width:32px;height:32px;border-radius:50%;font-size:var(--app-text-xs);font-weight:600;color:var(--app-ink-2);background:var(--app-sidebar)}
-.subject-avatar.tone-0{background:color-mix(in srgb,var(--app-ink) 6%,var(--app-surface))}
-.subject-avatar.tone-1{background:color-mix(in srgb,var(--app-ink) 10%,var(--app-surface))}
-.subject-avatar.tone-2{background:color-mix(in srgb,var(--app-ink) 15%,var(--app-surface))}
-.subject-avatar.tone-3{background:color-mix(in srgb,var(--app-ink) 21%,var(--app-surface));color:var(--app-ink)}
-.member-enter-from,.member-leave-to{opacity:0;transform:translateY(-4px)}
-.member-enter-active,.member-leave-active{transition:opacity var(--app-motion-base) var(--app-ease-out),transform var(--app-motion-base) var(--app-ease-out)}
-.member-move{transition:transform var(--app-motion-base) var(--app-ease-out)}
+.subject-avatar.tone-0{background:rgba(var(--app-ink-rgb),0.06);color:var(--app-ink)}
+.subject-avatar.tone-1{background:rgba(var(--app-ink-rgb),0.08);color:var(--app-ink)}
+.subject-avatar.tone-2{background:rgba(var(--app-ink-rgb),0.1);color:var(--app-ink)}
+.subject-avatar.tone-3{background:rgba(var(--app-ink-rgb),0.12);color:var(--app-ink)}
 
 .library-list{list-style:none;margin:0;padding:0;border-top:1px solid var(--app-line)}
 .library-list li{border-bottom:1px solid var(--app-line)}
 .library-list li:last-child{border-bottom:0}
-.library-link{display:flex;align-items:center;gap:var(--app-space-3);min-height:var(--app-row-h);padding:0 var(--app-space-2);margin:0 calc(-1 * var(--app-space-2));border-radius:var(--app-radius-md);color:var(--app-ink);text-decoration:none;transition:background-color var(--app-motion-fast) var(--app-ease-out)}
+.library-link{display:flex;align-items:center;gap:var(--app-space-3);min-height:40px;padding:0 8px;border-radius:var(--app-radius-sm);color:var(--app-ink);text-decoration:none;transition:background-color var(--app-motion-fast) var(--app-ease-out)}
 .library-link:hover{background:var(--app-hover)}
-.library-link:focus-visible{outline:2px solid var(--app-ink);outline-offset:-2px}
+.library-link:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:-2px;transition:none}
 .library-link__icon{display:inline-flex;align-items:center;justify-content:center;flex:none;width:28px;height:28px;border-radius:var(--app-radius-sm);background:var(--app-sidebar);color:var(--app-ink-2)}
 .library-link__name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
-.library-link__chevron{flex:none;color:var(--app-ink-3);transition:transform var(--app-motion-fast) var(--app-ease-out)}
-.library-link:hover .library-link__chevron{transform:translateX(2px)}
+.library-link__chevron{flex:none;color:var(--app-ink-3);}
 .library-empty{display:flex;align-items:center;gap:var(--app-space-3);padding-top:var(--app-space-2);border-top:1px solid var(--app-line);flex-wrap:wrap}
 .library-empty a{font-size:var(--app-text-sm);color:var(--app-ink-2);text-underline-offset:3px}
 .library-empty__text{display:flex;flex-direction:column;gap:2px;min-width:0}
 .library-empty__text strong{font-weight:500;color:var(--app-ink)}
 
-.group-danger{color:var(--app-ink-2);padding-top:var(--app-space-3);border-top:1px solid var(--app-line);font-size:var(--app-text-md)}
-.group-danger summary{cursor:pointer;width:fit-content;line-height:36px}
+.group-danger{color:var(--app-ink-2);border-top:1px solid var(--app-line);font-size:var(--app-text-sm)}
+.group-danger[open]{padding-bottom:12px}
+.group-danger summary:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:2px}
+.group-danger summary{cursor:pointer;width:fit-content;line-height:36px;font-weight:500}
 .group-danger p{margin:var(--app-space-2) 0}
 
 .create-form{display:flex;flex-direction:column;gap:var(--app-space-2)}
@@ -532,21 +517,19 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
 .sk-avatar{width:32px;height:32px;flex:none;border-radius:50%}
 
 @media (prefers-reduced-motion:reduce){
-  .group-item,.group-badge,.member-row,.library-link,.library-link__chevron,.member-enter-active,.member-leave-active,.member-move{transition:none}
+  .group-item,.group-badge,.member-row,.library-link{transition:none}
 }
-@media (max-width:1100px){.user-groups__body{grid-template-columns:260px minmax(0,1fr)}}
 @media (max-width:960px){
   .user-groups{padding:var(--app-space-4) var(--app-space-4) var(--app-space-8);gap:var(--app-space-4)}
   .user-groups__head{flex-direction:column;align-items:stretch}
   .user-groups__head > .t-button{width:100%;min-height:44px}
   .user-groups__body{grid-template-columns:minmax(0,1fr)}
-  .group-list{position:static}
+  .group-list{position:static;max-height:none}
   .user-groups.has-selection .user-groups__head{display:none}
   .user-groups.has-selection .group-list{display:none}
   .user-groups:not(.has-selection) .group-detail{display:none}
   .group-detail__back{display:inline-flex}
   .group-item__chevron{display:inline-flex}
-  .group-panel{padding:var(--app-space-4)}
   .group-title{--app-icon-button:var(--app-control-h)}
   .group-title .group-title__edit{opacity:1}
   .group-add{max-width:none}
@@ -561,7 +544,6 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
   .member-row__dept-narrow{display:block}
   .member-row__select{width:104px}
   .member-row__actions :deep(.t-button){min-height:44px}
-  .member-row__actions .app-reveal{opacity:1}
   .member-row__select :deep(.t-input){height:44px}
   .role-text{min-height:44px}
 }
@@ -574,6 +556,7 @@ const kbLink = (kbId: string) => ({ name: 'knowledgeBaseDetail', params: { kbId 
 
 <style>
 /* Teleported create dialog: full-width actions and 44px targets on phones. */
+.group-create-dialog{border-radius:var(--app-radius-xl)}
 .group-create-dialog .create-actions{display:flex;justify-content:flex-end;gap:var(--app-space-2)}
 @media (max-width:600px){
   .group-create-dialog .create-actions > .t-button{flex:1;min-height:44px}

@@ -145,7 +145,7 @@ function mountView(file: URL, props: Record<string, unknown>) {
   } as any)
   app.use(createI18n({ legacy: false, locale: 'zh-CN', messages: { 'zh-CN': zhCN } }))
   for (const name of [
-    't-icon',
+    'KxzIcon',
     't-checkbox',
     't-popup',
     't-tag',

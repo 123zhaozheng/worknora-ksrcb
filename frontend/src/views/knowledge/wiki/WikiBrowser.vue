@@ -15,14 +15,14 @@
             attach="body" :max-height="320" @click="(item: any) => focusGraphGroup(String(item.value))">
             <button type="button" class="graph-focus-name" :title="$t('knowledgeEditor.wikiBrowser.focusGroupSwitch')">
               <span>{{ $t('knowledgeEditor.wikiBrowser.focusGroupViewing', { name: graphFocusGroup.name }) }}</span>
-              <t-icon name="chevron-up" />
+              <KxzIcon name="chevron-up" />
             </button>
           </t-dropdown>
           <span v-else class="graph-focus-name" :title="graphFocusGroup.name">
             {{ $t('knowledgeEditor.wikiBrowser.focusGroupViewing', { name: graphFocusGroup.name }) }}
           </span>
           <button type="button" class="graph-focus-back" @click="exitGraphFocus">
-            <t-icon name="rollback" />
+            <KxzIcon name="rollback" />
             <span>{{ $t('knowledgeEditor.wikiBrowser.focusGroupBack') }}</span>
             <kbd>Esc</kbd>
           </button>
@@ -31,23 +31,24 @@
         <!-- Graph Search Overlay -->
         <div v-if="graphControlsVisible" class="wiki-graph-search-container">
           <div class="wiki-graph-search-row">
-            <div class="wiki-graph-search">
+            <div v-if="!graphIsEmpty" class="wiki-graph-search">
               <t-select v-model="graphSearchValue" filterable :options="graphSearchEffectiveOptions"
                 :loading="graphSearchLoading" :on-search="handleGraphRemoteSearch"
                 :placeholder="$t('knowledgeEditor.wikiBrowser.searchPlaceholder')" @change="handleGraphSearchSelect"
                 @enter="handleGraphSearchEnter" :popup-props="{ zIndex: 100 }" class="graph-search-select">
-                <template #prefixIcon><t-icon name="search" /></template>
+                <template #prefixIcon><KxzIcon name="search" /></template>
               </t-select>
             </div>
             <t-popup trigger="click" placement="bottom-right" :show-arrow="true"
               overlay-class-name="wiki-graph-help-popup">
               <div class="wiki-graph-help-trigger" role="button" tabindex="0"
                 :title="$t('knowledgeEditor.wikiBrowser.helpButtonTitle')">
-                <t-icon name="help-circle" />
+                <KxzIcon name="help-circle" />
               </div>
               <template #content>
                 <div class="wiki-graph-help">
                   <div class="help-section-title">{{ $t('knowledgeEditor.wikiBrowser.helpTitle') }}</div>
+                  <p class="help-desc">{{ $t('knowledgeEditor.wikiBrowser.tabGraphTip') }}</p>
                   <div class="help-rows">
                     <div class="help-row" v-for="row in graphHelpRows" :key="row.action">
                       <span class="help-key">{{ row.action }}</span>
@@ -60,7 +61,7 @@
           </div>
           <div v-if="stats && stats.pending_issues > 0" class="wiki-global-issues-status graph-issues-badge"
             @click="showGlobalIssuesDrawer = true">
-            <t-icon name="error-circle" style="color: var(--td-warning-color);" />
+            <KxzIcon name="error-circle" style="color: var(--td-warning-color);" />
             <span class="queue-text">{{ $t('knowledgeEditor.wikiBrowser.globalIssuesCount', {
               count:
                 stats.pending_issues
@@ -70,7 +71,7 @@
         </div>
 
         <!-- Legend Overlay -->
-        <div v-if="graphControlsVisible" class="wiki-graph-legend" :class="{ 'legend-shifted': graphDrawerVisible }">
+        <div v-if="graphControlsVisible && !graphIsEmpty" class="wiki-graph-legend" :class="{ 'legend-shifted': graphDrawerVisible }">
           <div class="legend-items">
             <div class="legend-item clickable" :class="{ disabled: !graphFilterTypes.has('summary') }"
               @click="toggleGraphFilterType('summary')">
@@ -106,26 +107,26 @@
           <div class="legend-actions">
             <button v-if="graphUnlinkedSlugs.size > 0" type="button" class="legend-action graph-unlinked-toggle"
               :aria-pressed="showUnlinkedNodes" @click="toggleUnlinkedNodes">
-              <span class="legend-action-icon"><t-icon :name="showUnlinkedNodes ? 'browse-off' : 'browse'" /></span>
+              <span class="legend-action-icon"><KxzIcon :name="showUnlinkedNodes ? 'browse-off' : 'browse'" /></span>
               <span>{{ $t(showUnlinkedNodes ? 'knowledgeEditor.wikiBrowser.hideUnlinked' : 'knowledgeEditor.wikiBrowser.showUnlinked', { count: graphUnlinkedSlugs.size }) }}</span>
             </button>
             <div class="legend-action" @click="fitGraphToView" title="Fit to View">
-              <span class="legend-action-icon"><t-icon name="focus" /></span>
+              <span class="legend-action-icon"><KxzIcon name="focus" /></span>
               <span>{{ $t('knowledgeEditor.wikiBrowser.fitView') || '适应屏幕' }}</span>
             </div>
             <div class="legend-action" @click="toggleArrows">
-              <span class="legend-action-icon"><t-icon :name="showArrows ? 'browse-off' : 'browse'" /></span>
+              <span class="legend-action-icon"><KxzIcon :name="showArrows ? 'browse-off' : 'browse'" /></span>
               <span>{{ showArrows ? $t('knowledgeEditor.wikiBrowser.hideArrows') :
                 $t('knowledgeEditor.wikiBrowser.showArrows')
               }}</span>
             </div>
             <div v-if="graphMode === 'ego' && graphFrontierCount > 0" class="legend-action" @click="growFrontier"
               :title="$t('knowledgeEditor.wikiBrowser.growFrontierTitle', { count: graphFrontierCount })">
-              <span class="legend-action-icon"><t-icon name="chart-bubble" /></span>
+              <span class="legend-action-icon"><KxzIcon name="chart-bubble" /></span>
               <span>{{ $t('knowledgeEditor.wikiBrowser.growFrontier', { count: graphFrontierCount }) }}</span>
             </div>
             <div v-if="graphMode === 'ego'" class="legend-action" @click="loadGraph">
-              <span class="legend-action-icon"><t-icon name="rollback" /></span>
+              <span class="legend-action-icon"><KxzIcon name="rollback" /></span>
               <span>{{ $t('knowledgeEditor.wikiBrowser.backToOverview') }}</span>
             </div>
           </div>
@@ -141,7 +142,7 @@
           <template v-if="graphStatusCard">
             <div class="wiki-graph-status-card">
               <div class="status-card-header">
-                <t-icon :name="graphStatusCard.icon" />
+                <KxzIcon :name="graphStatusCard.icon" />
                 <span class="status-card-title">{{ graphStatusCard.title }}</span>
               </div>
               <div class="status-card-primary" :title="graphStatusCard.primary">
@@ -157,7 +158,7 @@
         <div v-if="!graphReady" class="wiki-reader-empty wiki-graph-empty">
           <t-loading v-if="graphLoading" />
           <div v-else class="wiki-empty-icon">
-            <t-icon name="chart-bubble" size="48px" />
+            <KxzIcon name="chart-bubble" size="48px" />
           </div>
           <p class="wiki-empty-desc">{{ graphLoading ? $t('knowledgeEditor.wikiBrowser.graphEmpty') :
             $t('knowledgeEditor.wikiBrowser.graphNoData') }}</p>
@@ -212,7 +213,7 @@
           <!-- Global Issues -->
           <div v-if="stats && stats.pending_issues > 0" class="wiki-global-issues-status"
             @click="showGlobalIssuesDrawer = true">
-            <t-icon name="error-circle" style="color: var(--td-warning-color);" />
+            <KxzIcon name="error-circle" style="color: var(--td-warning-color);" />
             <span class="queue-text">{{ $t('knowledgeEditor.wikiBrowser.globalIssuesCount', {
               count:
                 stats.pending_issues
@@ -220,7 +221,7 @@
           </div>
           <t-input v-model="searchQuery" :placeholder="$t('knowledgeEditor.wikiBrowser.searchPlaceholder')" clearable
             @enter="doSearch" @clear="searchResults = null">
-            <template #prefixIcon><t-icon name="search" /></template>
+            <template #prefixIcon><KxzIcon name="search" /></template>
           </t-input>
         </div>
 
@@ -247,7 +248,7 @@
                  as markdown. -->
             <div v-if="indexAvailable" :class="['wiki-nav-item', { active: activeSystemView === 'index' }]"
               @click="openIndexView">
-              <t-icon name="catalog" class="wiki-nav-icon" />
+              <KxzIcon name="catalog" class="wiki-nav-icon" />
               <span class="wiki-nav-text">{{ $t('knowledgeEditor.wikiBrowser.indexTitle') }}</span>
             </div>
 
@@ -272,7 +273,7 @@
                         :class="{ active: sidebarViewMode === 'tree' }" :aria-pressed="sidebarViewMode === 'tree'"
                         :aria-label="$t('knowledgeEditor.wikiBrowser.viewTree')" :disabled="sidebarViewSwitching"
                         @click="switchSidebarViewMode('tree')">
-                        <t-icon name="tree-list" />
+                        <KxzIcon name="tree-list" />
                       </button>
                     </t-tooltip>
                     <t-tooltip :content="$t('knowledgeEditor.wikiBrowser.viewList')" placement="top">
@@ -280,7 +281,7 @@
                         :class="{ active: sidebarViewMode === 'list' }" :aria-pressed="sidebarViewMode === 'list'"
                         :aria-label="$t('knowledgeEditor.wikiBrowser.viewList')" :disabled="sidebarViewSwitching"
                         @click="switchSidebarViewMode('list')">
-                        <t-icon name="view-list" />
+                        <KxzIcon name="view-list" />
                       </button>
                     </t-tooltip>
                   </div>
@@ -289,13 +290,13 @@
                       :disabled="sidebarViewMode !== 'tree' || sidebarViewSwitching || sidebarTabSwitching"
                       :aria-label="$t('knowledgeEditor.wikiBrowser.newRootFolder')"
                       @click.stop="startCreateRootFolder">
-                      <t-icon name="folder-add" />
+                      <KxzIcon name="folder-add" />
                     </button>
                   </t-tooltip>
                   <t-tooltip v-if="props.canEdit" :content="$t('knowledgeEditor.wikiBrowser.newPageBtn')" placement="top">
                     <button type="button" class="wiki-tab-bar-action"
                       :aria-label="$t('knowledgeEditor.wikiBrowser.newPageBtn')" @click.stop="openCreatePageDialog">
-                      <t-icon name="file-add" />
+                      <KxzIcon name="file-add" />
                     </button>
                   </t-tooltip>
                 </div>
@@ -320,11 +321,11 @@
                     <div class="wiki-tree-trailing wiki-folder-inline-actions">
                       <t-button variant="text" theme="default" size="small" class="wiki-folder-action-btn confirm"
                         @click.stop="submitCreateRootFolder">
-                        <t-icon name="check" size="16px" />
+                        <KxzIcon name="check" size="16px" />
                       </t-button>
                       <t-button variant="text" theme="default" size="small" class="wiki-folder-action-btn cancel"
                         @click.stop="cancelCreateRootFolder">
-                        <t-icon name="close" size="16px" />
+                        <KxzIcon name="close" size="16px" />
                       </t-button>
                     </div>
                   </div>
@@ -337,7 +338,7 @@
                       @dragover.prevent.stop="onDirectoryDragOver($event, item.pathKey)"
                       @dragleave.stop="onDirectoryDragLeave(item.pathKey)"
                       @drop.prevent.stop="onDropOnDirectory($event, item.folderId, item.path)">
-                      <t-icon :name="item.collapsed ? 'chevron-right' : 'chevron-down'" class="wiki-directory-toggle" />
+                      <KxzIcon :name="item.collapsed ? 'chevron-right' : 'chevron-down'" class="wiki-directory-toggle" />
                       <input v-if="editingFolderId === item.folderId" v-model="editingName"
                         class="wiki-directory-rename-input"
                         :placeholder="$t('knowledgeEditor.wikiBrowser.folderNamePlaceholder')" @click.stop
@@ -360,7 +361,7 @@
                       @click="loadPagesForType(item.type, { categoryPath: item.path })">
                       <t-loading v-if="item.loading" size="small" />
                       <template v-else>
-                        <t-icon name="chevron-down" />
+                        <KxzIcon name="chevron-down" />
                         <span>{{ $t('knowledgeEditor.wikiBrowser.loadMoreShort') }}</span>
                       </template>
                     </div>
@@ -369,7 +370,7 @@
                       :style="{ '--wiki-tree-depth': item.depth }" :title="item.page.title" draggable="true"
                       @click="selectPage(item.page)" @dragstart="onPageDragStart($event, item.page)"
                       @dragend="onPageDragEnd">
-                      <t-icon :name="getPageIcon(item.page)"
+                      <KxzIcon :name="getPageIcon(item.page)"
                         :class="['wiki-page-file-icon', `wiki-page-file-icon--${item.page.page_type}`]" />
                       <span class="wiki-page-item-title">{{ item.page.title }}</span>
                     </div>
@@ -410,9 +411,9 @@
             </div>
 
             <!-- Empty state -->
-            <div v-if="!hasContentPages && !loading" class="wiki-empty-state">
+            <div v-if="!hasContentPages && !loading && !showIndexPlaceholder" class="wiki-empty-state">
               <div class="wiki-empty-icon">
-                <t-icon name="file-unknown" size="36px" />
+                <KxzIcon name="file-unknown" size="36px" />
               </div>
               <p class="wiki-empty-title">{{ $t('knowledgeEditor.wikiBrowser.emptyTitle') }}</p>
               <p class="wiki-empty-desc">{{ $t('knowledgeEditor.wikiBrowser.emptyDesc') }}</p>
@@ -424,7 +425,7 @@
       <!-- Right Panel: Reader -->
       <div class="wiki-content">
         <button type="button" class="wiki-directory-link" @click="showDirectory = true">
-          <t-icon name="chevron-left" size="16px" />{{ $t('knowledgeEditor.wikiBrowser.backToDirectory') }}
+          <KxzIcon name="chevron-left" size="16px" />{{ $t('knowledgeEditor.wikiBrowser.backToDirectory') }}
         </button>
         <div class="wiki-reader">
           <div class="wiki-reader-inner">
@@ -432,7 +433,7 @@
               <!-- Navigation -->
               <div v-if="navHistory.length || navFromSystemView" class="wiki-nav-bar">
                 <a href="#" class="wiki-nav-back" @click.prevent="goBack">
-                  <t-icon name="arrow-left" size="14px" />
+                  <KxzIcon name="arrow-left" size="14px" />
                   <span>{{ backLabel }}</span>
                 </a>
               </div>
@@ -449,7 +450,7 @@
                         :overlayInnerStyle="{ padding: 0, boxShadow: 'var(--td-shadow-3)', borderRadius: '8px', width: '560px', maxWidth: '90vw' }">
                         <span class="wiki-issue-trigger"
                           :title="$t('knowledgeEditor.wikiBrowser.issueTitle', { count: pageIssues.length })">
-                          <t-icon name="error-circle-filled" style="color: var(--td-warning-color);" />
+                          <KxzIcon name="error-circle-filled" style="color: var(--td-warning-color);" />
                         </span>
 
                         <template #content>
@@ -512,7 +513,7 @@
                         {{ $t('knowledgeEditor.wikiBrowser.editingBadge') }}
                       </span>
                       <span class="wiki-badge wiki-badge--type">
-                        <t-icon :name="getPageIcon(selectedPage)" />
+                        <KxzIcon :name="getPageIcon(selectedPage)" />
                         {{ getTypeLabel(selectedPage.page_type) }}
                       </span>
                       <span class="wiki-badge wiki-badge--ver">
@@ -521,14 +522,14 @@
                       <t-tooltip v-if="editSourceVisible(selectedPage.last_edit_source)"
                         :content="editSourceLabel(selectedPage.last_edit_source)">
                         <span class="wiki-badge wiki-badge--source">
-                          <t-icon :name="editSourceIcon(selectedPage.last_edit_source)" />
+                          <KxzIcon :name="editSourceIcon(selectedPage.last_edit_source)" />
                           {{ editSourceLabel(selectedPage.last_edit_source) }}
                         </span>
                       </t-tooltip>
                       <span v-for="alias in (selectedPage.aliases || [])" :key="alias"
                         class="wiki-badge wiki-badge--alias"
                         :title="`${$t('knowledgeEditor.wikiBrowser.aliases')} ${alias}`">
-                        <t-icon name="link" />
+                        <KxzIcon name="link" />
                         {{ alias }}
                       </span>
                     </div>
@@ -553,20 +554,20 @@
                           placement="top">
                           <button type="button" class="wiki-action-btn"
                             :aria-label="$t('knowledgeEditor.wikiBrowser.editBtn')" @click="startEditPage">
-                            <t-icon name="edit" />
+                            <KxzIcon name="edit" />
                           </button>
                         </t-tooltip>
                         <t-tooltip :content="$t('knowledgeEditor.wikiBrowser.historyBtn')" placement="top">
                           <button type="button" class="wiki-action-btn"
                             :aria-label="$t('knowledgeEditor.wikiBrowser.historyBtn')" @click="openRevisionDrawer">
-                            <t-icon name="history" />
+                            <KxzIcon name="history" />
                           </button>
                         </t-tooltip>
                         <t-tooltip :content="$t('knowledgeEditor.wikiBrowser.viewInGraph')" placement="top">
                           <button type="button" class="wiki-action-btn"
                             :aria-label="$t('knowledgeEditor.wikiBrowser.viewInGraph')"
                             @click="emit('view-graph', selectedPage.slug)">
-                            <t-icon name="chart-bubble" />
+                            <KxzIcon name="chart-bubble" />
                           </button>
                         </t-tooltip>
                         <t-popconfirm v-if="props.canEdit" theme="danger"
@@ -575,7 +576,7 @@
                           <t-tooltip :content="$t('knowledgeEditor.wikiBrowser.deletePageBtn')" placement="top">
                             <button type="button" class="wiki-action-btn wiki-action-btn--danger"
                               :aria-label="$t('knowledgeEditor.wikiBrowser.deletePageBtn')">
-                              <t-icon name="delete" />
+                              <KxzIcon name="delete" />
                             </button>
                           </t-tooltip>
                         </t-popconfirm>
@@ -583,7 +584,7 @@
                     </div>
                     <div v-if="!editingPage" class="wiki-reader-aside-meta">
                       <span class="wiki-reader-aside-meta-item">
-                        <t-icon name="time" size="14px" />
+                        <KxzIcon name="time" size="14px" />
                         {{ formatDate(selectedPage.updated_at) }}
                       </span>
                     </div>
@@ -662,7 +663,13 @@
                 <p class="wiki-empty-title">{{ $t('knowledgeEditor.wikiBrowser.loading') }}</p>
               </div>
               <template v-else-if="indexMarkdown">
-                <div ref="indexBodyRef" class="wiki-reader-body wiki-index-body" v-html="renderedIndexMarkdown"
+                <div v-if="showIndexPlaceholder" class="wiki-reader-empty">
+                  <div class="wiki-empty-icon">
+                    <KxzIcon name="book-open" size="32px" aria-hidden="true" />
+                  </div>
+                  <p class="wiki-empty-title">{{ $t('knowledgeEditor.wikiBrowser.indexEmpty') }}</p>
+                </div>
+                <div v-else ref="indexBodyRef" class="wiki-reader-body wiki-index-body" v-html="renderedIndexMarkdown"
                   @click="handleContentClick"></div>
                 <div v-if="indexHasMore" ref="indexSentinelRef" class="wiki-index-sentinel">
                   <span v-if="indexLoading" class="wiki-index-loading">
@@ -678,7 +685,7 @@
             <!-- No page selected -->
             <div v-else class="wiki-reader-empty">
               <div class="wiki-empty-icon">
-                <t-icon name="browse" size="48px" />
+                <KxzIcon name="browse" size="48px" />
               </div>
               <p class="wiki-empty-title" v-if="hasContentPages">{{ $t('knowledgeEditor.wikiBrowser.selectPageHint') }}
               </p>
@@ -719,7 +726,7 @@
             <div class="wiki-issue-popup-desc">
               <div style="font-weight: 500; margin-bottom: 4px; color: var(--td-brand-color); cursor: pointer;"
                 @click="navigateToSlugAndFix(issue.slug)">
-                <t-icon name="link" size="12px" /> {{ $t('knowledgeEditor.wikiBrowser.issuePagePrefix') }}{{
+                <KxzIcon name="link" size="12px" /> {{ $t('knowledgeEditor.wikiBrowser.issuePagePrefix') }}{{
                   slugDisplayName(issue.slug) }}
               </div>
               {{ issue.description }}
@@ -732,7 +739,7 @@
               <div class="wiki-issue-popup-actions">
                 <span class="wiki-issue-popup-action" @click="navigateToSlugAndFix(issue.slug)"
                   style="font-weight: 500;">
-                  <t-icon name="arrow-right-circle" style="margin-right: 4px;" />{{
+                  <KxzIcon name="arrow-right-circle" style="margin-right: 4px;" />{{
                     $t('knowledgeEditor.wikiBrowser.issueGoFix') }}
                 </span>
                 <span class="wiki-issue-popup-action" style="color: var(--td-text-color-placeholder);"
@@ -1062,6 +1069,12 @@ const graphFilterTypes = ref<Set<string>>(new Set(['summary', 'entity', 'concept
 // overview landing or drilled into an ego neighborhood so the UI can offer
 // "back to overview" and show the truncation hint.
 const graphMode = ref<'overview' | 'ego'>('overview')
+// A filtered-out graph needs its controls so users can reveal pages again.
+const graphIsEmpty = computed(() =>
+  graphMode.value === 'overview' && !graphLoading.value &&
+  graphData.value?.meta?.total === 0 && !graphData.value?.nodes?.length &&
+  !graphFilterTypesToArray()
+)
 const graphCenter = ref<string>('')
 // Start with every fetched page. The user can reduce detail to landmarks or
 // their nearby pages. Ego hides the control and keeps every returned node.
@@ -1354,6 +1367,13 @@ const hasContentPages = computed(() => {
   }
   return false
 })
+
+// Only replace the exact bootstrap text seeded by wiki_page.go. A custom
+// index is still readable before content pages exist.
+const showIndexPlaceholder = computed(() =>
+  !loading.value && !hasContentPages.value &&
+  indexMarkdown.value.trim() === '# Wiki Index\n\nThis is the index page. It will be automatically updated as pages are added.'
+)
 
 // Pipeline ingest stores source_refs as bare knowledge IDs (see wiki_ingest_batch)
 // so filenames do not leak into LLM citation strings. Resolve titles for display.
@@ -5952,7 +5972,8 @@ onUnmounted(() => {
   :deep(.t-input:focus-within),
   :deep(.t-textarea:focus-within) {
     border-color: var(--td-brand-color);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--td-brand-color) 10%, transparent);
+    outline: 2px solid var(--app-focus-border);
+    outline-offset: 2px;
   }
 }
 
@@ -6128,12 +6149,12 @@ onUnmounted(() => {
   font-family: var(--app-font-family-mono);
   font-size: var(--app-text-sm);
   padding: 2px 8px;
-  background: color-mix(in srgb, var(--td-brand-color) 6%, transparent);
+  background: var(--app-hover);
   border-radius: var(--app-radius-xs);
   transition: background var(--app-motion-fast);
 
   &:hover {
-    background: color-mix(in srgb, var(--td-brand-color) 12%, transparent);
+    background: var(--app-selected);
   }
 }
 
@@ -6225,27 +6246,16 @@ onUnmounted(() => {
     }
   }
 
-  :deep(p:has(img)) {
-    text-align: center;
-    color: var(--td-text-color-secondary);
-    font-size: var(--app-text-md);
-    margin-top: 16px;
-    margin-bottom: 24px;
-
-    img {
-      max-width: 100%;
-      max-height: 400px;
-      object-fit: contain;
-      border-radius: var(--app-radius-sm);
-      display: block;
-      margin: 0 auto 8px;
-      cursor: zoom-in;
-      transition: opacity var(--app-motion-base);
-
-      &:hover {
-        opacity: 0.9;
-      }
-    }
+  :deep(p img) {
+    max-width: 100%;
+    max-height: 400px;
+    object-fit: contain;
+    border-radius: var(--app-radius-sm);
+    display: block;
+    margin: 16px auto 8px;
+    cursor: zoom-in;
+    transition: opacity var(--app-motion-fast);
+    &:hover { opacity: .9; }
   }
 
   :deep(a.wiki-content-link) {

@@ -233,35 +233,35 @@ onBeforeUnmount(stopPolling)
                     class="ds-card__action-btn"
                     @click.stop
                   >
-                    <template #icon><t-icon name="ellipsis" /></template>
+                    <template #icon><KxzIcon name="ellipsis" /></template>
                   </t-button>
                   <template #dropdown>
                     <t-dropdown-menu>
                       <t-dropdown-item v-if="canManageDataSource" @click="openEdit(ds)">
-                        <t-icon name="edit" /> {{ t('datasource.edit') }}
+                        <KxzIcon name="edit" /> {{ t('datasource.edit') }}
                       </t-dropdown-item>
                       <t-dropdown-item
                         v-if="canManageDataSource"
                         :disabled="isSyncRunning(ds)"
                         @click="handleSync(ds)"
                       >
-                        <t-icon name="refresh" :class="{ 'ds-icon-spin': isSyncRunning(ds) }" />
+                        <KxzIcon name="refresh" :class="{ 'ds-icon-spin': isSyncRunning(ds) }" />
                         {{ isSyncRunning(ds) ? t('datasource.logStatus.running') : t('datasource.syncNow') }}
                       </t-dropdown-item>
                       <t-dropdown-item @click="openLogs(ds)">
-                        <t-icon name="root-list" /> {{ t('datasource.logs') }}
+                        <KxzIcon name="root-list" /> {{ t('datasource.logs') }}
                       </t-dropdown-item>
                       <t-dropdown-item
                         v-if="canManageDataSource && ds.status === 'active'"
                         @click="handlePause(ds)"
                       >
-                        <t-icon name="pause-circle" /> {{ t('datasource.pause') }}
+                        <KxzIcon name="pause-circle" /> {{ t('datasource.pause') }}
                       </t-dropdown-item>
                       <t-dropdown-item
                         v-else-if="canManageDataSource && ds.status === 'paused'"
                         @click="handleResume(ds)"
                       >
-                        <t-icon name="play-circle" /> {{ t('datasource.resume') }}
+                        <KxzIcon name="play-circle" /> {{ t('datasource.resume') }}
                       </t-dropdown-item>
                       <t-dropdown-item
                         v-if="canManageDataSource"
@@ -277,7 +277,7 @@ onBeforeUnmount(stopPolling)
                           @confirm="removeDataSource(ds)"
                         >
                           <span class="ds-dropdown-delete-trigger" @click.stop>
-                            <t-icon name="delete" />
+                            <KxzIcon name="delete" />
                             <span>{{ t('datasource.delete') }}</span>
                           </span>
                         </t-popconfirm>
@@ -317,7 +317,7 @@ onBeforeUnmount(stopPolling)
               </template>
             </p>
             <div v-if="ds.error_message" class="ds-card__error">
-              <t-icon name="error-circle-filled" size="14px" />
+              <KxzIcon name="error-circle-filled" size="14px" />
               <span>{{ ds.error_message }}</span>
             </div>
           </div>
@@ -330,7 +330,7 @@ onBeforeUnmount(stopPolling)
           @click="openCreate"
         >
           <span class="ds-card--add__icon" aria-hidden="true">
-            <t-icon name="add" />
+            <KxzIcon name="add" />
           </span>
           <span class="ds-card--add__label">{{ t('datasource.add') }}</span>
         </button>
@@ -429,7 +429,7 @@ onBeforeUnmount(stopPolling)
     &:focus-visible {
       color: var(--td-brand-color);
       border-color: var(--td-brand-color);
-      background: color-mix(in srgb, var(--td-brand-color) 6%, transparent);
+      background: var(--app-hover);
       box-shadow: none;
     }
 
@@ -445,7 +445,7 @@ onBeforeUnmount(stopPolling)
       width: 32px;
       height: 32px;
       border-radius: var(--app-radius-md);
-      background: color-mix(in srgb, var(--td-brand-color) 10%, transparent);
+      background: var(--app-selected);
       color: var(--td-brand-color);
       font-size: var(--app-text-2xl);
     }
@@ -469,8 +469,8 @@ onBeforeUnmount(stopPolling)
     font-size: var(--app-text-lg);
     font-weight: 600;
     letter-spacing: 0.02em;
-    background: color-mix(in srgb, var(--td-brand-color) 12%, transparent);
-    color: #07c05f;
+    background: var(--app-selected);
+    color: var(--app-ink);
     overflow: hidden;
   }
 

@@ -4,7 +4,7 @@
         <header v-if="compactKnowledge" class="library-mobile-bar">
             <button ref="compactNavTrigger" type="button" class="platform-nav-trigger"
                 :aria-label="t('menu.expandSidebar')" aria-haspopup="dialog" :aria-expanded="compactNavOpen"
-                aria-controls="platform-knowledge-navigation" @click="openCompactNav"><t-icon name="menu" size="20px" /></button>
+                aria-controls="platform-knowledge-navigation" @click="openCompactNav"><KxzIcon name="menu" size="20px" /></button>
             <span class="library-mobile-brand"><BrandMark width="24" height="24" />{{ t('bankHome.brand') }}</span>
             <AppTopBar compact />
         </header>
@@ -19,7 +19,7 @@
             :inert="compactKnowledge && !compactNavOpen" @keydown="onCompactNavKey">
             <div v-if="compactKnowledge" class="platform-nav-heading">
                 <button type="button" ref="compactNavClose" :aria-label="t('common.close')" :title="t('common.close')"
-                    @click="closeCompactNav()"><t-icon name="close" size="20px" /></button>
+                    @click="closeCompactNav()"><KxzIcon name="close" size="20px" /></button>
             </div>
             <AppSidebar :compact="compactKnowledge" @navigate="closeCompactNav()" />
         </div>
@@ -42,6 +42,7 @@
     </div>
 </template>
 <script setup lang="ts">
+import KxzIcon from '@/components/KxzIcon.vue'
 import { computed, defineAsyncComponent, ref, onMounted, onUnmounted, nextTick, provide, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router'
 import AppSidebar from './AppSidebar.vue'

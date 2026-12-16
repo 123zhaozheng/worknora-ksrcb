@@ -182,7 +182,9 @@ const getChannelLabel = (channel: string) => {
 // --- Card click handler ---
 const onCardClick = (item: KnowledgeCard) => {
   if (props.batchMode) {
-    emit('toggle-checkbox', item.id, !props.selectedIds.has(item.id));
+    if (props.canEdit || props.canDownload) {
+      emit('toggle-checkbox', item.id, !props.selectedIds.has(item.id));
+    }
     return;
   }
   dismissCardPopover();
@@ -320,6 +322,17 @@ const editTags = (item: KnowledgeCard) => {
   tagEditorId.value = item.id;
 };
 
+watch([() => props.canEdit, () => props.canMutateKnowledge], ([canEdit, canMutateKnowledge]) => {
+  if (!canEdit) {
+    activeMenuIndex.value = -1;
+    folderPickerItemId.value = null;
+    tagEditorId.value = null;
+    dismissCardPopover();
+  } else if (!canMutateKnowledge) {
+    folderPickerItemId.value = null;
+  }
+});
+
 // --- Action handlers ---
 const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | 'cancel-parse' | 'move' | 'move-folder' | 'batch-manage' | 'delete', item: KnowledgeCard) => {
   // The folder picker opens inside this same popup, so keep the menu open.
@@ -353,7 +366,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
           :title="folder.path"
           @click="onOpenFolder(folder.path)"
         >
-          <t-icon name="folder" class="doc-folder-tile__icon" size="20px" />
+          <KxzIcon name="folder" class="doc-folder-tile__icon" size="20px" />
           <span class="doc-folder-tile__name">{{ folder.name }}</span>
           <span class="doc-folder-tile__count"
             :title="t('knowledgeBase.folderTree.countHint', { direct: folder.document_count, total: folder.total_count })">
@@ -412,7 +425,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
               @click.stop
               :class="[activeMenuIndex === index ? 'active-more' : '']"
             >
-              <t-icon name="more" size="16px" />
+              <KxzIcon name="more" size="16px" />
             </button>
             <template #content>
               <!-- Move: folder picker (must win over the normal menu while open) -->
@@ -429,7 +442,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
               <!-- Normal menu -->
               <div v-else-if="moveMenuMode === 'normal'" class="card-menu">
                 <button type="button" class="card-menu-item card-tag-menu-action" @click.stop="editTags(item)">
-                  <t-icon class="icon" name="tag" />
+                  <KxzIcon class="icon" name="tag" />
                   <span>{{ t('knowledgeBase.tagEditDialogHeading') }}</span>
                 </button>
                 <DocumentActionMenu
@@ -453,7 +466,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
               <!-- Move: target KB list -->
               <div v-else-if="moveMenuMode === 'targets'" class="card-menu move-menu">
                 <div class="move-menu-header" @click.stop="emit('move-back')">
-                  <t-icon name="chevron-left" size="16px" />
+                  <KxzIcon name="chevron-left" size="16px" />
                   <span>{{ $t('knowledgeBase.moveToKnowledgeBase') }}</span>
                 </div>
                 <div v-if="moveTargetsLoading" class="move-menu-loading">
@@ -469,7 +482,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
                     class="card-menu-item"
                     @click.stop="emit('move-select-target', kb)"
                   >
-                    <t-icon class="icon" name="root-list" />
+                    <KxzIcon class="icon" name="root-list" />
                     <span class="move-target-name">{{ kb.name }}</span>
                     <span v-if="kb.knowledge_count !== undefined" class="move-target-count">{{ kb.knowledge_count }}</span>
                   </div>
@@ -479,12 +492,12 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
               <!-- Move: confirm -->
               <div v-else-if="moveMenuMode === 'confirm'" class="card-menu move-menu">
                 <div class="move-menu-header" @click.stop="emit('move-back')">
-                  <t-icon name="chevron-left" size="16px" />
+                  <KxzIcon name="chevron-left" size="16px" />
                   <span>{{ $t('knowledgeBase.moveConfirmTitle') }}</span>
                 </div>
                 <div class="move-confirm-body">
                   <div class="move-target-info">
-                    <t-icon name="arrow-right" size="14px" />
+                    <KxzIcon name="arrow-right" size="14px" />
                     <span>{{ moveSelectedTargetName }}</span>
                   </div>
                   <div
@@ -528,8 +541,8 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
         <!-- Parse status display -->
         <div v-if="isParseInFlight(item.parse_status)" class="card-analyze card-analyze-trace"
           :class="shownStall(item.stall_state, item.stalled_minutes)">
-          <t-icon :name="shownStall(item.stall_state, item.stalled_minutes) ? 'time' : 'loading'"
-            class="card-analyze-loading"></t-icon>
+          <KxzIcon :name="shownStall(item.stall_state, item.stalled_minutes) ? 'time' : 'loading'"
+            class="card-analyze-loading"></KxzIcon>
           <span
             class="card-analyze-txt card-analyze-trace-link"
             role="button"
@@ -549,11 +562,11 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
             :aria-label="$t('knowledgeStages.viewTrace')"
             @click.stop="handleAction('view-trace', item)"
           >
-            <t-icon name="chart-line" />
+            <KxzIcon name="chart-line" />
           </button>
         </div>
         <div v-else-if="item.parse_status === 'failed'" class="card-analyze failure card-analyze-trace">
-          <t-icon name="close-circle" class="card-analyze-loading failure"></t-icon>
+          <KxzIcon name="close-circle" class="card-analyze-loading failure"></KxzIcon>
           <span
             class="card-analyze-txt failure card-analyze-trace-link"
             role="button"
@@ -570,7 +583,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
             :aria-label="$t('knowledgeStages.viewTrace')"
             @click.stop="handleAction('view-trace', item)"
           >
-            <t-icon name="chart-bar" />
+            <KxzIcon name="chart-bar" />
           </button>
         </div>
         <div v-else-if="item.parse_status === 'draft'" class="card-draft">
@@ -581,11 +594,11 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
           v-else-if="item.parse_status === 'completed' && (item.summary_status === 'pending' || item.summary_status === 'processing')"
           class="card-analyze"
         >
-          <t-icon name="loading" class="card-analyze-loading"></t-icon>
+          <KxzIcon name="loading" class="card-analyze-loading"></KxzIcon>
           <span class="card-analyze-txt">{{ $t('knowledgeBase.generatingSummary') }}</span>
         </div>
         <div v-else-if="item.parse_status === 'cancelled'" class="card-analyze card-cancelled">
-          <t-icon name="stop-circle" />
+          <KxzIcon name="stop-circle" />
           <span>{{ t('knowledgeBase.statusCancelled') }}</span>
         </div>
         <div v-else class="card-content-txt" :class="{ 'is-empty': !cardSummaries.get(item.id) }">
@@ -608,14 +621,14 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
                 :title="item.tags.slice(1).map(tag => tag.name).join('、')">+{{ item.tags.length - 1 }}</button>
             </template>
             <button v-else-if="canEdit" type="button" class="card-tag-add">
-              <t-icon name="add" size="12px" />{{ t('knowledgeBase.tagAddAction') }}
+              <KxzIcon name="add" size="12px" />{{ t('knowledgeBase.tagAddAction') }}
             </button>
           </div>
         </KnowledgeTagPopover>
 
         <button v-if="showFolderPath && item.folder_path" type="button" class="card-folder"
           :title="item.folder_path" @click.stop="onOpenFolder(item.folder_path)">
-          <t-icon name="folder" />
+          <KxzIcon name="folder" />
           <span>{{ item.folder_path }}</span>
         </button>
         <StatusBadge v-else-if="item.document_state && item.parse_status === 'completed'" :title="item.valid_through ? '有效至 ' + item.valid_through : undefined" :label="documentStatus(item)" />
@@ -657,7 +670,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
         <template v-else>
           <div v-if="cardSummaries.get(hoveredCardItem.id)" class="card-popover-desc">{{ cardSummaries.get(hoveredCardItem.id) }}</div>
           <div v-if="(hoveredCardItem as any).source" class="card-popover-source" :title="(hoveredCardItem as any).source">
-            <t-icon name="link" size="12px" /> {{ (hoveredCardItem as any).source }}
+            <KxzIcon name="link" size="12px" /> {{ (hoveredCardItem as any).source }}
           </div>
           <div class="card-popover-extra">
             <span v-if="(hoveredCardItem as any).created_at" class="card-popover-created">
@@ -749,7 +762,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   transition: background-color var(--app-motion-base) ease;
 
   &:hover {
-    background: color-mix(in srgb, var(--td-text-color-primary) 12%, var(--td-bg-color-secondarycontainer));
+    background: var(--app-hover);
   }
 
   &:hover .doc-folder-tile__icon {
@@ -793,7 +806,7 @@ const handleAction = (action: 'download' | 'edit' | 'view-trace' | 'reparse' | '
   grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr));
   gap:var(--app-space-3);
   width: 100%;
-  &.doc-card-list-animated { animation: contentFadeIn 0.32s ease-out; }
+  &.doc-card-list-animated { animation: contentFadeIn var(--app-motion-fast) ease-out; }
 }
 
 .knowledge-card {

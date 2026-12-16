@@ -12,29 +12,6 @@
  * 2. <t-dropdown> TDesign 下拉模式: 自动匹配全局样式
  */
 
-/* 弹出动画 */
-@keyframes dropdownSlideIn {
-  from {
-    opacity: 0;
-    transform: translateY(-6px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes dropdownSlideInUp {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
 /* ============================================
    一、Popup 容器统一样式（<t-popup> 模式）
    ============================================ */
@@ -47,11 +24,8 @@
     min-width: 148px;
     border-radius: var(--app-radius-lg) !important;
     background: var(--td-bg-color-container) !important;
-    border: 0.5px solid var(--td-component-stroke) !important;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04), 0 6px 20px rgba(0, 0, 0, 0.08) !important;
-    backdrop-filter: blur(20px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
-    animation: dropdownSlideIn 0.18s cubic-bezier(0.2, 0, 0, 1) both;
+    border: 1px solid var(--app-line) !important;
+    box-shadow: var(--app-shadow-pop) !important;
     overflow: hidden;
   }
 }
@@ -69,7 +43,8 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 10px;
+  min-height: var(--app-control-h);
+  padding: var(--app-space-1) var(--app-space-2);
   cursor: pointer;
   transition: background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
   color: var(--td-text-color-primary);
@@ -148,12 +123,9 @@
     width: auto;
     border-radius: var(--app-radius-lg) !important;
     background: var(--td-bg-color-container) !important;
-    border: 0.5px solid var(--td-component-stroke) !important;
-    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04), 0 6px 20px rgba(0, 0, 0, 0.08) !important;
-    backdrop-filter: blur(20px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
+    border: 1px solid var(--app-line) !important;
+    box-shadow: var(--app-shadow-pop) !important;
     color: var(--td-text-color-primary);
-    animation: dropdownSlideIn 0.18s cubic-bezier(0.2, 0, 0, 1) both;
     overflow: hidden;
   }
 
@@ -168,6 +140,7 @@
       max-width: 280px;
       max-height: 360px;
       overflow-y: auto;
+    overscroll-behavior: contain;
       padding: 0;
       gap: 0;
     }
@@ -186,7 +159,8 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 10px;
+    min-height: var(--app-control-h);
+    padding: var(--app-space-1) var(--app-space-2);
     cursor: pointer;
     color: var(--td-text-color-primary);
     transition: background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
@@ -357,8 +331,8 @@
    ============================================ */
 .t-popup__content.t-dropdown {
   border: 1px solid var(--td-component-stroke);
-  border-radius: var(--app-radius-md);
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.04), 0 6px 20px rgba(0, 0, 0, 0.08);
+  border-radius: var(--app-radius-lg);
+  box-shadow: var(--app-shadow-pop);
 }
 
 .t-popup__content {
@@ -367,11 +341,11 @@
     border: 0;
     box-shadow: none;
     gap: 2px;
-    padding: 4px;
+    padding: var(--app-space-1);
     min-width: 148px;
-    animation: dropdownSlideIn 0.18s cubic-bezier(0.2, 0, 0, 1) both;
     overflow-x: hidden;
     overflow-y: auto;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: transparent transparent;
     transition: scrollbar-color var(--app-motion-base) ease;
@@ -405,7 +379,8 @@
   }
 
   .t-dropdown__item {
-    padding: 6px 10px;
+    min-height: var(--app-control-h);
+    padding: var(--app-space-1) var(--app-space-2);
     border-radius: var(--app-radius-xs);
     margin: 0;
     transition: background-color var(--app-motion-fast) ease, color var(--app-motion-fast) ease;
@@ -465,7 +440,11 @@
     // Match sidebar text: normal/hover stays primary, current selection is branded.
     &.t-dropdown__item--theme-default:not(.t-dropdown__item--disabled) {
       &:hover { color: var(--td-text-color-primary); }
-      &.t-dropdown__item--active { color: var(--td-brand-color); }
+      &.t-dropdown__item--active {
+        font-weight: 500;
+        background: var(--app-selected);
+        &::after { content: '✓'; color: var(--app-link); margin-inline-start: var(--app-space-2); }
+      }
     }
 
     /* TDesign error 主题项（删除操作） */
@@ -520,13 +499,11 @@
     max-width: min(392px, calc(100vw - 24px));
     border-radius: var(--app-radius-xl) !important;
     background: var(--td-bg-color-container) !important;
-    border: 0.5px solid var(--td-component-stroke) !important;
+    border: 1px solid var(--app-line) !important;
     box-shadow:
       0 0 0 0.5px rgba(0, 0, 0, 0.03),
       0 2px 4px rgba(0, 0, 0, 0.04),
       0 8px 24px rgba(0, 0, 0, 0.1) !important;
-    backdrop-filter: blur(20px) saturate(180%) !important;
-    -webkit-backdrop-filter: blur(20px) saturate(180%) !important;
   }
 }
 
@@ -564,13 +541,11 @@
   max-width: min(392px, calc(100vw - 24px));
   border-radius: var(--app-radius-xl);
   background: var(--td-bg-color-container);
-  border: 0.5px solid var(--td-component-stroke);
+  border: 1px solid var(--app-line);
   box-shadow:
     0 0 0 0.5px rgba(0, 0, 0, 0.03),
     0 2px 4px rgba(0, 0, 0, 0.04),
     0 8px 24px rgba(0, 0, 0, 0.1);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
 }
 
 /* ============================================
@@ -618,4 +593,15 @@
       background-color: rgba(255, 255, 255, 0.38);
     }
   }
+}
+
+.popup-menu-item:focus-visible,
+.card-more .card-menu-item:focus-visible,
+.t-popup__content .t-dropdown__item:focus-visible {
+  outline: 2px solid var(--app-focus-border);
+  outline-offset: -2px;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .popup-menu-item, .card-more .card-menu-item, .t-popup__content .t-dropdown__item { transition: none; }
 }

@@ -1,0 +1,111 @@
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import test, { type TestContext } from 'node:test'
+import { compileTemplate, parse } from '@vue/compiler-sfc'
+import * as vue from 'vue'
+import { renderToString } from 'vue/server-renderer'
+import type { AdminMember, Paged } from '../../../api/bankSpace'
+import { fixture, flush } from '../../../test-utils/vueFixture.ts'
+
+const file = new URL('./MemberSettings.vue', import.meta.url)
+const { descriptor } = parse(readFileSync(file, 'utf8'), { filename: file.pathname })
+const template = compileTemplate({
+  source: descriptor.template!.content, filename: file.pathname, id: 'member-settings-test',
+})
+const members: AdminMember[] = ['林宁', '周岚'].map((name, index) => ({
+  name, user_id: String(index), email: 'member' + index + '@example.com', department: null,
+  is_system_admin: false, is_department_admin: false, active: true, created_at: '2026-12-16T00:00:00Z',
+}))
+
+async function setup(t: TestContext) {
+  const host = fixture(t)
+  const calls: {
+    params: Record<string, unknown>
+    signal: AbortSignal
+    resolve: (result: Paged<AdminMember>) => void
+    reject: (error: unknown) => void
+  }[] = []
+  const updateMember = t.mock.fn()
+  const admin = {
+    members: (params: Record<string, unknown>, signal: AbortSignal) =>
+      new Promise<Paged<AdminMember>>((resolve, reject) => calls.push({ params, signal, resolve, reject })),
+    departments: async () => [],
+    updateMember,
+  }
+  const { vm } = host.component(file, {
+    'vue-i18n': { useI18n: () => ({ t: (key: string) => key }) },
+    '@/stores/auth': { useAuthStore: () => ({ currentUserId: 'self' }) },
+    '@/api/bankSpace': { bankSpace: { admin } },
+    'tdesign-vue-next': { MessagePlugin: {}, DialogPlugin: {} },
+  })
+  const runtime = { ...vue, resolveComponent: (name: string) => name }
+  const render = host.evaluate(template.code, { vue: runtime }).render
+  const html = () => renderToString(vue.createSSRApp({ render: () => render(vm.$.setupState, []) }))
+  async function query(value: string) {
+    vm.query = value
+    await flush()
+    const loading = await html()
+    assert.match(loading, /app-skeleton/)
+    assert.doesNotMatch(loading, /member-dept|member-active|member-pager/)
+    t.mock.timers.tick(300)
+    await flush()
+    return calls[calls.length - 1]
+  }
+  calls[0].resolve({ items: members, total: 45 })
+  await flush()
+  assert.match(await html(), /member-pager/)
+  return { vm, calls, query, html, updateMember }
+}
+
+test('changing the search cancels prior requests, resets pagination and ignores late results', async t => {
+  const { vm, query, html, calls } = await setup(t)
+  vm.onPage({ current: 2, pageSize: 20 })
+  const stale = await query('林')
+  assert.equal(calls[1].signal.aborted, true)
+  const latest = await query('周岚')
+  assert.equal(stale.signal.aborted, true)
+  assert.deepEqual({ ...latest.params }, { q: '周岚', department_id: undefined, page: 1, page_size: 20 })
+  latest.resolve({ items: [members[1]], total: 1 })
+  stale.resolve({ items: members, total: 45 })
+  calls[1].reject({ status: 503 })
+  await flush()
+  assert.deepEqual(vm.rows.map((row: AdminMember) => row.name), ['周岚'])
+  assert.doesNotMatch(await html(), /林宁|member-pager|role="alert"/)
+})
+
+test('a failed search hides stale actions and retries with the current department and query', async t => {
+  const { vm, calls, query, html, updateMember } = await setup(t)
+  vm.department = 'd2'
+  await flush()
+  calls[1].resolve({ items: members, total: 45 })
+  await flush()
+  const failed = await query('林宁')
+  failed.reject({ status: 503 })
+  await flush()
+  const error = await html()
+  assert.match(error, /role="alert"/)
+  assert.match(error, /bankAdmin\.common\.retry/)
+  assert.doesNotMatch(error, /member-pager|member-dept|member-active|app-skeleton/)
+  vm.onPage({ current: 2, pageSize: 20 })
+  vm.move(members[0], 'd3')
+  vm.toggleActive(members[0], true)
+  assert.equal(calls.length, 3)
+  assert.equal(updateMember.mock.callCount(), 0)
+  const retry = vm.load()
+  assert.deepEqual({ ...calls[3].params }, { q: '林宁', department_id: 'd2', page: 1, page_size: 20 })
+  calls[3].resolve({ items: [members[0]], total: 1 })
+  await retry
+  assert.deepEqual(vm.rows.map((row: AdminMember) => row.name), ['林宁'])
+  assert.doesNotMatch(await html(), /周岚|member-pager|role="alert"/)
+})
+
+test('a successful zero-result query offers clear filters', async t => {
+  const { query, html } = await setup(t)
+  const request = await query('查无此人')
+  request.resolve({ items: [], total: 0 })
+  await flush()
+  const result = await html()
+  assert.match(result, /bankAdmin\.settings\.members\.empty/)
+  assert.match(result, /bankAdmin\.approvals\.clearFilters/)
+  assert.doesNotMatch(result, /林宁|member-pager|role="alert"|app-skeleton/)
+})

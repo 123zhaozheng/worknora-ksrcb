@@ -101,13 +101,13 @@ defineExpose({ ready, dirty, saving, canSave, save })
     <div v-if="settings && original" class="groups" :inert="saving" :aria-busy="saving">
       <details v-for="group in groups" :key="group.key">
         <summary>
-          <t-icon :name="group.icon" size="19px" aria-hidden="true" />
+          <KxzIcon :name="group.icon" size="19px" aria-hidden="true" />
           <span class="title">{{ group.title }}<small>{{ group.help }}</small></span>
           <span v-if="group.key === 'policy'" class="state" :class="{ active: policy }">
             {{ summary.label }}<span v-if="summary.scope" class="scope">{{ summary.scope }}</span>
           </span>
           <span v-else class="state" :class="{ active: settings[group.key] }">{{ settings[group.key] ? '已开启' : '未开启' }}</span>
-          <t-icon name="chevron-down" class="chevron" aria-hidden="true" />
+          <KxzIcon name="chevron-down" class="chevron" aria-hidden="true" />
         </summary>
         <div class="body">
           <template v-if="group.key === 'policy'">

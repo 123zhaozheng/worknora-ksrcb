@@ -53,7 +53,11 @@ function changedSlots(before: ModelUsage, after: ModelUsage) {
 export function useLibraryModels(get: typeof import('@/utils/request').get) {
   const models = shallowReactive({
     usage: undefined as ModelUsage | undefined,
-    loading: false, failed: false, change: '', blocked: '',
+    loading: false, failed: false, change: '',
+    missingRequired: [] as string[],
+    get blocked(): string {
+      return this.missingRequired.length ? `${this.missingRequired.join('、')}模型未就绪，请联系管理员。` : ''
+    },
     load, refresh, reset,
   })
   let scope: ModelScope | undefined
@@ -66,7 +70,8 @@ export function useLibraryModels(get: typeof import('@/utils/request').get) {
     scope = undefined
     models.usage = undefined
     models.loading = models.failed = false
-    models.change = models.blocked = ''
+    models.change = ''
+    models.missingRequired = []
   }
   onBeforeUnmount(reset)
 
@@ -100,7 +105,7 @@ export function useLibraryModels(get: typeof import('@/utils/request').get) {
       if (scope === 'personal' || 'department_id' in scope) {
         const missing = slots.filter(key => key !== 'rerank' &&
           (unavailable(next[key]) || (scope === 'personal' && !next[key].id?.trim())))
-        models.blocked = missing.length ? `${missing.map(key => labels[key]).join('、')}模型未就绪，请联系管理员。` : ''
+        models.missingRequired = missing.map(key => labels[key])
         if (changes.length) models.change = `${changes.join('、')}模型已变化，请核对后再创建。`
       }
       timer = setTimeout(() => void refresh(), 60_000)
@@ -108,7 +113,8 @@ export function useLibraryModels(get: typeof import('@/utils/request').get) {
     } catch {
       if (controller.signal.aborted) return
       models.usage = undefined
-      models.change = models.blocked = ''
+      models.change = ''
+      models.missingRequired = []
       models.failed = true
     } finally {
       if (!controller.signal.aborted) models.loading = false

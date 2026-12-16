@@ -29,7 +29,7 @@
                 <button type="button" class="faq-import-trigger"
                   :aria-label="$t('faqManager.import.recentResult')"
                   @click.stop="importResultExpanded = !importResultExpanded">
-                  <t-icon name="check-circle-filled" size="16px" />
+                  <KxzIcon name="check-circle-filled" size="16px" />
                 </button>
                 <div class="faq-import-panel">
                   <div class="faq-import-strip faq-import-strip--result faq-import-strip--panel">
@@ -47,7 +47,7 @@
                     <span class="faq-import-strip__time">{{ formatImportTime(importResult!.imported_at) }}</span>
                     <button type="button" class="faq-import-strip__close" :aria-label="$t('common.close')"
                       @click="closeImportResult">
-                      <t-icon name="close" size="14px" />
+                      <KxzIcon name="close" size="14px" />
                     </button>
                   </div>
                 </div>
@@ -56,7 +56,7 @@
               <div v-else-if="isImportInProgress && importState.taskStatus"
                 class="faq-import-strip faq-import-strip--in-title"
                 :class="`faq-import-strip--${importState.taskStatus.status}`">
-                <t-icon :name="importProgressIcon" size="16px" class="faq-import-strip__icon"
+                <KxzIcon :name="importProgressIcon" size="16px" class="faq-import-strip__icon"
                   :class="{ 'is-spinning': importState.taskStatus.status === 'running' }" />
                 <span class="faq-import-strip__text">{{ importProgressText }}</span>
                 <div class="faq-import-strip__bar">
@@ -73,11 +73,11 @@
       <div class="faq-main">
         <div class="faq-card-area">
           <!-- 搜索栏与标签筛选 -->
-          <div class="faq-filter-bar">
+          <div v-if="!emptyFaq" class="faq-filter-bar">
             <t-input v-model.trim="entrySearchKeyword" :aria-label="$t('knowledgeEditor.faq.searchPlaceholder')" :placeholder="$t('knowledgeEditor.faq.searchPlaceholder')"
               clearable class="faq-search-input" @enter="loadEntries()">
               <template #prefix-icon>
-                <t-icon name="search" size="16px" />
+                <KxzIcon name="search" size="16px" />
               </template>
             </t-input>
             <div class="faq-filter-bar__filters">
@@ -144,16 +144,16 @@
                           trigger="click" destroy-on-close placement="bottom-right"
                           @visible-change="(visible: boolean) => (entry.showMore = visible)">
                           <button type="button" class="card-more-btn faq-list-more" :aria-label="$t('knowledgeBase.columnActions')">
-                            <t-icon name="more" size="16px" />
+                            <KxzIcon name="more" size="16px" />
                           </button>
                           <template #content>
                             <div class="popup-menu" @click.stop>
                               <div class="popup-menu-item" @click.stop="handleMenuEdit(entry)">
-                                <t-icon class="menu-icon" name="edit" />
+                                <KxzIcon class="menu-icon" name="edit" />
                                 <span>{{ $t('common.edit') }}</span>
                               </div>
                               <div class="popup-menu-item delete" @click.stop="handleMenuDelete(entry)">
-                                <t-icon class="menu-icon" name="delete" />
+                                <KxzIcon class="menu-icon" name="delete" />
                                 <span>{{ $t('common.delete') }}</span>
                               </div>
                             </div>
@@ -173,7 +173,7 @@
                         <span class="section-count">
                           ({{ entry.similar_questions.length }})
                         </span>
-                        <t-icon :name="entry.similarCollapsed ? 'chevron-right' : 'chevron-down'"
+                        <KxzIcon :name="entry.similarCollapsed ? 'chevron-right' : 'chevron-down'"
                           class="collapse-icon" />
                       </div>
                       <Transition name="slide-down">
@@ -196,7 +196,7 @@
                         <span class="section-count">
                           ({{ entry.negative_questions.length }})
                         </span>
-                        <t-icon :name="entry.negativeCollapsed ? 'chevron-right' : 'chevron-down'"
+                        <KxzIcon :name="entry.negativeCollapsed ? 'chevron-right' : 'chevron-down'"
                           class="collapse-icon" />
                       </div>
                       <Transition name="slide-down">
@@ -219,7 +219,7 @@
                         <span v-if="entry.answers?.length" class="section-count">
                           ({{ entry.answers.length }})
                         </span>
-                        <t-icon :name="entry.answersCollapsed ? 'chevron-right' : 'chevron-down'"
+                        <KxzIcon :name="entry.answersCollapsed ? 'chevron-right' : 'chevron-down'"
                           class="collapse-icon" />
                       </div>
                       <Transition name="slide-down">
@@ -281,7 +281,7 @@
                     <button type="button" class="faq-list-question" :aria-expanded="!!entry.expanded"
                       :aria-controls="`faq-list-details-${entry.id}`" @click.stop="entry.expanded = !entry.expanded">
                       <span>{{ entry.standard_question }}</span>
-                      <t-icon :name="entry.expanded ? 'chevron-up' : 'chevron-down'" size="14px" />
+                      <KxzIcon :name="entry.expanded ? 'chevron-up' : 'chevron-down'" size="14px" />
                     </button>
                     <div class="faq-list-tag" @click.stop>
                       <t-dropdown v-if="canEdit && tagList.length" :options="tagDropdownOptions" trigger="click"
@@ -318,16 +318,16 @@
                     <t-popup v-if="canManage" v-model="entry.showMore" overlayClassName="card-more-popup"
                       trigger="click" destroy-on-close placement="bottom-right">
                       <button type="button" class="card-more-btn faq-list-more" :aria-label="$t('knowledgeBase.columnActions')">
-                        <t-icon name="more" size="16px" />
+                        <KxzIcon name="more" size="16px" />
                       </button>
                       <template #content>
                         <div class="popup-menu" @click.stop>
                           <div class="popup-menu-item" @click.stop="handleMenuEdit(entry)">
-                            <t-icon class="menu-icon" name="edit" />
+                            <KxzIcon class="menu-icon" name="edit" />
                             <span>{{ $t('common.edit') }}</span>
                           </div>
                           <div class="popup-menu-item delete" @click.stop="handleMenuDelete(entry)">
-                            <t-icon class="menu-icon" name="delete" />
+                            <KxzIcon class="menu-icon" name="delete" />
                             <span>{{ $t('common.delete') }}</span>
                           </div>
                         </div>
@@ -350,9 +350,18 @@
               </div>
             </template>
             <EmptyState v-else-if="!loading && !entryLoadFailed" class="faq-empty-state"
-              :icon="hasEntryFilter ? 'search' : 'file'"
-              :title="$t(hasEntryFilter ? 'knowledgeEditor.faq.noResults' : 'knowledgeEditor.faq.emptyTitle')"
-              :description="canEdit && !hasEntryFilter ? $t('knowledgeEditor.faq.emptyDesc') : ''" />
+              :icon="hasEntryFilter ? 'search' : 'chat-bubble-help'"
+              :title="$t(hasEntryFilter ? 'knowledgeEditor.faq.noResults' : 'knowledgeEditor.faq.emptyTitle')">
+              <template v-if="emptyFaq && canEdit" #default>
+                <t-button theme="primary" @click="handleFaqAction({ value: 'create' })">
+                  <template #icon><KxzIcon name="add" aria-hidden="true" /></template>
+                  {{ $t('knowledgeEditor.faq.editorCreate') }}
+                </t-button>
+                <t-button theme="default" variant="outline" @click="handleFaqAction({ value: 'import' })">
+                  {{ $t('knowledgeEditor.faqImport.importButton') }}
+                </t-button>
+              </template>
+            </EmptyState>
             <div v-if="loadingMore" class="faq-load-more">
               <t-loading size="small" :text="$t('common.loading')" />
             </div>
@@ -518,9 +527,7 @@
           <div class="faq-import-modal">
             <!-- 关闭按钮 -->
             <button class="close-btn" @click="importVisible = false" :aria-label="$t('general.close')">
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-                <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-              </svg>
+              <KxzIcon name="close" size="20px" />
             </button>
 
             <div class="faq-import-container">
@@ -545,7 +552,7 @@
                     <t-dropdown :options="downloadExampleOptions" placement="bottom-right" trigger="click"
                       @click="handleDownloadExample" class="download-example-dropdown">
                       <t-button theme="default" variant="outline" size="small" class="download-example-btn">
-                        <t-icon name="download" size="16px" />
+                        <KxzIcon name="download" size="16px" />
                         <span>{{ $t('knowledgeEditor.faqImport.downloadExample') }}</span>
                       </t-button>
                     </t-dropdown>
@@ -557,7 +564,7 @@
                       @click="fileInputRef?.click()" @dragover.prevent @dragenter.prevent
                       @drop.prevent="handleFileDrop">
                       <div class="file-upload-content">
-                        <t-icon name="upload" size="32px" class="upload-icon" />
+                        <KxzIcon name="upload" size="32px" class="upload-icon" />
                         <div class="upload-text">
                           <span v-if="!importState.file" class="upload-primary-text">
                             {{ $t('knowledgeEditor.faqImport.clickToUpload') }}
@@ -578,7 +585,7 @@
                 <!-- 预览区域 -->
                 <div v-if="importState.preview.length" class="import-preview">
                   <div class="preview-header">
-                    <t-icon name="file-view" size="16px" class="preview-icon" />
+                    <KxzIcon name="file-view" size="16px" class="preview-icon" />
                     <span class="preview-title">
                       {{ $t('knowledgeEditor.faqImport.previewCount', { count: importState.preview.length }) }}
                     </span>
@@ -622,9 +629,7 @@
             <!-- 关闭按钮 -->
             <button class="batch-tag-close-btn" @click="batchTagDialogVisible = false"
               :aria-label="$t('general.close')">
-              <svg width="20" height="20" viewBox="0 0 20 20" fill="currentColor">
-                <path d="M15 5L5 15M5 5L15 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-              </svg>
+              <KxzIcon name="close" size="20px" />
             </button>
 
             <div class="batch-tag-container">
@@ -634,7 +639,7 @@
 
               <div class="batch-tag-content">
                 <div class="batch-tag-tip">
-                  <t-icon name="info-circle" size="16px" class="tip-icon" />
+                  <KxzIcon name="info-circle" size="16px" class="tip-icon" />
                   <span>{{ $t('knowledgeEditor.faq.batchUpdateTagTip', { count: selectedRowKeys.length }) }}</span>
                 </div>
                 <t-form layout="vertical" class="batch-tag-form">
@@ -753,7 +758,7 @@
                       {{ (result.score || 0).toFixed(3) }}
                     </t-tag>
                   </div>
-                  <t-icon :name="result.expanded ? 'chevron-up' : 'chevron-down'" class="expand-icon" />
+                  <KxzIcon :name="result.expanded ? 'chevron-up' : 'chevron-down'" class="expand-icon" />
                 </div>
               </div>
               <Transition name="slide-down">
@@ -800,7 +805,8 @@
 import { useAssistantDataChange } from '@/utils/assistantDataChange'
 import { ref, reactive, watch, onMounted, computed, nextTick, onUnmounted, h } from 'vue'
 import KnowledgeTagFilter from './KnowledgeTagFilter.vue'
-import { MessagePlugin, Icon as TIcon } from 'tdesign-vue-next'
+import { MessagePlugin } from 'tdesign-vue-next'
+import KxzIcon from '@/components/KxzIcon.vue'
 import { useConfirmDelete } from '@/components/settings/useConfirmDelete'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
@@ -894,8 +900,8 @@ const faqExportOptions = computed(() => [
 const faqCreateOptions = computed(() => {
   if (!canEdit.value) return []
   return [
-    { content: t('knowledgeEditor.faq.editorCreate'), value: 'create', prefixIcon: () => h(TIcon, { name: 'add', size: '16px' }) },
-    { content: t('knowledgeEditor.faqImport.importButton'), value: 'import', prefixIcon: () => h(TIcon, { name: 'upload', size: '16px' }) },
+    { content: t('knowledgeEditor.faq.editorCreate'), value: 'create', prefixIcon: () => h(KxzIcon, { name: 'add', size: '16px' }) },
+    { content: t('knowledgeEditor.faqImport.importButton'), value: 'import', prefixIcon: () => h(KxzIcon, { name: 'upload', size: '16px' }) },
   ]
 })
 
@@ -978,6 +984,11 @@ const selectedTagIds = ref<string[]>([])
 const tagFilterCleared = ref(false)
 const tagManageDrawerVisible = ref(false)
 const hasEntryFilter = computed(() => !!entrySearchKeyword.value || selectedTagIds.value.length > 0)
+// A cleared query is debounced. Do not unmount the focused input while
+// the visible zero rows still belong to the previous filtered response.
+const confirmedEmptyFaq = ref(false)
+const emptyFaq = computed(() => confirmedEmptyFaq.value && !loading.value && !entryLoadFailed.value
+  && !hasEntryFilter.value && entries.value.length === 0)
 let entryRequest = 0
 const tagSearchQuery = ref('')
 const TAG_PAGE_SIZE = 20
@@ -1310,6 +1321,7 @@ const loadEntries = async (append = false) => {
     entrySearchDebounce = null
   }
   const request = ++entryRequest
+  const unfiltered = !hasEntryFilter.value
   entryLoadFailed.value = false
   if (append) {
     loadingMore.value = true
@@ -1348,6 +1360,7 @@ const loadEntries = async (append = false) => {
       entries.value = [...entries.value, ...newEntries]
     } else {
       entries.value = newEntries
+      confirmedEmptyFaq.value = unfiltered && pageData.total === 0 && newEntries.length === 0
     }
     // 判断是否还有更多数据
     hasMore.value = newEntries.length > 0 && entries.value.length < (pageData.total || 0)
@@ -2531,15 +2544,20 @@ useAssistantDataChange((changes) => {
 
 // The parent keys this component by library id. Each library starts with its own
 // filters, pagination and import task, without first fetching another library's rows.
-onMounted(async () => {
+onMounted(() => {
   window.addEventListener('resize', handleResize)
   uiStore.clearSelectedTagIds()
   loadEntries()
   loadTags(true)
-  if (canEdit.value) {
+  // A library grant can resolve after mount. Keep the original one-time
+  // restore when editing becomes available; never repeat it on refresh.
+  let restored = false
+  watch(canEdit, async allowed => {
+    if (!allowed || restored) return
+    restored = true
     await restoreImportTask()
     await loadImportResult()
-  }
+  }, { immediate: true })
 })
 
 onUnmounted(() => {
@@ -3013,8 +3031,10 @@ watch(() => entries.value.map(e => ({
 
   .faq-breadcrumb {
     margin: 0;
+    line-break: strict;
     min-width: 0;
-    max-width: 320px;
+    width: max-content;
+    max-width: min(480px, 100%);
     font-size: var(--app-text-3xl);
     line-height: 1.3;
     font-weight: 600;
@@ -3761,7 +3781,8 @@ watch(() => entries.value.map(e => ({
 }
 
 .faq-empty-state {
-  min-height: 100%;
+  min-height: min(42vh, 320px);
+  @media (max-width: 720px) { :deep(.t-button) { min-height: 44px; } }
   box-sizing: border-box;
 }
 
@@ -4086,7 +4107,7 @@ watch(() => entries.value.map(e => ({
 
   &:hover {
     border-color: var(--td-brand-color);
-    box-shadow: 0 2px 4px color-mix(in srgb, var(--td-brand-color) 8%, transparent);
+    box-shadow: var(--app-elev-1);
   }
 }
 
@@ -4272,7 +4293,7 @@ watch(() => entries.value.map(e => ({
   &:hover {
     background: var(--td-bg-color-secondarycontainer);
     border-color: var(--td-brand-color);
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--td-brand-color) 12%, transparent);
+    box-shadow: var(--app-elev-2);
     transform: translateY(-1px);
   }
 
@@ -4560,7 +4581,8 @@ watch(() => entries.value.map(e => ({
 
   &:focus-within {
     border-color: var(--td-brand-color);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--td-brand-color) 10%, transparent);
+    outline: 2px solid var(--app-focus-border);
+    outline-offset: 2px;
   }
 
   .t-input__inner {
@@ -4605,7 +4627,8 @@ watch(() => entries.value.map(e => ({
 
   &:focus-within {
     border-color: var(--td-brand-color);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--td-brand-color) 10%, transparent);
+    outline: 2px solid var(--app-focus-border);
+    outline-offset: 2px;
   }
 
   .t-textarea__inner {
@@ -4816,7 +4839,7 @@ watch(() => entries.value.map(e => ({
 
   &:hover:not(:disabled) {
     transform: translateY(-1px);
-    box-shadow: 0 4px 12px color-mix(in srgb, var(--td-brand-color) 30%, transparent);
+    box-shadow: var(--app-elev-2);
   }
 
   &:active:not(:disabled) {
@@ -4888,7 +4911,7 @@ watch(() => entries.value.map(e => ({
 
   &:hover {
     border-color: var(--td-brand-color);
-    box-shadow: 0 2px 8px color-mix(in srgb, var(--td-brand-color) 12%, transparent);
+    box-shadow: var(--app-elev-2);
   }
 }
 
@@ -5235,9 +5258,11 @@ watch(() => entries.value.map(e => ({
   }
   .faq-filter-bar__trailing { gap: 0; }
   .faq-search-input :deep(.t-input) { min-height: 44px; }
-  .faq-view-toggle { --app-icon-button-width: 40px; --app-icon-button-height: 40px; }
-  .faq-header .faq-breadcrumb { font-size: var(--app-text-2xl); }
-  .faq-header .kb-title-actions { gap: 0; }
+  .faq-view-toggle { --app-icon-button-width: 44px; --app-icon-button-height: 44px; }
+  .faq-header .faq-breadcrumb { font-size: var(--app-text-xl); }
+  .faq-header .kb-title-actions { gap: 0; margin-inline-start: auto; }
+  .faq-header .faq-title-row { row-gap: var(--app-space-1); }
+  .library-document-heading { flex-basis: min(200px, 100%); }
 }
 @media (max-width: 359px) {
   .faq-filter-bar__trailing { width: 100%; }

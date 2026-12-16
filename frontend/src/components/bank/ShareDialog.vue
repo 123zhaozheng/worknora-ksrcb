@@ -198,7 +198,7 @@ const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(600px, 94vw)'))
       <span class="share-head">
         <span class="share-head__name">{{ name ? t('bankShare.dialog.title', { name }) : t('bankShare.dialog.titleFallback') }}</span>
         <button v-if="showAccessLink" type="button" class="share-head__access" :disabled="submitting" @click="emit('access')">
-          <t-icon name="usergroup" size="16px" />{{ t('bankShare.manageAccess') }}<t-icon name="chevron-right" size="14px" />
+          <KxzIcon name="usergroup" size="16px" />{{ t('bankShare.manageAccess') }}<KxzIcon name="chevron-right" size="14px" />
         </button>
       </span>
     </template>
@@ -213,7 +213,7 @@ const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(600px, 94vw)'))
         <t-tooltip v-for="m in modeDefs" :key="m.key" :content="m.reason || t(`bankShare.dialog.modes.${m.key}.caption`)" placement="bottom">
           <button type="button" role="radio" class="share-seg__item" :class="{ 'is-active': mode === m.key, 'is-disabled': !!m.reason }"
             :aria-checked="mode === m.key" :aria-disabled="!!m.reason" :aria-label="t(`bankShare.dialog.modes.${m.key}.title`)" @click="selectMode(m.key)">
-            <t-icon :name="m.icon" size="16px" /><span>{{ t(`bankShare.dialog.modes.${m.key}.short`) }}</span>
+            <KxzIcon :name="m.icon" size="16px" /><span>{{ t(`bankShare.dialog.modes.${m.key}.short`) }}</span>
           </button>
         </t-tooltip>
       </div>
@@ -249,9 +249,9 @@ const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(600px, 94vw)'))
         <div class="level-list" role="radiogroup" :aria-label="t('bankShare.dialog.step2')">
           <button v-for="c in choices" :key="c.level" type="button" role="radio" class="level-option"
             :class="{ 'is-active': draft.level === c.level }" :aria-checked="draft.level === c.level" :disabled="c.disabled || submitting" @click="pickLevel(c)">
-            <span class="level-option__icon"><t-icon :name="levelIcon[c.level]" size="16px" /></span>
+            <span class="level-option__icon"><KxzIcon :name="levelIcon[c.level]" size="16px" /></span>
             <span class="level-option__text"><strong>{{ t(`bankSpace.level.${c.level}`) }}</strong><small>{{ levelHint(c) }}</small></span>
-            <span class="level-option__check" aria-hidden="true"><t-icon name="check" size="16px" /></span>
+            <span class="level-option__check" aria-hidden="true"><KxzIcon name="check" size="16px" /></span>
           </button>
         </div>
       </section>
@@ -261,7 +261,7 @@ const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(600px, 94vw)'))
         <div class="setting-list">
           <div v-if="watermarkForced" class="setting-row is-locked">
             <span class="setting-row__text"><span>{{ t('bankShare.dialog.watermark') }}</span></span>
-            <t-tooltip :content="t('bankShare.dialog.watermarkForced')"><span class="setting-lock" tabindex="0"><t-icon name="lock-on" size="14px" />{{ t('bankShare.dialog.watermarkLocked') }}</span></t-tooltip>
+            <t-tooltip :content="t('bankShare.dialog.watermarkForced')"><span class="setting-lock" tabindex="0"><KxzIcon name="lock-on" size="14px" />{{ t('bankShare.dialog.watermarkLocked') }}</span></t-tooltip>
           </div>
           <label v-else class="setting-row">
             <span class="setting-row__text"><span>{{ t('bankShare.dialog.watermark') }}</span><small>{{ t('bankShare.dialog.watermarkHint') }}</small></span>
@@ -279,7 +279,7 @@ const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(600px, 94vw)'))
       <div class="share-dialog__footer">
         <!-- Who acts next sits beside the action that triggers it. -->
         <p v-if="!loading && !loadError && banner" class="share-info" :class="{ 'is-approval': mode !== 'members' }" aria-live="polite">
-          <i v-if="mode !== 'members'" class="share-info__dot" aria-hidden="true" /><t-icon v-else name="check-circle" size="14px" />
+          <i v-if="mode !== 'members'" class="share-info__dot" aria-hidden="true" /><KxzIcon v-else name="check-circle" size="14px" />
           <span>{{ banner }}</span>
         </p>
         <div class="share-dialog__actions">

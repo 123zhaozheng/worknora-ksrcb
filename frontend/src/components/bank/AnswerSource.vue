@@ -99,12 +99,14 @@ async function openSource() {
 <template>
   <span class="answer-source" @pointerleave="leave" @focusout="leave" @keydown.esc="dismiss">
     <button v-if="citation" ref="trigger" type="button" class="reference" :aria-controls="sourceId"
-      :aria-expanded="expanded" :aria-label="`引用 ${number}，${readable ? '查看原文' : '查看来源'}`"
-      @mouseenter="expanded = true" @focus="expanded = true" @click="openSource">{{ auditId ? `[${number}]` : number }}</button>
+      :aria-expanded="expanded" :aria-label="`引用 ${number}，${readable ? '查看原文' : '查看来源'}${$slots.reference ? '：' + doc.title : ''}`"
+      @mouseenter="expanded = true" @focus="expanded = true" @click="openSource">
+      <slot name="reference" :readable="readable">{{ auditId ? `[${number}]` : number }}</slot>
+    </button>
     <slot />
     <span v-if="!citation || expanded" :id="sourceId" class="source">
       <button v-if="readable" type="button" class="link" :aria-disabled="checking" @click="openSource">
-        {{ doc.title }} <t-icon v-if="citation" name="arrow-right" />
+        {{ doc.title }} <KxzIcon v-if="citation" name="arrow-right" />
       </button>
       <span v-else>{{ doc.title }}{{ !doc.readable ? ' · 仅检索' : ' · 摘句已脱敏，无法定位原文。' }}</span>
       <span v-if="citation" class="metadata">{{ [doc.library, doc.department, doc.number, doc.version, doc.updated_at.slice(0, 10)].filter(Boolean).join(' · ') }}</span>

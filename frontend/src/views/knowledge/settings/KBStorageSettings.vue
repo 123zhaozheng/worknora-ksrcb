@@ -22,7 +22,7 @@
             </t-option>
           </t-select>
           <p v-if="props.hasFiles" class="option-hint locked-hint">
-            <t-icon name="lock-on" class="locked-hint-icon" />
+            <KxzIcon name="lock-on" class="locked-hint-icon" />
             <span>{{ $t('kbSettings.storage.migrateHint') }}</span>
           </p>
           <p v-else-if="selected" class="option-hint">{{ selected.config.endpoint || selected.config.bucket_name || selected.config.path_prefix || $t('kbSettings.storage.localStorage') }}</p>

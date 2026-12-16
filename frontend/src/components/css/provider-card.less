@@ -16,20 +16,19 @@
   border: 1px solid var(--td-component-stroke);
   border-radius: var(--app-radius-lg);
   background: var(--td-bg-color-container);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, background-color 0.18s ease;
+  transition: background-color var(--app-motion-fast) var(--app-ease-out);
 }
 
 // 可点击（进入编辑）的卡片 hover / focus 反馈
 .provider-card-interactive() {
   cursor: pointer;
 
-  &:hover {
-    border-color: var(--td-brand-color-3);
-    box-shadow: 0 4px 14px color-mix(in srgb, var(--td-text-color-primary) 6%, transparent);
+  @media (hover: hover) {
+    &:hover { border-color: var(--app-line-strong); background: var(--app-hover); }
   }
 
   &:focus-visible {
-    outline: 2px solid var(--td-brand-color);
+    outline: 2px solid var(--app-focus-border);
     outline-offset: 2px;
   }
 }
@@ -52,7 +51,7 @@
   &:focus-visible {
     color: var(--td-brand-color);
     border-color: var(--td-brand-color);
-    background: color-mix(in srgb, var(--td-brand-color) 6%, transparent);
+    background: var(--app-hover);
   }
 }
 
@@ -95,8 +94,8 @@
 
 // 厂商品牌色：前景向文字主色靠拢（深色模式下自动变亮），底色为同色 12% 透明叠加
 .provider-card-badge-color(@c) {
-  color: color-mix(in srgb, @c 75%, var(--td-text-color-primary));
-  background: color-mix(in srgb, @c 12%, transparent);
+  color: mix(@c, #1C1B1A, 75%);
+  background: fade(@c, 12%);
 }
 
 .provider-card-badge-img() {

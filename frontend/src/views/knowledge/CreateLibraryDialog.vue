@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { get } from '@/utils/request'
 import { bankSpace, useBankMe } from '@/api/bankSpace'
@@ -12,6 +13,10 @@ import { POLICY_FEATURES, policyPresets, policySummary } from './documentPolicy'
 const props = defineProps<{ department?: boolean; initialType?: 'document' | 'faq' }>()
 const emit = defineEmits<{ close: []; success: [id:string] }>()
 const auth = useAuthStore()
+const isAdmin = computed(() => !!auth.isSystemAdmin)
+const router = useRouter()
+const modelSettingsRoute = { name: 'settings', query: { section: 'models' } }
+const modelSettingsHref = computed(() => router.resolve(modelSettingsRoute).href)
 const models = useLibraryModels(get)
 const { me, ensure, refresh } = useBankMe()
 if (props.department) {
@@ -40,6 +45,8 @@ watch(() => props.department ? departmentId.value : undefined, id => {
 }, { immediate: true, flush: 'sync' })
 const canCreate = computed(() => !!name.value.trim() && !saving.value && (!props.department || !!departmentId.value) &&
   !!models.usage && !models.loading && !models.blocked)
+const modelSetupRequired = computed(() => !advanced.value && isAdmin.value &&
+  !!models.usage && !models.loading && !models.failed && !!models.blocked)
 // TDesign registers its Escape handler and locks page scrolling on the open transition.
 onMounted(() => { dialogOpen.value = true })
 watch(advanced, active => {
@@ -105,12 +112,12 @@ async function submit() {
 </script>
 
 <template>
-  <t-dialog attach="body" placement="center" :visible="dialogOpen" @opened="nameInput?.focus()" dialog-class-name="create-lib" width="min(536px, 95vw)" :close-on-overlay-click="false"
+  <t-dialog attach="body" placement="center" :visible="dialogOpen" @opened="nameInput?.focus()" dialog-class-name="create-lib" width="min(560px, calc(100vw - 24px))" :close-on-overlay-click="false"
     :close-btn="!advanced && !saving" :close-on-esc-keydown="!saving" @close="close">
     <template #header>
       <div class="create-head">
-        <button v-if="advanced" ref="backButton" type="button" aria-label="返回" class="create-back" @click="back()"><t-icon name="arrow-left" size="19px"/></button>
-        <span v-else class="create-glyph"><t-icon name="book-open" size="23px" /></span>
+        <button v-if="advanced" ref="backButton" type="button" aria-label="返回" class="create-back" @click="back()"><KxzIcon name="arrow-left" size="19px"/></button>
+        <span v-else class="create-glyph"><KxzIcon name="book-open" size="23px" /></span>
         <div class="create-heading">
           <h2>{{ advanced ? '入库预设' : '新建知识库' }}</h2>
           <div v-if="advanced" class="create-sub create-sub--name" :title="name.trim()">{{ name.trim() || '文档库' }}</div>
@@ -133,7 +140,7 @@ async function submit() {
         <div class="create-label">
           <label for="bank-library-name">知识库名称</label>
           <button type="button" class="desc-btn" :aria-expanded="showDescription" @click="showDescription = !showDescription">
-            <t-icon :name="showDescription ? 'chevron-up' : 'add'" size="14px"/>
+            <KxzIcon :name="showDescription ? 'chevron-up' : 'add'" size="14px"/>
             {{ showDescription ? '收起简介' : description ? '编辑简介' : '添加简介' }}
           </button>
         </div>
@@ -146,20 +153,25 @@ async function submit() {
         <span class="create-label">内容类型</span>
         <div class="create-types" role="group" aria-label="内容类型">
           <button v-for="opt in options" :key="opt.value" type="button" :disabled="saving" :aria-pressed="kind===opt.value" @click="kind=opt.value">
-            <t-icon :name="opt.icon" size="18px"/><span>{{ opt.label }}<small>{{ opt.help }}</small></span><i aria-hidden="true" />
+            <KxzIcon :name="opt.icon" size="18px"/><span>{{ opt.label }}<small>{{ opt.help }}</small></span><i aria-hidden="true" />
           </button>
         </div>
       </div>
       <button v-if="kind==='document'" ref="more" class="create-more" type="button" :disabled="saving" @click="draft=policy;advanced=true">
-        <t-icon name="control-platform" size="18px"/><span>入库预设</span><small>{{ presetSummary }}</small><t-icon name="chevron-right" size="16px"/>
+        <KxzIcon name="control-platform" size="18px"/><span>入库预设</span><small>{{ presetSummary }}</small><KxzIcon name="chevron-right" size="16px"/>
       </button>
       <span v-else class="create-sub">创建后可逐条添加或批量导入问答。</span>
-      <LibraryModelSummary v-if="!department || departmentId" :models="models" title="预计使用的模型" :disabled="saving" />
+      <LibraryModelSummary v-if="!department || departmentId" :models="models" :is-admin="isAdmin" title="预计使用的模型" :disabled="saving" />
       <p v-if="error" ref="errorMessage" class="create-error" role="alert">{{ error }}</p>
     </form>
     <template #footer>
       <t-button theme="default" variant="outline" :disabled="saving" @click="close">取消</t-button>
-      <t-button theme="primary" :loading="saving" :disabled="!advanced && !canCreate" @click="submit">
+      <t-button v-if="modelSetupRequired" theme="primary" :href="modelSettingsHref" target="_blank"
+        rel="noopener" aria-label="去配置模型（在新标签页打开）">
+        去配置模型
+        <template #suffix><KxzIcon name="jump" size="14px" /></template>
+      </t-button>
+      <t-button v-else theme="primary" :loading="saving" :disabled="!advanced && !canCreate" @click="submit">
         {{ advanced ? '应用设置' : applied ? '创建知识库' : '快捷创建' }}
       </t-button>
     </template>
@@ -170,7 +182,7 @@ async function submit() {
 .t-dialog.create-lib{
   --lib-pad:clamp(16px,4vw,28px);
   display:flex;flex-direction:column;max-height:calc(100dvh - min(8vh,48px));box-sizing:border-box;
-  padding:0;overflow:hidden;border:1px solid var(--app-line);border-radius:calc(var(--app-radius-xl) + var(--app-space-2));
+  padding:0;overflow:hidden;border:1px solid var(--app-line);border-radius:var(--app-radius-xl);
   box-shadow:var(--app-elev-3);color:var(--app-ink);background:var(--app-surface);
 }
 .create-lib .t-dialog__header{padding:var(--app-space-6) var(--lib-pad) 0;align-items:flex-start}
@@ -198,7 +210,7 @@ async function submit() {
 .desc-btn{gap:var(--app-space-1);padding:0;background:transparent}
 .desc-btn:hover{color:var(--app-ink)}
 .create-input{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--app-line-strong);border-radius:var(--app-radius-lg);font:inherit;line-height:1.5;padding:11px var(--app-space-3);color:var(--app-ink);background:var(--app-surface);resize:vertical}
-.create-input:focus{outline:none;border-color:var(--app-ink);box-shadow:0 0 0 3px color-mix(in srgb,var(--app-ink) 8%,transparent)}
+.create-input:focus{outline:2px solid var(--app-focus-border);outline-offset:1px;border-color:var(--app-focus-border)}
 .create-input::placeholder{color:var(--app-ink-2)}
 .create-types{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--app-space-3)}
 .create-types button,.create-more{font-size:inherit;font-weight:500;text-align:left;gap:10px;line-height:1.5;color:inherit;border-radius:var(--app-radius-xl);padding:14px}

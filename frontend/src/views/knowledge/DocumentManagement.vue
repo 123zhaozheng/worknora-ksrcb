@@ -25,6 +25,9 @@ watch(() => props.initialFilter, key => {
   if (key && filters.some(f => f.value === key)) filter.value = key
 }, {immediate:true})
 const enabled = computed(() => features.filter(f => (results.value?.policy ?? 0) & f.bit).map(f=>f.label).join('、'))
+// The ordinary-file filter remains available even with no managed records.
+const noRulesOrRecords = computed(() => !loading.value && !enabled.value &&
+  results.value?.total === 0 && results.value.items.length === 0 && filter.value === 'all' && !q.value)
 let request: AbortController | undefined
 let timer: ReturnType<typeof setTimeout>
 let refresh: ReturnType<typeof setTimeout>
@@ -87,13 +90,13 @@ function changed() {
   <section class="management" aria-label="文档管理">
     <div v-if="failed" class="notice" role="alert">无法加载文档管理信息。<t-button variant="outline" @click="load">重试</t-button></div>
     <template v-else-if="results">
-      <header class="policy-head">
+      <header v-if="!noRulesOrRecords" class="policy-head">
         <div>
           <h3>{{ enabled || '暂未开启入库规则' }}</h3>
           <p>{{ enabled ? describePolicy(results.policy) : '按需开启有效期、版本管理或入库复核。已管理的文档保留原有规则。' }}</p>
         </div>
         <t-button v-if="manager && access?.can_govern" variant="outline" theme="default" @click="configure">
-          <template #icon><t-icon name="setting"/></template>管理设置
+          <template #icon><KxzIcon name="setting"/></template>管理设置
         </t-button>
       </header>
       <div class="toolbar">
@@ -102,23 +105,29 @@ function changed() {
           :popup-props="{ visible: calendarOpen, onVisibleChange: (visible: boolean) => calendarOpen = visible }"
           @change="calendarOpen=false" @keydown.esc="calendarOpen=false" />
         <t-input v-model="q" clearable aria-label="搜索文档名称" placeholder="搜索文档名称">
-          <template #prefix-icon><t-icon name="search"/></template>
+          <template #prefix-icon><KxzIcon name="search"/></template>
         </t-input>
         <t-tooltip content="刷新" placement="top">
-          <t-button theme="default" variant="text" shape="square" aria-label="刷新" @click="load"><t-icon name="refresh" /></t-button>
+          <t-button theme="default" variant="text" shape="square" aria-label="刷新" @click="load"><KxzIcon name="refresh" /></t-button>
         </t-tooltip>
         <small v-if="results.total" class="total">共 {{results.total}} 份</small>
       </div>
       <p v-if="filter==='current' && day && day!==results.today">显示 {{day}} 有效的已确认文档，右侧状态为今日状态。</p>
-      <div v-if="!results.items.length" class="notice" role="status">
-        <t-icon name="file-search" size="28px"/>
+      <div v-if="noRulesOrRecords" class="notice" role="status">
+        <KxzIcon name="file-setting" size="32px" aria-hidden="true" />
+        <h3>暂未开启入库规则</h3>
+        <p>开启后，可按有效期、版本或复核状态管理文档。</p>
+        <t-button v-if="manager && access?.can_govern" theme="primary" @click="configure">管理设置</t-button>
+      </div>
+      <div v-else-if="!results.items.length" class="notice" role="status">
+        <KxzIcon name="file-search" size="28px"/>
         {{ loading ? '正在读取…' : filter==='ordinary' ? '没有可加入管理的普通文件' : filter==='all' && !q ? '暂无受管文档' : '没有符合条件的文档' }}
         <p v-if="enabled && filter==='all' && !q">上传文件时应用规则，或从普通文件中选择已有资料。</p>
         <t-button v-if="filter==='all' && enabled && !q" theme="default" variant="outline" @click="filter='ordinary'">选择已有文件</t-button>
       </div>
       <div v-else class="records" :aria-busy="loading">
         <button v-for="file in results.items" :key="file.id" type="button" @click="selected=file">
-          <t-icon name="file" size="18px" />
+          <KxzIcon name="file" size="18px" />
           <div class="file-name"><strong>{{ file.title }}</strong>
             <DocumentNotices :id="file.id" />
             <small>{{ [file.details.issuer || file.suggestion?.issuer, file.details.number || file.suggestion?.number, file.details.version || file.suggestion?.version].filter(Boolean).join(' · ') || (file.document_state==='suggested' ? '存量文件 · 确认前保留原可见范围' : '') }}</small>
@@ -132,7 +141,7 @@ function changed() {
             <small v-else-if="file.details.term">{{file.details.term==='long'?'长期有效':'有效期未明确'}}</small>
           </div>
           <span class="state"><StatusBadge :label="file.parse_status==='completed' ? documentStatus(file,results.today) || '普通文件' : file.parse_status==='failed' ? '解析失败' : '未完成解析'" /></span>
-          <t-icon name="chevron-right" />
+          <KxzIcon name="chevron-right" />
         </button>
       </div>
       <button v-if="notices.failed.value" type="button" @click="notices.refresh()">治理提示加载失败，重试</button>

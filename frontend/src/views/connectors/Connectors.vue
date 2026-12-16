@@ -2,7 +2,9 @@
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import AppIconButton from '@/components/AppIconButton.vue'
 import EmptyState from '@/components/EmptyState.vue'
+import StatusBadge from '@/components/bank/StatusBadge.vue'
 import { useAuthStore } from '@/stores/auth'
+import { useConnectionDisplay } from './connectionDisplay'
 import {
   createConnection, listConnectorLibraries, listConnections, revokeConnection,
   type Connection, type ConnectorLibrary, type CreateConnectionV2Request, type PersonalTool,
@@ -284,7 +286,7 @@ async function copy(value: string, caption: string) {
   try { await navigator.clipboard.writeText(value); copied.value = caption + '已复制' } catch { copied.value = '无法复制，请手动选中后复制' }
 }
 
-const inactive = (c: Connection) => !!c.revoked_at || new Date(c.expires_at).getTime() <= Date.now()
+const { sections: connectionSections } = useConnectionDisplay(connections)
 const day = (s: string) => new Date(s).toLocaleDateString('zh-CN')
 function scopeText(c: Connection) {
   const names = (c.libraries ?? []).map(libraryName)
@@ -294,16 +296,14 @@ function scopeText(c: Connection) {
 function scopeTitle(c: Connection) {
   return (c.libraries ?? []).map(libraryName).join('、')
 }
-function stateText(c: Connection) {
-  if (c.revoked_at) return '已撤销'
-  if (new Date(c.expires_at).getTime() <= Date.now()) return '已过期'
-  return '到期 ' + day(c.expires_at)
-}
 function isV2Connection(c: Connection): boolean {
   return isV2Library(c)
 }
 function legacyConnectionCaps(c: Connection) {
   return capabilitiesOf(c.tools ?? []).filter((item) => item.read || (c.libraries ?? []).some(writable))
+}
+function legacySummary(c: Connection) {
+  return legacyConnectionCaps(c).map(cap => cap.key === 'browse' ? '浏览' : cap.label).join('、') || '—'
 }
 function connectionLibraryRows(c: Connection) {
   return (c.libraries ?? []).map((lib) => ({
@@ -327,82 +327,121 @@ onBeforeUnmount(() => { ++epoch; forget() })
   <main class="connectors" aria-labelledby="connectors-title">
     <div class="connectors__body">
       <header class="cx-head">
-        <h1 id="connectors-title">连接器<span v-if="!loading && connections.length">{{ connections.length }}</span></h1>
+        <h1 id="connectors-title">连接器</h1>
         <button v-if="usable && connections.length" data-testid="connection-new" type="button" class="cx-primary" :disabled="loading || !libraries.length" @click="open">
-          <t-icon name="add" size="16px" aria-hidden="true" />新建连接
+          <KxzIcon name="add" size="16px" aria-hidden="true" />新建连接
         </button>
       </header>
 
       <section class="cx-section" aria-label="我的连接">
-        <p v-if="libraryError && !error" class="cx-status" role="status">
+        <p v-if="libraryError && !error" class="cx-status cx-banner" role="status">
+          <KxzIcon name="error-circle" size="16px" aria-hidden="true" />
           暂时无法加载可选知识库
           <button type="button" class="cx-link" @click="refresh">重试</button>
         </p>
         <p v-if="loading" class="cx-status" role="status"><t-loading size="16px" />正在读取连接…</p>
-        <p v-else-if="error" class="cx-status" role="status">
-          <t-icon name="error-circle" size="16px" aria-hidden="true" />{{ error }}
+        <p v-else-if="error" class="cx-status cx-banner" role="alert">
+          <KxzIcon name="error-circle" size="16px" aria-hidden="true" />{{ error }}
           <button type="button" class="cx-link" @click="refresh">重试</button>
         </p>
-        <EmptyState v-else-if="!connections.length && !libraryError" icon="link" role="status"
+        <EmptyState v-else-if="!connections.length && !libraryError" icon="connector" role="status"
           :title="libraries.length ? '连接支持 MCP 的应用' : '暂无可连接的知识库'"
-          :description="libraries.length ? '让办公助手在你选定的知识库中查找和阅读文档，随时可以撤销连接。' : '先创建知识库或获得可阅读权限，再为办公助手配置连接。'">
+          :description="libraries.length ? '授权办公助手查找和阅读指定文档，可随时撤销。' : '请先创建知识库，或向库管理员申请阅读权限。'">
           <button v-if="usable && libraries.length" type="button" data-testid="connection-new" class="cx-primary" @click="open">
-            <t-icon name="add" size="16px" />新建连接
+            <KxzIcon name="add" size="16px" />新建连接
           </button>
           <RouterLink v-else class="cx-link" :to="{name:'spaceLibraries',params:{space:'personal'}}">查看个人知识库</RouterLink>
         </EmptyState>
-        <ul v-else-if="connections.length" class="cx-list">
-          <li v-for="c in connections" :key="c.id" :class="{ 'is-off': inactive(c), 'is-v2': isV2Connection(c) }">
-            <span class="cx-glyph" aria-hidden="true"><t-icon name="app" size="18px" /></span>
-            <div class="cx-copy">
-              <strong>{{ c.app_name }}</strong>
-              <small :title="scopeTitle(c)">{{ scopeText(c) }}</small>
-            </div>
-            <span v-if="!isV2Connection(c)" class="cx-caps" aria-label="应用权限">
-              <span v-for="cap in legacyConnectionCaps(c)" :key="cap.key" class="cx-tag">{{ cap.label }}</span>
-            </span>
-            <span v-else class="cx-caps" aria-label="授权版本">
-              <span class="cx-tag">逐库授权</span>
-            </span>
-            <span class="cx-state" :class="{ 'is-off': inactive(c) }">{{ stateText(c) }}</span>
-            <AppIconButton v-if="!inactive(c)" class="cx-icon" icon="link-unlink" size="16px" placement="top"
-              data-testid="connection-revoke" :label="'撤销连接 · ' + c.app_name" tip="撤销连接" @click="askRevoke(c)" />
-            <div v-if="isV2Connection(c)" class="cx-grants">
-              <div v-for="row in connectionLibraryRows(c)" :key="row.lib.kb_id" class="cx-grant-row">
-                <div class="cx-grant-row-head">
-                  <strong>{{ row.title }}</strong>
-                  <span v-if="row.readOnly" class="cx-tag cx-tag--readonly">{{ row.readOnlyLabel }}</span>
-                </div>
-                <div class="cx-grant-row-body">
-                  <span class="cx-grant-label">授权</span>
-                  <span v-for="(label, index) in row.view.actionLabels" :key="'action-' + index" class="cx-tag">{{ label }}</span>
-                  <span v-if="!row.view.actionLabels.length" class="cx-tag cx-tag--muted">无动作</span>
-                  <template v-if="row.view.actions.includes('search_knowledge') || row.view.modeLabels.length">
-                    <span class="cx-grant-label">模式</span>
-                    <span v-for="(label, index) in row.view.modeLabels" :key="'mode-' + index" class="cx-tag cx-tag--mode">{{ label }}</span>
-                    <span v-if="!row.view.modeLabels.length" class="cx-tag cx-tag--muted">未选模式</span>
+        <div v-else-if="connections.length" class="cx-lists">
+          <section v-for="section in connectionSections" :key="section.key" :class="{ 'is-history': section.key === 'history' }"
+            :aria-labelledby="'cx-title-' + section.key">
+            <h2 :id="'cx-title-' + section.key">{{ section.title }}
+              <span class="cx-total">{{ section.items.length }}</span>
+            </h2>
+            <div class="cx-list">
+              <table>
+                <colgroup><col class="cx-col-app" /><col class="cx-col-scope" /><col class="cx-col-caps" /><col class="cx-col-state" /><col class="cx-col-act" /></colgroup>
+                <thead>
+                  <tr>
+                    <th scope="col">应用</th>
+                    <th scope="col">访问范围</th>
+                    <th scope="col" class="cx-desktop">授权工具</th>
+                    <th scope="col">状态</th>
+                    <th scope="col"><span class="cx-sr">操作</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template v-for="{ connection: c, inactive, status } in section.items" :key="c.id">
+                    <tr class="cx-connection">
+                      <th scope="row">
+                        <span class="cx-copy"><span class="cx-glyph" aria-hidden="true"><KxzIcon name="app" size="16px" /></span>{{ c.app_name }}</span>
+                      </th>
+                      <td>
+                        <span class="cx-scope" :title="scopeTitle(c)">{{ scopeText(c) }}</span>
+                        <span v-if="!isV2Connection(c)" class="cx-caps cx-mobile" aria-label="授权工具">{{ legacySummary(c) }}</span>
+                      </td>
+                      <td class="cx-desktop">
+                        <span v-if="!isV2Connection(c)" class="cx-caps">{{ legacySummary(c) }}</span>
+                        <span v-else class="cx-tag">逐库授权</span>
+                      </td>
+                      <td class="cx-state">
+                        <div class="cx-validity">
+                          <StatusBadge :label="status" :tone="inactive ? 'idle' : 'ok'" />
+                          <time :datetime="c.revoked_at || c.expires_at">{{ inactive ? '' : '至 ' }}{{ day(c.revoked_at || c.expires_at) }}</time>
+                        </div>
+                      </td>
+                      <td class="cx-act">
+                        <AppIconButton v-if="!inactive" class="cx-icon" icon="link-unlink" size="16px" placement="top"
+                          data-testid="connection-revoke" :label="'撤销连接 · ' + c.app_name" tip="撤销连接" @click="askRevoke(c)" />
+                      </td>
+                    </tr>
+                    <tr v-if="isV2Connection(c) && c.libraries?.length">
+                      <td colspan="5" class="cx-grants">
+                        <details>
+                          <summary :aria-label="'逐库权限 · ' + c.app_name">查看逐库权限</summary>
+                          <div class="cx-grants__body">
+                          <div v-for="row in connectionLibraryRows(c)" :key="row.lib.kb_id" class="cx-grant-row">
+                            <div class="cx-grant-row-head">
+                              <strong>{{ row.title }}</strong>
+                              <span v-if="row.readOnly" class="cx-tag cx-tag--readonly">{{ row.readOnlyLabel }}</span>
+                            </div>
+                            <div class="cx-grant-row-body">
+                              <span class="cx-grant-label">授权</span>
+                              <span v-for="(label, index) in row.view.actionLabels" :key="'action-' + index" class="cx-tag">{{ label }}</span>
+                              <span v-if="!row.view.actionLabels.length" class="cx-tag cx-tag--muted">无动作</span>
+                              <template v-if="row.view.actions.includes('search_knowledge') || row.view.modeLabels.length">
+                                <span class="cx-grant-label">模式</span>
+                                <span v-for="(label, index) in row.view.modeLabels" :key="'mode-' + index" class="cx-tag cx-tag--mode">{{ label }}</span>
+                                <span v-if="!row.view.modeLabels.length" class="cx-tag cx-tag--muted">未选模式</span>
+                              </template>
+                              <span v-if="row.view.allowRerank" class="cx-tag cx-tag--rerank">重排（送模）</span>
+                              <span v-else-if="row.view.actions.includes('search_knowledge')" class="cx-tag cx-tag--muted">未授重排</span>
+                            </div>
+                            <div v-if="row.view.actionsRestricted || row.view.modesRestricted || row.view.rerankRestricted" class="cx-grant-row-body">
+                              <span v-if="row.view.actionsRestricted" class="cx-grant-note">
+                                当前可用：{{ row.view.effectiveActionLabels.length ? row.view.effectiveActionLabels.join('、') : '无' }}
+                              </span>
+                              <span v-if="row.view.modesRestricted" class="cx-grant-note">
+                                {{ row.view.effectiveModeLabels.length ? '当前可用模式：' + row.view.effectiveModeLabels.join('、') : '当前无可用检索模式' }}
+                              </span>
+                              <span v-if="row.view.rerankRestricted" class="cx-grant-note">重排当前不可用</span>
+                            </div>
+                          </div>
+                          </div>
+                        </details>
+                      </td>
+                    </tr>
                   </template>
-                  <span v-if="row.view.allowRerank" class="cx-tag cx-tag--rerank">重排（送模）</span>
-                  <span v-else-if="row.view.actions.includes('search_knowledge')" class="cx-tag cx-tag--muted">未授重排</span>
-                </div>
-                <div v-if="row.view.actionsRestricted || row.view.modesRestricted || row.view.rerankRestricted" class="cx-grant-row-body">
-                  <span v-if="row.view.actionsRestricted" class="cx-grant-note">
-                    当前可用：{{ row.view.effectiveActionLabels.length ? row.view.effectiveActionLabels.join('、') : '无' }}
-                  </span>
-                  <span v-if="row.view.modesRestricted" class="cx-grant-note">
-                    {{ row.view.effectiveModeLabels.length ? '当前可用模式：' + row.view.effectiveModeLabels.join('、') : '当前无可用检索模式' }}
-                  </span>
-                  <span v-if="row.view.rerankRestricted" class="cx-grant-note">重排当前不可用</span>
-                </div>
-              </div>
+                </tbody>
+              </table>
             </div>
-          </li>
-        </ul>
+          </section>
+        </div>
       </section>
     </div>
 
-    <t-dialog attach="body" placement="center" :visible="dialog === 'new'" destroy-on-close header="新建连接"
-      :width="v2Ready ? 'min(680px, 94vw)' : 'min(480px, 94vw)'"
+    <t-dialog attach="body" placement="center" :visible="dialog === 'new'" destroy-on-close role="dialog" aria-modal="true" aria-label="新建连接" header="新建连接"
+      :width="v2Ready ? 'min(720px, 94vw)' : 'min(560px, 94vw)'"
       :close-on-overlay-click="!working" :close-on-esc-keydown="!working" @opened="nameInput?.focus()" @close="!working && forget()">
       <form id="create-connection" class="cx-form" @submit.prevent="issue">
         <label class="cx-field">
@@ -411,24 +450,24 @@ onBeforeUnmount(() => { ++epoch; forget() })
         </label>
         <div class="cx-field">
           <div class="cx-label-row">
-            <span class="cx-label" id="cx-libs">授权知识库</span>
+            <span class="cx-label" id="cx-libs">授权知识库 <small aria-live="polite">已选 {{ picked.length }} 个</small></span>
             <button v-if="withinLimit || picked.length" type="button" class="cx-link" @click="togglePickAll">{{ allPicked || !withinLimit ? '清空' : '全选' }}</button>
           </div>
           <t-select v-model="picked" aria-labelledby="cx-libs" multiple filterable clearable :min-collapsed-num="2"
             :max="libraryLimit" :options="libraryOptions" placeholder="选择知识库" />
-          <small aria-live="polite">已选 {{ picked.length }} 个{{ withinLimit ? '，不含以后新建的库' : '，最多可选 ' + libraryLimit + ' 个' }}</small>
+          <small>{{ withinLimit ? '不含以后新建的库' : '最多可选 ' + libraryLimit + ' 个' }}</small>
           <small v-if="v2Ready && excludedLegacyCount">另有 {{ excludedLegacyCount }} 个知识库尚未开放新版逐库授权，暂不可在新建连接中选择。</small>
         </div>
         <fieldset v-if="!v2Ready" class="cx-field">
           <legend class="cx-label">应用权限</legend>
-          <label v-for="cap in offeredCaps" :key="cap.key" class="cx-check">
+          <label v-for="cap in offeredCaps" :key="cap.key" class="cx-check" :class="{ 'is-checked': caps.includes(cap.key) }">
             <input v-model="caps" type="checkbox" :value="cap.key" />
             <span><strong>{{ cap.label }}</strong><small>{{ cap.desc }}</small></span>
           </label>
         </fieldset>
         <fieldset v-else class="cx-field">
           <legend class="cx-label">逐库权限</legend>
-          <p class="cx-hint">每个知识库单独授权。初始只勾选浏览和阅读；检索、检索模式和重排（送模）需单独勾选；写入默认关闭，仅未共享的自有库可分别授权新建或修改草稿。</p>
+          <p class="cx-hint">每个库默认只授浏览、阅读。检索和送模另选；仅未共享的自有库可授权写草稿。</p>
           <p v-if="!pickedLibraries.length" class="cx-empty-grants">请先选择知识库，再逐库确认权限范围。</p>
           <div v-else class="cx-grant-list">
             <section v-for="lib in pickedLibraries" :key="lib.kb_id" class="cx-grant-card" :aria-label="'授权范围：' + libraryTitle(lib)">
@@ -443,7 +482,7 @@ onBeforeUnmount(() => { ++epoch; forget() })
                 <span class="cx-sublabel">浏览与阅读</span>
                 <div class="cx-grant-options">
                   <label v-for="item in v2PrimaryActionOptions" :key="item.key" class="cx-mini-check"
-                    :class="{ 'is-disabled': !canUseAction(lib, item.key) }">
+                    :class="{ 'is-disabled': !canUseAction(lib, item.key), 'is-checked': actionChecked(lib, item.key) }">
                     <input type="checkbox" :checked="actionChecked(lib, item.key)" :disabled="!canUseAction(lib, item.key)"
                       @change="onActionChange(lib, item.key, $event)" />
                     <span><strong>{{ item.label }}</strong><small>{{ item.desc }}</small></span>
@@ -453,7 +492,7 @@ onBeforeUnmount(() => { ++epoch; forget() })
 
               <div class="cx-grant-group cx-grant-group--search">
                 <span class="cx-sublabel">检索与模式（单独授权）</span>
-                <label class="cx-mini-check" :class="{ 'is-disabled': !canUseAction(lib, 'search_knowledge') }">
+                <label class="cx-mini-check" :class="{ 'is-disabled': !canUseAction(lib, 'search_knowledge'), 'is-checked': actionChecked(lib, 'search_knowledge') }">
                   <input type="checkbox" :checked="actionChecked(lib, 'search_knowledge')"
                     :disabled="!canUseAction(lib, 'search_knowledge')"
                     @change="onActionChange(lib, 'search_knowledge', $event)" />
@@ -465,7 +504,7 @@ onBeforeUnmount(() => { ++epoch; forget() })
                   <div class="cx-mode-block" :class="{ 'is-disabled': !searchSelected(lib) }">
                     <span class="cx-sublabel">检索模式（勾选检索后可选）</span>
                     <div class="cx-mode-options">
-                      <label v-for="mode in availableModesOf(lib)" :key="mode.key" class="cx-mode-check" :title="mode.desc">
+                      <label v-for="mode in availableModesOf(lib)" :key="mode.key" class="cx-mode-check" :class="{ 'is-checked': modeChecked(lib, mode.key), 'is-disabled': !searchSelected(lib) }" :title="mode.desc">
                         <input type="checkbox" :checked="modeChecked(lib, mode.key)" :disabled="!searchSelected(lib)"
                           @change="onModeChange(lib, mode.key, $event)" />
                         <span>{{ mode.label }}</span>
@@ -473,7 +512,7 @@ onBeforeUnmount(() => { ++epoch; forget() })
                     </div>
                     <small class="cx-mode-hint">混合/语义模式会把查询发送给嵌入模型；仅授检索不开放正文阅读。</small>
                   </div>
-                  <label class="cx-mini-check cx-rerank" :class="{ 'is-disabled': !rerankSelectable(lib) }">
+                  <label class="cx-mini-check cx-rerank" :class="{ 'is-disabled': !rerankSelectable(lib), 'is-checked': rerankChecked(lib) }">
                     <input type="checkbox" :checked="rerankChecked(lib)" :disabled="!rerankSelectable(lib)"
                       @change="onRerankChange(lib, $event)" />
                     <span><strong>允许重排（送模）</strong><small>{{ rerankHint(lib) }}</small></span>
@@ -485,7 +524,7 @@ onBeforeUnmount(() => { ++epoch; forget() })
                 <span class="cx-sublabel">写入草稿（默认关闭，可分别授权）</span>
                 <div class="cx-grant-options">
                   <label v-for="item in v2WriteActionOptions" :key="item.key" class="cx-mini-check"
-                    :class="{ 'is-disabled': !canUseAction(lib, item.key) }">
+                    :class="{ 'is-disabled': !canUseAction(lib, item.key), 'is-checked': actionChecked(lib, item.key) }">
                     <input type="checkbox" :checked="actionChecked(lib, item.key)" :disabled="!canUseAction(lib, item.key)"
                       @change="onActionChange(lib, item.key, $event)" />
                     <span><strong>{{ item.label }}</strong><small>{{ item.desc }}</small></span>
@@ -517,9 +556,9 @@ onBeforeUnmount(() => { ++epoch; forget() })
       </template>
     </t-dialog>
 
-    <t-dialog attach="body" placement="center" :visible="dialog === 'issued'" destroy-on-close header="连接已创建" width="min(560px, 94vw)" :close-on-overlay-click="false" @close="forget">
+    <t-dialog attach="body" placement="center" :visible="dialog === 'issued'" destroy-on-close role="dialog" aria-modal="true" aria-label="连接已创建" header="连接已创建" width="min(560px, 94vw)" :close-on-overlay-click="false" @close="forget">
       <div v-if="issued" class="cx-form">
-        <p class="cx-banner" role="status"><t-icon name="error-circle" size="16px" aria-hidden="true" />令牌仅显示一次，请在关闭前复制到「{{ issued.name }}」。</p>
+        <p class="cx-banner" role="status"><KxzIcon name="error-circle" size="16px" aria-hidden="true" />令牌仅显示一次，请在关闭前复制到「{{ issued.name }}」。</p>
         <div class="cx-field">
           <span class="cx-label">连接地址</span>
           <div class="cx-copyline">
@@ -548,7 +587,7 @@ onBeforeUnmount(() => { ++epoch; forget() })
       </template>
     </t-dialog>
 
-    <t-dialog attach="body" placement="center" :visible="dialog === 'revoke'" destroy-on-close header="撤销连接" width="min(420px, 94vw)" :footer="false"
+    <t-dialog attach="body" placement="center" :visible="dialog === 'revoke'" destroy-on-close role="alertdialog" aria-modal="true" aria-label="撤销连接" header="撤销连接" width="min(400px, 94vw)" :footer="false"
       :close-on-overlay-click="!working" :close-on-esc-keydown="!working" @close="!working && forget()">
       <div v-if="target" class="cx-form">
         <p>撤销后，「{{ target.app_name }}」立即无法再访问{{ scopeText(target) }}。已经被应用读走的内容无法收回。</p>
@@ -564,49 +603,64 @@ onBeforeUnmount(() => { ++epoch; forget() })
 
 <style scoped>
 .connectors { flex:1; min-height:0; min-width:0; overflow:auto; background:var(--app-bg); color:var(--app-ink); }
-.connectors__body { box-sizing:border-box; max-width:calc(1200px + 2 * var(--app-page-pad)); margin-inline:auto; padding:var(--app-space-8) var(--app-page-pad) var(--app-space-10); }
-.cx-head { display:flex; align-items:center; justify-content:space-between; gap:var(--app-space-4); }
-.cx-head h1 { display:flex; align-items:baseline; gap:var(--app-space-2); margin:0; font-size:var(--app-page-title); font-weight:600; line-height:1.3; }
-.cx-head h1 span { color:var(--app-ink-3); font-size:var(--app-text-lg); font-weight:400; font-variant-numeric:tabular-nums; }
-.cx-primary { flex:none; display:inline-flex; align-items:center; gap:var(--app-space-2); min-height:var(--app-control-h); padding:0 var(--app-space-4);
-  border:0; border-radius:var(--app-radius-md); background:var(--app-ink); color:var(--app-surface); font:inherit; font-weight:500; cursor:pointer; }
-.cx-primary:hover:not(:disabled) { background:var(--td-brand-color-hover); }
+.connectors__body { box-sizing:border-box; max-width:calc(1200px + 2 * var(--app-page-pad)); margin-inline:auto; padding:24px var(--app-page-pad); }
+.cx-head { display:flex; align-items:center; justify-content:space-between; gap:16px; }
+.cx-head h1 { margin:0; font-size:var(--app-page-title); font-weight:600; line-height:28px; }
+.cx-primary { flex:none; display:inline-flex; align-items:center; gap:8px; min-height:32px; padding:0 16px;
+  border:0; border-radius:var(--app-radius-sm); background:var(--app-ink); color:var(--app-surface); font:inherit; font-weight:500; cursor:pointer; }
+.cx-primary:hover:not(:disabled) { background:var(--app-action-hover,var(--td-brand-color-hover)); color:var(--kxz-on-primary-hover,var(--app-surface)); }
 .cx-primary:disabled { opacity:.5; cursor:not-allowed; }
-.cx-section { margin-top:var(--app-space-5); }
-.cx-section :deep(.wk-empty-state) { min-height:220px;background:var(--app-surface);border:1px solid var(--app-line);border-radius:var(--app-radius-lg) }
-.cx-list { list-style:none; margin:0; padding:0; border:1px solid var(--app-line); border-radius:var(--app-radius-lg); background:var(--app-surface); overflow:hidden; }
-.cx-list li { display:flex; align-items:center; gap:var(--app-space-3); min-height:60px; padding:var(--app-space-2) var(--app-space-3) var(--app-space-2) var(--app-space-4);
-  border-bottom:1px solid var(--app-line); transition:background-color var(--app-motion-fast) ease; }
-.cx-list li:last-child { border-bottom:0; }
-.cx-list li:hover { background:var(--app-hover); }
-.cx-list li.is-off { color:var(--app-ink-3); }
-.cx-glyph { display:grid; place-items:center; flex:none; width:32px; height:32px; border-radius:var(--app-radius-md); background:var(--app-selected); color:var(--app-on-selected); }
-.is-off .cx-glyph { background:var(--app-sidebar); color:var(--app-ink-3); }
-.cx-copy { display:grid; gap:2px; flex:1; min-width:0; }
-.cx-copy strong { font-weight:500; overflow-wrap:anywhere; }
-.cx-copy small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--app-text-sm); color:var(--app-ink-3); }
-.cx-caps { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:var(--app-space-1); max-width:40%; }
-.cx-tag { padding:1px var(--app-space-2); border-radius:var(--app-radius-pill); background:var(--app-sidebar); color:var(--app-ink-2); font-size:var(--app-text-xs); white-space:nowrap; }
-.cx-tag--readonly { background:color-mix(in srgb, var(--td-warning-color) 16%, var(--app-sidebar)); color:var(--app-ink-2); }
-.cx-tag--mode { background:var(--app-selected); color:var(--app-on-selected); }
-.cx-tag--rerank { background:color-mix(in srgb, var(--td-brand-color) 14%, var(--app-sidebar)); color:var(--app-ink); }
-.cx-tag--muted { color:var(--app-ink-3); }
-.cx-state { flex:none; min-width:7.5em; text-align:right; font-size:var(--app-text-sm); color:var(--app-ink-2); font-variant-numeric:tabular-nums; }
-.cx-state.is-off { color:var(--app-ink-3); }
-.cx-list :deep(.cx-icon) { --app-icon-button:34px; flex:none; }
-.cx-list :deep(.cx-icon:hover) { color:var(--td-error-color); }
-.cx-list li.is-v2 { flex-wrap:wrap; }
-.cx-grants { flex-basis:100%; display:grid; gap:var(--app-space-2); margin-left:calc(32px + var(--app-space-3)); padding-top:var(--app-space-2); border-top:1px dashed var(--app-line); }
+.cx-section { margin-top:16px; }
+.cx-section :deep(.wk-empty-state) { padding-block:48px; }
+.cx-section :deep(.wk-empty-state__icon) { inline-size:var(--app-space-8); block-size:var(--app-space-8); font-size:var(--app-space-8); }
+.cx-section :deep(.wk-empty-state__title) { font-size:var(--app-text-lg); }
+.cx-section :deep(.wk-empty-state__desc) { max-inline-size:30em; }
+.cx-section :deep(.wk-empty-state__actions a) { display:inline-flex; align-items:center; min-height:32px; color:var(--app-ink); text-decoration:underline; text-underline-offset:3px; }
+.cx-lists { display:grid; gap:24px; }
+.cx-lists h2 { display:flex; align-items:center; gap:8px; margin:0 0 8px; font-size:var(--app-text-lg); line-height:24px; font-weight:600; }
+.cx-total { color:var(--app-ink-2); font-size:var(--app-text-sm); font-variant-numeric:tabular-nums; font-weight:500; }
+.cx-list { border:1px solid var(--app-line); border-radius:var(--app-radius-lg); background:var(--app-surface); }
+.cx-list table { border-collapse:separate; border-spacing:0; table-layout:fixed; width:100%; text-align:left; }
+.cx-col-app { width:24%; }
+.cx-col-scope { width:30%; }
+.cx-col-state { width:184px; }
+.cx-col-act { width:52px; }
+.cx-list th,.cx-list td { padding:8px 12px; min-width:0; overflow-wrap:anywhere; }
+.cx-list thead { position:sticky; top:0; z-index:1; }
+.cx-list thead th { background:var(--app-sidebar); color:var(--app-ink-2); font-size:var(--app-text-sm); font-weight:500; border-bottom:1px solid var(--app-line); }
+.cx-connection:not(:first-child) > * { border-top:1px solid var(--app-line); }
+.cx-connection > * { height:48px; box-sizing:border-box; }
+.cx-connection:hover { background:var(--app-hover); }
+.cx-glyph { display:grid; place-items:center; flex:none; width:28px; height:28px; border-radius:var(--app-radius-sm); background:var(--app-sidebar); color:var(--app-ink-2); }
+.cx-copy { font-size:var(--app-text-base); display:flex; align-items:center; gap:8px; min-width:0; font-weight:500; }
+.cx-scope { display:block; color:var(--app-ink-2); font-size:var(--app-text-sm); line-height:20px; }
+.cx-caps { color:var(--app-ink-2); font-size:var(--app-text-sm); line-height:20px; }
+.cx-tag { padding:2px 6px; border-radius:var(--app-radius-xs); background:var(--app-sidebar); color:var(--app-ink-2); font-size:var(--app-text-xs); line-height:18px; }
+.cx-tag--readonly,.cx-tag--muted { color:var(--app-ink-2); }
+.cx-state { font-size:var(--app-text-xs); font-variant-numeric:tabular-nums; }
+.cx-validity { display:flex; flex-wrap:wrap; align-items:center; gap:2px 8px; line-height:18px; }
+.cx-state time { color:var(--app-ink-2); white-space:nowrap; }
+.cx-act { text-align:right; }
+.cx-act :deep(.cx-icon) { --app-icon-button:32px; }
+.cx-act :deep(.cx-icon:hover) { color:var(--app-status-danger); }
+.cx-list .cx-grants { padding:0 12px 8px; }
+.cx-grants summary { width:fit-content; max-width:100%; min-height:28px; padding:4px 8px; box-sizing:border-box; border-radius:var(--app-radius-sm); color:var(--app-ink-2); cursor:pointer; font-size:var(--app-text-sm); line-height:20px; }
+.cx-grants summary:hover { background:var(--app-hover); }
+.cx-grants__body { display:grid; gap:8px; padding:12px; border:1px solid var(--app-line); border-radius:var(--app-radius-sm); background:var(--app-bg); }
+.is-history .cx-list { background:var(--app-bg); }
+.is-history .cx-copy { color:var(--app-ink-2); }
+.cx-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.cx-mobile { display:none; }
 .cx-grant-row { display:grid; gap:4px; min-width:0; }
 .cx-grant-row-head, .cx-grant-row-body { display:flex; flex-wrap:wrap; align-items:center; gap:var(--app-space-1) var(--app-space-2); }
 .cx-grant-row-head { font-size:var(--app-text-sm); }
 .cx-grant-row-head strong { font-weight:500; overflow-wrap:anywhere; }
-.cx-grant-label { color:var(--app-ink-3); font-size:var(--app-text-xs); }
-.cx-grant-row .cx-grant-note { font-size:var(--app-text-xs); line-height:17px; }
+.cx-grant-label { color:var(--app-ink-2); font-size:var(--app-text-xs); }
+.cx-grant-row .cx-grant-note { font-size:var(--app-text-xs); line-height:18px; }
 .cx-status { display:flex; align-items:center; gap:var(--app-space-2); padding:var(--app-space-4) var(--app-space-1); margin:0; color:var(--app-ink-2); }
-.cx-link { padding:0; border:0; background:none; color:var(--app-on-selected); font:inherit; font-size:var(--app-text-md); cursor:pointer; }
+.cx-link { padding:0; border:0; background:none; color:var(--app-ink); font:inherit; font-size:var(--app-text-md); cursor:pointer; }
 .cx-link:hover { text-decoration:underline; }
-.connectors button:focus-visible, .cx-form :is(button, input[type="checkbox"]):focus-visible { outline:2px solid var(--td-brand-color); outline-offset:2px; }
+.connectors :is(button,summary,a):focus-visible, .cx-form :is(button, input[type="checkbox"]):focus-visible { outline:2px solid var(--app-focus-border); outline-offset:2px; }
 
 /* 浮层表单：标签在上，字段 36px，帮助文字在下，主次按钮固定在底部右侧。 */
 .cx-form { display:grid; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; gap:var(--app-space-5); color:var(--app-ink); }
@@ -615,38 +669,39 @@ onBeforeUnmount(() => { ++epoch; forget() })
 .cx-form p { margin:0; line-height:22px; }
 .cx-field { display:grid; gap:var(--app-space-2); min-width:0; margin:0; padding:0; border:0; }
 .cx-label { font-weight:500; }
+.cx-label small { margin-left:var(--app-space-1); font-variant-numeric:tabular-nums; font-weight:400; }
 .cx-label-row { display:flex; align-items:center; justify-content:space-between; }
 .cx-field small { color:var(--app-ink-3); font-size:var(--app-text-sm); line-height:18px; }
 .cx-check { display:flex; align-items:flex-start; gap:var(--app-space-3); padding:var(--app-space-2) var(--app-space-3); border:1px solid var(--app-line); border-radius:var(--app-radius-md); cursor:pointer; }
-.cx-check:has(input:checked) { border-color:color-mix(in srgb, var(--td-brand-color) 45%, var(--app-line)); background:var(--app-selected); }
-.cx-check input { margin-top:3px; accent-color:var(--td-brand-color); }
+.cx-check.is-checked { border-color:var(--app-ink-2); background:var(--app-selected); }
+.cx-check input { margin-top:3px; accent-color:var(--app-ink); }
 .cx-check span { display:grid; gap:2px; }
 .cx-check strong { font-weight:500; }
 .cx-field .cx-hint { color:var(--app-ink-2); font-size:var(--app-text-sm); line-height:20px; }
 .cx-field .cx-empty-grants { padding:var(--app-space-4); border:1px dashed var(--app-line); border-radius:var(--app-radius-md); color:var(--app-ink-3); font-size:var(--app-text-sm); line-height:20px; }
-.cx-field .cx-grant-note { color:var(--app-ink-3); font-size:var(--app-text-sm); line-height:18px; }
+.cx-field .cx-grant-note { color:var(--app-ink-2); font-size:var(--app-text-sm); line-height:18px; }
 .cx-grant-list { display:grid; gap:var(--app-space-3); max-height:min(50vh, 480px); overflow:auto; padding-right:2px; }
 .cx-grant-card { display:grid; gap:var(--app-space-3); padding:var(--app-space-3); border:1px solid var(--app-line); border-radius:var(--app-radius-md); background:var(--app-bg); }
 .cx-grant-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:var(--app-space-2); }
 .cx-grant-head strong { font-weight:500; overflow-wrap:anywhere; }
 .cx-grant-group { display:grid; gap:var(--app-space-2); }
 .cx-sublabel { color:var(--app-ink-2); font-size:var(--app-text-sm); font-weight:500; }
-.cx-grant-options { display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:var(--app-space-2); }
+.cx-grant-options { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap:var(--app-space-2); }
 .cx-mini-check { display:flex; align-items:flex-start; gap:var(--app-space-2); padding:var(--app-space-2); border:1px solid var(--app-line); border-radius:var(--app-radius-md); background:var(--app-surface); cursor:pointer; }
-.cx-mini-check:has(input:checked) { border-color:color-mix(in srgb, var(--td-brand-color) 45%, var(--app-line)); background:var(--app-selected); }
+.cx-mini-check.is-checked { border-color:var(--app-ink-2); background:var(--app-selected); }
 .cx-mini-check.is-disabled { opacity:.65; cursor:not-allowed; }
-.cx-mini-check input { flex:none; margin-top:3px; accent-color:var(--td-brand-color); }
+.cx-mini-check input { flex:none; margin-top:3px; accent-color:var(--app-ink); }
 .cx-mini-check span { display:grid; gap:2px; min-width:0; }
 .cx-mini-check strong { font-weight:500; }
-.cx-mini-check small { color:var(--app-ink-3); font-size:var(--app-text-xs); line-height:17px; }
+.cx-mini-check small { color:var(--app-ink-3); font-size:var(--app-text-xs); line-height:18px; }
 .cx-mode-block { display:grid; gap:var(--app-space-2); padding:var(--app-space-2); border:1px dashed var(--app-line); border-radius:var(--app-radius-md); }
 .cx-mode-block.is-disabled { opacity:.65; }
 .cx-mode-options { display:flex; flex-wrap:wrap; gap:var(--app-space-2); }
 .cx-mode-check { display:inline-flex; align-items:center; gap:6px; padding:4px var(--app-space-2); border:1px solid var(--app-line); border-radius:var(--app-radius-pill); background:var(--app-surface); font-size:var(--app-text-sm); cursor:pointer; }
-.cx-mode-check:has(input:checked) { border-color:color-mix(in srgb, var(--td-brand-color) 45%, var(--app-line)); background:var(--app-selected); }
-.cx-mode-check:has(input:disabled) { opacity:.65; cursor:not-allowed; }
-.cx-mode-check input { margin:0; accent-color:var(--td-brand-color); }
-.cx-field .cx-mode-hint { color:var(--app-ink-3); font-size:var(--app-text-xs); line-height:17px; }
+.cx-mode-check.is-checked { border-color:var(--app-ink-2); background:var(--app-selected); }
+.cx-mode-check.is-disabled { opacity:.65; cursor:not-allowed; }
+.cx-mode-check input { margin:0; accent-color:var(--app-ink); }
+.cx-field .cx-mode-hint { color:var(--app-ink-3); font-size:var(--app-text-xs); line-height:18px; }
 .cx-confirm { display:grid; gap:var(--app-space-2); padding:var(--app-space-3); border:1px solid var(--app-line); border-radius:var(--app-radius-md); background:var(--app-surface); }
 .cx-confirm-list { list-style:none; display:grid; gap:var(--app-space-1); margin:0; padding:0; font-size:var(--app-text-sm); }
 .cx-confirm-list li { display:flex; flex-wrap:wrap; gap:var(--app-space-1) var(--app-space-2); }
@@ -655,21 +710,32 @@ onBeforeUnmount(() => { ++epoch; forget() })
 .cx-submit small.cx-warn { color:var(--td-warning-color); }
 .cx-error { margin:0 0 var(--app-space-2); text-align:left; color:var(--td-error-color); }
 .cx-actions { display:flex; justify-content:flex-end; gap:var(--app-space-2); padding-top:var(--app-space-2); }
-.cx-banner { display:flex; align-items:flex-start; gap:var(--app-space-2); padding:var(--app-space-2) var(--app-space-3); border-radius:var(--app-radius-md); background:color-mix(in srgb, var(--td-warning-color) 12%, transparent); color:var(--app-ink); }
-.cx-banner .t-icon { flex:none; margin-top:3px; color:var(--td-warning-color); }
+.cx-banner { display:flex; align-items:flex-start; gap:var(--app-space-2); padding:var(--app-space-2) var(--app-space-3); border-radius:var(--app-radius-md); background:var(--app-status-pending-bg); color:var(--app-ink-2); }
+.cx-banner .t-icon { flex:none; margin-top:3px; color:var(--app-status-pending); }
+.cx-status.cx-banner { margin-bottom:12px; }
+.cx-banner[role="alert"] { background:var(--app-status-danger-bg); }
+.cx-banner[role="alert"] .t-icon { color:var(--app-status-danger); }
 .cx-copyline { --app-icon-button:36px; display:flex; align-items:center; gap:var(--app-space-2); }
 .cx-copyline code, .cx-config { flex:1; min-width:0; padding:var(--app-space-2) var(--app-space-3); border:1px solid var(--app-line); border-radius:var(--app-radius-md); background:var(--app-bg);
   font:var(--app-text-sm)/1.6 var(--app-font-family-mono); overflow-wrap:anywhere; }
 .cx-config { margin:0; max-height:180px; overflow:auto; white-space:pre; }
+@media (max-width:1120px) {
+  .cx-col-state { width:116px; }
+}
 @media (max-width:720px) {
   .connectors__body { padding:var(--app-space-4) var(--app-space-4) var(--app-space-8); }
   .cx-primary { min-height:44px; }
-  .cx-list li { display:grid; grid-template-columns:auto minmax(0, 1fr) auto; gap:var(--app-space-2) var(--app-space-3); }
-  .cx-glyph { grid-column:1; grid-row:1; }
-  .cx-copy { grid-column:2; }
-  .cx-list :deep(.cx-icon) { grid-area:1 / 3; --app-icon-button:44px; }
-  .cx-caps, .cx-state { grid-column:2 / -1; max-width:none; justify-content:flex-start; text-align:left; }
-  .cx-list li.is-v2 .cx-grants { grid-column:2 / -1; margin-left:0; }
+  .cx-col-app { width:26%; }
+  .cx-col-scope { width:auto; }
+  .cx-col-caps,.cx-desktop { display:none; }
+  .cx-col-state { width:96px; }
+  .cx-col-act { width:56px; }
+  .cx-act :deep(.cx-icon) { --app-icon-button:44px; }
+  .cx-grants summary, .cx-section :deep(.wk-empty-state__actions a) { min-height:44px; }
+  .cx-mobile { display:flex; margin-top:4px; }
+  .cx-list th,.cx-list td { padding-inline:6px; }
+  .cx-glyph { display:none; }
+  .cx-list .cx-grants { padding-inline:8px; }
   .cx-grant-options { grid-template-columns:minmax(0, 1fr); }
   .cx-grant-list { max-height:none; overflow:visible; padding-right:0; }
   .cx-submit small { flex-basis:100%; text-align:left; }

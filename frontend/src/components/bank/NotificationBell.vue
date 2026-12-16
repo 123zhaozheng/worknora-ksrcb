@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import KxzIcon from '@/components/KxzIcon.vue'
 // The shell's notification bell: the pending-approval count on a badge, and a
 // popover where approvals can be decided inline (通过 / 驳回 with a reason).
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
@@ -20,7 +21,7 @@ const route = useRoute()
 const bankMe = useBankMe(), me = bankMe.me
 const reduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
-// ---- badge: pops when the number changes, the bell swings once when it grows ----
+// ---- badge: pops when the number changes, a single ink fade when the count grows ----
 const count = computed(() => Math.max(0, me.value?.pending_approvals ?? 0))
 const countText = computed(() => (count.value > 99 ? '99+' : String(count.value)))
 const bump = ref(0), ringing = ref(false)
@@ -217,7 +218,7 @@ onBeforeUnmount(() => {
   <div class="bell" :class="{ 'bell--compact': props.compact }">
     <button ref="trigger" type="button" class="bell__btn" :class="{ 'is-open': open }" :aria-label="bellLabel" :title="t('bankHome.bell.label')"
       aria-haspopup="dialog" :aria-expanded="open" @click="toggle" @pointerenter="!loaded && me && load()">
-      <span class="bell__icon" :class="{ 'is-ringing': ringing }" @animationend="ringing = false"><t-icon name="notification" size="20px" /></span>
+      <span class="bell__icon" :class="{ 'is-ringing': ringing }" @animationend="ringing = false"><KxzIcon name="notification" :active="open" size="20px" /></span>
       <span v-if="count" :key="bump" class="bell__badge" :class="{ 'app-count-bump': bump > 0 }" aria-hidden="true">{{ countText }}</span>
     </button>
     <span class="bell__live" role="status" aria-live="polite">{{ live }}</span>
@@ -236,15 +237,15 @@ onBeforeUnmount(() => {
               </button>
               <button type="button" role="tab" :aria-selected="tab === 'all'" :tabindex="tab === 'all' ? 0 : -1" @click="pick('all')">{{ t('bankHome.bell.all') }}</button>
             </div>
-            <button v-if="narrow" type="button" class="bell-panel__close" :aria-label="t('bankHome.bell.cancel')" @click="close(true)"><t-icon name="close" size="18px" /></button>
+            <button v-if="narrow" type="button" class="bell-panel__close" :aria-label="t('bankHome.bell.cancel')" @click="close(true)"><KxzIcon name="close" size="18px" /></button>
           </header>
 
           <div class="bell-panel__body" role="tabpanel">
             <ul v-if="loading" class="rows" aria-hidden="true">
               <li v-for="n in 3" :key="n" class="row row--skeleton"><span class="app-skeleton sk-avatar" /><span class="sk-lines"><span class="app-skeleton sk-line" /><span class="app-skeleton sk-line sk-line--short" /></span></li>
             </ul>
-            <p v-else-if="failed" class="bell-panel__empty"><t-icon name="error-circle" size="16px" />{{ t('bankHome.bell.loadFailed') }}<t-button variant="text" size="small" @click="load">{{ t('bankHome.bell.retry') }}</t-button></p>
-            <p v-else-if="!rows.length" class="bell-panel__empty"><t-icon :name="tab === 'todo' ? 'check-circle' : 'notification'" size="16px" />{{ t(tab === 'todo' ? 'bankHome.bell.emptyTodo' : 'bankHome.bell.emptyAll') }}</p>
+            <p v-else-if="failed" class="bell-panel__empty"><KxzIcon name="error-circle" size="16px" />{{ t('bankHome.bell.loadFailed') }}<t-button variant="text" size="small" @click="load">{{ t('bankHome.bell.retry') }}</t-button></p>
+            <p v-else-if="!rows.length" class="bell-panel__empty"><KxzIcon :name="tab === 'todo' ? 'check-circle' : 'notification'" size="16px" />{{ t(tab === 'todo' ? 'bankHome.bell.emptyTodo' : 'bankHome.bell.emptyAll') }}</p>
             <TransitionGroup v-else :key="tab" tag="ul" class="rows" :css="false" @leave="onLeave">
               <li v-for="(r, i) in rows" :key="r.key" class="row" :style="{ '--i': Math.min(i, 8) }" :data-decided="state[r.key] === 'approved' || state[r.key] === 'rejected' ? '1' : undefined"
                 :class="{ 'row--done': state[r.key] === 'approved' || state[r.key] === 'rejected', 'row--rejecting': rejecting === r.key }">
@@ -261,7 +262,7 @@ onBeforeUnmount(() => {
                   <div v-if="tab === 'todo'" class="row__actions">
                     <template v-if="state[r.key] === 'approved' || state[r.key] === 'rejected'">
                       <span class="row__check" :class="`row__check--${state[r.key]}`" role="img" :aria-label="t(`bankHome.bell.${state[r.key]}`)">
-                        <svg viewBox="0 0 20 20" aria-hidden="true"><path v-if="state[r.key] === 'approved'" d="M5 10.5l3.2 3.2L15 6.8" pathLength="1" /><path v-else d="M6.5 6.5l7 7M13.5 6.5l-7 7" pathLength="1" /></svg>
+                        <KxzIcon :name="state[r.key] === 'approved' ? 'check' : 'close'" size="16px" active />
                       </span>
                     </template>
                     <template v-else>
@@ -288,7 +289,7 @@ onBeforeUnmount(() => {
           </div>
 
           <footer class="bell-panel__foot">
-            <RouterLink :to="{ name: 'approvals' }" class="bell-panel__center" @click="close()">{{ t('bankHome.bell.openCenter') }}<t-icon name="arrow-right" size="14px" /></RouterLink>
+            <RouterLink :to="{ name: 'approvals' }" class="bell-panel__center" @click="close()">{{ t('bankHome.bell.openCenter') }}<KxzIcon name="arrow-right" size="14px" /></RouterLink>
           </footer>
         </section>
       </Transition>
@@ -298,15 +299,15 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .bell{position:relative;display:inline-flex}
-.bell__btn{position:relative;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:var(--app-radius-md);background:transparent;color:var(--app-ink-2);cursor:pointer;transition:background-color var(--app-motion-fast) var(--app-ease-out),color var(--app-motion-fast) var(--app-ease-out),transform var(--app-motion-instant) var(--app-ease-out)}
+.bell__btn{position:relative;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:var(--app-radius-md);background:transparent;color:var(--app-ink-2);cursor:pointer;transition:background-color var(--app-motion-fast) var(--app-ease-out),color var(--app-motion-fast) var(--app-ease-out)}
 .bell__btn:hover,.bell__btn.is-open{background:var(--app-hover);color:var(--app-ink)}
-.bell__btn:active{transform:scale(.94)}
+.bell__btn:active{background:var(--app-active)}
 .bell__btn:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:2px}
 .bell--compact .bell__btn{width:44px;height:44px}
 .bell__icon{display:grid;transform-origin:50% 3px}
-.bell__icon.is-ringing{animation:bell-swing calc(var(--app-motion-slow) * 3) var(--app-ease-out) 1}
-@keyframes bell-swing{0%{transform:rotate(0)}14%{transform:rotate(14deg)}30%{transform:rotate(-11deg)}46%{transform:rotate(7deg)}62%{transform:rotate(-4deg)}78%{transform:rotate(2deg)}100%{transform:rotate(0)}}
-.bell__badge{position:absolute;top:3px;right:1px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:var(--app-radius-pill);background:var(--app-badge);color:var(--td-font-white-1);font-size:var(--app-text-2xs);font-weight:600;line-height:16px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--app-bg);pointer-events:none}
+.bell__icon.is-ringing{animation:bell-ink var(--app-motion-base) var(--app-ease-out) 1}
+@keyframes bell-ink{from{opacity:.6}to{opacity:1}}
+.bell__badge{position:absolute;top:3px;right:1px;min-width:16px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:var(--app-radius-pill);background:var(--app-badge);color:var(--app-on-badge);font-size:var(--app-text-2xs);font-weight:600;line-height:16px;text-align:center;font-variant-numeric:tabular-nums;box-shadow:0 0 0 2px var(--app-bg);pointer-events:none}
 .bell--compact .bell__badge{top:7px;right:6px}
 .bell__live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
@@ -318,7 +319,7 @@ onBeforeUnmount(() => {
 .bell-pop-leave-to{opacity:0;transform:scale(.97)}
 .bell-panel--sheet.bell-pop-enter-from,.bell-panel--sheet.bell-pop-leave-to{opacity:1;transform:translateY(-100%)}
 .bell-panel--sheet.bell-pop-enter-active{transition:transform var(--app-motion-slow) var(--app-ease-out)}
-.bell-mask{position:fixed;inset:0;z-index:calc(var(--z-popover) - 1);background:color-mix(in srgb,var(--td-gray-color-14) 30%,transparent)}
+.bell-mask{position:fixed;inset:0;z-index:calc(var(--z-popover) - 1);background:rgba(var(--app-ink-rgb), 0.3)}
 .bell-mask-enter-active,.bell-mask-leave-active{transition:opacity var(--app-motion-base) var(--app-ease-out)}
 .bell-mask-enter-from,.bell-mask-leave-to{opacity:0}
 
@@ -340,7 +341,7 @@ onBeforeUnmount(() => {
 .row--leaving{opacity:0;border-color:transparent;transition:height var(--app-motion-slow) var(--app-ease-in-out),opacity var(--app-motion-base) var(--app-ease-out)}
 @keyframes bell-row-in{from{opacity:0;transform:translateY(6px)}}
 .row__main{display:flex;align-items:center;gap:var(--app-space-3);min-height:64px;padding:var(--app-space-3) var(--app-space-3) var(--app-space-3) var(--app-space-4);box-sizing:border-box;transition:background-color var(--app-motion-fast) var(--app-ease-out)}
-.row__main:hover{background:color-mix(in srgb,var(--app-hover) 55%,transparent)}
+.row__main:hover{background:var(--app-hover)}
 .row--done .row__main{animation:app-flash calc(var(--app-motion-slow) * 3) var(--app-ease-out) 1}
 .row__text{flex:1;min-width:0;display:grid;gap:2px}
 .row__title{min-width:0;overflow:hidden;color:var(--app-ink);font-size:var(--app-text-base);font-weight:600;line-height:1.45;text-decoration:none;text-overflow:ellipsis;white-space:nowrap}
@@ -358,20 +359,16 @@ onBeforeUnmount(() => {
 .act:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:2px}
 .act:disabled{cursor:default}
 .act--ink{background:var(--app-ink);color:var(--app-surface)}
-.act--ink:hover:not(:disabled){background:color-mix(in srgb,var(--app-ink) 84%,var(--app-surface))}
+.act--ink:hover:not(:disabled){background:var(--app-action-hover)}
 .act--text{background:transparent;color:var(--app-ink-2)}
 .act--text:hover:not(:disabled),.act--text[aria-expanded="true"]{background:var(--app-hover);color:var(--app-ink)}
 .act__label{transition:opacity var(--app-motion-fast) var(--app-ease-out)}
-.act__spin{position:absolute;width:12px;height:12px;box-sizing:border-box;border:2px solid color-mix(in srgb,var(--app-surface) 30%,transparent);border-top-color:var(--app-surface);border-radius:var(--app-radius-pill);opacity:0}
+.act__spin{position:absolute;width:12px;height:12px;box-sizing:border-box;border:2px solid rgba(var(--app-surface-rgb), 0.3);border-top-color:var(--app-surface);border-radius:var(--app-radius-pill);opacity:0}
 .act.is-busy .act__label{opacity:0}
 .act.is-busy .act__spin{opacity:1;animation:bell-spin calc(var(--app-motion-slow) * 2.4) linear infinite}
 @keyframes bell-spin{to{transform:rotate(360deg)}}
-.row__check{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--app-radius-pill);background:var(--app-ink);color:var(--app-surface);animation:bell-morph var(--app-motion-slow) var(--app-ease-spring) both}
+.row__check{display:grid;place-items:center;width:28px;height:28px;border-radius:var(--app-radius-pill);background:var(--app-ink);color:var(--app-surface);animation:bell-ink var(--app-motion-base) var(--app-ease-out) backwards}
 .row__check--rejected{background:var(--app-hover);color:var(--app-ink-2);box-shadow:inset 0 0 0 1px var(--app-line-strong)}
-.row__check svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.row__check path{stroke-dasharray:1;stroke-dashoffset:1;animation:bell-draw var(--app-motion-slow) var(--app-ease-out) var(--app-motion-fast) forwards}
-@keyframes bell-morph{from{width:48px;border-radius:var(--app-radius-md);transform:scale(.96)}to{width:28px;border-radius:var(--app-radius-pill);transform:none}}
-@keyframes bell-draw{to{stroke-dashoffset:0}}
 .row__reject{display:grid;grid-template-rows:0fr;transition:grid-template-rows var(--app-motion-base) var(--app-ease-out)}
 .row__reject.is-open{grid-template-rows:1fr}
 .row__reject-inner{display:flex;align-items:center;gap:var(--app-space-1);min-height:0;overflow:hidden;padding:0 var(--app-space-3) 0 calc(var(--app-space-4) + 32px + var(--app-space-3));opacity:0;transition:opacity var(--app-motion-base) var(--app-ease-out)}
@@ -390,16 +387,13 @@ onBeforeUnmount(() => {
 .sk-line--short{width:38%}
 .bell-panel__foot{border-top:1px solid var(--app-line)}
 .bell-panel__center{display:flex;align-items:center;justify-content:center;gap:var(--app-space-1);min-height:44px;color:var(--app-ink);font-size:var(--app-text-md);font-weight:500;text-decoration:none;transition:background-color var(--app-motion-fast) var(--app-ease-out)}
-.bell-panel__center .t-icon{transition:transform var(--app-motion-fast) var(--app-ease-out)}
 .bell-panel__center:hover{background:var(--app-hover)}
-.bell-panel__center:hover .t-icon{transform:translateX(2px)}
 .bell-panel__center:focus-visible{outline:2px solid var(--app-focus-border);outline-offset:-2px}
 .bell-panel--sheet .act{height:44px;min-width:56px}
 .bell-panel--sheet .seg button{height:40px}
 .bell-panel--sheet .row__main{min-height:72px}
 @media (prefers-reduced-motion:reduce){
-  .bell__icon.is-ringing,.row,.row__check,.row__check path,.is-shaking,.row--done .row__main{animation:none}
-  .row__check path{stroke-dashoffset:0}
+  .bell__icon.is-ringing,.row,.row__check,.act.is-busy .act__spin,.is-shaking,.row--done .row__main{animation:none}
   .bell-pop-enter-active,.bell-pop-leave-active,.bell-mask-enter-active,.bell-mask-leave-active,.seg__thumb.is-ready,.row__reject,.row__reject-inner,.row--leaving,.bell__btn,.act{transition:none}
 }
 </style>

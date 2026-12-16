@@ -1,0 +1,63 @@
+/* Same pressed control and keyboard treatment in the launcher and the palette. */
+.modes, .scope, .scopes {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--app-space-1);
+  box-sizing: border-box;
+  width: max-content;
+  max-width: 100%;
+}
+.modes {
+  padding: var(--app-space-1);
+  border: 1px solid var(--app-line);
+  border-radius: var(--app-radius-lg);
+  background: var(--app-sidebar);
+}
+.scope, .scopes { gap: var(--app-space-2); }
+.modes button, :is(.scope, .scopes) button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-space-1);
+  min-height: 28px;
+  padding: 0 var(--app-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--app-radius-sm);
+  background: transparent;
+  color: var(--app-ink-2);
+  font: 500 var(--app-text-sm)/1.4 var(--app-font-family);
+  cursor: pointer;
+}
+.modes button .t-icon { flex: none; }
+:is(.scope, .scopes) button {
+  border-color: var(--app-line);
+  border-radius: var(--app-radius-pill);
+  background: var(--app-surface);
+}
+.modes button:hover, :is(.scope, .scopes) button:hover {
+  background: var(--app-hover);
+  color: var(--app-ink);
+}
+.modes button[aria-pressed='true'] {
+  background: var(--app-ink);
+  color: var(--app-surface);
+  font-weight: 600;
+}
+:is(.scope, .scopes) button[aria-pressed='true'] {
+  border-color: var(--app-line-strong);
+  background: var(--app-selected);
+  color: var(--app-ink);
+  font-weight: 600;
+}
+.modes button:focus-visible, :is(.scope, .scopes) button:focus-visible {
+  outline: 2px solid var(--app-ink);
+  outline-offset: 2px;
+}
+@media (max-width: 720px), (pointer: coarse) {
+  .modes button, :is(.scope, .scopes) button {
+    min-height: 44px;
+    min-width: 44px;
+    padding-inline: var(--app-space-2);
+  }
+}

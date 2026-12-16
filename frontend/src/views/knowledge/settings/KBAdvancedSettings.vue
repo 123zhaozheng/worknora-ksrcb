@@ -8,7 +8,7 @@
     <div class="settings-group">
       <!-- Question Generation feature (only useful for RAG indexing) -->
       <template v-if="ragEnabled !== false">
-      <div class="setting-row">
+      <div class="setting-row setting-row--switch" :class="{ 'setting-row--expanded': localQuestionGeneration.enabled }">
         <div class="setting-info">
           <label>{{ $t('knowledgeEditor.advanced.questionGeneration.label') }}</label>
           <p class="desc">{{ $t('knowledgeEditor.advanced.questionGeneration.description') }}</p>
@@ -75,7 +75,7 @@
       </div>
       </template>
 
-      <div class="setting-row">
+      <div class="setting-row setting-row--switch" :class="{ 'setting-row--expanded': localAutoTag.enabled }">
         <div class="setting-info">
           <label>{{ $t('knowledgeEditor.advanced.autoTag.label') }}</label>
           <p class="desc">{{ $t('knowledgeEditor.advanced.autoTag.description') }}</p>
@@ -119,7 +119,7 @@
             />
           </div>
         </div>
-        <div class="setting-row">
+        <div class="setting-row setting-row--switch">
           <div class="setting-info">
             <label>{{ $t('knowledgeEditor.advanced.autoTag.skipIfTaggedLabel') }}</label>
             <p class="desc">{{ $t('knowledgeEditor.advanced.autoTag.skipIfTaggedDescription') }}</p>
@@ -130,7 +130,7 @@
         </div>
       </div>
 
-      <div class="setting-row">
+      <div class="setting-row setting-row--switch" :class="{ 'setting-row--expanded': localProfile.enabled }">
         <div class="setting-info">
           <label>{{ $t('knowledgeEditor.advanced.profile.label') }}</label>
           <p class="desc">{{ $t('knowledgeEditor.advanced.profile.description') }}</p>
@@ -386,7 +386,7 @@ const handleQuestionGenerationChange = () => {
 }
 
 .kb-advanced-settings:not(.kb-advanced-settings--embedded) {
-  .setting-row:has(> .setting-control > .t-switch) {
+  .setting-row--switch {
     align-items: center;
 
     .setting-info {
@@ -400,7 +400,7 @@ const handleQuestionGenerationChange = () => {
     }
   }
 
-  .setting-row:has(+ .subsection) {
+  .setting-row--expanded {
     border-bottom: none;
     padding-bottom: 12px;
   }
@@ -437,7 +437,7 @@ const handleQuestionGenerationChange = () => {
     padding: 12px 0;
   }
 
-  .setting-row:has(.t-switch) {
+  .setting-row--switch {
     flex-direction: row;
     align-items: center;
     gap: 16px;

@@ -32,7 +32,7 @@
 
       <!-- Strategy explanation panel -->
       <div v-if="currentStrategyInfo" class="strategy-info-panel">
-        <t-icon name="info-circle" class="strategy-info-icon" />
+        <KxzIcon name="info-circle" class="strategy-info-icon" />
         <p>
           <strong>{{ currentStrategyInfo.label }}:</strong>
           {{ currentStrategyInfo.tooltip }}
@@ -164,7 +164,7 @@
 
       <!-- Advanced section toggle -->
       <button type="button" class="advanced-toggle" @click="advancedOpen = !advancedOpen">
-        <chevron-right-icon class="toggle-arrow" :class="{ open: advancedOpen }" />
+        <KxzIcon name="chevron-right" class="toggle-arrow" :class="{ open: advancedOpen }" />
         <span>{{ $t('knowledgeEditor.chunking.advancedLabel') }}</span>
       </button>
 
@@ -215,7 +215,6 @@
 <script setup lang="ts">
 import { ref, watch, computed } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { ChevronRightIcon } from 'tdesign-icons-vue-next'
 import KBChunkingDebug from './KBChunkingDebug.vue'
 
 interface ParserEngineRule {

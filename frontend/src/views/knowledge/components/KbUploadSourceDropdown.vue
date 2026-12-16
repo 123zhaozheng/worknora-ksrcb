@@ -36,8 +36,7 @@
           size="small"
         >
           <template #icon>
-            <component v-if="triggerIconComponent" :is="triggerIconComponent" size="18px" :stroke-width="1.7" class="kb-source-icon" />
-            <t-icon v-else :name="triggerIcon" size="18px" />
+            <KxzIcon :name="triggerIcon" size="18px" class="kb-source-icon" />
           </template>
           <span v-if="triggerLabel">{{ triggerLabel }}</span>
         </t-button>
@@ -73,7 +72,7 @@
 import { ref, computed, h } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
-import { AddIcon, FileAddIcon, UploadIcon, FolderAddIcon, LinkIcon, EditIcon } from 'tdesign-icons-vue-next'
+import KxzIcon from '@/components/KxzIcon.vue'
 import { useUploadFileSelection } from '../utils/uploadSources'
 
 const props = withDefaults(defineProps<{
@@ -117,37 +116,31 @@ const urlInputValue = ref('')
 
 const tooltipText = computed(() => props.tooltip || t('knowledgeBase.addDocument'))
 
-const triggerIconComponent = computed(() => ({
-  add: AddIcon,
-  'file-add': FileAddIcon,
-  upload: UploadIcon,
-}[props.triggerIcon]));
-
-const sourceIconProps = { size: '18px', strokeWidth: 1.7, class: 'kb-source-icon' };
+const sourceIcon = (name: string) => h(KxzIcon, { name, size: '18px', class: 'kb-source-icon' })
 
 const dropdownOptions = computed(() => {
   const options = [
     {
       content: t('upload.uploadDocument'),
       value: 'upload',
-      prefixIcon: () => h(FileAddIcon, sourceIconProps),
+      prefixIcon: () => sourceIcon('file-add'),
     },
     {
       content: t('upload.uploadFolder'),
       value: 'uploadFolder',
-      prefixIcon: () => h(FolderAddIcon, sourceIconProps),
+      prefixIcon: () => sourceIcon('folder-add'),
     },
     {
       content: t('knowledgeBase.importURL'),
       value: 'importURL',
-      prefixIcon: () => h(LinkIcon, sourceIconProps),
+      prefixIcon: () => sourceIcon('link'),
     },
   ]
   if (props.includeManual) {
     options.push({
       content: t('upload.onlineEdit'),
       value: 'manualCreate',
-      prefixIcon: () => h(EditIcon, sourceIconProps),
+      prefixIcon: () => sourceIcon('edit'),
     })
   }
   return options
