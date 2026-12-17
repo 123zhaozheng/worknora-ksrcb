@@ -94,6 +94,13 @@ func fixture(t *testing.T, pg bool) (*Store, owner, string, string) {
 	conns, e := os.ReadFile("../../migrations/" + third + "_bank_connector_connections.up.sql")
 	require.NoError(t, e)
 	require.NoError(t, db.Exec(string(conns)).Error)
+	plaza := "sqlite/000071"
+	if pg {
+		plaza = "versioned/000155"
+	}
+	batches, e := os.ReadFile("../../migrations/" + plaza + "_bank_plaza_batches.up.sql")
+	require.NoError(t, e)
+	require.NoError(t, db.Exec(string(batches)).Error)
 
 	o := owner{1, uuid.NewString()}
 	kb := uuid.NewString()
@@ -221,6 +228,25 @@ func exercise(t *testing.T, pg bool) {
 	require.NoError(t, e)
 	require.Contains(t, fmt.Sprint(got), otherDoc.ID)
 	_, e = s.call(ctx, sc, "add_document", args{Title: "x", Content: "y"})
+	require.ErrorIs(t, e, denied)
+	// Switching from a direct grant to a plaza-only one keeps the connector
+	// alive, but limits all three published tools to the approved version.
+	require.NoError(t, db.Exec("UPDATE bank_kb_grants SET subject_type='plaza',subject_id='*' WHERE kb_id=?", foreign).Error)
+	got, e = s.call(ctx, sc, "list_published_documents", args{})
+	require.NoError(t, e)
+	require.Empty(t, got)
+	require.NoError(t, db.Exec(`INSERT INTO bank_plaza_batch_items
+		(request_id,kb_id,knowledge_id,document_revision,source_updated_at,file_hash,title,grant_id)
+		SELECT ?,g.kb_id,k.id,k.document_revision,k.updated_at,COALESCE(k.file_hash,''),k.title,g.id
+		FROM knowledges k JOIN bank_kb_grants g ON g.kb_id=k.knowledge_base_id WHERE k.id=?`, uuid.NewString(), otherDoc.ID).Error)
+	later := add(2, foreign, "file", "completed", "enabled", "隔离测试补充")
+	for _, tool := range []string{"list_published_documents", "search_published", "read_published_excerpt"} {
+		got, e = s.call(ctx, sc, tool, args{ID: otherDoc.ID, Query: "隔离"})
+		require.NoError(t, e)
+		require.Contains(t, fmt.Sprint(got), otherDoc.ID)
+		require.NotContains(t, fmt.Sprint(got), later.ID)
+	}
+	_, e = s.call(ctx, sc, "read_published_excerpt", args{ID: later.ID})
 	require.ErrorIs(t, e, denied)
 	require.NoError(t, db.Exec("DELETE FROM bank_kb_grants WHERE kb_id=?", foreign).Error)
 	_, e = s.call(ctx, sc, "list_published_documents", args{})

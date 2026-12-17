@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // 用户组 (mockup 06_groups): personal groups the user creates and maintains,
 // used to grant a library to several people at once (contract §3.6).
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 import { DialogPlugin, MessagePlugin } from 'tdesign-vue-next'
@@ -49,11 +49,8 @@ const isOwner = computed(() => detail.value?.my_role === 'owner')
 const memberRows = computed<Array<Member & { isOwner?: boolean }>>(() => {
   const d = detail.value
   if (!d) return []
-  const rows: Array<Member & { isOwner?: boolean }> = d.members.filter(m => m.user_id !== d.owner.user_id)
-  // The owner is not always listed among members; when it is me, my own department fills the gap.
-  const ownerDept = d.members.find(m => m.user_id === d.owner.user_id)?.department_name
-    || (me.value?.user_id === d.owner.user_id ? me.value?.department?.name : undefined)
-  return [{ user_id: d.owner.user_id, name: d.owner.name, department_name: ownerDept, role: 'maintainer', isOwner: true }, ...rows]
+  const rows = d.members.filter(m => m.user_id !== d.owner.user_id)
+  return [{ ...d.owner, role: 'maintainer', isOwner: true }, ...rows]
 })
 const excludeKeys = computed(() => memberRows.value.map(m => `user:${m.user_id}`))
 const roleOptions = computed(() => (['maintainer', 'member'] as const).map(r => ({ value: r, label: t(`bankShare.groups.role.${r}`) })))
@@ -181,12 +178,15 @@ watch(picked, async list => {
   if (!d || !person) return
   picked.value = []
   if (memberRows.value.some(m => m.user_id === person.id)) { MessagePlugin.info(t('bankShare.groups.alreadyMember', { name: person.name })); return }
-  const row: Member = { user_id: person.id, name: person.name, department_name: person.detail, role: 'member' }
+  // Picker details can be an email address. Only the group response supplies a department.
+  const row = reactive<Member>({ user_id: person.id, name: person.name, role: 'member' })
   detail.value = { ...d, members: [...d.members, row] }
   patchSummary(d.id, { member_count: (groups.value.find(g => g.id === d.id)?.member_count ?? 0) + 1 })
   setBusy(person.id, true)
   try {
-    await bankSpace.addGroupMember(d.id, person.id, 'member')
+    const saved = await bankSpace.addGroupMember(d.id, person.id, 'member')
+    // Patch this row only: concurrent additions can complete out of order.
+    row.department_name = saved.members.find(m => m.user_id === person.id)?.department_name
     MessagePlugin.success(t('bankShare.groups.added', { name: person.name }))
   } catch (e) {
     if (detail.value?.id === d.id) detail.value = { ...detail.value, members: detail.value.members.filter(m => m.user_id !== person.id) }

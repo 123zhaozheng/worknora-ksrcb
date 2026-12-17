@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { DialogPlugin, MessagePlugin, type PageInfo } from 'tdesign-vue-next'
 import { useAuthStore } from '@/stores/auth'
-import { bankSpace, type AdminDepartment, type AdminMember } from '@/api/bankSpace'
+import { bankSpace, type AdminDepartment, type AdminMember, type MemberRole, type MemberStatus } from '@/api/bankSpace'
 import { errorText, formatDateTime, httpStatus } from '../../approvals/format'
 import PersonAvatar from '../../approvals/PersonAvatar.vue'
 import FilterPopover, { type FilterGroup, type FilterModel } from '@/components/bank/FilterPopover.vue'
@@ -13,37 +13,27 @@ const { t } = useI18n()
 const auth = useAuthStore()
 const selfId = computed(() => String(auth.currentUserId ?? ''))
 const rows = ref<AdminMember[]>([]), total = ref(0)
-const page = ref(1), pageSize = ref(20)
+const pageSizes = [20, 50, 100]
+const page = ref(1), pageSize = ref(pageSizes[0])
 const query = ref(''), debounced = ref(''), department = ref('')
 const departments = ref<AdminDepartment[]>([])
 const loading = ref(true), failed = ref(false), busyId = ref('')
 let call: AbortController | undefined, timer: ReturnType<typeof setTimeout> | undefined
 const actionsLocked = computed(() => loading.value || failed.value)
-const canPage = computed(() => !actionsLocked.value && total.value > pageSize.value)
+const canPage = computed(() => !actionsLocked.value && total.value > pageSizes[0])
 
-// Role and status narrow the loaded page in the browser; department goes to the server.
-type Role = 'system' | 'department' | 'member'
-const roles = ref<string[]>([]), status = ref<'' | 'active' | 'inactive'>('')
-const roleOf = (r: AdminMember): Role[] => {
-  const out: Role[] = []
-  if (r.is_system_admin) out.push('system')
-  if (r.is_department_admin) out.push('department')
-  return out.length ? out : ['member']
-}
-const visibleRows = computed(() => rows.value.filter(r =>
-  (!roles.value.length || roleOf(r).some(x => roles.value.includes(x))) &&
-  (!status.value || (status.value === 'active') === r.active)))
+const roles = ref<MemberRole[]>([]), status = ref<'' | MemberStatus>('')
 const filterGroups = computed<FilterGroup[]>(() => [
   { key: 'department', label: t('bankShare.filter.department'), type: 'select', placeholder: t('bankAdmin.settings.members.allDepartments'),
     options: departments.value.map(d => ({ value: d.id, label: d.name })) },
-  { key: 'role', label: t('bankShare.filter.role'), note: '以下条件只筛选当前页', type: 'multi',
-    options: (['system', 'department', 'member'] as Role[]).map(r => ({ value: r, label: t(`bankAdmin.settings.members.role${r[0].toUpperCase()}${r.slice(1)}`) })) },
+  { key: 'role', label: t('bankShare.filter.role'), type: 'multi',
+    options: (['system', 'department', 'member'] as MemberRole[]).map(r => ({ value: r, label: t(`bankAdmin.settings.members.role${r[0].toUpperCase()}${r.slice(1)}`) })) },
   { key: 'status', label: t('bankShare.filter.status'), type: 'single',
     options: [{ value: 'active', label: t('bankAdmin.settings.members.statusActive') }, { value: 'inactive', label: t('bankAdmin.settings.members.statusInactive') }] },
 ])
 const filterModel = computed<FilterModel>({
   get: () => ({ department: department.value, role: roles.value, status: status.value }),
-  set: v => { department.value = String(v.department || ''); roles.value = (v.role as string[]) || []; status.value = (v.status || '') as '' | 'active' | 'inactive' },
+  set: v => { department.value = String(v.department || ''); roles.value = (v.role as MemberRole[]) || []; status.value = (v.status || '') as '' | MemberStatus },
 })
 const filtering = computed(() => !!(query.value || department.value || roles.value.length || status.value))
 function clearFilters() { query.value = ''; department.value = ''; roles.value = []; status.value = '' }
@@ -62,8 +52,19 @@ async function load() {
   call?.abort(); const c = call = new AbortController()
   loading.value = true; failed.value = false
   try {
-    const res = await bankSpace.admin.members({ q: debounced.value || undefined, department_id: department.value || undefined, page: page.value, page_size: pageSize.value }, c.signal)
+    const res = await bankSpace.admin.members({
+      q: debounced.value || undefined, department_id: department.value || undefined,
+      roles: roles.value.length ? roles.value : undefined, status: status.value || undefined,
+      page: page.value, page_size: pageSize.value,
+    }, c.signal)
     if (c.signal.aborted) return
+    // A transfer or deactivation may remove the last match on this page.
+    const lastPage = Math.max(1, Math.ceil(res.total / pageSize.value))
+    if (page.value > lastPage) {
+      page.value = lastPage
+      await load()
+      return
+    }
     rows.value = res.items; total.value = res.total
   } catch { if (!c.signal.aborted) failed.value = true }
   finally { if (!c.signal.aborted) loading.value = false }
@@ -78,16 +79,19 @@ watch(query, () => {
   loading.value = true
   timer = setTimeout(load, 300)
 })
-watch(department, () => { page.value = 1; void load() })
+watch([department, status, () => roles.value.join(',')], () => { page.value = 1; void load() })
 onMounted(() => { void loadDepartments(); void load() })
 onBeforeUnmount(() => { call?.abort(); clearTimeout(timer); clearTimeout(flashTimer) })
 function onPage(info: PageInfo) {
   if (actionsLocked.value) return
-  page.value = info.current; pageSize.value = info.pageSize; void load()
+  page.value = info.pageSize === pageSize.value ? info.current : 1
+  pageSize.value = info.pageSize
+  void load()
 }
 const day = (iso: string) => formatDateTime(iso).slice(0, 10)
 
 function replaceRow(next: AdminMember | null | undefined) {
+  if (department.value || status.value) { void load(); return }
   if (next && typeof next === 'object' && 'user_id' in next) {
     rows.value = rows.value.map(r => r.user_id === next.user_id ? next : r)
     clearTimeout(flashTimer); flashId.value = next.user_id; flashTimer = setTimeout(() => { flashId.value = '' }, 900)
@@ -139,8 +143,7 @@ defineExpose({ load, rows })
     <header class="bank-settings__head">
       <h2 id="bank-member-title" class="bank-settings__title">{{ t('bankAdmin.settings.members.title') }}
         <template v-if="!actionsLocked">
-          <span v-if="roles.length || status" class="bank-settings__count">本页筛选 {{ visibleRows.length }} / {{ rows.length }}</span>
-          <span v-else class="bank-settings__count" :aria-label="t('bankAdmin.settings.members.total', { n: total })">{{ total }}</span>
+          <span class="bank-settings__count" :aria-label="t('bankAdmin.settings.members.total', { n: total })">{{ total }}</span>
         </template>
       </h2>
       <div class="bank-settings__actions bank-settings__tools">
@@ -174,12 +177,12 @@ defineExpose({ load, rows })
             <td><span class="app-skeleton bank-skel" style="width:36px;height:20px" /></td><td class="num"><span class="app-skeleton bank-skel" style="width:76px;margin-left:auto" /></td>
           </tr>
         </tbody>
-        <tbody v-else-if="!visibleRows.length">
-          <tr><td colspan="5"><div class="bank-state bank-state--block"><span class="bank-glyph" aria-hidden="true"><KxzIcon name="user-search" size="20px" /></span><p>{{ !filtering ? '暂无成员记录' : rows.length ? '本页没有匹配成员' : t('bankAdmin.settings.members.empty') }}</p>
+        <tbody v-else-if="!rows.length">
+          <tr><td colspan="5"><div class="bank-state bank-state--block"><span class="bank-glyph" aria-hidden="true"><KxzIcon name="user-search" size="20px" /></span><p>{{ !filtering ? '暂无成员记录' : t('bankAdmin.settings.members.empty') }}</p>
             <t-button v-if="filtering" variant="outline" @click="clearFilters">{{ t('bankAdmin.approvals.clearFilters') }}</t-button></div></td></tr>
         </tbody>
         <tbody v-else>
-          <tr v-for="row in visibleRows" :key="row.user_id" :class="{ 'app-flash': flashId === row.user_id, 'is-off': !row.active }">
+          <tr v-for="row in rows" :key="row.user_id" :class="{ 'app-flash': flashId === row.user_id, 'is-off': !row.active }">
             <td class="grow">
               <span class="member">
                 <PersonAvatar :name="row.name" :size="28" />
@@ -217,7 +220,7 @@ defineExpose({ load, rows })
       </table>
     </div>
     <div v-if="canPage" class="member-pager">
-      <t-pagination :current="page" :page-size="pageSize" :total="total" size="small" :show-jumper="false" :page-size-options="[20, 50, 100]" @change="onPage" />
+      <t-pagination :current="page" :page-size="pageSize" :total="total" size="small" :show-jumper="false" :page-size-options="pageSizes" @change="onPage" />
     </div>
     <t-dialog attach="body" placement="center" dialog-class-name="bank-directory-dialog" width="min(400px, calc(100vw - 32px))" header="确认调整所属部门"
       :visible="!!transfer" confirm-btn="确认调整" :cancel-btn="t('bankAdmin.common.cancel')" destroy-on-close

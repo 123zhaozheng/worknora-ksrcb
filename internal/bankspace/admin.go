@@ -370,15 +370,15 @@ type AdminMember struct {
 }
 
 type memberRow struct {
-	ID             string
-	Username       string
-	Email          string
-	IsSystemAdmin  bool
-	IsActive       bool
-	CreatedAt      time.Time
-	DepartmentID   *string
-	DepartmentName *string
-	AdminCount     int64
+	ID                string
+	Username          string
+	Email             string
+	IsSystemAdmin     bool
+	IsActive          bool
+	CreatedAt         time.Time
+	DepartmentID      *string
+	DepartmentName    *string
+	IsDepartmentAdmin bool
 }
 
 func membersQuery(db *gorm.DB) *gorm.DB {
@@ -387,7 +387,7 @@ func membersQuery(db *gorm.DB) *gorm.DB {
 }
 
 func (r memberRow) view() AdminMember {
-	out := AdminMember{UserID: r.ID, Name: r.Username, Email: r.Email, IsSystemAdmin: r.IsSystemAdmin, IsDepartmentAdmin: r.AdminCount > 0,
+	out := AdminMember{UserID: r.ID, Name: r.Username, Email: r.Email, IsSystemAdmin: r.IsSystemAdmin, IsDepartmentAdmin: r.IsDepartmentAdmin,
 		Active: r.IsActive, CreatedAt: r.CreatedAt}
 	if r.DepartmentID != nil && r.DepartmentName != nil {
 		out.Department = &Dept{ID: *r.DepartmentID, Name: *r.DepartmentName}
@@ -395,38 +395,79 @@ func (r memberRow) view() AdminMember {
 	return out
 }
 
+const memberIsDeptAdmin = "EXISTS (SELECT 1 FROM bank_department_admins a WHERE a.user_id=u.id)"
 const memberColumns = "u.id, u.username, u.email, u.is_system_admin, u.is_active, u.created_at, d.id AS department_id, d.name AS department_name, " +
-	"(SELECT COUNT(*) FROM bank_department_admins a WHERE a.user_id=u.id) AS admin_count"
+	memberIsDeptAdmin + " AS is_department_admin"
+
+type AdminMemberQuery struct {
+	Q, DepartmentID, Roles, Status string
+	Page, PageSize                 int
+}
+
+// Role chips are a union. Use EXISTS rather than joining appointments: a
+// person who manages multiple departments must still count as a single row.
+func (q AdminMemberQuery) filter(db *gorm.DB) (*gorm.DB, error) {
+	x := membersQuery(db)
+	if strings.TrimSpace(q.Q) != "" {
+		p := likePattern(q.Q)
+		x = x.Where("(LOWER(u.username) LIKE ? ESCAPE '!' OR LOWER(u.email) LIKE ? ESCAPE '!')", p, p)
+	}
+	if q.DepartmentID != "" {
+		x = x.Where("m.department_id=?", q.DepartmentID)
+	}
+	switch q.Status {
+	case "":
+	case "active", "inactive":
+		x = x.Where("u.is_active=?", q.Status == "active")
+	default:
+		return nil, invalid("在职状态不正确")
+	}
+	if q.Roles != "" {
+		var anyRole []string
+		roles := strings.SplitN(q.Roles, ",", 4)
+		if len(roles) > 3 {
+			return nil, invalid("成员角色不正确")
+		}
+		for _, role := range roles {
+			switch role {
+			case "system":
+				anyRole = append(anyRole, "u.is_system_admin = TRUE")
+			case "department":
+				anyRole = append(anyRole, memberIsDeptAdmin)
+			case "member":
+				anyRole = append(anyRole, "(COALESCE(u.is_system_admin, FALSE) = FALSE AND NOT "+memberIsDeptAdmin+")")
+			default:
+				return nil, invalid("成员角色不正确")
+			}
+		}
+		x = x.Where("(" + strings.Join(anyRole, " OR ") + ")")
+	}
+	return x, nil
+}
 
 // AdminMembers answers GET /admin/members.
-func (s *Service) AdminMembers(ctx context.Context, actor Actor, q, department string, page, size int) (*Paged[AdminMember], error) {
+func (s *Service) AdminMembers(ctx context.Context, actor Actor, q AdminMemberQuery) (*Paged[AdminMember], error) {
 	db := s.db.WithContext(ctx)
 	if _, err := s.systemAdmin(db, actor); err != nil {
 		return nil, err
 	}
+	page, size := q.Page, q.PageSize
 	if page <= 0 {
 		page = 1
 	}
 	if size <= 0 || size > 100 {
 		size = 20
 	}
-	filter := func() *gorm.DB {
-		x := membersQuery(db)
-		if strings.TrimSpace(q) != "" {
-			p := likePattern(q)
-			x = x.Where("(LOWER(u.username) LIKE ? ESCAPE '!' OR LOWER(u.email) LIKE ? ESCAPE '!')", p, p)
-		}
-		if department != "" {
-			x = x.Where("m.department_id=?", department)
-		}
-		return x
+	filtered, err := q.filter(db)
+	if err != nil {
+		return nil, err
 	}
 	var total int64
-	if err := filter().Count(&total).Error; err != nil {
+	if err := filtered.Session(&gorm.Session{}).Count(&total).Error; err != nil {
 		return nil, err
 	}
 	var rows []memberRow
-	if err := filter().Select(memberColumns).Order("u.created_at DESC, u.id").Limit(size).Offset((page - 1) * size).Scan(&rows).Error; err != nil {
+	if err := filtered.Select(memberColumns).Order("u.created_at DESC, u.id").Limit(size).Offset((page - 1) * size).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 	out := &Paged[AdminMember]{Total: total, Items: make([]AdminMember, 0, len(rows))}

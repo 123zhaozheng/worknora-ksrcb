@@ -125,11 +125,17 @@ test('picker distinguishes no library, all submitted and truncated results', asy
   await vm.openPicker()
   await flush()
   assert.equal(vm.pickerComplete, true)
-  assert.match(vm.pickerEmptyText, /都已发布或正在审核中/)
+  assert.equal(vm.hasEligible, true, 'published libraries may submit a new batch')
+  assert.equal(vm.eligible(personalLibrary('pend', 'pending')), false)
+  assert.equal(vm.eligible(personalLibrary('pub', 'published')), true)
+  personal.items = [personalLibrary('a', 'pending'), personalLibrary('b', 'pending')]
+  await vm.openPicker()
+  await flush()
+  assert.match(vm.pickerEmptyText, /都有正在审核的批次/)
   assert.doesNotMatch(vm.pickerEmptyText, /还没有可发布/)
 
   personal.total = 120
-  personal.items = Array.from({ length: 100 }, (_, index) => personalLibrary(String(index), 'published'))
+  personal.items = Array.from({ length: 100 }, (_, index) => personalLibrary(String(index), 'pending'))
   await vm.openPicker()
   await flush()
   assert.equal(vm.pickerComplete, false)

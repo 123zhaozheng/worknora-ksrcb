@@ -2242,6 +2242,7 @@ func (h *KnowledgeHandler) GetKnowledgeBatch(c *gin.Context) {
 	}
 
 	if !canViewHistory {
+		ctx = h.readerContext(ctx)
 		visible := make([]*types.Knowledge, 0, len(knowledges))
 		today := types.Today()
 		for _, k := range knowledges {
@@ -2973,14 +2974,16 @@ func (h *KnowledgeHandler) SearchKnowledge(c *gin.Context) {
 
 func (h *KnowledgeHandler) readerContext(ctx context.Context) context.Context {
 	if _, ok := h.kbShareService.(types.ReaderFieldPolicy); ok && types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb {
-		return types.WithReaderVisibility(ctx)
+		return types.WithReaderVisibility(types.WithDocumentFilter(ctx, h.kbShareService))
 	}
 	return ctx
 }
 
 func (h *KnowledgeHandler) visibleDocument(ctx context.Context, doc *types.Knowledge, today string) bool {
-	if types.ReaderVisibility(h.readerContext(ctx)) {
-		return doc.ReaderVisible(today)
+	ctx = h.readerContext(ctx)
+	if types.ReaderVisibility(ctx) {
+		filter := types.DocumentFilterFrom(ctx)
+		return doc.ReaderVisible(today) && (filter == nil || filter.Allows(doc))
 	}
 	return doc.Current(today)
 }

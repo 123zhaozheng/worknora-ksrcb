@@ -180,6 +180,7 @@ async function decide(r: Row, action: 'approve' | 'reject') {
   if (action === 'approve' && r.kind !== 'registration') {
     const d = preview.value
     if (!d || editing.value?.key !== r.key || d.kind !== r.kind || d.id !== r.id) return
+    if (d.kind === 'plaza_publish' && !d.documents?.length) return
     body.level = d.level
     body.watermark = d.watermark
     body.allow_download = atLeast(d.level, 'download')
@@ -307,9 +308,21 @@ onBeforeUnmount(() => {
                         {{ atLeast(preview.level, 'download') ? '允许下载' : '不允许下载' }}
                       </p>
                       <RouterLink v-else :to="linkOf(r)" @click="close()">无法核对权限，请前往审批中心查看</RouterLink>
+                      <div v-if="preview?.kind === 'plaza_publish'" class="row__batch">
+                        <template v-if="preview.documents?.length">
+                          <strong>{{ t('bankShare.dialog.batchScope') }} · {{ preview.documents.length }}</strong>
+                          <ul>
+                            <li v-for="doc in preview.documents" :key="doc.id">
+                              {{ doc.title }}
+                              <small>{{ t('bankShare.dialog.version', { revision: doc.revision, date: new Date(doc.updated_at).toLocaleString() }) }}</small>
+                            </li>
+                          </ul>
+                        </template>
+                        <span v-else>{{ t('bankShare.dialog.legacyPending') }}</span>
+                      </div>
                       <div class="row__actions">
                         <button type="button" class="act act--text" :disabled="state[r.key] === 'busy'" @click="cancelEditor">{{ t('bankHome.bell.cancel') }}</button>
-                        <button v-if="preview" type="button" class="act act--ink" :disabled="state[r.key] === 'busy'" @click="decide(r, 'approve')">确认通过</button>
+                        <button v-if="preview && (preview.kind !== 'plaza_publish' || !!preview.documents?.length)" type="button" class="act act--ink" :disabled="state[r.key] === 'busy'" @click="decide(r, 'approve')">确认通过</button>
                       </div>
                     </div>
                     <form v-else-if="editing?.key === r.key" class="row__reject is-open" novalidate @submit.prevent="decide(r, 'reject')">
@@ -440,6 +453,10 @@ onBeforeUnmount(() => {
 .row__title:hover, .bell-panel__center:hover { text-decoration: underline; text-underline-offset: 3px; }
 .row__meta { display: flex; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px; color: var(--kx-note); font: 400 var(--app-text-xs)/18px var(--kx-font); }
 .row__status { flex: none; color: var(--kx-sub); font: 500 var(--app-text-xs)/18px var(--kx-font); }
+.row__batch { margin-top: 8px; font-size: var(--app-text-sm); overflow-wrap: anywhere; }
+.row__batch ul { margin: 4px 0; padding: 0; max-height: 144px; overflow: auto; list-style: none; }
+.row__batch li { padding: 6px 0; border-top: 1px solid var(--app-line); }
+.row__batch small { display: block; color: var(--kx-sub); }
 .row__actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
 .act, .row__check {
   display: inline-flex;

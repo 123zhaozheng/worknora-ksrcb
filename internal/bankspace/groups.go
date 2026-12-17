@@ -36,7 +36,7 @@ type GroupLibrary struct {
 type GroupDetail struct {
 	ID        string         `json:"id"`
 	Name      string         `json:"name"`
-	Owner     Person         `json:"owner"`
+	Owner     Owner          `json:"owner"`
 	MyRole    string         `json:"my_role"`
 	CreatedAt time.Time      `json:"created_at"`
 	Members   []GroupMember  `json:"members"`
@@ -257,11 +257,11 @@ func (s *Service) Group(ctx context.Context, actor Actor, id string) (*GroupDeta
 	for _, m := range members {
 		ids = append(ids, m.UserID)
 	}
-	people, err := userNames(db, ids)
+	people, err := lookupUserNames(db, ids, true)
 	if err != nil {
 		return nil, err
 	}
-	out := &GroupDetail{ID: g.ID, Name: g.Name, Owner: Person{UserID: g.OwnerUserID, Name: people[g.OwnerUserID].Name}, MyRole: role,
+	out := &GroupDetail{ID: g.ID, Name: g.Name, Owner: people[g.OwnerUserID], MyRole: role,
 		CreatedAt: g.CreatedAt, Members: []GroupMember{}, Libraries: []GroupLibrary{}}
 	for _, m := range members {
 		p := people[m.UserID]

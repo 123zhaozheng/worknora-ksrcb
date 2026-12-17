@@ -207,6 +207,25 @@ test('流式客户端跨分片解码中文，按冻结契约发送正文和沿�
   assert.equal(headers['X-Request-ID'], 'req-uuid')
 })
 
+test('回答流把 CRLF 当作一个换行，兼容跨字节、注释、混合换行和多行数据', async t => {
+  const input = { query: '何时交接？', scope: 'all', request_id: 'line-boundary' } as const
+  const payload = [
+    ': keepalive\r\n\r\n',
+    'event: progress\r\ndata: {"request_id":"line-boundary","seq":1,\r\ndata: "kind":"progress","message":"核对原文"}\r\n\r\n',
+    'event: governance\rdata: {"request_id":"line-boundary","seq":2,"kind":"governance","answer":{}}\r\r',
+    sse('final', { request_id: input.request_id, seq: 3, kind: 'final', answer: partialAnswer }),
+  ].join('')
+  const bytes = new TextEncoder().encode(payload)
+  for (const chunks of [[payload], Array.from(bytes, byte => Uint8Array.of(byte))]) {
+    const { api } = loadApi(t, { fetch: async () => ({ status: 200, ok: true, body: streamOf(chunks) }) })
+    const events: AnswerStreamEvent[] = []
+    const result = await api.bankSpace.askStream(input, { onEvent: event => events.push(event) })
+    assert.equal(result.generated_answer, partialAnswer.generated_answer)
+    assert.equal(events[0]?.message, '核对原文')
+    assert.deepEqual(events.map(event => event.kind), ['progress', 'governance', 'final'])
+  }
+})
+
 test('401 仅刷新后重放一次，复用同一 request_id 与正文', async t => {
   let attempts = 0
   const calls: Array<{ url: string; init: RequestInit }> = []

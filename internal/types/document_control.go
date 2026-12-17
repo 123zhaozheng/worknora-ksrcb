@@ -140,6 +140,48 @@ type ReaderFieldPolicy interface {
 	LimitReaderFields(context.Context, []*Knowledge) error
 }
 
+// DocumentFilter is optional. It is resolved against the authenticated
+// principal before switching a shared request to the owner's tenant.
+// SQL aliases are constant repository literals, never request values.
+type DocumentFilter interface {
+	SQL(alias string) (string, []any)
+	Allows(*Knowledge) bool
+}
+
+type DocumentFilterProvider interface {
+	ReaderFilter(context.Context) DocumentFilter
+}
+
+type documentFilterKey struct{}
+
+func WithDocumentFilter(ctx context.Context, provider any) context.Context {
+	if _, ok := ctx.Value(documentFilterKey{}).(DocumentFilter); ok {
+		return ctx
+	}
+	if p, ok := provider.(DocumentFilterProvider); ok {
+		return context.WithValue(ctx, documentFilterKey{}, p.ReaderFilter(ctx))
+	}
+	return ctx
+}
+
+func DocumentFilterFrom(ctx context.Context) DocumentFilter {
+	if ctx == nil {
+		return nil
+	}
+	f, _ := ctx.Value(documentFilterKey{}).(DocumentFilter)
+	return f
+}
+
+func FilterDocuments(alias string) func(*gorm.DB) *gorm.DB {
+	return func(q *gorm.DB) *gorm.DB {
+		if f := DocumentFilterFrom(q.Statement.Context); f != nil {
+			sql, args := f.SQL(alias)
+			return q.Where(sql, args...)
+		}
+		return q
+	}
+}
+
 type readerVisibilityKey struct{}
 
 func WithReaderVisibility(ctx context.Context) context.Context {

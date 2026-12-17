@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -83,6 +84,7 @@ func newAgentMemoryTestStore(t *testing.T) *agentMemoryTestStore {
 			plaza_watermark boolean,
 			department_default_level varchar(32)
 		)`,
+		`CREATE TABLE bank_share_requests (id varchar(36) PRIMARY KEY)`,
 		`CREATE TABLE bank_kb_grants (
 			id varchar(64) PRIMARY KEY,
 			kb_id varchar(64),
@@ -99,6 +101,9 @@ func newAgentMemoryTestStore(t *testing.T) *agentMemoryTestStore {
 	} {
 		require.NoError(t, db.Exec(statement).Error)
 	}
+	migration, err := os.ReadFile("../../migrations/sqlite/000071_bank_plaza_batches.up.sql")
+	require.NoError(t, err)
+	require.NoError(t, db.Exec(string(migration)).Error)
 	require.NoError(t, db.Exec(`
 		INSERT INTO bank_settings (
 			id, registration_requires_approval, approver_rule, escalate_after_days,

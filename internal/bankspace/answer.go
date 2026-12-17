@@ -143,7 +143,7 @@ func (s *Service) currentSources(ctx context.Context, docIDs, chunkIDs []string)
 	if len(docIDs) > 0 {
 		var rows []types.Knowledge
 		predicate, values := types.ReaderDocumentSQL("", types.BankDay(s.now()))
-		err := db.Select("id, tenant_id, knowledge_base_id, title, file_name, updated_at, created_at, custom_metadata, valid_through, document_revision, document_details").
+		err := requestPlazaFilter(db, nil).apply(db.Model(&types.Knowledge{}), "knowledges.").Select("id, tenant_id, knowledge_base_id, title, file_name, updated_at, created_at, custom_metadata, valid_through, document_revision, document_details").
 			Where("id IN ? AND parse_status = ? AND enable_status = ?", docIDs, types.ParseStatusCompleted, "enabled").
 			Where(predicate, values...).Find(&rows).Error
 		if err != nil {

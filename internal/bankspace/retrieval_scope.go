@@ -200,7 +200,7 @@ func (scope *retrievalScope) loadDocuments(levels map[string]Level, requested []
 	for id := range levels {
 		ids = append(ids, id)
 	}
-	query := readyDocumentsQuery(scope.lookup.space.db.WithContext(scope.ctx), types.BankDay(scope.lookup.space.now()), ids)
+	query := scope.searchable(ids)
 	if len(requested) > 0 {
 		query = query.Where("k.id IN ?", requested)
 	}
@@ -245,8 +245,17 @@ func (scope *retrievalScope) current(levels map[string]Level) *gorm.DB {
 	for id := range levels {
 		ids = append(ids, id)
 	}
+	return scope.searchable(ids)
+}
+
+func (scope *retrievalScope) searchable(ids []string) *gorm.DB {
 	space := scope.lookup.space
-	return readyDocumentsQuery(space.db.WithContext(scope.ctx), types.BankDay(space.now()), ids)
+	db := space.db.WithContext(scope.ctx)
+	filter := requestPlazaFilter(db, ids)
+	if scope.connector == nil {
+		filter = filter.catalog()
+	}
+	return readyWithFilter(db, types.BankDay(space.now()), ids, filter)
 }
 
 func (scope *retrievalScope) review(results []*types.SearchResult, final bool) ([]*types.SearchResult, error) {
@@ -287,6 +296,17 @@ func (scope *retrievalScope) review(results []*types.SearchResult, final bool) (
 			valid[revision{chunk.ChunkID, chunk.ContentRevision, doc.ID}] = true
 		}
 	}
+	var excerpts map[string]bool
+	if scope.connector == nil {
+		docIDs := make([]string, 0, len(chunks))
+		for _, chunk := range chunks {
+			docIDs = append(docIDs, chunk.Document.ID)
+		}
+		excerpts, err = requestPlazaFilter(scope.lookup.space.db.WithContext(scope.ctx), nil).excerpts(docIDs)
+		if err != nil {
+			return nil, scopeUnavailable()
+		}
+	}
 	seen := make(map[string]bool)
 	var configs map[string]Governance
 	if final {
@@ -305,7 +325,7 @@ func (scope *retrievalScope) review(results []*types.SearchResult, final bool) (
 			scope.documents[hit.KnowledgeID].KnowledgeBaseID != hit.KnowledgeBaseID {
 			continue
 		}
-		if levels[hit.KnowledgeBaseID] == LevelSearchOnly {
+		if levels[hit.KnowledgeBaseID] == LevelSearchOnly || excerpts[hit.KnowledgeID] {
 			if seen[hit.KnowledgeID] || (hit.MatchType != types.MatchTypeEmbedding && hit.MatchType != types.MatchTypeKeywords) {
 				continue
 			}

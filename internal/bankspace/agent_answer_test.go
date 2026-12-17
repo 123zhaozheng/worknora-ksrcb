@@ -145,6 +145,13 @@ func TestAgentAnswerCorrectsUnverifiedClaimOnce(t *testing.T) {
 		} else {
 			require.ErrorIs(t, err, ErrUnavailable)
 			require.Empty(t, answer.GeneratedAnswer)
+			deliveries, readErr := AgentDeliveries(f.db, actor, "correction")
+			require.NoError(t, readErr)
+			require.NotEmpty(t, deliveries)
+			last := deliveries[len(deliveries)-1]
+			require.Equal(t, AgentDeliveryInterrupted, last.Kind)
+			require.Contains(t, last.Content, "原文核验")
+			require.NotContains(t, last.Content, "6月8日")
 		}
 		var attempts int64
 		require.NoError(t, f.db.Table("bank_agent_tool_attempts").Where("tool = ?", "chat_model").Count(&attempts).Error)
@@ -153,7 +160,7 @@ func TestAgentAnswerCorrectsUnverifiedClaimOnce(t *testing.T) {
 }
 
 func TestAgentAnswerOptionalReviewUsesOnlyItsOwnTask(t *testing.T) {
-	for _, finish := range []string{"stop", "length"} {
+	for _, finish := range []string{"stop", "length", "incomplete", "timeout"} {
 		t.Run(finish, func(t *testing.T) {
 			_, actor, executor, client := newAgentAnswerTestWithText(t, []string{
 				"|事项|日期|\n|登记日|2026年6月2日|", "确认日为2026年6月9日。确认后发放回执。",
@@ -166,6 +173,12 @@ func TestAgentAnswerOptionalReviewUsesOnlyItsOwnTask(t *testing.T) {
 				require.Equal(t, "tool", input[len(input)-2].Role)
 				require.Equal(t, "doc-read", input[len(input)-2].ToolCallID)
 				require.Contains(t, input[len(input)-2].Content, "确认后发放回执。")
+				if finish == "timeout" {
+					return nil, context.DeadlineExceeded
+				}
+				if finish == "incomplete" {
+					return nil, nil
+				}
 				return &types.ChatResponse{
 					Content:      `{"claims":[{"text":"确认后发放回执。","evidence":["e2"]}],"missing":[]}`,
 					FinishReason: finish,
@@ -408,4 +421,40 @@ func TestAgentAnswerCorrectionNotes(t *testing.T) {
 	} {
 		require.Empty(t, answerCorrectionNotes(question, evidence, spans))
 	}
+}
+
+func TestAgentAnswerDiscardsBrokenStreamAndAllowsFreshRetry(t *testing.T) {
+	f, actor, executor, client := newAgentAnswerTest(t)
+	ctx := retrievalWebContext(t, actor, actor.TenantID)
+	normal := client.streamFn
+	client.streamFn = func(ctx context.Context, _ []chat.Message, _ chat.ChatOptions, send func(types.StreamResponse) bool) error {
+		return qaRunnerSend(ctx, send,
+			types.StreamResponse{Content: "unverified draft"},
+			types.StreamResponse{ResponseType: types.ResponseTypeError, Content: "private upstream diagnostic", Done: true},
+		)
+	}
+	var events []AnswerEvent
+	answer, err := executor.run(ctx, actor, sampleAgentQuestion("failed-model"), func(event AnswerEvent) error {
+		events = append(events, event)
+		return nil
+	})
+	require.ErrorIs(t, err, ErrUnavailable)
+	require.Empty(t, answer.GeneratedAnswer)
+	require.NotEmpty(t, events)
+	last := events[len(events)-1]
+	require.Equal(t, AgentDeliveryInterrupted, last.Kind)
+	require.Contains(t, last.Message, "模型")
+	require.NotContains(t, fmt.Sprint(events), "private upstream")
+	require.NotContains(t, fmt.Sprint(events), "unverified")
+	for _, event := range events {
+		require.Nil(t, event.Answer)
+	}
+	history, err := f.svc.answerHistory(ctx, actor, "")
+	require.NoError(t, err)
+	require.Empty(t, history)
+	client.streamFn = normal
+	answer, err = executor.run(ctx, actor, sampleAgentQuestion("fresh-retry"), nil)
+	require.NoError(t, err)
+	require.Contains(t, answer.GeneratedAnswer, "登记日为2026年6月2日。")
+	require.NotEmpty(t, answer.Citations)
 }

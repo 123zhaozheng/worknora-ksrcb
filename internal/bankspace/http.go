@@ -134,6 +134,10 @@ func (s *Service) Register(v1 *gin.RouterGroup) {
 		err := s.DeleteGrant(c.Request.Context(), actorOf(c), c.Param("kb_id"), c.Param("grant_id"))
 		reply[any](c, nil, err)
 	})
+	g.GET("/libraries/:kb_id/plaza-documents", func(c *gin.Context) {
+		x, err := s.PlazaDocuments(c.Request.Context(), actorOf(c), c.Param("kb_id"))
+		reply(c, x, err)
+	})
 	g.POST("/libraries/:kb_id/share-requests", func(c *gin.Context) {
 		var in ShareRequestInput
 		if !bind(c, &in) {
@@ -281,7 +285,10 @@ func (s *Service) Register(v1 *gin.RouterGroup) {
 		reply(c, x, err)
 	})
 	a.GET("/members", func(c *gin.Context) {
-		x, err := s.AdminMembers(c.Request.Context(), actorOf(c), c.Query("q"), c.Query("department_id"), atoi(c.Query("page")), atoi(c.Query("page_size")))
+		x, err := s.AdminMembers(c.Request.Context(), actorOf(c), AdminMemberQuery{
+			Q: c.Query("q"), DepartmentID: c.Query("department_id"), Roles: c.Query("roles"), Status: c.Query("status"),
+			Page: atoi(c.Query("page")), PageSize: atoi(c.Query("page_size")),
+		})
 		reply(c, x, err)
 	})
 	a.PATCH("/members/:user_id", func(c *gin.Context) {

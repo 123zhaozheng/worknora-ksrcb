@@ -12,6 +12,7 @@ function setup(t: TestContext) {
     atLeast: () => true,
     useBankMe: () => ({ me: { value: null }, ensure: async () => ({ department: { id: 'mine' } }) }),
     bankSpace: {
+      plazaDocuments: async () => ['a', 'b', 'c'].map(id => ({ id, title: id, revision: 2, updated_at: '2026-12-17T00:00:00Z' })),
       directoryDepartments: async () => [{ id: 'mine', name: '演示部', member_count: 1, admins: [] }],
       requestShare: async (_: string, body: unknown) => { requests.push(body) },
     },
@@ -42,7 +43,11 @@ test('each share audience has a separate permission and note draft', async t => 
   await flush()
   assert.equal(vm.draft.note, '')
   vm.category = '培训资料'
+  vm.selected = ['a', 'c']
   await vm.submit()
+  assert.deepEqual(Array.from(requests[0].documents, (d: any) => d.id), ['a', 'c'])
+  assert.equal(requests[0].documents[0].revision, 2)
+  assert.equal(requests[0].documents[0].updated_at, '2026-12-17T00:00:00Z')
   assert.equal(requests.length, 1)
   assert.equal(requests[0].note, undefined)
   assert.equal(requests[0].watermark, true)
@@ -68,6 +73,9 @@ test('sharing validates the target before writing and clears errors when correct
   vm.category = '培训资料'
   await flush()
   assert.equal(vm.fieldError, '')
+  await vm.submit()
+  assert.equal(vm.fieldError, 'bankShare.dialog.selectBatch')
+  assert.equal(requests.length, 0)
   vm.selectMode('department')
   vm.departmentId = 'missing'
   await flush()

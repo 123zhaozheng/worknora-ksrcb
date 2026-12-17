@@ -111,7 +111,7 @@ func (s *Service) documentNotices(ctx context.Context, actor Actor, id string, i
 	if err != nil {
 		return nil, err
 	}
-	kb, _, access, err := s.libraryFor(db, viewer, id)
+	kb, decision, access, err := s.libraryFor(db, viewer, id)
 	if err != nil {
 		return nil, err
 	}
@@ -136,7 +136,7 @@ func (s *Service) documentNotices(ctx context.Context, actor Actor, id string, i
 	query := db.Where("knowledge_base_id=? AND tenant_id=? AND id IN ? AND parse_status<>?", id, kb.TenantID, ids, types.ParseStatusDeleting)
 	predicate, args := types.ReaderDocumentSQL("", today)
 	if !edit || reviewOnly {
-		query = query.Where(predicate, args...)
+		query = plazaFilter{ids: decision.plazaRestricted(LevelRead)}.apply(query, "knowledges.").Where(predicate, args...)
 	}
 	var docs []struct {
 		types.Knowledge

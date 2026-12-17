@@ -26,7 +26,7 @@ func (r *chunkRepository) ListImageAssets(
 	}
 	offset := max(q.Offset, 0)
 
-	d := imageAssetDialect{postgres: r.db.Name() == "postgres"}
+	d := imageAssetDialect{postgres: r.db.Name() == "postgres", filter: types.DocumentFilterFrom(ctx)}
 	where, args, filtered := d.where(tenantID, kbID, q)
 	// Unfiltered, the total is the number of distinct images, which the
 	// copies index answers without probing every row.
@@ -92,6 +92,7 @@ const scopedWinnerClause = "NOT EXISTS (SELECT 1 FROM chunk_images o " +
 // imageAssetDialect holds the expressions postgres and sqlite spell
 // differently: reading the attrs JSON and matching the keyword.
 type imageAssetDialect struct {
+	filter   types.DocumentFilter
 	postgres bool
 }
 
@@ -165,6 +166,12 @@ func (d imageAssetDialect) where(
 	if q.CurrentOnly {
 		var predicate string
 		predicate, dates = types.CurrentDocumentSQL("doc.", types.Today())
+		if d.filter != nil {
+			predicate, dates = types.ReaderDocumentSQL("doc.", types.Today())
+			sql, values := d.filter.SQL("doc.")
+			predicate += " AND " + sql
+			dates = append(dates, values...)
+		}
 		eligible = "EXISTS (SELECT 1 FROM knowledges doc WHERE doc.id=i.knowledge_id AND doc.tenant_id=i.tenant_id AND doc.knowledge_base_id=i.knowledge_base_id AND doc.deleted_at IS NULL AND " + predicate + ")"
 		clauses = append(clauses, eligible)
 		args = append(args, dates...)

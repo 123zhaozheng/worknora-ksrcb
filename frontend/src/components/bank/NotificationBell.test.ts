@@ -5,7 +5,7 @@ import { fixture, flush } from '../../test-utils/vueFixture.ts'
 
 const share = {
   id: 's1', kind: 'plaza_publish', title: '运营交接', status: 'pending', key: 'todo:plaza_publish:s1',
-  level: 'read', watermark: true,
+  level: 'read', watermark: true, documents: [{ id: 'doc', title: '交接检查单', revision: 2, updated_at: '2026-12-17T01:00:00Z' }],
 }
 const registration = { id: 'r2', kind: 'registration', status: 'pending', title: '顾雨乔', key: 'todo:registration:r2' }
 
@@ -87,5 +87,12 @@ test('unavailable detail never fabricates permissions; a partial inbox is not a 
   await vm.startApprove(share)
   await vm.decide(share, 'approve')
   assert.equal(vm.preview, undefined)
+  assert.equal(approve.mock.callCount(), 0)
+})
+
+test('a legacy plaza request without a version snapshot cannot be approved from notifications', async t => {
+  const { vm, approve } = setup(t, { approval: async () => ({ ...share, documents: [] }) })
+  await vm.startApprove(share)
+  await vm.decide(share, 'approve')
   assert.equal(approve.mock.callCount(), 0)
 })

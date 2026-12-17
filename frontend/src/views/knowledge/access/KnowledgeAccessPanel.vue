@@ -512,8 +512,13 @@ const capabilities = computed(() => (['search_only', 'read', 'download', 'edit']
                 </t-button>
               </span>
             </div>
+            <div v-if="canManage && plazaGrant && !plazaPending" class="state-block">
+              <span>{{ t('bankShare.dialog.bannerPlaza') }}</span>
+              <t-button variant="outline" @click="openDialog('plaza')">{{ t('bankShare.dialog.append') }}</t-button>
+            </div>
             <div v-if="showPlazaRequest && plazaRequest" class="request-block" :class="{ 'has-top': !!plazaGrant }">
               <dl class="request-facts">
+                <div v-if="plazaRequest.documents?.length"><dt>{{ t('bankShare.dialog.batchTitle') }}</dt><dd>{{ t('bankShare.dialog.selected', { count: plazaRequest.documents.length }) }}</dd></div>
                 <div><dt>{{ t('bankShare.request.categoryLabel') }}</dt><dd>{{ plazaRequest.category || '—' }}</dd></div>
                 <div><dt>{{ t('bankShare.request.levelLabel') }}</dt><dd><AccessLevelTag :level="plazaRequest.decided_level || plazaRequest.level" /><span v-if="plazaRequest.watermark" class="muted">· {{ t('bankSpace.watermark') }}</span></dd></div>
                 <div v-if="plazaRequest.approver.names.length">

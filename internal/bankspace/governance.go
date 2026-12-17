@@ -188,7 +188,7 @@ func (s *Service) printAccess(ctx context.Context, actor Actor, id, docID string
 	query := db.Model(&types.Knowledge{}).Where("id=? AND knowledge_base_id=? AND tenant_id=? AND parse_status<>?", docID, kb.ID, kb.TenantID, types.ParseStatusDeleting)
 	if !access.CanEdit {
 		predicate, args := types.ReaderDocumentSQL("", types.BankDay(s.now()))
-		query = query.Where(predicate, args...)
+		query = viewerPlazaFilter(db, actor, []string{id}).apply(query, "knowledges.").Where(predicate, args...)
 	}
 	var file types.Knowledge
 	if err := query.Select("id, updated_at").Take(&file).Error; err != nil {

@@ -56,7 +56,7 @@ func newFixture(t *testing.T) *fixture {
 		require.NoError(t, db.Exec(string(b)).Error, f)
 		n++
 	}
-	require.Equal(t, 15, n, "bank migrations 000054..000062 and 000065..000070")
+	require.Equal(t, 16, n, "bank migrations 000054..000062 and 000065..000071")
 	f := &fixture{t: t, db: db, clock: time.Date(2026, 12, 1, 10, 0, 0, 0, time.Local)}
 	f.svc = New(db, Options{Now: func() time.Time { return f.clock }, Enrollment: func(context.Context) *bankenrollment.Store {
 		return &bankenrollment.Store{DB: db, AllowFirstAdmin: true, CreatePartition: f.partition}
@@ -105,6 +105,14 @@ func (f *fixture) kb(owner Actor, name string) string {
 func (f *fixture) grant(kb string, owner Actor, subject, subjectID string, level Level, watermark, reshare bool) {
 	require.NoError(f.t, f.db.Create(&grantRow{ID: uuid.NewString(), KBID: kb, OwnerTenantID: owner.TenantID, SubjectType: subject, SubjectID: subjectID,
 		Level: level, Watermark: watermark, Reshare: reshare, CreatedBy: owner.UserID, CreatedAt: f.clock}).Error)
+	if subject == SubjectPlaza {
+		// Fixture grants with current documents represent an explicit approval; the live migration never backfills.
+		require.NoError(f.t, f.db.Exec(`INSERT INTO bank_plaza_batch_items
+            (request_id,kb_id,knowledge_id,document_revision,source_updated_at,file_hash,title,grant_id)
+            SELECT 'fixture:'||g.id,k.knowledge_base_id,k.id,k.document_revision,k.updated_at,COALESCE(k.file_hash,''),COALESCE(k.title,''),g.id
+            FROM bank_kb_grants g JOIN knowledges k ON g.kb_id=k.knowledge_base_id
+            WHERE g.kb_id=? AND g.subject_type='plaza'`, kb).Error)
+	}
 }
 
 func (f *fixture) level(a Actor, kb string) Access {
@@ -198,7 +206,10 @@ func TestPlazaPublishCapAndForcedWatermark(t *testing.T) {
 
 	_, err := f.svc.RequestShare(ctx, owner, kb, ShareRequestInput{Target: SpacePlaza, Level: LevelDownload})
 	require.ErrorIs(t, err, ErrInvalid, "above plaza_max_level")
-	req, err := f.svc.RequestShare(ctx, owner, kb, ShareRequestInput{Target: SpacePlaza, Level: LevelRead, Category: "培训资料"})
+	addPlazaFile(t, f, owner, kb, "培训手册")
+	picked, err := f.svc.PlazaDocuments(ctx, owner, kb)
+	require.NoError(t, err)
+	req, err := f.svc.RequestShare(ctx, owner, kb, ShareRequestInput{Target: SpacePlaza, Level: LevelRead, Category: "培训资料", Documents: picked})
 	require.NoError(t, err)
 	require.True(t, req.Watermark, "plaza_watermark forces the watermark")
 	require.Equal(t, ApproverSystemAdmin, req.Approver.Kind)
@@ -392,7 +403,7 @@ func TestRegistrationWithAndWithoutApproval(t *testing.T) {
 	var direct types.User
 	require.NoError(t, f.db.Where("username=?", "direct").Take(&direct).Error)
 	require.True(t, direct.IsActive)
-	members, err := f.svc.AdminMembers(ctx, sys, "direct", "", 1, 20)
+	members, err := f.svc.AdminMembers(ctx, sys, AdminMemberQuery{Q: "direct", Page: 1, PageSize: 20})
 	require.NoError(t, err)
 	require.Len(t, members.Items, 1)
 	require.Equal(t, d.ID, members.Items[0].Department.ID)

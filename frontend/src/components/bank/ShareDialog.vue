@@ -7,10 +7,10 @@ import { useI18n } from 'vue-i18n'
 import { MessagePlugin } from 'tdesign-vue-next'
 import {
   bankSpace, useBankMe, PLAZA_CATEGORIES,
-  type DirectoryDepartment, type GrantLevel, type LibraryAccess,
+  type DirectoryDepartment, type GrantLevel, type LibraryAccess, type PlazaDocument,
 } from '@/api/bankSpace'
 import MemberPicker from './MemberPicker.vue'
-import { clampLevel, errorText, httpStatus, levelChoices, type PickedSubject, type ShareMode } from './shareModel'
+import { clampLevel, errorText, httpStatus, levelChoices, shortTime, type PickedSubject, type ShareMode } from './shareModel'
 
 const props = withDefaults(defineProps<{
   visible: boolean
@@ -51,6 +51,29 @@ const myLevel = computed(() => access.value?.my_level ?? null)
 const policy = computed(() => access.value?.policy ?? { plaza_max_level: 'read' as GrantLevel, plaza_watermark: true })
 const plazaGrant = computed(() => access.value?.grants.find(g => g.subject.type === 'plaza') ?? null)
 
+const append = computed(() => mode.value === 'plaza' && !!plazaGrant.value)
+const documents = ref<PlazaDocument[]>([])
+const selected = ref<string[]>([])
+const batchLoading = ref(false)
+const batchError = ref('')
+let batchRequest: AbortController | undefined
+
+async function loadBatch() {
+  batchRequest?.abort()
+  const request = batchRequest = new AbortController()
+  documents.value = []; selected.value = []; batchError.value = ''
+  batchLoading.value = true
+  try {
+    const items = await bankSpace.plazaDocuments(props.kbId, request.signal)
+    if (!request.signal.aborted) documents.value = items
+  } catch (e) {
+    if (!request.signal.aborted) batchError.value = errorText(e) || t('bankShare.common.loadFailed')
+  } finally {
+    if (!request.signal.aborted) batchLoading.value = false
+  }
+}
+onBeforeUnmount(() => batchRequest?.abort())
+
 const modeDefs = computed(() => ([
   { key: 'members' as const, icon: 'usergroup', reason: canManage.value || canReshare.value ? '' : t('bankShare.readonly.note') },
   {
@@ -61,8 +84,7 @@ const modeDefs = computed(() => ([
   {
     key: 'plaza' as const, icon: 'internet',
     reason: !canManage.value ? t('bankShare.dialog.modeDisabledReshare')
-      : access.value?.plaza_request?.status === 'pending' ? t('bankShare.dialog.modePending')
-        : plazaGrant.value ? t('bankShare.dialog.modeActive') : '',
+      : access.value?.plaza_request?.status === 'pending' ? t('bankShare.dialog.modePending') : '',
   },
 ]))
 const modeEnabled = (key: ShareMode) => !modeDefs.value.find(m => m.key === key)?.reason
@@ -87,16 +109,24 @@ const banner = computed(() => {
 const isResharer = computed(() => !canManage.value && canReshare.value)
 
 function applyModeDefaults() {
+  if (append.value && plazaGrant.value) {
+    category.value = plazaGrant.value.category || ''
+    draft.value.level = plazaGrant.value.level
+    draft.value.watermark = plazaGrant.value.watermark
+  }
   draft.value.level = clampLevel(draft.value.level, choices.value)
   if (watermarkForced.value) draft.value.watermark = true
   fieldError.value = ''
 }
 watch(choices, applyModeDefaults)
-watch([picked, departmentId, category], () => { fieldError.value = '' })
+watch([picked, departmentId, category, selected], () => { fieldError.value = '' })
 
 let generation = 0
 async function open() {
   const current = ++generation
+  batchRequest?.abort()
+  batchRequest = undefined
+  documents.value = []; selected.value = []; batchError.value = ''; batchLoading.value = false
   picked.value = []; category.value = ''; departmentId.value = ''; fieldError.value = ''
   drafts.value = initialDrafts()
   departments.value = []
@@ -116,6 +146,7 @@ async function open() {
   const wanted = props.initialMode
   mode.value = modeEnabled(wanted) ? wanted : (['members', 'department', 'plaza'] as ShareMode[]).find(modeEnabled) ?? 'members'
   applyModeDefaults()
+  if (mode.value === 'plaza') void loadBatch()
   if (canManage.value) {
     const [user, list] = await Promise.all([ensure(), bankSpace.directoryDepartments().catch(() => [])])
     if (current !== generation) return
@@ -125,19 +156,21 @@ async function open() {
 }
 watch([() => props.visible, () => props.kbId], ([visible]) => {
   if (visible) void open()
-  else generation++
+  else { generation++; batchRequest?.abort() }
 }, { immediate: true })
 
 function selectMode(key: ShareMode) {
   if (!modeEnabled(key) || submitting.value) return
   mode.value = key
+  if (key === 'plaza' && !batchRequest) void loadBatch()
 }
 function close() { if (!submitting.value) emit('update:visible', false) }
 
 function validate(): boolean {
   if (mode.value === 'members' && !picked.value.length) fieldError.value = t('bankShare.dialog.pickRequired')
   else if (mode.value === 'department' && !selectedDept.value) fieldError.value = t('bankShare.dialog.deptRequired')
-  else if (mode.value === 'plaza' && !category.value) fieldError.value = t('bankShare.dialog.categoryRequired')
+  else if (mode.value === 'plaza' && !append.value && !category.value) fieldError.value = t('bankShare.dialog.categoryRequired')
+  else if (mode.value === 'plaza' && !selected.value.length) fieldError.value = t('bankShare.dialog.selectBatch')
   else fieldError.value = ''
   if (fieldError.value) nextTick(() => target.value?.scrollIntoView({ block: 'nearest' }))
   return !fieldError.value
@@ -161,7 +194,11 @@ async function submit() {
     } else {
       await bankSpace.requestShare(kb, mode.value === 'department'
         ? { target: 'department', department_id: departmentId.value, level, watermark, reshare, note: note.trim() || undefined }
-        : { target: 'plaza', level, watermark: watermarkForced.value || watermark, reshare: false, category: category.value, note: note.trim() || undefined })
+        : {
+            target: 'plaza', level, watermark: watermarkForced.value || watermark, reshare: false,
+            category: category.value, note: note.trim() || undefined,
+            documents: documents.value.filter(d => selected.value.includes(d.id)).map(({ id, revision, updated_at }) => ({ id, revision, updated_at })),
+          })
       MessagePlugin.success(t('bankShare.dialog.submitted'))
     }
     const done = mode.value
@@ -169,6 +206,11 @@ async function submit() {
     emit('update:visible', false)
     emit('done', done)
   } catch (e) {
+    if (mode.value === 'plaza' && httpStatus(e) === 409) {
+      MessagePlugin.warning(errorText(e) || t('bankShare.dialog.conflict'))
+      void loadBatch()
+      return
+    }
     MessagePlugin.error(httpStatus(e) === 409 ? t('bankShare.dialog.conflict') : t('bankShare.common.actionFailed', { message: errorText(e) || t('bankShare.common.loadFailed') }))
   } finally {
     submitting.value = false
@@ -231,8 +273,27 @@ const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(var(--app-dialo
             </div>
           </template>
           <div v-else class="share-field">
-            <label class="share-field__label">{{ t('bankShare.dialog.category') }}</label>
-            <t-select v-model="category" :options="categoryOptions" :placeholder="t('bankShare.dialog.categoryPlaceholder')" :disabled="submitting" />
+            <template v-if="!append">
+              <label class="share-field__label">{{ t('bankShare.dialog.category') }}</label>
+              <t-select v-model="category" :options="categoryOptions" :placeholder="t('bankShare.dialog.categoryPlaceholder')" :disabled="submitting" />
+            </template>
+            <div class="batch-head">
+              <span class="share-field__label">{{ t('bankShare.dialog.batchTitle') }}</span>
+              <span aria-live="polite">{{ t('bankShare.dialog.selected', { count: selected.length }) }}</span>
+              <button v-if="documents.length" type="button" :disabled="submitting" @click="selected = selected.length === documents.length ? [] : documents.map(d => d.id)">
+                {{ t(selected.length === documents.length ? 'bankShare.dialog.none' : 'bankShare.dialog.all') }}
+              </button>
+            </div>
+            <p v-if="batchLoading" class="share-field__help" role="status">{{ t('bankShare.common.loading') }}</p>
+            <div v-else-if="batchError" role="alert">{{ batchError }} <t-button variant="text" @click="loadBatch">{{ t('bankShare.common.retry') }}</t-button></div>
+            <p v-else-if="!documents.length" class="share-field__help">{{ t('bankShare.dialog.emptyBatch') }}</p>
+            <div v-else class="batch-files" role="group" :aria-label="t('bankShare.dialog.batchTitle')">
+              <label v-for="file in documents" :key="file.id">
+                <input v-model="selected" type="checkbox" :value="file.id" :disabled="submitting">
+                <span :title="file.title">{{ file.title }}</span>
+                <small>{{ shortTime(file.updated_at) }}</small>
+              </label>
+            </div>
           </div>
           <p v-if="fieldError" class="share-error" role="alert">{{ fieldError }}</p>
           <div v-if="mode !== 'members'" class="share-field share-note" :class="{ 'is-long': draft.note.length > 150 }">
@@ -242,7 +303,8 @@ const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(var(--app-dialo
         </div>
       </Transition>
 
-      <section class="share-section" :aria-label="t('bankShare.dialog.step2')">
+      <p v-if="append" class="share-field__help">{{ t('bankShare.dialog.batchPolicy') }} · {{ t(`bankSpace.level.${draft.level}`) }}</p>
+      <section v-else class="share-section" :aria-label="t('bankShare.dialog.step2')">
         <h3 class="share-section__label">{{ t('bankShare.dialog.step2') }}</h3>
         <p v-if="isResharer && myLevel" class="share-field__help">{{ t('bankShare.dialog.resharerNote', { level: t(`bankSpace.level.${myLevel}`) }) }}</p>
         <p v-else-if="mode === 'plaza'" class="share-field__help">{{ t('bankShare.plaza.maxLevel', { level: t(`bankSpace.level.${policy.plaza_max_level}`) }) }}</p>
@@ -256,7 +318,7 @@ const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(var(--app-dialo
         </div>
       </section>
 
-      <section class="share-section" :aria-label="t('bankShare.dialog.settings')">
+      <section v-if="!append" class="share-section" :aria-label="t('bankShare.dialog.settings')">
         <h3 class="share-section__label">{{ t('bankShare.dialog.settings') }}</h3>
         <div class="setting-list">
           <div v-if="watermarkForced" class="setting-row is-locked">
@@ -284,7 +346,7 @@ const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(var(--app-dialo
         </p>
         <div class="share-dialog__actions">
           <t-button variant="text" :disabled="submitting" @click="close">{{ t('bankShare.common.cancel') }}</t-button>
-        <t-button theme="primary" :loading="submitting" :disabled="loading || !!loadError || !modeEnabled(mode)" @click="submit">
+        <t-button theme="primary" :loading="submitting" :disabled="loading || !!loadError || !modeEnabled(mode) || (mode === 'plaza' && !selected.length)" @click="submit">
           {{ mode === 'members' ? t('bankShare.dialog.grant') : t('bankShare.dialog.submit') }}
         </t-button>
         </div>
@@ -320,6 +382,14 @@ const dialogWidth = computed(() => (narrow.value ? '100%' : 'min(var(--app-dialo
   .share-head__access { min-height:44px;padding:0 var(--app-space-1) }
 }
 .share-head__name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--app-text-lg);font-weight:600;color:var(--app-ink)}
+.batch-head{display:flex;align-items:center;gap:var(--app-space-2);margin-top:var(--app-space-2);font-size:var(--app-text-sm);color:var(--kx-sub)}
+.batch-head button{margin-left:auto;background:none;color:var(--kx-key);font:inherit;border:0;cursor:pointer}
+.batch-files{max-height:156px;overflow:auto;border:1px solid var(--app-line);border-radius:var(--app-radius-lg)}
+.batch-files label{display:flex;align-items:center;gap:var(--app-space-2);padding:8px 12px;cursor:pointer}
+.batch-files label:hover,.batch-files label:focus-within{background:var(--kx-hover)}
+.batch-files input{margin:0;accent-color:var(--kx-ink)}
+.batch-files span{min-width:0;flex:1;text-overflow:ellipsis;white-space:nowrap;overflow:hidden}
+.batch-files small{color:var(--kx-sub);font-variant-numeric:tabular-nums}
 .share-dialog__body{display:flex;flex-direction:column;gap:var(--app-space-4)}
 .share-dialog__state{display:flex;flex-direction:column;align-items:center;gap:var(--app-space-3);min-height:160px;justify-content:center;color:var(--app-ink-2)}
 

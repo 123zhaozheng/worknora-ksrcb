@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	stderrors "errors"
+	"strings"
 
 	"github.com/Tencent/WeKnora/internal/application/access"
 	apprepo "github.com/Tencent/WeKnora/internal/application/repository"
@@ -253,13 +254,24 @@ func RequireKBAccess(
 			c.Abort()
 			return
 		}
+		if !grant.Permission.HasPermission(types.OrgRoleEditor) {
+			ctx = types.WithDocumentFilter(ctx, kbShareService)
+			if strings.Contains(c.FullPath(), "/wiki/") || strings.Contains(c.FullPath(), "/faq/") {
+				if f, ok := types.DocumentFilterFrom(ctx).(interface{ AllowsWholeLibrary(string) bool }); ok && !f.AllowsWholeLibrary(grant.KnowledgeBase.ID) {
+					_ = c.Error(apperrors.NewForbiddenError("广场按文档版本开放，请从文档列表访问已发布的内容"))
+					c.Abort()
+					return
+				}
+			}
+		}
 		if value, exists := c.Get("knowledge.documentControl"); exists {
 			doc := value.(*types.Knowledge)
 			web := types.PrincipalAuthSourceFromContext(ctx) == types.AuthSourceWeb
 			editor := grant.Permission.HasPermission(types.OrgRoleEditor) && web
 			_, readerPolicy := kbShareService.(types.ReaderFieldPolicy)
 			today := types.Today()
-			if !editor && (!doc.Current(today) || (web && readerPolicy && !doc.ReaderVisible(today))) {
+			filter := types.DocumentFilterFrom(ctx)
+			if !editor && (!doc.Current(today) || (web && readerPolicy && !doc.ReaderVisible(today)) || (filter != nil && !filter.Allows(doc))) {
 				_ = c.Error(apperrors.NewNotFoundError("文档未发布或已失效"))
 				c.Abort()
 				return

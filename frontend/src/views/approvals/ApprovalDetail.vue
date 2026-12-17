@@ -86,7 +86,7 @@ async function run(kind: 'approve' | 'reject' | 'withdraw', action: () => Promis
     emit('changed', detail.value?.status)
   } catch (e) {
     const s = httpStatus(e)
-    if (s === 409 || s === 404) { MessagePlugin.warning(t('bankAdmin.common.conflict')); await load(); emit('changed') }
+    if (s === 409 || s === 404) { MessagePlugin.warning(errorText(e, t('bankAdmin.common.conflict'))); await load(); emit('changed') }
     else if (s === 403) MessagePlugin.error(t('bankAdmin.common.denied'))
     else MessagePlugin.error(errorText(e, t('bankAdmin.common.actionFailed')))
   } finally { busy.value = '' }
@@ -163,6 +163,19 @@ defineExpose({ reload: load })
             <AccessLevelTag :level="share.level" exact hint />
           </div>
         </div>
+        <section v-if="share?.kind === 'plaza_publish'" class="approval-batch">
+          <template v-if="share.documents?.length">
+            <strong>{{ t('bankShare.dialog.batchScope') }}</strong>
+            <ul>
+              <li v-for="doc in share.documents" :key="doc.id">
+                <span>{{ doc.title }}</span>
+                <small>{{ t('bankShare.dialog.version', { revision: doc.revision, date: formatDateTime(doc.updated_at) }) }}</small>
+              </li>
+            </ul>
+            <span v-if="share.is_append">{{ t('bankShare.dialog.batchPolicy') }}</span>
+          </template>
+          <span v-else>{{ t(pending ? 'bankShare.dialog.legacyPending' : 'bankShare.dialog.legacy') }}</span>
+        </section>
         <dl v-if="share" class="approval-grid">
           <div><dt>{{ t('bankAdmin.approvals.applicant') }}</dt><dd>{{ share.applicant.name }}<span v-if="share.applicant.department_name" class="muted"> · {{ share.applicant.department_name }}</span></dd></div>
           <div v-if="share.decided_level && share.decided_level !== share.level"><dt>{{ t('bankAdmin.approvals.decidedLevel') }}</dt><dd><AccessLevelTag :level="share.decided_level" exact hint /></dd></div>
@@ -186,7 +199,7 @@ defineExpose({ reload: load })
     </div>
 
     <form v-if="detail && decidable" class="approval-decide" @submit.prevent="approve">
-      <div v-if="share" class="approval-adjust">
+      <div v-if="share && !share.is_append" class="approval-adjust">
         <label class="approval-inline">
           <span>{{ locale.startsWith('zh') ? '通过后权限' : t('bankAdmin.approvals.adjustLevel') }}</span>
           <t-select v-model="level" :popup-props="{ overlayInnerStyle: { width: '160px' } }" :options="levelOptions" :aria-label="t('bankAdmin.approvals.adjustLevel')" />
@@ -211,7 +224,7 @@ defineExpose({ reload: load })
         </div>
         <div class="approval-actions">
           <t-button theme="danger" variant="outline" :loading="busy === 'reject'" :disabled="!!busy" @click="reject">{{ t('bankAdmin.approvals.reject') }}</t-button>
-          <t-button theme="primary" type="submit" :loading="busy === 'approve'" :disabled="!!busy"><template #icon><KxzIcon name="check" /></template>{{ reg && locale.startsWith('zh') ? '通过并开通' : t('bankAdmin.approvals.approve') }}</t-button>
+          <t-button theme="primary" type="submit" :loading="busy === 'approve'" :disabled="!!busy || (share?.kind === 'plaza_publish' && !share.documents?.length)"><template #icon><KxzIcon name="check" /></template>{{ reg && locale.startsWith('zh') ? '通过并开通' : t('bankAdmin.approvals.approve') }}</t-button>
         </div>
       </div>
     </form>
@@ -224,6 +237,11 @@ defineExpose({ reload: load })
 </template>
 
 <style scoped>
+.approval-batch{margin-block:var(--app-space-4);font-size:var(--app-text-sm)}
+.approval-batch ul{margin:var(--app-space-2) 0;padding:0;max-height:180px;overflow:auto;list-style:none;border-block:1px solid var(--app-line)}
+.approval-batch li{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;padding:8px 0;overflow-wrap:anywhere}
+.approval-batch li+li{border-top:1px solid var(--app-line)}
+.approval-batch small{margin-left:auto;color:var(--kx-sub);font-variant-numeric:tabular-nums}
 .approval-detail{box-sizing:border-box;display:grid;grid-template-rows:minmax(0,1fr) auto;height:100%;min-width:0;color:var(--app-ink);container-type:inline-size}
 .approval-detail__content{min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;padding:24px 28px}
 .approval-detail__back{display:none;margin-bottom:12px}

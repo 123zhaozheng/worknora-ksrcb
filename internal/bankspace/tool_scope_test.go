@@ -207,6 +207,18 @@ func TestConnectorPublishedRequiresReadAndExitsOnDowngrade(t *testing.T) {
 	libraries, err = scope.Libraries(ctx)
 	require.NoError(t, err)
 	require.Empty(t, libraries)
+
+	// Directory counts use connector read scope, not the weaker employee
+	// catalog privilege. A later file is outside this approved batch.
+	f.grant(kbID, publisher, SubjectPlaza, plazaSubjectID, LevelRead, true, false)
+	addToolDocument(t, f, kbID, publisher.TenantID, types.ChunkTypeText)
+	scope, err = f.svc.NewConnectorToolScope(ctx, reader, connectionID, resolve)
+	require.NoError(t, err)
+	libraries, err = scope.Libraries(ctx)
+	require.NoError(t, err)
+	n := findToolLibrary(t, libraries, kbID).Capability.DocumentCount
+	require.NotNil(t, n)
+	require.EqualValues(t, 1, *n)
 }
 
 func TestToolLibraryPagingPriorityAndCursor(t *testing.T) {

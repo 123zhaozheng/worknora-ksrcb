@@ -99,7 +99,9 @@ export type Grant = {
   level: GrantLevel; watermark: boolean; reshare: boolean; category?: string; created_by_name: string; created_at: string
 }
 export type TimelineStep = { label: string; actor_name?: string; at?: string; state: 'done' | 'current' | 'waiting' | 'rejected' }
+export type PlazaDocument = { id: string; title: string; revision: number; updated_at: string }
 export type ShareRequest = {
+  documents?: PlazaDocument[]; is_append?: boolean
   id: string; kind: RequestKind; status: RequestStatus
   kb: { id: string; name: string; document_count: number; owner_name: string }
   applicant: { user_id: string; name: string; department_name?: string }
@@ -115,6 +117,7 @@ export type LibraryAccess = {
 }
 export type GrantInput = { subject_type: 'user' | 'group'; subject_id: string; level: GrantLevel; watermark: boolean; reshare: boolean }
 export type ShareRequestInput = {
+  documents?: Pick<PlazaDocument, 'id' | 'revision' | 'updated_at'>[]
   target: 'department' | 'plaza'; department_id?: string; level: GrantLevel; watermark: boolean; reshare: boolean; category?: string; note?: string
 }
 export type DirectoryUser = { user_id: string; name: string; email: string; department_name?: string }
@@ -122,7 +125,7 @@ export type DirectoryDepartment = { id: string; name: string; member_count: numb
 export type GroupRole = 'owner' | 'maintainer' | 'member'
 export type GroupSummary = { id: string; name: string; member_count: number; my_role: GroupRole; owner_name: string; updated_at: string }
 export type GroupDetail = {
-  id: string; name: string; owner: Person; my_role: GroupRole; created_at: string
+  id: string; name: string; owner: Person & { department_name?: string }; my_role: GroupRole; created_at: string
   members: { user_id: string; name: string; department_name?: string; role: 'maintainer' | 'member' }[]
   libraries: { kb_id: string; name: string; level: GrantLevel }[]
 }
@@ -154,6 +157,8 @@ export type BankSettings = {
   department_default_level: Exclude<GrantLevel, 'edit'>
 }
 export type AdminDepartment = { id: string; name: string; enabled: boolean; member_count: number; admins: Person[] }
+export type MemberRole = 'system' | 'department' | 'member'
+export type MemberStatus = 'active' | 'inactive'
 export type AdminMember = {
   user_id: string; name: string; email: string; department: Dept | null; is_system_admin: boolean
   is_department_admin: boolean; active: boolean; created_at: string
@@ -261,6 +266,7 @@ async function readAnswerStream(
   const reader = body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  let endedWithCR = false
   let wireSeq = 0
   let finalAnswer: Answer | undefined
   let terminal = false
@@ -280,7 +286,7 @@ async function readAnswerStream(
     if (terminal) return
     let eventName = ''
     const data: string[] = []
-    for (const line of block.split(/\r\n|\r|\n/)) {
+    for (const line of block.split('\n')) {
       if (!line || line.startsWith(':')) continue
       const colon = line.indexOf(':')
       const field = colon < 0 ? line : line.slice(0, colon)
@@ -320,13 +326,19 @@ async function readAnswerStream(
   try {
     while (!terminal) {
       const { value, done } = await readChunk()
-      buffer += done ? decoder.decode() : value ? decoder.decode(value, { stream: true }) : ''
-      let boundary = /(?:\r\n|\n|\r){2}/.exec(buffer)
-      while (!terminal && boundary) {
-        const block = buffer.slice(0, boundary.index)
-        buffer = buffer.slice(boundary.index + boundary[0].length)
+      const chunk = done ? decoder.decode() : value ? decoder.decode(value, { stream: true }) : ''
+      if (chunk) {
+        // SSE treats CRLF as one line break, even when split across reads.
+        const text = endedWithCR && chunk.startsWith('\n') ? chunk.slice(1) : chunk
+        endedWithCR = chunk.endsWith('\r')
+        buffer += text.replace(/\r\n?/g, '\n')
+      }
+      let boundary = buffer.indexOf('\n\n')
+      while (!terminal && boundary !== -1) {
+        const block = buffer.slice(0, boundary)
+        buffer = buffer.slice(boundary + 2)
         consume(block)
-        boundary = /(?:\r\n|\n|\r){2}/.exec(buffer)
+        boundary = buffer.indexOf('\n\n')
       }
       if (done) break
     }
@@ -470,6 +482,7 @@ export const bankSpace = {
   addGrant: (kb: string, body: GrantInput) => p<Grant>(`${BASE}/libraries/${enc(kb)}/grants`, body),
   updateGrant: (kb: string, id: string, body: Partial<Pick<Grant, 'level' | 'watermark' | 'reshare'>>) => pa<Grant>(`${BASE}/libraries/${enc(kb)}/grants/${enc(id)}`, body),
   removeGrant: (kb: string, id: string) => d(`${BASE}/libraries/${enc(kb)}/grants/${enc(id)}`),
+  plazaDocuments: (kb: string, signal?: AbortSignal) => g<PlazaDocument[]>(`${BASE}/libraries/${enc(kb)}/plaza-documents`, signal),
   requestShare: (kb: string, body: ShareRequestInput) => p<ShareRequest>(`${BASE}/libraries/${enc(kb)}/share-requests`, body),
   withdrawRequest: (id: string) => p<ShareRequest>(`${BASE}/share-requests/${enc(id)}/withdraw`),
   directoryUsers: (q: string, signal?: AbortSignal) => g<DirectoryUser[]>(`${BASE}/directory/users${qs({ q, limit: 20 })}`, signal),
@@ -479,7 +492,7 @@ export const bankSpace = {
   createGroup: (name: string) => p<GroupSummary>(`${BASE}/groups`, { name }),
   renameGroup: (id: string, name: string) => pa<GroupSummary>(`${BASE}/groups/${enc(id)}`, { name }),
   deleteGroup: (id: string) => d(`${BASE}/groups/${enc(id)}`),
-  addGroupMember: (id: string, user_id: string, role: 'maintainer' | 'member') => p(`${BASE}/groups/${enc(id)}/members`, { user_id, role }),
+  addGroupMember: (id: string, user_id: string, role: 'maintainer' | 'member') => p<GroupDetail>(`${BASE}/groups/${enc(id)}/members`, { user_id, role }),
   setGroupMemberRole: (id: string, user_id: string, role: 'maintainer' | 'member') => pa(`${BASE}/groups/${enc(id)}/members/${enc(user_id)}`, { role }),
   removeGroupMember: (id: string, user_id: string) => d(`${BASE}/groups/${enc(id)}/members/${enc(user_id)}`),
   approvals: (q: { box: ApprovalBox; kind?: ApprovalKind; q?: string }, signal?: AbortSignal) => g<ApprovalList>(`${BASE}/approvals${qs(q)}`, signal),
@@ -493,7 +506,8 @@ export const bankSpace = {
     addDepartment: (name: string) => p<AdminDepartment>(`${BASE}/admin/departments`, { name }),
     updateDepartment: (id: string, body: { name?: string; enabled?: boolean }) => pa<AdminDepartment>(`${BASE}/admin/departments/${enc(id)}`, body),
     setDepartmentAdmins: (id: string, user_ids: string[]) => pu<AdminDepartment>(`${BASE}/admin/departments/${enc(id)}/admins`, { user_ids }),
-    members: (q: { q?: string; department_id?: string; page?: number; page_size?: number }, signal?: AbortSignal) => g<Paged<AdminMember>>(`${BASE}/admin/members${qs(q)}`, signal),
+    members: (q: { q?: string; department_id?: string; roles?: MemberRole[]; status?: MemberStatus; page?: number; page_size?: number }, signal?: AbortSignal) =>
+      g<Paged<AdminMember>>(`${BASE}/admin/members${qs({ ...q, roles: q.roles?.join(',') })}`, signal),
     updateMember: (user_id: string, body: { department_id?: string; active?: boolean }) => pa<AdminMember>(`${BASE}/admin/members/${enc(user_id)}`, body),
   },
 }
