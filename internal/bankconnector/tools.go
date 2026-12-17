@@ -6,6 +6,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/Tencent/WeKnora/internal/bankspace"
 	"github.com/Tencent/WeKnora/internal/types"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
@@ -56,10 +57,15 @@ func (s *Store) callGrant(tx *gorm.DB, cred credential, tool string, input args)
 	var result any
 	switch tool {
 	case "list_published_documents", "search_published", "read_published_excerpt":
+		actor := bankspace.Actor{TenantID: child.TenantID, UserID: child.UserID}
+		filter, ferr := s.space.PublishedReaderFilterDB(tx, actor, child.KBID)
+		if ferr != nil {
+			return nil, ferr
+		}
 		if err := tx.Table("knowledge_bases").Select("tenant_id").Where("id=?", child.KBID).Row().Scan(&child.TenantID); err != nil {
 			return nil, err
 		}
-		result, err = read(tx, child, sharedTool[tool], input)
+		result, err = read(tx, child, sharedTool[tool], input, filter)
 	case "list_knowledge_bases":
 		lib := Library{KBID: child.KBID, Kind: child.ScopeKind}
 		if err := tx.Table("knowledge_bases b").Where("b.id=?", child.KBID).
@@ -77,7 +83,7 @@ func (s *Store) callGrant(tx *gorm.DB, cred credential, tool string, input args)
 			result = lib
 		}
 	case "list_documents", "grep_chunks", "read_document":
-		result, err = read(tx, child, tool, input)
+		result, err = read(tx, child, tool, input, nil)
 	case "add_document", "update_document", "delete_document":
 		result, err = write(tx, child, tool, input)
 	default:
@@ -98,12 +104,16 @@ func (s *Store) callGrant(tx *gorm.DB, cred credential, tool string, input args)
 // No object URLs, metadata blobs, original bytes, wiki or FAQ projections.
 // Only enabled native files and explicitly published manual entries with at
 // least one ready text chunk are eligible. Implied draft defaults never pass.
-func read(tx *gorm.DB, g grant, tool string, a args) (any, error) {
+func read(tx *gorm.DB, g grant, tool string, a args, filter types.DocumentFilter) (any, error) {
 	q := tx.Table("knowledges k").
 		Scopes(types.CurrentDocuments("k.", types.Today())).
 		Joins("JOIN chunks c ON c.tenant_id=k.tenant_id AND c.knowledge_base_id=k.knowledge_base_id AND c.knowledge_id=k.id AND c.deleted_at IS NULL AND c.is_enabled=TRUE AND c.index_status='ready' AND c.chunk_type='text'").
 		Where("k.tenant_id=? AND k.knowledge_base_id=? AND k.deleted_at IS NULL AND k.parse_status='completed' AND k.enable_status='enabled'", g.TenantID, g.KBID).
 		Where("(k.type='file' OR (k.type='manual' AND k.metadata ->> 'status'='publish'))")
+	if filter != nil {
+		sql, values := filter.SQL("k.")
+		q = q.Where(sql, values...)
+	}
 	page := a.Page
 	if page == 0 {
 		page = 1

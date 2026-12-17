@@ -63,6 +63,12 @@ type GrantPatch struct {
 }
 
 func userNames(db *gorm.DB, ids []string) (map[string]Owner, error) {
+	return lookupUserNames(db, ids, false)
+}
+
+// A group roster shows only active affiliations. Existing grant and approval
+// views can still resolve a historical user's department.
+func lookupUserNames(db *gorm.DB, ids []string, liveDepartmentsOnly bool) (map[string]Owner, error) {
 	out := map[string]Owner{}
 	if len(ids) == 0 {
 		return out, nil
@@ -72,7 +78,11 @@ func userNames(db *gorm.DB, ids []string) (map[string]Owner, error) {
 		Username       string
 		DepartmentName *string
 	}
-	if err := db.Table("users u").Joins("LEFT JOIN bank_members m ON m.user_id=u.id").Joins("LEFT JOIN bank_departments d ON d.id=m.department_id").
+	departments := "LEFT JOIN bank_departments d ON d.id=m.department_id"
+	if liveDepartmentsOnly {
+		departments += " AND d.enabled AND u.is_active AND u.deleted_at IS NULL"
+	}
+	if err := db.Table("users u").Joins("LEFT JOIN bank_members m ON m.user_id=u.id").Joins(departments).
 		Where("u.id IN ?", ids).Select("u.id, u.username, d.name AS department_name").Scan(&rows).Error; err != nil {
 		return nil, err
 	}
@@ -175,6 +185,9 @@ func (s *Service) LibraryAccess(ctx context.Context, actor Actor, kbID string) (
 		}
 	}
 	for _, kind := range []string{KindDepartmentShare, KindPlazaPublish} {
+		if kind == KindPlazaPublish && !out.CanManage {
+			continue
+		}
 		var row requestRow
 		r := db.Where("kb_id=? AND kind=?", kb.ID, kind).Order("created_at DESC, id DESC").Limit(1).Find(&row)
 		if r.Error != nil {
@@ -452,6 +465,7 @@ func (s *Service) DeleteGrant(ctx context.Context, actor Actor, kbID, grantID st
 }
 
 type requestRow struct {
+	PlazaGrantID    *string `gorm:"column:plaza_grant_id"`
 	ID              string
 	Kind            string
 	Status          string
@@ -473,13 +487,14 @@ type requestRow struct {
 func (requestRow) TableName() string { return "bank_share_requests" }
 
 type ShareRequestInput struct {
-	Target       string `json:"target"`
-	DepartmentID string `json:"department_id"`
-	Level        Level  `json:"level"`
-	Watermark    bool   `json:"watermark"`
-	Reshare      bool   `json:"reshare"`
-	Category     string `json:"category"`
-	Note         string `json:"note"`
+	Documents    []PlazaDocument `json:"documents"`
+	Target       string          `json:"target"`
+	DepartmentID string          `json:"department_id"`
+	Level        Level           `json:"level"`
+	Watermark    bool            `json:"watermark"`
+	Reshare      bool            `json:"reshare"`
+	Category     string          `json:"category"`
+	Note         string          `json:"note"`
 }
 
 func optional(s string) *string {
@@ -536,7 +551,16 @@ func (s *Service) RequestShare(ctx context.Context, actor Actor, kbID string, in
 			row.Category = nil
 		case SpacePlaza:
 			row.Kind = KindPlazaPublish
-			if in.Level.rank() > settings.PlazaMaxLevel.rank() {
+			// A reshare grant operates on a whole library, not a batch.
+			row.Reshare = false
+			for _, grant := range d.grants[kbID] {
+				if grant.SubjectType == SubjectPlaza {
+					row.Level, row.Watermark = d.effectiveGrant(grant)
+					row.Category = grant.Category
+					row.PlazaGrantID = &grant.ID
+				}
+			}
+			if row.Level.rank() > settings.PlazaMaxLevel.rank() {
 				return invalid("广场发布级别不能高于管理员设置的上限")
 			}
 			if settings.PlazaWatermark {
@@ -552,7 +576,13 @@ func (s *Service) RequestShare(ctx context.Context, actor Actor, kbID string, in
 		if n > 0 {
 			return conflict("该知识库已有待审批的同类申请")
 		}
-		return tx.Create(&row).Error
+		if err := tx.Create(&row).Error; err != nil {
+			return err
+		}
+		if row.Kind == KindPlazaPublish {
+			return s.checkPlazaBatch(tx, kb, in.Documents, row.ID)
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

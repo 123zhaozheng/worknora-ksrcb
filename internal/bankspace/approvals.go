@@ -39,25 +39,27 @@ type RequestTarget struct {
 }
 
 type ShareRequest struct {
-	ID            string         `json:"id"`
-	Kind          string         `json:"kind"`
-	Status        string         `json:"status"`
-	KB            RequestKB      `json:"kb"`
-	Applicant     Owner          `json:"applicant"`
-	Target        RequestTarget  `json:"target"`
-	Level         Level          `json:"level"`
-	Watermark     bool           `json:"watermark"`
-	Reshare       bool           `json:"reshare"`
-	Category      string         `json:"category,omitempty"`
-	Note          string         `json:"note,omitempty"`
-	DecidedLevel  Level          `json:"decided_level,omitempty"`
-	Comment       string         `json:"comment,omitempty"`
-	Approver      ApproverView   `json:"approver"`
-	Escalated     bool           `json:"escalated"`
-	CreatedAt     time.Time      `json:"created_at"`
-	DecidedAt     *time.Time     `json:"decided_at,omitempty"`
-	DecidedByName string         `json:"decided_by_name,omitempty"`
-	Timeline      []TimelineStep `json:"timeline"`
+	IsAppend      bool            `json:"is_append,omitempty"`
+	Documents     []PlazaDocument `json:"documents,omitempty"`
+	ID            string          `json:"id"`
+	Kind          string          `json:"kind"`
+	Status        string          `json:"status"`
+	KB            RequestKB       `json:"kb"`
+	Applicant     Owner           `json:"applicant"`
+	Target        RequestTarget   `json:"target"`
+	Level         Level           `json:"level"`
+	Watermark     bool            `json:"watermark"`
+	Reshare       bool            `json:"reshare"`
+	Category      string          `json:"category,omitempty"`
+	Note          string          `json:"note,omitempty"`
+	DecidedLevel  Level           `json:"decided_level,omitempty"`
+	Comment       string          `json:"comment,omitempty"`
+	Approver      ApproverView    `json:"approver"`
+	Escalated     bool            `json:"escalated"`
+	CreatedAt     time.Time       `json:"created_at"`
+	DecidedAt     *time.Time      `json:"decided_at,omitempty"`
+	DecidedByName string          `json:"decided_by_name,omitempty"`
+	Timeline      []TimelineStep  `json:"timeline"`
 }
 
 type RegistrationDetail struct {
@@ -271,7 +273,14 @@ func (s *Service) shareView(db *gorm.DB, settings Settings, row requestRow, rt r
 		return nil, err
 	}
 	out.KB = RequestKB{ID: row.KBID, Name: kb.Name}
-	if counts, err := documentCounts(db, []string{row.KBID}, nil, types.BankDay(s.now())); err == nil {
+	if row.Kind == KindPlazaPublish {
+		out.IsAppend = row.PlazaGrantID != nil
+		out.Documents, err = batchItems(db, row.ID)
+		if err != nil {
+			return nil, err
+		}
+		out.KB.DocumentCount = int64(len(out.Documents))
+	} else if counts, err := documentCounts(db, []string{row.KBID}, nil, types.BankDay(s.now()), plazaFilter{}); err == nil {
 		out.KB.DocumentCount = counts[row.KBID]
 	}
 	if kb.TenantID != 0 {
@@ -814,15 +823,31 @@ func (s *Service) decideShare(ctx context.Context, actor Actor, kind, id string,
 			if found.Error != nil {
 				return found.Error
 			}
-			if found.RowsAffected == 1 {
+			if found.RowsAffected == 0 {
+				g.ID = uuid.NewString()
+			}
+			if kind == KindPlazaPublish {
+				if row.PlazaGrantID != nil && (found.RowsAffected == 0 || *row.PlazaGrantID != g.ID) {
+					return conflict("该知识库已下架，请退回后重新提交")
+				}
+				if found.RowsAffected == 1 && (level != minLevel(g.Level, settings.PlazaMaxLevel) || watermark != (g.Watermark || settings.PlazaWatermark)) {
+					return conflict("追加批次须沿用广场现有权限，请先调整知识库授权或退回申请")
+				}
+				if err := s.approvePlazaBatch(tx, kb, row, g.ID); err != nil {
+					return err
+				}
+			}
+			if found.RowsAffected == 1 && kind != KindPlazaPublish {
 				if err := tx.Model(&grantRow{}).Where("id=?", g.ID).Updates(map[string]any{"level": level, "watermark": watermark,
 					"reshare": row.Reshare, "category": row.Category}).Error; err != nil {
 					return err
 				}
-			} else if err := tx.Create(&grantRow{ID: uuid.NewString(), KBID: kb.ID, OwnerTenantID: kb.TenantID, SubjectType: subject,
-				SubjectID: subjectID, Level: level, Watermark: watermark, Reshare: row.Reshare, Category: row.Category,
-				CreatedBy: row.ApplicantUserID, CreatedAt: now}).Error; err != nil {
-				return err
+			} else if found.RowsAffected == 0 {
+				if err := tx.Create(&grantRow{ID: g.ID, KBID: kb.ID, OwnerTenantID: kb.TenantID, SubjectType: subject,
+					SubjectID: subjectID, Level: level, Watermark: watermark, Reshare: row.Reshare, Category: row.Category,
+					CreatedBy: row.ApplicantUserID, CreatedAt: now}).Error; err != nil {
+					return err
+				}
 			}
 			updates["status"] = StatusApproved
 			updates["decided_level"] = string(level)

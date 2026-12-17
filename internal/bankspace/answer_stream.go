@@ -69,6 +69,32 @@ func (stream *answerStream) emit(ctx context.Context, kind, message string, answ
 	return stream.send(AnswerEvent{RequestID: delivery.RequestID, Seq: delivery.Seq, Kind: kind, Message: message, Answer: answer})
 }
 
+// Only fixed, user-safe notices may cross the stream or enter the durable
+// delivery log. The JSON client keeps the existing ErrUnavailable contract.
+type answerInterruption string
+
+func (n answerInterruption) Error() string { return string(n) }
+func (n answerInterruption) Unwrap() error { return ErrUnavailable }
+
+const (
+	answerModelUnavailable  answerInterruption = "问答模型暂时无法完成回答，请稍后重试。"
+	answerSearchUnavailable answerInterruption = "暂时无法检索知识库，请稍后重试。"
+	answerNotGrounded       answerInterruption = "回答未通过原文核验，请换个问法或查阅原文。"
+	answerTimedOut          answerInterruption = "回答超时，请稍后重试。"
+)
+
+func interruptionMessage(cause error) string {
+	var notice answerInterruption
+	switch {
+	case errors.Is(cause, context.DeadlineExceeded):
+		return answerTimedOut.Error()
+	case errors.As(cause, &notice):
+		return notice.Error()
+	default:
+		return "回答已中断，请重新提问。"
+	}
+}
+
 func (stream *answerStream) interrupt(cause error) {
 	if stream.finished {
 		return
@@ -79,7 +105,7 @@ func (stream *answerStream) interrupt(cause error) {
 	if errors.Is(cause, context.Canceled) {
 		state = AgentRequestCanceled
 	}
-	delivery := AgentDelivery{RequestID: stream.input.RequestID, Kind: AgentDeliveryInterrupted, Content: "回答已中断，请重新提问。"}
+	delivery := AgentDelivery{RequestID: stream.input.RequestID, Kind: AgentDeliveryInterrupted, Content: interruptionMessage(cause)}
 	err := stream.service.tx(ctx, func(tx *gorm.DB) error {
 		saved, err := AppendAgentDelivery(tx, stream.actor, delivery)
 		if err != nil {

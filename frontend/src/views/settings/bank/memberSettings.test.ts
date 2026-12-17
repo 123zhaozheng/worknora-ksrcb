@@ -25,7 +25,7 @@ async function setup(t: TestContext) {
     resolve: (result: Paged<AdminMember>) => void
     reject: (error: unknown) => void
   }[] = []
-  const updateMember = t.mock.fn()
+  const updateMember = t.mock.fn(async (_id: string, _body: { department_id?: string; active?: boolean }): Promise<AdminMember> => members[0])
   const admin = {
     members: (params: Record<string, unknown>, signal: AbortSignal) =>
       new Promise<Paged<AdminMember>>((resolve, reject) => calls.push({ params, signal, resolve, reject })),
@@ -64,7 +64,7 @@ test('changing the search cancels prior requests, resets pagination and ignores 
   assert.equal(calls[1].signal.aborted, true)
   const latest = await query('周岚')
   assert.equal(stale.signal.aborted, true)
-  assert.deepEqual({ ...latest.params }, { q: '周岚', department_id: undefined, page: 1, page_size: 20 })
+  assert.deepEqual({ ...latest.params }, { q: '周岚', department_id: undefined, roles: undefined, status: undefined, page: 1, page_size: 20 })
   latest.resolve({ items: [members[1]], total: 1 })
   stale.resolve({ items: members, total: 45 })
   calls[1].reject({ status: 503 })
@@ -92,7 +92,7 @@ test('a failed search hides stale actions and retries with the current departmen
   assert.equal(calls.length, 3)
   assert.equal(updateMember.mock.callCount(), 0)
   const retry = vm.load()
-  assert.deepEqual({ ...calls[3].params }, { q: '林宁', department_id: 'd2', page: 1, page_size: 20 })
+  assert.deepEqual({ ...calls[3].params }, { q: '林宁', department_id: 'd2', roles: undefined, status: undefined, page: 1, page_size: 20 })
   calls[3].resolve({ items: [members[0]], total: 1 })
   await retry
   assert.deepEqual(vm.rows.map((row: AdminMember) => row.name), ['林宁'])
@@ -130,14 +130,67 @@ test('the directory commits a department change once, only after explicit confir
   await flush()
 })
 
-test('page-local role filters report the page count and retain pagination', async t => {
+test('role and status apply to the whole directory, reset the page and cancel stale filters', async t => {
   const { vm, html, calls } = await setup(t)
-  vm.roles = ['department']
+  vm.onPage({ current: 2, pageSize: 20 })
+  await flush()
+  calls[1].resolve({ items: members, total: 45 })
+  await flush()
+  vm.filterModel = { role: ['department', 'system'], status: 'active', department: 'd1' }
+  await flush()
+  assert.equal(calls.length, 3)
+  const current = calls[2]
+  assert.deepEqual({ ...current.params }, {
+    q: undefined, department_id: 'd1', roles: ['department', 'system'], status: 'active', page: 1, page_size: 20,
+  })
+  current.resolve({ items: [{ ...members[1], is_department_admin: true }], total: 1 })
+  await flush()
   const result = await html()
-  assert.match(result, /本页筛选 0 \/ 2/)
-  assert.match(result, /本页没有匹配成员/)
-  assert.match(result, /member-pager/)
+  assert.match(result, /周岚/)
+  assert.doesNotMatch(result, /本页筛选|本页没有匹配成员|member-pager/)
+  vm.roles = ['member']
+  await flush()
   vm.clearFilters()
-  assert.equal(vm.visibleRows.length, 2)
-  assert.equal(calls.length, 1)
+  await flush()
+  assert.ok(calls[3].signal.aborted)
+  assert.equal(calls[4].params.roles, undefined)
+  assert.equal(calls[4].params.status, undefined)
+  calls[4].resolve({ items: members, total: 45 })
+  calls[3].resolve({ items: [], total: 0 })
+  await flush()
+  assert.match(await html(), /member-pager/)
+})
+
+test('a status change removing the last match returns to the previous page', async t => {
+  const { vm, calls } = await setup(t)
+  vm.status = 'inactive'
+  await flush()
+  calls[1].resolve({ items: members, total: 21 })
+  await flush()
+  vm.onPage({ current: 2, pageSize: 20 })
+  const off = { ...members[0], active: false }
+  calls[2].resolve({ items: [off], total: 21 })
+  await flush()
+  vm.toggleActive(off, true)
+  await flush()
+  assert.equal(calls[3].params.page, 2)
+  assert.equal(calls[3].params.status, 'inactive')
+  calls[3].resolve({ items: [], total: 20 })
+  await flush()
+  assert.equal(calls[4].params.page, 1)
+  calls[4].resolve({ items: [off], total: 20 })
+  await flush()
+  assert.equal(vm.page, 1)
+  assert.equal(vm.total, 20)
+  assert.equal(vm.loading, false)
+})
+
+test('changing page size restarts at page one and allows switching back to twenty', async t => {
+  const { vm, calls, html } = await setup(t)
+  vm.onPage({ current: 2, pageSize: 50 })
+  assert.equal(calls[1].params.page, 1)
+  assert.equal(calls[1].params.page_size, 50)
+  calls[1].resolve({ items: members, total: 45 })
+  await flush()
+  assert.match(await html(), /member-pager/)
 })

@@ -412,7 +412,11 @@ func (s *Service) applyStoredIndexingStrategies(
 }
 
 func readyDocumentsQuery(db *gorm.DB, day string, kbIDs []string) *gorm.DB {
-	return db.Table("knowledges k").
+	return readyWithFilter(db, day, kbIDs, requestPlazaFilter(db, kbIDs))
+}
+
+func readyWithFilter(db *gorm.DB, day string, kbIDs []string, filter plazaFilter) *gorm.DB {
+	return filter.apply(db.Table("knowledges k"), "k.").
 		Scopes(types.CurrentDocuments("k.", day)).
 		Where("k.knowledge_base_id IN ? AND k.deleted_at IS NULL AND k.enable_status=? AND k.parse_status=?",
 			kbIDs, "enabled", types.ParseStatusCompleted).
@@ -453,7 +457,7 @@ func toolDocumentCounts(db *gorm.DB, bases map[string]*toolLibraryBase, day stri
 		KnowledgeBaseID string
 		N               int64
 	}
-	err := db.Table("knowledges k").
+	err := requestPlazaFilter(db, ids).apply(db.Table("knowledges k"), "k.").
 		Scopes(types.CurrentDocuments("k.", day)).
 		Where("k.knowledge_base_id IN ? AND k.deleted_at IS NULL", ids).
 		Where("k.parse_status NOT IN (?, ?, ?)", "draft", types.ParseStatusDeleting, types.ParseStatusCancelled).

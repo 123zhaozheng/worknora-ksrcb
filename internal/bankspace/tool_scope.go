@@ -370,6 +370,10 @@ func personalDelegator(role string) bool {
 }
 
 func (s *Service) connectorToolLibraries(ctx context.Context, scope *ToolScope, restrict bool) ([]ToolLibrary, error) {
+	ctx, err := scope.WithContext(ctx)
+	if err != nil {
+		return nil, err
+	}
 	resolved, err := scope.resolve(ctx)
 	if err != nil {
 		return nil, err

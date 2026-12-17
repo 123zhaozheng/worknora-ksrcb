@@ -93,7 +93,7 @@ func TestSharedPersonalReadOnly(t *testing.T) {
 				}
 			}
 			for _, status := range []string{"pending", "rejected", "withdrawn"} {
-				require.NoError(t, db.Exec("INSERT INTO bank_share_requests VALUES(?,?,?)", uuid.NewString(), kb, status).Error)
+				require.NoError(t, db.Exec("INSERT INTO bank_share_requests(id,kb_id,status) VALUES(?,?,?)", uuid.NewString(), kb, status).Error)
 			}
 			checkTools(true)
 			draft := args{Title: "应用草稿", Content: "原始内容"}

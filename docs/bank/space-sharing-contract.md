@@ -29,7 +29,7 @@
 `user` · `group`（用户组，个人维护） · `department` · `plaza`。
 - 授权给 `user` / `group`：库主人或 `reshare` 持有者直接生效，**无需审批**。
 - 共享到 `department`：生成共享申请 → 目标部门的部门管理员审批。
-- 发布到 `plaza`：生成发布申请 → 系统管理员审批。广场级别不得高于管理员设置的 `plaza_max_level`；`plaza_watermark=true` 时广场授权强制加水印。
+- 发布到 `plaza`：勾选一篇或多篇文档，一次提交产生一条申请，系统管理员一次通过或驳回整批。仅批准的文档版本通过广场生效，后续新增或修订须另提申请；已有独立授权仍按其权限访问。广场不允许再次转授整库。广场级别不得高于管理员设置的 `plaza_max_level`；`plaza_watermark=true` 时广场授权强制加水印。
 - 有效级别 = 该用户经由 user / 所在 group / 所在 department / plaza 各授权中的**最高**级别；库主人恒为 `manage`。
 
 ### 1.4 审批路由
@@ -93,7 +93,9 @@ bank_enrollments  + comment NULL                       -- 注册申请沿用，�
 - `POST /libraries/:kb_id/grants` `{subject_type:'user'|'group', subject_id, level, watermark, reshare}` → Grant（存在则覆盖）
 - `PATCH /libraries/:kb_id/grants/:grant_id` `{level?, watermark?, reshare?}` → Grant（department/plaza 授权仅库主人可降级/修改开关；不能升级超过审批级别）
 - `DELETE /libraries/:kb_id/grants/:grant_id`（取消部门共享 / 下架广场也用它）
-- `POST /libraries/:kb_id/share-requests` `{target:'department'|'plaza', department_id?, level, watermark, reshare, category?, note?}` → ShareRequest；同一库同一目标已有 pending 则 409。
+- `GET /libraries/:kb_id/plaza-documents` → `{id,title,revision,updated_at}[]`。仅库管理者可选；仅含当前可读、解析完成、尚未发布的版本。
+- `POST /libraries/:kb_id/share-requests` `{target:'department'|'plaza', department_id?, level, watermark, reshare, category?, note?, documents?:{id,revision,updated_at}[]}` → ShareRequest。广场申请必传非空、不重复的版本清单；部门共享维持原语义。同一库同一目标已有 pending 则 409。提交与审批均复验，任何成员失效、修改、缺失或下架则整批 409，撤回或退回后重提。追加批次沿用已有授权，不改分类、权限或水印。
+- 存量迁移：SQLite 71 / PostgreSQL 155 不推定历史已批范围。原广场授权、申请记录和文档保留，原广场读者看到库卡片但没有可读文档，直到管理者重提并由管理员通过具体批次；独立授权不受此迁移影响。历史待审无清单，须撤回或驳回后重提。见 [切换预检](plaza-batch-cutover.md)。
 - `POST /share-requests/:id/withdraw` → ShareRequest
 
 ### 3.5 目录
@@ -103,22 +105,23 @@ bank_enrollments  + comment NULL                       -- 注册申请沿用，�
 ### 3.6 用户组（个人维护）
 - `GET /groups` → `[{id, name, member_count, my_role:'owner'|'maintainer'|'member', owner_name, updated_at}]`
 - `POST /groups` `{name}` → 组；`PATCH /groups/:id` `{name}`（owner/maintainer）；`DELETE /groups/:id`（owner）
-- `GET /groups/:id` → `{id, name, owner:{user_id,name}, my_role, created_at, members:[{user_id,name,department_name,role}], libraries:[{kb_id,name,level}]}`
-- `POST /groups/:id/members` `{user_id, role}`；`PATCH /groups/:id/members/:user_id` `{role}`；`DELETE /groups/:id/members/:user_id`（owner/maintainer；owner 本人恒在组内，不出现在可删列表）
+- `GET /groups/:id` → `{id, name, owner:{user_id,name,department_name?}, my_role, created_at, members:[{user_id,name,department_name?,role}], libraries:[{kb_id,name,level}]}`
+  - 仅组主、维护者、组员可见。组主和成员均显示查询时的有效部门；未分配、部门停用或账号失效时省略部门，界面显示「—」，不以邮箱或当前登录人的资料代替。
+- `POST /groups/:id/members` `{user_id, role}` → 更新后的组详情；`PATCH /groups/:id/members/:user_id` `{role}`；`DELETE /groups/:id/members/:user_id`（owner/maintainer；owner 本人恒在组内，不出现在可删列表）
 
 ### 3.7 审批中心
 - `GET /approvals?box=todo|mine|done&kind=registration|department_share|plaza_publish&q=` → `{ counts:{todo, registration, department_share, plaza_publish}, items: ApprovalItem[] }`
   - `todo` 我有权处理的 pending；`mine` 我发起的；`done` 我处理过的。
 - `ApprovalItem { id, kind, status, title, applicant:{user_id?, name, department_name?}, target_name?, level?, created_at, escalated }`
 - `GET /approvals/:kind/:id` → `ApprovalDetail`：共享类 = `ShareRequest`；注册类 = `{ id, kind:'registration', status, username, email, department:{id,name}, approver, created_at, decided_at?, comment?, timeline }`
-- `ShareRequest { id, kind, status, kb:{id, name, document_count, owner_name}, applicant:{user_id,name,department_name}, target:{department_id?, department_name?, member_count?}, level, watermark, reshare, category?, note?, decided_level?, comment?, approver:{kind, names:[]}, escalated, created_at, decided_at?, decided_by_name?, timeline: TimelineStep[] }`
+- `ShareRequest { id, kind, status, is_append?, documents?:{id,title,revision,updated_at}[], kb:{id, name, document_count, owner_name}, applicant:{user_id,name,department_name}, target:{department_id?, department_name?, member_count?}, level, watermark, reshare, category?, note?, decided_level?, comment?, approver:{kind, names:[]}, escalated, created_at, decided_at?, decided_by_name?, timeline: TimelineStep[] }`
 - `TimelineStep { label, actor_name?, at?, state:'done'|'current'|'waiting'|'rejected' }`
 - `POST /approvals/:kind/:id/approve` `{comment?, level?, watermark?, allow_download?}`（只能降级）；`POST /approvals/:kind/:id/reject` `{comment}`（必填）
 
 ### 3.8 系统管理（仅系统管理员，前缀 `/api/v1/bank/space/admin`）
 - `GET|PUT /settings` ↔ `{ registration_requires_approval, approver_rule:'department_first'|'system_admin_only', escalate_after_days:0|1|2|3|5|7, plaza_max_level:'search_only'|'read'|'download', plaza_watermark, department_default_level:'search_only'|'read'|'download' }`
 - `GET /departments` → `[{id, name, enabled, member_count, admins:[{user_id,name}]}]`；`POST /departments` `{name}`；`PATCH /departments/:id` `{name?, enabled?}`；`PUT /departments/:id/admins` `{user_ids: string[]}`
-- `GET /members?q=&department_id=&page=&page_size=` → `{total, items:[{user_id, name, email, department: Dept|null, is_system_admin, is_department_admin, active, created_at}]}`；`PATCH /members/:user_id` `{department_id?, active?}`
+- `GET /members?q=&department_id=&roles=&status=&page=&page_size=` → `{total, items:[{user_id, name, email, department: Dept|null, is_system_admin, is_department_admin, active, created_at}]}`。角色 roles 可选 system、department、member（逗号分隔，任一匹配；member 指非系统管理员且未担任部门管理员）；状态 status 可选 active 或 inactive。角色、状态、所属部门及姓名/邮箱关键词以“且”组合，服务端先筛选再计数分页，同一人只计一次。`PATCH /members/:user_id` `{department_id?, active?}`
 
 ## 4. 权限落点（后端）
 1. **原生共享解析装饰器**：包装 `KBShareLookup.CheckTenantKBPermission`（`service.NewKBShareService` 的实现），结果 = max(原生协作机构结果, 本契约授权映射)：`search_only|read|download → viewer`，`edit → editor`，`manage → admin`。这样原生的跨租户详情、检索、对话、编辑链路无需改动即可识别新授权。

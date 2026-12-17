@@ -211,17 +211,18 @@ func loadKB(db *gorm.DB, id string) (kbRow, error) {
 }
 
 type grantRow struct {
-	ID            string
-	KBID          string `gorm:"column:kb_id"`
-	OwnerTenantID uint64
-	SubjectType   string
-	SubjectID     string
-	Level         Level
-	Watermark     bool
-	Reshare       bool
-	Category      *string
-	CreatedBy     string
-	CreatedAt     time.Time
+	HasApprovedBatch bool `gorm:"->;-:migration"`
+	ID               string
+	KBID             string `gorm:"column:kb_id"`
+	OwnerTenantID    uint64
+	SubjectType      string
+	SubjectID        string
+	Level            Level
+	Watermark        bool
+	Reshare          bool
+	Category         *string
+	CreatedBy        string
+	CreatedAt        time.Time
 }
 
 func (grantRow) TableName() string { return "bank_kb_grants" }
@@ -238,7 +239,9 @@ func grantsFor(db *gorm.DB, v *viewer, kbIDs []string) ([]grantRow, error) {
 		conds = append(conds, "(subject_type='department' AND subject_id=?)")
 		args = append(args, v.Dept.ID)
 	}
-	q := db.Model(&grantRow{}).Where("("+strings.Join(conds, " OR ")+")", args...)
+	q := db.Model(&grantRow{}).Select(`bank_kb_grants.*, EXISTS (
+        SELECT 1 FROM bank_plaza_batch_items i WHERE i.grant_id=bank_kb_grants.id
+    ) AS has_approved_batch`).Where("("+strings.Join(conds, " OR ")+")", args...)
 	if kbIDs != nil {
 		if len(kbIDs) == 0 {
 			return nil, nil
@@ -325,7 +328,18 @@ func (d *decision) access(kb kbRow) Access {
 		return Access{Level: LevelManage}
 	}
 	out := Access{}
+	direct := false
 	for _, g := range d.grants[kb.ID] {
+		if g.SubjectType != SubjectPlaza && g.Level.Grantable() {
+			direct = true
+			break
+		}
+	}
+	for _, g := range d.grants[kb.ID] {
+		// A legacy card is not an authority to raise another grant.
+		if direct && g.SubjectType == SubjectPlaza && !g.HasApprovedBatch {
+			continue
+		}
 		level, watermark := d.effectiveGrant(g)
 		if !level.Grantable() {
 			continue
@@ -336,7 +350,7 @@ func (d *decision) access(kb kbRow) Access {
 		case level == out.Level && !watermark:
 			out.Watermark = false
 		}
-		if g.Reshare {
+		if g.Reshare && g.SubjectType != SubjectPlaza {
 			out.Reshare = true
 		}
 	}

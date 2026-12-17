@@ -118,7 +118,7 @@ func (executor *agentExecutor) run(ctx context.Context, actor Actor, input agent
 		}
 	} else {
 		if turn.failed {
-			return Answer{}, ErrUnavailable
+			return Answer{}, answerSearchUnavailable
 		}
 		history := executor.memory.history(ctx, s, actor, input.Scope, input.SessionID)
 		if err := stream.emit(ctx, AgentDeliveryProgress, "正在查找原文并核对出处…", nil); err != nil {
@@ -140,40 +140,41 @@ func (executor *agentExecutor) run(ctx context.Context, actor Actor, input agent
 }
 
 type agentTurn struct {
-	stream   *answerStream
-	session  *ToolSession
-	mu       sync.Mutex
-	seen     map[[32]byte]bool
-	sent     map[string]bool
-	misses   int
-	failed   bool
-	partial  bool
-	auditErr error
-	modelID  string
-	rerank   types.RerankOutcome
+	stream     *answerStream
+	session    *ToolSession
+	mu         sync.Mutex
+	seen       map[[32]byte]bool
+	sent       map[string]bool
+	misses     int
+	failed     bool
+	partial    bool
+	auditErr   error
+	modelIssue answerInterruption
+	modelID    string
+	rerank     types.RerankOutcome
 }
 
 func (turn *agentTurn) generate(ctx context.Context, base Answer, messages []chat.Message, tools []chat.Tool, started time.Time) ([]Answer, error) {
 	s := turn.stream.service
 	ctx = types.WithExecutionTenant(ctx, turn.stream.actor.TenantID)
 	if s.models == nil {
-		return nil, ErrUnavailable
+		return nil, answerModelUnavailable
 	}
 	model, err := s.answerGenerationModel(ctx)
 	if err != nil || model == nil {
-		return nil, ErrUnavailable
+		return nil, answerModelUnavailable
 	}
 	profile, err := mcConnectionProfileFor(s.db.WithContext(ctx), model.ID)
 	if err != nil {
-		return nil, ErrUnavailable
+		return nil, answerModelUnavailable
 	}
 	client, err := s.answerChat(ctx, model)
 	if err != nil || client == nil {
-		return nil, ErrUnavailable
+		return nil, answerModelUnavailable
 	}
 	settings, err := s.retrievalSettings(ctx)
 	if err != nil {
-		return nil, ErrUnavailable
+		return nil, answerSearchUnavailable
 	}
 	base.Retrieval = &settings
 	turn.modelID = model.ID
@@ -217,9 +218,18 @@ func (turn *agentTurn) generate(ctx context.Context, base Answer, messages []cha
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		// A truncated optional supplement cannot invalidate the checked
-		// draft. Discard it and recheck permission and audit state below.
-		if draft == "" || !errors.Is(err, errQAAgentTruncatedResponse) {
+		// A missing or incomplete optional supplement is not a new claim.
+		// Keep only the already grounded draft, subject to verify and all
+		// delivery checks. A failed correction never has a draft.
+		if draft == "" || !incompleteSupplement(err) {
+			turn.mu.Lock()
+			defer turn.mu.Unlock()
+			if turn.auditErr != nil {
+				return nil, turn.auditErr
+			}
+			if turn.modelIssue != "" {
+				return nil, turn.modelIssue
+			}
 			return nil, ErrUnavailable
 		}
 		draft = ""
@@ -244,10 +254,20 @@ func (turn *agentTurn) generate(ctx context.Context, base Answer, messages []cha
 		return reviewed, err
 	}
 	snapshots, err := turn.ground(ctx, base, raw)
+	if errors.Is(err, errAgentGrounding) {
+		return nil, answerNotGrounded
+	}
 	if err != nil {
 		return nil, ErrUnavailable
 	}
 	return snapshots, nil
+}
+
+func incompleteSupplement(err error) bool {
+	return errors.Is(err, errQAAgentTruncatedResponse) ||
+		errors.Is(err, errQAAgentIncompleteResponse) ||
+		errors.Is(err, errQAAgentEmptyAnswer) ||
+		errors.Is(err, context.DeadlineExceeded)
 }
 
 // A restricted excerpt must never enter a second draft.
@@ -662,6 +682,14 @@ func (turn *agentTurn) observe(ctx context.Context, event qaAgentEvent) error {
 		}
 		return turn.record(ctx, name, event.Status, "", map[string]any{"reason": event.Reason, "ms": event.Duration.Milliseconds(), "round": event.Round})
 	case qaAgentEventModelEnd:
+		switch event.Status {
+		case qaAgentStatusTimeout:
+			turn.modelIssue = answerTimedOut
+		case qaAgentStatusError:
+			turn.modelIssue = answerModelUnavailable
+		default:
+			turn.modelIssue = ""
+		}
 		return turn.record(ctx, "chat_model", event.Status, "", map[string]any{
 			"model_id": turn.modelID, "prompt_version": agentPromptVersion, "phase": event.Phase, "round": event.Round,
 			"ms": event.Duration.Milliseconds(), "reason": event.Reason, "finish": event.FinishReason, "usage": event.Usage, "tool_calls": event.ToolCalls})

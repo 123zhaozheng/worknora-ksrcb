@@ -162,7 +162,7 @@ const picker = ref(false), pickerLoading = ref(false), pickerFailed = ref(false)
 const pickerItems = ref<LibrarySummary[]>([])
 const pickerTotal = ref(0), chosen = ref('')
 const mine = computed(() => pickerItems.value.filter(kb => visibleLibrary(kb) && kb.my_level === 'manage'))
-const eligible = (kb: LibrarySummary) => kb.share_state?.plaza !== 'published' && kb.share_state?.plaza !== 'pending'
+const eligible = (kb: LibrarySummary) => kb.share_state?.plaza !== 'pending'
 const hasEligible = computed(() => mine.value.some(eligible))
 const pickerComplete = computed(() => pickerTotal.value === pickerItems.value.length)
 const pickerConfirmLabel = computed(() => !pickerLoading.value && !pickerFailed.value && !hasEligible.value
@@ -177,7 +177,7 @@ const pickerEmptyText = computed(() => {
     ? '还没有可发布的个人知识库，请先新建个人知识库。'
     : '还没有可发布的个人知识库。可联系管理员了解建库权限。'
   if (mine.value.length !== count) return '当前没有可申请发布的个人知识库。'
-  return '你的个人知识库都已发布或正在审核中。'
+  return '你的个人知识库都有正在审核的批次。'
 })
 
 let pickerRequest: AbortController | undefined
@@ -358,7 +358,8 @@ function onPickerConfirm() {
       <t-radio-group v-else v-model="chosen" class="picker__list">
         <t-radio v-for="kb in mine" :key="kb.kb_id" :value="kb.kb_id" :disabled="!eligible(kb)" class="picker__item" :class="{ selected: chosen === kb.kb_id }">
           <span class="picker__name">{{ kb.name }}</span>
-          <small v-if="!eligible(kb)">{{ t(`bankHome.plaza.pickerState.${kb.share_state.plaza === 'published' ? 'published' : 'pending'}`) }}</small>
+          <small v-if="!eligible(kb)">{{ t('bankHome.plaza.pickerState.pending') }}</small>
+          <small v-else-if="kb.share_state?.plaza === 'published'">{{ t('bankShare.dialog.append') }}</small>
           <small v-else>{{ t('bankHome.spaces.documents', { count: kb.document_count ?? 0 }) }}</small>
         </t-radio>
       </t-radio-group>

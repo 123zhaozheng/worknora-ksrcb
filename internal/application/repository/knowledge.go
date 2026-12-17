@@ -124,11 +124,18 @@ func (r *knowledgeRepository) ListKnowledgeProfileRows(
 }
 
 func currentKnowledge(query *gorm.DB) *gorm.DB {
-	if types.ReaderVisibility(query.Statement.Context) {
+	ctx := query.Statement.Context
+	if types.ReaderVisibility(ctx) {
+		if catalog, ok := types.DocumentFilterFrom(ctx).(interface{ CatalogSQL(string) (string, []any) }); ok {
+			sql, values := catalog.CatalogSQL("knowledges.")
+			query = query.Where(sql, values...)
+		} else {
+			query = types.FilterDocuments("knowledges.")(query)
+		}
 		predicate, args := types.ReaderDocumentSQL("knowledges.", types.Today())
 		return query.Session(&gorm.Session{Logger: gormlogger.Discard}).Where(predicate, args...)
 	}
-	return types.CurrentDocuments("knowledges.", types.Today())(query)
+	return types.CurrentDocuments("knowledges.", types.Today())(types.FilterDocuments("knowledges.")(query))
 }
 
 // applyKnowledgeListFilter applies the optional filter dimensions of

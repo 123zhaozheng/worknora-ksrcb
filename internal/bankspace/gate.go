@@ -24,6 +24,14 @@ func (s *Service) RequireLevel(grantOf func(*gin.Context) (*access.KBAccess, boo
 		ctx := c.Request.Context()
 		actor, web := WebActor(ctx)
 		web = web && actor.TenantID == grant.Caller.TenantID
+		if min == LevelDownload {
+			if filter, ok := types.DocumentFilterFrom(ctx).(plazaFilter); ok {
+				if v, found := c.Get("knowledge.documentControl"); found && !filter.AllowsDownload(v.(*types.Knowledge)) {
+					fail(c, forbidden(MessageNoDownload))
+					return
+				}
+			}
+		}
 		if min == LevelDownload || strings.HasSuffix(c.FullPath(), "/preview") || strings.HasSuffix(c.FullPath(), "/files") {
 			id := grant.KnowledgeBase.ID
 			configs, err := governanceFor(s.db.WithContext(ctx), []string{id})

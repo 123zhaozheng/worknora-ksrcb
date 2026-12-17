@@ -13,12 +13,13 @@ func (lookup *shareLookup) LimitReaderFields(ctx context.Context, docs []*types.
 		return scopeUnavailable()
 	}
 	scope := retrievalScope{lookup: lookup, actor: actor, ctx: ctx, owners: make(map[string]uint64)}
-	var ids []string
+	var ids, docIDs []string
 	for _, doc := range docs {
 		if doc == nil {
 			continue
 		}
 		ids = append(ids, doc.KnowledgeBaseID)
+		docIDs = append(docIDs, doc.ID)
 		if web && doc.TenantID != actor.TenantID {
 			scope.owners[doc.KnowledgeBaseID] = doc.TenantID
 		}
@@ -34,6 +35,13 @@ func (lookup *shareLookup) LimitReaderFields(ctx context.Context, docs []*types.
 			return err
 		}
 	}
+	var excerpts map[string]bool
+	if len(scope.owners) > 0 {
+		excerpts, err = viewerPlazaFilter(lookup.space.db.WithContext(ctx), actor, ids).excerpts(docIDs)
+		if err != nil {
+			return scopeUnavailable()
+		}
+	}
 	for index, doc := range docs {
 		if doc == nil || web && doc.TenantID == actor.TenantID {
 			continue
@@ -42,7 +50,7 @@ func (lookup *shareLookup) LimitReaderFields(ctx context.Context, docs []*types.
 		if web && (scope.owners[doc.KnowledgeBaseID] != doc.TenantID || level == LevelNone) {
 			return scopeUnavailable()
 		}
-		if level == LevelSearchOnly {
+		if level == LevelSearchOnly || excerpts[doc.ID] {
 			docs[index] = &types.Knowledge{
 				ID: doc.ID, KnowledgeBaseID: doc.KnowledgeBaseID, KnowledgeBaseName: doc.KnowledgeBaseName,
 				Type: doc.Type, Title: excerptText(doc.Title, 200), FileName: excerptText(doc.FileName, 200),

@@ -59,7 +59,8 @@ func (d *shareLookup) ReaderDocumentCount(ctx context.Context, id string) (int64
 		}
 		return 0, nil
 	}
-	counts, err := documentCounts(d.space.db.WithContext(ctx), []string{id}, nil, types.BankDay(d.space.now()))
+	db := d.space.db.WithContext(ctx)
+	counts, err := documentCounts(db, []string{id}, nil, types.BankDay(d.space.now()), requestPlazaFilter(db, []string{id}).catalog())
 	return counts[id], err
 }
 

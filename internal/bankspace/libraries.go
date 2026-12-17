@@ -185,7 +185,7 @@ func (s *Service) summaries(db *gorm.DB, d *decision, kbs []kbRow, space func(kb
 		}
 		ownerOf[o.TenantID] = x
 	}
-	counts, err := documentCounts(db, ids, editable, types.BankDay(s.now()))
+	counts, err := documentCounts(db, ids, editable, types.BankDay(s.now()), plazaFilter{ids: d.plazaRestricted(LevelSearchOnly)})
 	if err != nil {
 		return nil, err
 	}
@@ -233,7 +233,9 @@ func (s *Service) summaries(db *gorm.DB, d *decision, kbs []kbRow, space func(kb
 		case SubjectDepartment:
 			st.Department = "shared"
 		case SubjectPlaza:
-			st.Plaza = "published"
+			if st.Plaza != "pending" {
+				st.Plaza = "published"
+			}
 			if g.Category != nil {
 				categories[g.KBID] = *g.Category
 			}
@@ -265,7 +267,7 @@ func libraryType(t string) string {
 	return "document"
 }
 
-func documentCounts(db *gorm.DB, ids, editable []string, day string) (map[string]int64, error) {
+func documentCounts(db *gorm.DB, ids, editable []string, day string, filter plazaFilter) (map[string]int64, error) {
 	var rows []struct {
 		KnowledgeBaseID string
 		N               int64
@@ -279,7 +281,7 @@ func documentCounts(db *gorm.DB, ids, editable []string, day string) (map[string
 		predicate = "(" + predicate + " OR knowledge_base_id IN ?)"
 		args = append(args, editable)
 	}
-	if err := db.Table("knowledges").Where("knowledge_base_id IN ? AND deleted_at IS NULL AND parse_status <> ?", ids, types.ParseStatusDeleting).
+	if err := filter.apply(db.Table("knowledges"), "knowledges.").Where("knowledge_base_id IN ? AND deleted_at IS NULL AND parse_status <> ?", ids, types.ParseStatusDeleting).
 		Where(predicate, args...).
 		Select("knowledge_base_id, COUNT(*) AS n").Group("knowledge_base_id").Scan(&rows).Error; err != nil {
 		return nil, err

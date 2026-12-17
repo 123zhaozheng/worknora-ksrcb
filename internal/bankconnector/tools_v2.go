@@ -270,6 +270,10 @@ func (s *Store) prepareV2Runtime(
 	if err != nil {
 		return nil, identity, err
 	}
+	bound, err = scope.WithContext(bound)
+	if err != nil {
+		return nil, identity, err
+	}
 	libraries, err := scope.Libraries(bound)
 	if err != nil {
 		return nil, identity, err
